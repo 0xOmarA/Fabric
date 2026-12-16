@@ -329,7 +329,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(RedactedMediaRemovalJob(cacheFolder: context.store.paths.mediaCache))
             try jobs.register(
                 AccountCompaction.job(
-                    account: context.user, decryption: services.decryption, clock: context.homeserverClock,
+                    decryption: services.decryption,
                     checkpointer: WALCheckpointer(writer: lease.writer, profile: context.role.connectionProfile, census: lease.census)))
             try context.migrations.register(into: &jobs)
         } catch {

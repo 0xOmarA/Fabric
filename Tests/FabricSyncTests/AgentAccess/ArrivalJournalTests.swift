@@ -11,9 +11,8 @@ import Foundation
 import Synchronization
 import Testing
 
-/// The arrival journal's store rules (agent access 8.2, CR-W12-53 (1), (5)): its bounds, its to-device source as EI's
-/// ingest feeds it, and compaction's deletion of the rows of evicted events. The ledger's writes are
-/// `ArrivalJournalLedgerTests`' (FabricNotifyTests).
+/// The arrival journal's store rules (agent access 8.2, CR-W12-53 (1), (5)): its bounds and to-device source.
+/// ArrivalJournalLedgerTests covers the ledger and ForgottenRoomTests covers cleanup.
 @Suite(.scratchDirectory)
 struct ArrivalJournalTests {
     /// 25,000 arrivals in one store: the prune at every 512th sequence keeps the newest 19,489, so the journal peaks at
@@ -143,49 +142,6 @@ struct ArrivalJournalTests {
         #expect(rows.map(\.type) == ["m.key.verification.request", "m.key.verification.start"])
         #expect(rows.map(\.sender) == [bob, bob])
         #expect(rows.map { $0.flags.contains(.encrypted) } == [false, true])
-    }
-
-    /// Compaction deletes an evicted event's journal rows (its settle row included) in its own chunk, so no journal
-    /// row keeps the event's `event_ref` row alive; another event's rows stay.
-    @Test func compactionDeletesTheJournalRowsOfEvictedEvents() async throws {
-        // Arrange
-        let harness = try await SendHarness.make()
-        let room = SendHarness.room
-        try await AgentReadModelTests.place(room, [UnreadEvent.message("$evicted"), UnreadEvent.message("$kept")], in: harness)
-        let journal = ArrivalJournal(recording: ArrivalRecording(.recording), clock: SettableServerClock(milliseconds: 1_000))
-        let evicted = try await harness.write { txn throws(StoreFailure) -> EventNid in
-            let roomNid = try txn.intern(room)
-            var nids: [EventNid] = []
-            for id in ["$evicted", "$kept"] {
-                guard case .interned(let reference) = try txn.lookup(try! EventId(id)) else {
-                    throw .constraint(ConstraintName(kind: .storeInvariant, detail: "placed event not interned"))
-                }
-                nids.append(reference.nid)
-                try journal.recordPlaced(
-                    ArrivalPlacement(
-                        room: roomNid, event: reference.nid, type: "m.room.message", sender: try txn.intern(UnreadFixture.alice), stateKey: nil,
-                        ownMembership: false, flags: ArrivalFlags([.decryptionPending]), mention: .decided(false), serverTimestamp: nil),
-                    in: &txn)
-            }
-            try journal.recordSettle(of: nids[0], mention: .decided(false), in: &txn)
-            return nids[0]
-        }
-
-        // Act
-        let report = try await harness.write { txn throws(StoreFailure) in
-            try EventPurge(room: room, roomNid: try txn.intern(room), cause: .forgottenRoom, participants: []).delete([evicted], in: &txn)
-        }
-        let after = try await harness.read { snapshot throws(StoreFailure) in
-            (rows: try ArrivalJournalRead.rows(after: 0, upTo: Int64.max, limit: 100, in: snapshot), interned: try snapshot.lookup(try! EventId("$evicted")))
-        }
-
-        // Assert
-        #expect(report.deleted == [evicted])
-        #expect(after.rows.map(\.event) == [try EventId("$kept")])
-        guard case .notInterned = after.interned else {
-            Issue.record("a journal row kept the evicted event's event_ref row")
-            return
-        }
     }
 
     /// The context of a to-device batch of `count` events.

@@ -5,27 +5,8 @@ import FabricStore
 import FabricSync
 import FabricWork
 
-/// The rows DC 16's rules read that no production writer of these tests produces, written as their writers would
-/// have (the storage-settings and room-opened commands, membership changes, the hierarchy cache), and the reads the
-/// rule tests assert on.
+/// Membership, hierarchy and message fixtures needed for compaction tests.
 extension CompactionStore {
-    /// Stores the user's "Keep all encrypted history on this Mac" choice with the default budget, as the
-    /// `sync.setStorageSettings` command's import does.
-    func setEncryptedHistory(_ retention: EncryptedHistoryRetention) async throws {
-        try await write { txn throws(StoreFailure) in
-            try txn.execute(TestCompactionStateWrite.settings, retention, effect: .bookkeeping)
-        }
-    }
-
-    /// Records that the user opened `room` at `milliseconds` on the homeserver's clock, as the `sync.roomOpened`
-    /// command's import does.
-    func opened(_ room: RoomId, atMilliseconds milliseconds: Int64) async throws {
-        try await write { txn throws(StoreFailure) in
-            let roomNid = try txn.intern(room)
-            try txn.execute(TestRoomOpenedWrite.row, Parameters(roomNid, milliseconds), effect: .bookkeeping)
-        }
-    }
-
     /// Sets the account's own membership of `room`.
     func setMembership(of room: RoomId, to membership: OwnMembership) async throws {
         try await write { txn throws(StoreFailure) in
@@ -89,16 +70,6 @@ extension CompactionStore {
         try await read { snapshot throws(StoreFailure) in try snapshot.query(UnreadProbe.ofRoom, room.rawValue) }
     }
 
-    /// The reaction count aggregated on `event`.
-    func reactions(on event: EventId) async throws -> Int64 {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(RuleProbe.reactionCount, event.rawValue).first ?? 0 }
-    }
-
-    /// Undecryptable rows of `room`'s events.
-    func undecryptable(in room: RoomId) async throws -> Int64 {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(RuleProbe.undecryptable, room.rawValue).first ?? 0 }
-    }
-
     /// The events holding a page boundary in `room`'s main sequence, oldest first.
     func boundaryEvents(of room: RoomId) async throws -> [String] {
         try await read { snapshot throws(StoreFailure) in try snapshot.query(BoundaryEventsProbe.ofRoom, room.rawValue) }
@@ -137,7 +108,7 @@ struct MeasuredChunk: Sendable, Equatable {
     /// Whether a forgotten room waited when the chunk began, which makes it a chunk of the forgotten-rooms phase.
     let forgotten: ForgottenRoomPresence
 
-    /// Whether the chunk deleted rows of a forgotten room or evicted something (it reported rows).
+    /// The number of rows processed by this chunk.
     var processedRows: Int {
         if case .progressed(let processed) = outcome {
             return processed
@@ -152,36 +123,6 @@ enum ForgottenRoomPresence: Sendable, Equatable {
     case roomWaiting
     /// None waits.
     case noRoomWaiting
-}
-
-/// Writes the compaction record's settings, the default budget kept.
-enum TestCompactionStateWrite: SyncStatement {
-    /// The encrypted-history setting.
-    case settings
-
-    /// The setting.
-    typealias Bindings = EncryptedHistoryRetention
-
-    /// The SQL.
-    var sql: StaticString {
-        """
-        INSERT INTO compaction_state (id, last_run_commit, over_budget_bytes, over_budget_commit, checkpoint, budget_bytes, encrypted_history)
-        VALUES (1, 0, NULL, NULL, 1, 4000000000, ?1)
-        ON CONFLICT (id) DO UPDATE SET encrypted_history = excluded.encrypted_history
-        """
-    }
-}
-
-/// Writes a room's newest opening.
-enum TestRoomOpenedWrite: SyncStatement {
-    /// One row.
-    case row
-
-    /// The room and the homeserver milliseconds.
-    typealias Bindings = Parameters<RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)" }
 }
 
 /// Writes the account's own membership of a room.
@@ -216,12 +157,8 @@ enum RuleProbe: StoreQuery, SyncStatement {
     case hierarchyPages
     /// The `event` row of an event ID.
     case eventRow
-    /// The reactions aggregated on an event ID.
-    case reactionCount
-    /// Undecryptable rows of a room ID's events.
-    case undecryptable
 
-    /// A space, event or room ID.
+    /// A space or event ID.
     typealias Bindings = String
     /// A count, or a hit.
     typealias Row = Int64
@@ -231,13 +168,6 @@ enum RuleProbe: StoreQuery, SyncStatement {
         switch self {
         case .hierarchyPages: "SELECT count(*) FROM space_hierarchy_cache WHERE space_room_id = ?1"
         case .eventRow: "SELECT 1 FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?1"
-        case .reactionCount:
-            "SELECT coalesce(sum(a.count), 0) FROM reaction_aggregate AS a JOIN event_ref AS r ON r.event_nid = a.target_nid WHERE r.event_id = ?1"
-        case .undecryptable:
-            """
-            SELECT count(*) FROM undecryptable AS u JOIN event AS e ON e.event_nid = u.event_nid
-            WHERE e.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)
-            """
         }
     }
 }

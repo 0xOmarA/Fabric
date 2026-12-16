@@ -17,7 +17,7 @@ import Testing
 struct SyncEngineEvictionTests {
     /// Bob (nio) sends 130 Megolm messages in an encrypted room shared with Alice; Alice's engine syncs the newest 20 and
     /// her pages fetch the rest, each page decrypting what it places. Alice reads the newest message, and the compaction
-    /// job the runtime registers (`AccountCompaction`, every participant, over a store of every production module, a
+    /// job the runtime registers (`AccountCompaction` over a store of every production module, a
     /// 1-byte budget) runs to its end: every message is still placed, decrypts to what Bob sent, and no decrypted
     /// payload, inbound session or key request changed. Fails if the job removed any of them (the eviction of DC 16
     /// removed the oldest messages and their decrypted text here).
@@ -45,7 +45,7 @@ struct SyncEngineEvictionTests {
             let sessions = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(EvictionTestCount.sessions, NoBindings()).first ?? 0 }
             let keyRequests = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(EvictionTestCount.keyRequests, NoBindings()).first ?? 0 }
             let job = AccountCompaction.job(
-                account: fixture.alice, decryption: owner.crypto.decryption, clock: owner.homeserverClock,
+                decryption: owner.crypto.decryption,
                 checkpointer: WALCheckpointer(writer: owner.writer, profile: .host),
                 policy: CompactionPolicy(
                     budget: .fixed(try FabricSync.StoreBytes(1)), periodCommits: 1, rowsPerChunk: CompactionPolicy.standard.rowsPerChunk,
@@ -168,7 +168,7 @@ enum EvictionTestGap: StoreQuery, SyncStatement {
     }
 }
 
-/// Counts the test compares across the eviction.
+/// Counts the test compares across a compaction run.
 enum EvictionTestCount: StoreQuery, E2EEStatement {
     /// Inbound Megolm sessions.
     case sessions

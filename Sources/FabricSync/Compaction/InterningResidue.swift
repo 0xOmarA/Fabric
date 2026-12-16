@@ -5,11 +5,11 @@ internal import FabricWork
 /// The `event_ref` rows of deleted events that a kept row still named when the events went (DC 16 "Interning", attack
 /// R2-PERFORMANCE-07), and their release once nothing names them.
 ///
-/// `EventPurge` deletes an evicted event's `event_ref` row in the same chunk unless a kept row names its integer: a
-/// receipt or marker, a relation, a thread, an `event_fetch` row or a participant's row such as a notification
-/// candidate not yet pruned. Those rows go later (a receipt moves on, `notify.prune` drops the candidate, an
+/// A purge releases the local event ID unless a surviving row still needs it. References can come from a
+/// receipt or marker, a relation, a thread, an `event_fetch` row or a notification candidate awaiting pruning.
+/// Those rows go later (a receipt moves on, `notify.prune` drops the candidate, an
 /// `event_fetch` row is pruned), and nothing else ever looks at the integer again, so without this record the residue
-/// would grow with every event an eviction found named, which is most of a busy room's recent history. The purge
+/// would grow with every referenced event the store has ever removed. The purge
 /// therefore records each integer it kept for that reason as a `job_mark` of `compaction.interning` (the item is the
 /// integer, 8 bytes big-endian, so marks read in integer order), and every compaction run releases the recorded
 /// integers that nothing names now: the residue stays bounded by the rows that name it.
@@ -22,7 +22,7 @@ internal import FabricWork
 ///
 /// ```swift
 /// try InterningResidue.record(keptByName, in: &txn)
-/// let work = try InterningResidue.releaseChunk(limit: 500, after: &cursor, participants: participants, in: &txn)
+/// let work = try InterningResidue.releaseChunk(limit: 500, after: &cursor, services: services, in: &txn)
 /// ```
 enum InterningResidue {
     /// The marks' job name: data only, no job of this name is registered; the compaction job reads them.
@@ -38,7 +38,7 @@ enum InterningResidue {
     /// One chunk of the release: the marks after `cursor`, at most `limit`. Finished when it found no mark, or when the
     /// marks it read were the last and none was released (a still-named residue costs a run no chunk of its own).
     static func releaseChunk(
-        limit: Int, after cursor: inout [UInt8]?, participants: [any EvictionParticipant], in txn: inout WriteTransaction
+        limit: Int, after cursor: inout [UInt8]?, services: any CompactionServices, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> ChunkWork {
         let marks = try txn.query(InterningResidueQuery.after, Parameters(job.rawValue, cursor ?? [], Int64(limit)))
         guard let last = marks.last else {
@@ -46,7 +46,7 @@ enum InterningResidue {
         }
         var changed = 0
         for mark in marks {
-            switch try standing(of: mark, participants: participants, in: txn) {
+            switch try standing(of: mark, services: services, in: txn) {
             case .stillNamed:
                 continue
             case .settled:
@@ -66,7 +66,7 @@ enum InterningResidue {
     }
 
     /// Where the integer of `mark` stands now.
-    private static func standing(of mark: [UInt8], participants: [any EvictionParticipant], in txn: borrowing WriteTransaction)
+    private static func standing(of mark: [UInt8], services: any CompactionServices, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> ResidueStanding
     {
         guard let event = event(of: mark), let room = try txn.query(ResidueEventQuery.room, event).first,
@@ -74,10 +74,7 @@ enum InterningResidue {
         else {
             return .settled
         }
-        if try EventPurge.isNamed(event, room: room, in: txn) {
-            return .stillNamed
-        }
-        for participant in participants where try participant.referencedIntegers(among: [event], room: room, in: txn).contains(event) {
+        if try EventPurge.isNamed(event, room: room, services: services, in: txn) {
             return .stillNamed
         }
         return .unnamed(event)

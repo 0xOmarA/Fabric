@@ -10,7 +10,7 @@ import FabricWork
 import Testing
 
 /// The decryption service's bookkeeping (EI 1.20 to 1.22): key requests, withheld notices, redaction and
-/// eviction, the sender check, the waiting lookup and the upgrade of pending sender evidence.
+/// forgetting events, the sender check, the waiting lookup and the upgrade of pending sender evidence.
 @Suite(.scratchDirectory)
 struct DecryptionServiceTests {
     /// EI 1.22: undecryptable events of one session open one key request (and one `e2ee.requestKey` intent);
@@ -168,9 +168,8 @@ struct DecryptionServiceTests {
         #expect(try await Self.indexUses(in: unit) == 1)
     }
 
-    /// DC 16, EI 1.20: evicting an event deletes its plaintext and its index use, so the table shrinks with
-    /// eviction and the event decrypts again when a later page brings it back.
-    @Test func evictionReleasesIndexUseAndTheEventDecryptsWhenRepaginated() async throws {
+    /// Forgetting an event releases its plaintext and replay index. The shared session survives.
+    @Test func forgettingOneEventReleasesItsIndexUseAndKeepsTheSession() async throws {
         // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
@@ -183,19 +182,19 @@ struct DecryptionServiceTests {
         let decryption = unit.decryption
 
         // Act
-        try await unit.write { txn throws(StoreFailure) in try decryption.eventsEvicted([refs[0].nid], in: &txn) }
-        let afterEviction = try await Self.indexUses(in: unit)
-        let evicted = try await unit.read(refs[0])
-        let repaginated = try await unit.decrypt([refs[0]])
+        try await unit.write { txn throws(StoreFailure) in try decryption.eventsForgotten([refs[0].nid], in: &txn) }
+        let afterForget = try await Self.indexUses(in: unit)
+        let forgotten = try await unit.read(refs[0])
+        let repeated = try await unit.decrypt([refs[0]])
 
         // Assert
         #expect(before == 2)
-        #expect(afterEviction == 1)
-        guard case .noRecord = evicted else {
-            Issue.record("the evicted event still has a record")
+        #expect(afterForget == 1)
+        guard case .noRecord = forgotten else {
+            Issue.record("the forgotten event still has a record")
             return
         }
-        #expect(repaginated.decrypted == 1)
+        #expect(repeated.decrypted == 1)
         #expect(try await Self.indexUses(in: unit) == 2)
     }
 

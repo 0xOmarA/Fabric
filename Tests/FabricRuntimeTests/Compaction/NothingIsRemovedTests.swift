@@ -39,7 +39,7 @@ struct NothingIsRemovedTests {
             plain: try await store.main(of: plain), secret: try await store.main(of: secret))
 
         // Act
-        let outcomes = try await store.drain(store.job(policy: CompactionStore.policy(budget: 1), now: ServerInstant(milliseconds: 1_640_000_000_000)))
+        let outcomes = try await store.drain(store.job(policy: CompactionStore.policy(budget: 1)))
         let after = (
             events: try await store.count(.events), search: try await store.count(.searchRows), boundaries: try await store.count(.boundaries),
             plain: try await store.main(of: plain), secret: try await store.main(of: secret))

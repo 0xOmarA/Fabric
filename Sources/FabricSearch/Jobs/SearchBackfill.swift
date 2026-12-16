@@ -31,12 +31,3 @@ package enum SearchBackfill {
         return rooms
     }
 }
-
-/// The idle compaction step of the message index (DC 14.4 "FTS merge", 16): one `merge` of 500 pages, run by the
-/// compaction job when the app is idle; FTS5's automerge stays on for the writes in between.
-package enum SearchCompaction {
-    /// Runs one merge step of `search_fts`.
-    package static func mergeStep(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(IndexMaintenance.merge, NoBindings(), effect: .bookkeeping)
-    }
-}

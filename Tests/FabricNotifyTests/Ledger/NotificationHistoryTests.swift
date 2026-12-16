@@ -246,8 +246,12 @@ struct NotificationHistoryTests {
 
         // Act
         let named = try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            let named = try LedgerEvictionParticipant().referencedIntegers(among: [root, reply], room: room, in: txn)
-            for event in [root, reply] where !named.contains(event) {
+            var named = Set<EventNid>()
+            for event in [root, reply] {
+                if try LedgerCompaction.references(event, room: room, in: txn) {
+                    named.insert(event)
+                    continue
+                }
                 try txn.execute(TestEventRowDelete.event, event, effect: .bookkeeping)
                 try txn.releaseEventReference(event)
             }
@@ -294,10 +298,9 @@ struct NotificationHistoryTests {
         await fixture.release()
     }
 
-    /// A forgotten room's deleted events lose their suppressed rings with them, while its history records, those of
-    /// messages evicted before included, go apart, at most the chunk's limit at a time, until none is left; another
-    /// room's stay, and an evicted event keeps its record.
-    @Test func forgottenRoomLosesItsRecordsAtMostTheLimitAChunkAndEvictionKeepsThem() async throws {
+    /// Forget removes suppressed rings with the events, then clears only this room's history
+    /// in bounded chunks. Earlier messages can have a history entry without a matching event.
+    @Test func forgettingClearsRingsAndHistoryWithinTheRoomAndChunkLimit() async throws {
         // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
@@ -314,30 +317,27 @@ struct NotificationHistoryTests {
         let room = try #require(try await fixture.roomNid(Self.lounge))
         let events = [try #require(try await fixture.eventNid(try EventId("$m1"))), try #require(try await fixture.eventNid(try EventId("$i1")))]
         let ringsBefore = try await fixture.ignoredRings()
-        let participant = LedgerEvictionParticipant()
-        let chunk = ForgottenRoomChunk(room: Self.lounge, roomNid: room, limit: 2)
+        let history = try await fixture.historyRows()
 
         // Act
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try participant.eventsDeleted(EventDeletion(room: Self.lounge, roomNid: room, events: events, cause: .eviction), in: &txn)
-        }
-        let evicted = try await fixture.historyRows()
-        try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try participant.eventsDeleted(EventDeletion(room: Self.lounge, roomNid: room, events: events, cause: .forgottenRoom), in: &txn)
+            try LedgerCompaction.eventsForgotten(events, room: Self.lounge, roomNid: room, in: &txn)
         }
         let afterEvents = try await fixture.historyRows()
         let ringsAfter = try await fixture.ignoredRings()
         var deletedPerChunk: [Int] = []
         for _ in 0..<3 {
             deletedPerChunk.append(
-                try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in try participant.forgottenRoomRowsDeleted(chunk, in: &txn) })
+                try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
+                    try LedgerCompaction.forgetRoomRows(Self.lounge, roomNid: room, limit: 2, in: &txn)
+                })
         }
         let forgotten = try await fixture.historyRows()
 
         // Assert
         #expect(ringsBefore == ["$i1": .notForMe])
-        #expect(evicted == ["$m0 highlight", "$g1 highlight", "$m1 highlight", "$p1 notify"])
-        #expect(afterEvents == evicted)
+        #expect(history == ["$m0 highlight", "$g1 highlight", "$m1 highlight", "$p1 notify"])
+        #expect(afterEvents == history)
         #expect(ringsAfter.isEmpty)
         #expect(deletedPerChunk == [2, 1, 0])
         #expect(forgotten == ["$g1 highlight"])
@@ -385,18 +385,17 @@ struct NotificationHistoryTests {
                 Self.plain("$n3", from: Self.alice, at: 1_300), Self.mention("$h2", from: Self.alice, at: 2_000), Self.mention("$h3", from: Self.alice, at: 3_000),
                 Self.plain("$n4", from: Self.alice, at: 4_000), IgnoredRingLedgerTests.invite("$i1", call: "c1", invitee: Self.bob),
             ], origin: LedgerOrigins.live())
-        let participant = LedgerEvictionParticipant()
         let twoOfEachKind = try StoreBytes(1_600_000)
 
         // Act
         let atDefault = try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try participant.budgetTrimmed(BudgetTrimChunk(budget: .defaultBudget, limit: 500), in: &txn)
+            try LedgerCompaction.trimHistory(budget: .defaultBudget, limit: 500, in: &txn)
         }
         var deletedPerChunk: [Int] = []
         for limit in [2, 500, 500] {
             deletedPerChunk.append(
                 try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-                    try participant.budgetTrimmed(BudgetTrimChunk(budget: twoOfEachKind, limit: limit), in: &txn)
+                    try LedgerCompaction.trimHistory(budget: twoOfEachKind, limit: limit, in: &txn)
                 })
         }
         let stored = try await fixture.historyRows()

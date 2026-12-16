@@ -1,8 +1,10 @@
 import FabricCore
+import FabricE2EE
 import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -43,6 +45,49 @@ struct ForgottenRoomTests {
         #expect(try await store.count(.messages, in: kept) == 30)
         #expect(try await store.count(.searchRows, in: kept) == keptSearchBefore)
         #expect(!(try await store.read { snapshot throws(StoreFailure) in try ForgottenRoomsProbe.waiting(in: snapshot) }))
+        await store.release()
+    }
+
+    /// The pending row and its settle row both go with a forgotten message. Neither keeps the
+    /// event number alive, and the next room still has its journal entry.
+    @Test func forgetReleasesBothJournalRowsAndTheirEvent() async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let room = try RoomId("!gone:example.org")
+        let kept = try RoomId("!kept:example.org")
+        try await store.join(room)
+        try await store.join(kept)
+        let event = try await store.history(1, prefix: "x", in: room)[0]
+        let other = try await store.history(1, prefix: "k", in: kept)[0]
+        let gone = try #require(try await store.nid(of: event))
+        let stays = try #require(try await store.nid(of: other))
+        let journal = ArrivalJournal(recording: ArrivalRecording(.recording), clock: ObservedHomeserverClock(continuous: ManualClock()))
+        try await store.write { txn throws(StoreFailure) in
+            for (id, nid) in [(room, gone), (kept, stays)] {
+                try journal.recordPlaced(
+                    ArrivalPlacement(
+                        room: try txn.intern(id), event: nid, type: "m.room.message", sender: try txn.intern(CompactionStore.alice),
+                        stateKey: nil, ownMembership: false, flags: ArrivalFlags([.decryptionPending]), mention: .decided(false), serverTimestamp: nil),
+                    in: &txn)
+            }
+            try journal.recordSettle(of: gone, mention: .decided(false), in: &txn)
+        }
+        try await store.pruneCandidates()
+        try await store.forget(room)
+        func entries() async throws -> [EventId?] {
+            try await store.read { snapshot throws(StoreFailure) in
+                try ArrivalJournalRead.rows(after: 0, upTo: Int64.max, limit: 100, in: snapshot).map(\.event)
+            }
+        }
+        let before = try await entries()
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy()))
+
+        // Assert
+        #expect(before == [event, other, event])
+        #expect(try await entries() == [other])
+        #expect(!(try await store.isInterned(event)))
         await store.release()
     }
 

@@ -319,7 +319,7 @@ struct SearchIndexTests {
         _ = try await store.drain()
 
         // Act
-        try await store.write { txn throws(StoreFailure) in try SearchCompaction.mergeStep(in: &txn) }
+        _ = try await store.write { txn throws(StoreFailure) in try SearchCompaction.mergeStep(in: &txn) }
         let hits = try await store.searchAll("merge target")
 
         // Assert

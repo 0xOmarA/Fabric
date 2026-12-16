@@ -38,7 +38,7 @@ package struct CryptoIngest: Sendable {
     /// Handlers of further to-device event types, by type.
     let consumers: [String: any ToDeviceConsumer]
     /// Decryption of room events, the inbound session merge and late keys; DC's prepare stage, redaction step
-    /// and eviction chunk call it directly (`preDecrypt`, `eventRedacted`, `eventsEvicted`).
+    /// and room cleanup call it directly (`preDecrypt`, `eventRedacted`, `eventsForgotten`).
     package let decryption: DecryptionService
 
     /// Whether `m.key_backup` sets the backup preference (`applyAccountData`).

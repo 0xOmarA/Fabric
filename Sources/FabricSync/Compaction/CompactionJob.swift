@@ -1,30 +1,16 @@
-package import FabricCore
-package import FabricE2EE
+internal import FabricCore
 package import FabricStore
 package import FabricWork
 internal import os
 internal import Synchronization
 
-/// The `compaction` job (DC 5.5, DC 16): bounded growth of the account store, run by whichever process owns the
-/// account (`anyOwner`), so the always-on agent keeps the store bounded even when the app rarely starts (S7).
+/// Account maintenance runs in whichever role owns the store. A run starts after `periodCommits`
+/// commits or when a forgotten room waits. Time and disk usage never start a run (DC 5.5, 16).
 ///
-/// A run starts only when `CompactionTrigger` says so: every `periodCommits` commits, or when a forgotten room waits.
-/// It never removes a message because the store grew (owner 2026-11-23: "messages should not be pruned"; the
-/// eviction of DC 16 is gone): every message stays on this Mac and stays searchable; only the person's own Forget
-/// deletes a conversation's history. The trigger reads no clock, so nothing ever starts a run on a timer and an idle agent is never woken
-/// for one (backbone 9.1). A run then goes through its phases, one chunk per transaction under the 50 ms budget of job
-/// chunks:
-///
-/// 1. forgotten rooms: their events, timeline, search and relation rows (`ForgottenRooms`);
-/// 2. pruning: old negative `event_fetch` rows, hierarchy pages of spaces no longer joined (`StoragePruning`), then
-///    the participants' rows kept by count beyond their share of the budget in force (PN's history records and
-///    suppressed rings, `EvictionParticipant.budgetTrimmed`);
-/// 3. interning residue: the `event_ref` rows of deleted events that a kept row named when they went, released once
-///    nothing names them any more (`InterningResidue`);
-/// 4. vacuum: `incremental_vacuum(2000)` while the freelist exceeds 10% of the file;
-/// 5. maintenance: one step of each participant (FabricSearch's FTS `merge`);
-/// 6. checkpoint: `wal_checkpoint(TRUNCATE)` on a separate connection that never waits (`compute`), then the run's
-///    record: the commit it finished at and `checkpointDeferred` when a reader held the log.
+/// Work proceeds in bounded chunks. A Forget clears the room's history first. Pruning then clears
+/// stale negative lookups, abandoned space pages, and excess notification records. The job reclaims
+/// unused event identifiers, vacuums free pages, merges the search index once and attempts a
+/// nonblocking WAL checkpoint on a separate connection.
 ///
 /// Where a run stands lives in memory only: every phase re-reads what is left from the store, so a run cut short by a
 /// crash or a handover simply starts again when the trigger next fires, and the trigger still fires because the
@@ -32,8 +18,7 @@ internal import Synchronization
 /// the whole chunk or none of it (`compaction.chunk` crash point).
 ///
 /// ```swift
-/// try jobs.register(CompactionJob(account: me, participants: participants, clock: homeserverClock, policy: .standard,
-///                                 checkpointer: WALCheckpointer(store: location, profile: profile)))
+/// try jobs.register(CompactionJob(services: services, policy: .standard, checkpointer: wal))
 /// ```
 package struct CompactionJob: DeferredJob {
     /// `compaction`.
@@ -43,12 +28,8 @@ package struct CompactionJob: DeferredJob {
     /// Level 5.
     package static let priority = JobPriority.low
 
-    /// The account, whose read position bounds eviction.
-    private let account: UserId
-    /// The targets whose rows follow evicted and forgotten events.
-    private let participants: [any EvictionParticipant]
-    /// The homeserver's clock, against which room openings are compared.
-    private let clock: any HomeserverClock
+    /// Cross-module operations ordered by the runtime.
+    private let services: any CompactionServices
     /// The rules.
     private let policy: CompactionPolicy
     /// Runs the WAL checkpoint.
@@ -56,14 +37,9 @@ package struct CompactionJob: DeferredJob {
     /// Where the current run stands.
     private let run: CompactionRunBox
 
-    /// A job for `account`'s store.
-    package init(
-        account: UserId, participants: [any EvictionParticipant], clock: any HomeserverClock, policy: CompactionPolicy,
-        checkpointer: any CompactionCheckpointer
-    ) {
-        self.account = account
-        self.participants = participants
-        self.clock = clock
+    /// A job bound to the current account store.
+    package init(services: any CompactionServices, policy: CompactionPolicy, checkpointer: any CompactionCheckpointer) {
+        self.services = services
         self.policy = policy
         self.checkpointer = checkpointer
         run = CompactionRunBox()
@@ -154,7 +130,7 @@ package struct CompactionJob: DeferredJob {
     private func perform(_ phase: CompactionPhase, progress: inout RunProgress, in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
         switch phase {
         case .forgottenRooms:
-            return try ForgottenRooms.deleteChunk(rows: policy.rowsPerChunk, participants: participants, scan: &progress.forgotten, in: &txn)
+            return try ForgottenRooms.deleteChunk(rows: policy.rowsPerChunk, services: services, scan: &progress.forgotten, in: &txn)
         case .pruning:
             let pruned = try StoragePruning.pruneChunk(commit: try txn.storeMeta().commitSeq.value, policy: policy, in: &txn)
             guard case .finished = pruned else {
@@ -163,7 +139,7 @@ package struct CompactionJob: DeferredJob {
             return try budgetTrimChunk(in: &txn)
         case .interningResidue:
             return try InterningResidue.releaseChunk(
-                limit: policy.rowsPerChunk, after: &progress.residueCursor, participants: participants, in: &txn)
+                limit: policy.rowsPerChunk, after: &progress.residueCursor, services: services, in: &txn)
         case .vacuum:
             let before = try StoreSpace.measure(in: txn)
             guard before.needsVacuum else {
@@ -180,29 +156,17 @@ package struct CompactionJob: DeferredJob {
                 return .finished
             }
             progress.maintained = true
-            var worked = false
-            for participant in participants where try participant.maintenanceStep(in: &txn) == .worked {
-                worked = true
-            }
-            return worked ? .worked(1) : .finished
+            return try services.mergeSearchIndex(in: &txn) ? .worked(1) : .finished
         case .checkpoint:
             return .finished
         }
     }
 
-    /// One chunk of the participants' trim to the budget in force, the chunk's row bound shared among them; finished
-    /// once none deletes anything.
+    /// Only notification history is subject to a storage budget.
     private func budgetTrimChunk(in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
         let budget = budget(of: try CompactionRecord.read(in: txn))
-        var deleted = 0
-        for participant in participants {
-            let left = policy.rowsPerChunk &- deleted
-            guard left > 0 else {
-                break
-            }
-            deleted &+= min(max(try participant.budgetTrimmed(BudgetTrimChunk(budget: budget, limit: left), in: &txn), 0), left)
-        }
-        return deleted > 0 ? .worked(deleted) : .finished
+        let deleted = try services.trimHistory(budget: budget, limit: policy.rowsPerChunk, in: &txn)
+        return deleted > 0 ? .worked(min(deleted, policy.rowsPerChunk)) : .finished
     }
 
     /// Reaches `compaction.chunk(k)` at the end of the `k`-th chunk, before its commit: an armed `fail` rule throws, so
@@ -242,7 +206,7 @@ enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
     case interningResidue
     /// Free pages.
     case vacuum
-    /// Participants' maintenance.
+    /// Search index maintenance.
     case maintenance
     /// The WAL checkpoint and the record.
     case checkpoint

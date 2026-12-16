@@ -7,7 +7,7 @@ internal import os
 
 /// Decryption of room events (EI 1.20): pre-decryption against a reader snapshot, decryption inside the batch
 /// transaction, the replay guard, the undecryptable index, late keys and the removal of plaintext with redacted
-/// and evicted events.
+/// and forgotten events.
 ///
 /// Megolm inbound state is immutable between merges, so pre-decryption needs no writer: DC's prepare stage runs
 /// `preDecrypt` per room concurrently, and `CryptoIngest.decryptRoomEvents` reuses each result whose session row
@@ -98,21 +98,6 @@ package struct DecryptionService: Sendable {
         try UndecryptableStore.delete(event, effect: effect, in: &txn)
     }
 
-    /// DC's eviction chunk (DC 16, EI 1.20): deletes the evicted events' decryption rows and their index uses,
-    /// never their undecryptable rows (undecryptable events are never evicted). The timeline marks of the
-    /// eviction are DC's; these deletions are bookkeeping.
-    package func eventsEvicted(_ events: [EventNid], in txn: inout WriteTransaction) throws(StoreFailure) {
-        for event in events {
-            for use in try DecryptedEventStore.indexUse(of: event, in: txn) {
-                guard let session = try? FabricCore.MegolmSessionId(use.session) else {
-                    continue
-                }
-                try ReplayGuard.release(session: session, index: use.index, in: &txn)
-            }
-            try DecryptedEventStore.delete(event, effect: .bookkeeping, in: &txn)
-        }
-    }
-
     /// Decrypts events a fetch placed or stored (a `/messages` page, a `/context` island, a fetch by ID) inside the
     /// fetch's transaction, as step 5 decrypts a sync batch's (DC 7.4, 8.8; DC 16 "a re-paginated page re-decrypts
     /// locally"): the room's stored inbound sessions decrypt them without any request, an event already decrypted is
@@ -129,11 +114,18 @@ package struct DecryptionService: Sendable {
         }
     }
 
-    /// DC's forgotten-room chunk (DC 16 "Forgotten rooms"): deletes the events' decryption rows and index uses, as
-    /// eviction does, and their undecryptable rows too, because a forgotten room's history goes whole and no later page
-    /// brings it back. The room's sessions stay (EI never deletes inbound sessions).
+    /// Forget clears decryption results and index uses before deleting undecryptable rows.
+    /// Inbound sessions stay available for any other event that uses the same key (EI 1.20).
     package func eventsForgotten(_ events: [EventNid], in txn: inout WriteTransaction) throws(StoreFailure) {
-        try eventsEvicted(events, in: &txn)
+        for event in events {
+            for use in try DecryptedEventStore.indexUse(of: event, in: txn) {
+                guard let session = try? FabricCore.MegolmSessionId(use.session) else {
+                    continue
+                }
+                try ReplayGuard.release(session: session, index: use.index, in: &txn)
+            }
+            try DecryptedEventStore.delete(event, effect: .bookkeeping, in: &txn)
+        }
         for event in events {
             try UndecryptableStore.delete(event, effect: .bookkeeping, in: &txn)
         }

@@ -5,10 +5,10 @@ package import FabricStore
 /// the store grew (owner 2026-11-23): there is no eviction, so no room or event count is part of the policy.
 ///
 /// Production uses `standard`; tests lower the numbers. The budget is only the basis of notification history's share
-/// (`EvictionParticipant.budgetTrimmed`); a policy may replace it (`BudgetSource.fixed`) for tests.
+/// (`CompactionServices.trimHistory`); a policy may replace it (`BudgetSource.fixed`) for tests.
 ///
 /// ```swift
-/// let job = CompactionJob(account: me, participants: participants, clock: clock, policy: .standard, checkpointer: wal)
+/// let job = CompactionJob(services: services, policy: .standard, checkpointer: wal)
 /// ```
 package struct CompactionPolicy: Sendable, Equatable {
     /// Where the budget comes from.
@@ -83,7 +83,7 @@ package struct StorageSettings: Sendable, Equatable {
     /// The old encrypted-history choice, kept as stored and ignored.
     package let encryptedHistory: EncryptedHistoryRetention
 
-    /// 4 GB, encrypted history evictable (attack R1-P13).
+    /// The original 4 GB setting and legacy flag. Neither limits message retention.
     package static let defaults = StorageSettings(budget: .defaultBudget, encryptedHistory: .evictable)
 
     /// Settings from their parts; a zero budget is raised to one byte, which the table's `CHECK` requires.

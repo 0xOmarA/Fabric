@@ -8,7 +8,7 @@ internal import FabricStore
 /// (re-delivery, `/context`, re-decryption) has the same digest and is not a replay; a different event with the
 /// same (session, index) is `duplicateIndex`. An edit has its own index, so it never collides with its original
 /// (element-web#12855, matrix-ios-sdk#1408). The table holds no `event_nid`, so it never pins an `event_ref` row
-/// (DC 16, attack R2-PERFORMANCE-07); its rows leave with evicted events (`DecryptionService.eventsEvicted`), so
+/// (DC 16, attack R2-PERFORMANCE-07); its rows leave with forgotten events (`DecryptionService.eventsForgotten`), so
 /// replay detection covers retained events only. A digest collision (2^-64 per pair) can only make a replay look
 /// like a re-delivery, never the reverse.
 ///
@@ -32,7 +32,7 @@ enum ReplayGuard {
         return recorded == digest ? .claimed : .usedByAnotherEvent
     }
 
-    /// Releases the use of `index` of the session named `session` (an evicted event).
+    /// Releases the use of `index` of the session named `session` when its event is forgotten.
     static func release(session: FabricCore.MegolmSessionId, index: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(IndexUseDelete.one, Parameters(session.rawValue, index), effect: .bookkeeping)
     }
