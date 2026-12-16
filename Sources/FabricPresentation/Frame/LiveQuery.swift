@@ -136,11 +136,19 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         }
     }
 
-    /// Keep a displayed snapshot only when there isn't a newer read or result on
-    /// its way. openPrepared drains any commits that raced with putting it aside.
-    func holdCurrentOutput() -> Bool {
+    /// Whether the last application was in this generation with no new read or result pending.
+    private var settled: Bool {
         guard case .satisfied = demand, case .idle = running, case .empty = ready,
             case .version(let current, _) = applied, current == generation else { return false }
+        return true
+    }
+
+    /// A commit can already be queued before the listener requests its read.
+    var hasCurrentOutput: Bool { settled && !subscription.hasPendingRecords }
+
+    /// openPrepared drains any commits that raced with putting the current snapshot aside.
+    func holdCurrentOutput() -> Bool {
+        guard settled else { return false }
         holdUpdates()
         return true
     }

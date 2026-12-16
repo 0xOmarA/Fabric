@@ -102,13 +102,20 @@ struct CatchUpRoomListTests {
         // Act
         let page = await model.prepareFilter(.all)
         let expected = Set(rooms + [joined])
+        let before = model.filter
+        let displayed = model.setFilter(.all)
+        let current = model.hasCurrentPage
+        let duringHandoff = try RoomId("!during-handoff:example.org")
+        try await store.join(duringHandoff, name: "Between frames")
 
         // Assert
         #expect(Set(page?.items.map(\.id) ?? []) == expected)
-        #expect(model.filter == .people)
-        #expect(model.setFilter(.all))
-        #expect(model.hasCurrentPage)
+        #expect(before == .people)
+        #expect(displayed && current)
+        #expect(!model.hasCurrentPage)
         #expect(Set(model.content.items.map(\.id)) == expected)
+        await frames.run { model.hasCurrentPage }
+        #expect(Set(model.content.items.map(\.id)) == expected.union([duringHandoff]))
         await store.release()
     }
 

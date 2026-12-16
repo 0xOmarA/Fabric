@@ -44,16 +44,17 @@ package actor AccountFeedRelay {
     private let sealing: AccountSealingKey
     /// The clocks of the watcher's safety net and the activity its loops are counted in.
     private let time: TimeSource
-    /// The store version the UI feed carried last.
-    package private(set) var position: FeedPosition
-    /// Records republished from owners (tests and diagnostics).
-    package private(set) var relayed = 0
+    /// The version read before the window subscribed to changes.
+    private let opened: FeedPosition
+    /// The store version the UI feed carried last, including commits from the cross-process watcher.
+    package var position: FeedPosition {
+        guard let latest = feed.latestPublished else { return opened }
+        if case .seen(let start) = opened, start > latest { return opened }
+        return .seen(latest)
+    }
     /// Coarse records published at switches (tests and diagnostics).
     package private(set) var catchUps = 0
-    /// Cross-process watchers started (tests and diagnostics).
-    package private(set) var watchersStarted = 0
-    /// Notified each time a cross-process watcher starts, after `watchersStarted` counted it: a test waits on it
-    /// (`watcherStarts.wait(since: 0)`) instead of polling the count.
+    /// Notified each time a cross-process watcher starts.
     package nonisolated let watcherStarts = WakeSignal()
 
     /// A relay of `account` into `feed`, whose models have read the store at `position`.
@@ -68,7 +69,7 @@ package actor AccountFeedRelay {
         self.signals = signals
         self.sealing = sealing
         self.time = time
-        self.position = position
+        opened = position
     }
 
     /// Follows the account's ownership and its sealing key until the calling task is cancelled.
@@ -102,26 +103,15 @@ package actor AccountFeedRelay {
 
     /// Republishes the owner's records until this process stops owning.
     private func relayOwner(_ owner: OwnerFeed, until changes: TrackedStream<OwnershipChange>) async {
-        let subscription = owner.feed.subscribeToEveryCommit()
-        await catchUp()
-        let account = account
-        let generation = owner.generation
-        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
-            group.addTask("feedRelay.owner") {
-                for await _ in subscription.wakeups {
-                    await self.republish(subscription.drain())
-                }
+        // Capture the baseline before attaching. A later precise record must not hide a missed
+        // commit from the gap between owners, even if it arrives during the catch-up read.
+        let baseline = position
+        await owner.feed.forwarding(to: feed) {
+            await catchUp(from: baseline)
+            for await change in changes where change.account == account {
+                if case .owning(let current) = change.state, current == owner.generation { continue }
+                return
             }
-            group.addTask("feedRelay.ownerChanges") {
-                for await change in changes where change.account == account {
-                    if case .owning(let current) = change.state, current == generation {
-                        continue
-                    }
-                    return
-                }
-            }
-            await group.next()
-            group.cancelAll()
         }
     }
 
@@ -132,23 +122,15 @@ package actor AccountFeedRelay {
     /// is published.
     private func watch(until changes: TrackedStream<OwnershipChange>) async {
         let wakeups = PresubscribedSignals(signals)
-        await catchUp()
+        await catchUp(from: position)
         guard case .seen(let baseline) = position else {
             await waitForOwnership(changes)
             return
         }
-        let watched = ChangeFeed(census: feed.census)
-        let subscription = watched.subscribeToEveryCommit()
-        let watcher = CrossProcessCommitWatcher(readers: readers, feed: watched, signals: wakeups, account: account, time: time, baseline: baseline)
-        watchersStarted += 1
+        let watcher = CrossProcessCommitWatcher(readers: readers, feed: feed, signals: wakeups, account: account, time: time, baseline: baseline)
         watcherStarts.notify()
         await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
             group.addTask("feedRelay.watcher") { await watcher.run() }
-            group.addTask("feedRelay.watched") {
-                for await _ in subscription.wakeups {
-                    await self.republish(subscription.drain())
-                }
-            }
             group.addTask("feedRelay.untilOwned") { await self.waitForOwnership(changes) }
             await group.next()
             group.cancelAll()
@@ -167,47 +149,16 @@ package actor AccountFeedRelay {
         }
     }
 
-    /// Publishes one coarse record when the store moved past the feed's position.
-    private func catchUp() async {
-        guard let now = await currentVersion() else {
-            return
-        }
-        if case .seen(let seen) = position, seen == now {
-            return
-        }
-        publishCoarse(at: now)
-    }
-
-    /// Publishes one coarse record at the store's current version, so every model reads again.
+    /// The sealing key becoming available invalidates even a snapshot at the current version.
     private func refreshAll() async {
-        guard let now = await currentVersion() else {
-            return
-        }
-        publishCoarse(at: now)
+        await catchUp(from: .unread)
     }
 
-    /// Publishes a coarse record of `version` and moves the position to it.
-    private func publishCoarse(at version: StoreVersion) {
-        feed.publish(CommitRecord(commitSeq: version.commitSeq, generation: version.generation, origin: .otherProcess, changes: .everything))
-        advance(to: version)
+    /// Publish every scope if the window may have missed a commit before it began listening.
+    private func catchUp(from baseline: FeedPosition) async {
+        guard let now = await currentVersion(), baseline != .seen(now) else { return }
+        feed.publish(CommitRecord(commitSeq: now.commitSeq, generation: now.generation, origin: .otherProcess, changes: .everything))
         catchUps += 1
-    }
-
-    /// Republishes `records` (an owner's, or the watcher's) to the UI feed and moves the position past them.
-    private func republish(_ records: [CommitRecord]) {
-        for record in records {
-            feed.publish(record)
-            advance(to: record.version)
-        }
-        relayed += records.count
-    }
-
-    /// Moves the position to `version` unless it already carries a later one.
-    private func advance(to version: StoreVersion) {
-        if case .seen(let seen) = position, version <= seen {
-            return
-        }
-        position = .seen(version)
     }
 
     /// The store's version as the UI's readers see it now, absent when the store cannot be read.

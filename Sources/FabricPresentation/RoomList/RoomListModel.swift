@@ -40,6 +40,8 @@ package final class RoomListModel: Observable {
     private var openingsRead: [RoomId: OpeningRead] = [:]
     /// The query parameters that produced the loaded page.
     private var loadedParameters: RoomListParameters?
+    /// A selected prefetch can be newer than the live query. Its own latch covers the handoff.
+    private var selectedPageChanges: CommitLatch?
     /// Keep one snapshot per recent scope, replacing it as the viewport loads more rows.
     private var recentPages = RecencyStore<RoomListFilter, (parameters: RoomListParameters, page: LoadedRoomList)>(capacity: 6)
     private var preparedPage: (RoomListParameters, LoadedRoomList, CommitLatch)?
@@ -157,9 +159,11 @@ package final class RoomListModel: Observable {
         return room
     }
 
-    /// Whether the displayed page has been read for the current filter since it was chosen.
+    /// A cached badge can decide a room's opening position only after all pending changes have been applied.
     package var hasCurrentPage: Bool {
-        loadedParameters?.filter == filter
+        guard case .loaded = storedContent, loadedParameters?.filter == filter else { return false }
+        if let selectedPageChanges { return !selectedPageChanges.isSet }
+        return query.hasCurrentOutput
     }
 
     /// The query's counts (tests and diagnostics).
@@ -184,10 +188,12 @@ package final class RoomListModel: Observable {
         let (next, cached) = destination(filter)
         var hasPage = false
         registrar.withMutation(of: self, keyPath: \.filter) {
+            selectedPageChanges = nil
             if let (parameters, page, dirty) = preparedPage, parameters == next {
                 registrar.withMutation(of: self, keyPath: \.content) {
                     storedContent = .loaded(page)
                     loadedParameters = dirty.isSet ? nil : next
+                    selectedPageChanges = dirty
                 }
                 hasPage = true
                 preparedPage = nil
@@ -271,6 +277,7 @@ package final class RoomListModel: Observable {
             }
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
+            selectedPageChanges = nil
             if case .output(let output, let version) = application {
                 if !openingsRead.isEmpty {
                     for item in output.items {

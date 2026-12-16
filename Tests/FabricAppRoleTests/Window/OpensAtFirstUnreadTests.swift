@@ -98,11 +98,17 @@ struct OpensAtFirstUnreadTests {
     }
 
     /// The store can have unread messages while the sidebar still shows its previous page.
-    @Test func openingReadsTheUnreadAnchorBeforeTheSidebarRefreshes() async throws {
+    @Test(arguments: [false, true])
+    func openingReadsTheUnreadAnchorBeforeTheSidebarRefreshes(previouslyShown: Bool) async throws {
         // Arrange
         let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "where I stopped", at: 1_700_000_100_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read])
         await open.waitUntilOwned()
+        if previouslyShown {
+            let lastRead = TimelineRowID.item(.event(try EventId("$read:fabric.test")))
+            open.session.show(Self.room, anchor: .liveEnd, thread: .main)
+            await open.scene.settle { open.window.timeline.displayed.contains { $0.id == lastRead } }
+        }
         open.session.open(Self.other, origin: .keyboard)
         await open.scene.settle { open.session.shownRoom == Self.other }
         _ = await open.scene.rest()

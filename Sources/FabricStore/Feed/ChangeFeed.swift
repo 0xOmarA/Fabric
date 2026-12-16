@@ -39,6 +39,26 @@ package final class ChangeFeed: Sendable {
     package func publish(_ record: CommitRecord) {
         let interested = mailboxes.withLock { $0.byNumber.values.filter { $0.wants(record) } }
         interested.forEach { $0.deliver(record) }
+        mailboxes.withLock { state in
+            if let latest = state.latest, latest >= record.version { return }
+            state.latest = record.version
+        }
+    }
+
+    /// The newest version delivered, including records received directly from a local writer.
+    package var latestPublished: StoreVersion? {
+        mailboxes.withLock { $0.latest }
+    }
+
+    /// While this process owns the store, deliver to the window's feed in the same turn as the
+    /// writer's subscribers. In particular its snapshot latches must be set before the write returns.
+    package func forwarding(
+        to window: ChangeFeed, isolation: isolated (any Actor)? = #isolation, _ body: () async -> Void
+    ) async {
+        guard window !== self else { return await body() }
+        let number = register(window)
+        defer { unsubscribe(number) }
+        await body()
     }
 
     /// Registers a subscriber; it owns the returned subscription and cancels it in deinit.
@@ -136,6 +156,13 @@ package final class ChangeFeed: Sendable {
     }
 }
 
+/// A window feed can receive the writer's records directly. It retains no queue of its own.
+extension ChangeFeed: FeedSink {
+    fileprivate func wants(_ record: CommitRecord) -> Bool { true }
+    fileprivate func deliver(_ record: CommitRecord) { publish(record) }
+    fileprivate var heldRecords: Int { 0 }
+}
+
 /// One subscriber's coalescing mailbox (backbone 2.5).
 package final class ChangeSubscription: Sendable {
     /// At most one buffered wakeup; waiting for one is a tracked wait (backbone 3.7).
@@ -159,6 +186,9 @@ package final class ChangeSubscription: Sendable {
     package func drain() -> [CommitRecord] {
         mailbox.drain()
     }
+
+    /// A commit may already be queued before the task that handles its wakeup runs.
+    package var hasPendingRecords: Bool { mailbox.heldRecords != 0 }
 
     /// While a view is hidden, remember just the first commit that invalidates it without
     /// waking a listener. Pass nil before draining on return to resume ordinary delivery.
@@ -224,7 +254,7 @@ package final class CommitLatch: Sendable {
     }
 }
 
-/// What the feed hands commit records to: a subscription's mailbox or a latch.
+/// One recipient of a commit record.
 private protocol FeedSink: AnyObject, Sendable {
     /// Whether it wants the record.
     func wants(_ record: CommitRecord) -> Bool
@@ -236,6 +266,8 @@ private protocol FeedSink: AnyObject, Sendable {
 
 /// The feed's registry of mailboxes and latches.
 private struct FeedMailboxes: Sendable {
+    /// High-water mark of completed deliveries.
+    var latest: StoreVersion?
     /// The last number handed out.
     var next = 0
     /// Live mailboxes and latches.

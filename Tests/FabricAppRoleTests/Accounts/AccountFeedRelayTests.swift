@@ -28,30 +28,49 @@ struct AccountFeedRelayTests {
         // Arrange
         let rig = try await RelayRig.make()
         let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(rig.store, as: .app, wait: .immediate)
-        let ownerFeed = ChangeFeed()
+        let measure = CensusMeasure.live(CensusName("feed.subscribers"))
+        let census = rig.feed.census
+        let baseline = census.snapshot()[measure]
+        let ownerFeed = ChangeFeed(census: census)
         let generation = lease.generation
         let writer = try FencedWriter(store: rig.store, lease: lease, registry: .empty, sealing: rig.sealing, feed: ownerFeed)
         rig.ownership.own(OwnerFeed(feed: ownerFeed, generation: generation))
         let relay = rig.relay(position: await FeedPosition.current(of: rig.readers))
         let running = rig.start(relay)
+        await rig.scene.settle { ownerFeed.subscriberCount == 1 }
+        let owning = census.snapshot()[measure]
         let owned = try await writer.write(.commandImport(TraceID.random()), context: AppScene.context) { _ throws(StoreFailure) in }
         _ = await rig.waitForRecord(at: owned.record.version)
 
         // Act
+        let stale = rig.feed.latch { $0 == owned.record }
+        ownerFeed.publish(owned.record)
+        let invalidated = stale.isSet
+        let forwarded = rig.ui.drain()
+        stale.cancel()
         await writer.release()
         try await rig.scene.writeAsOwner(of: rig.account, projections: false) { _ throws(StoreFailure) in }
         rig.signals.post(.storeCommitted(rig.account))
         let agentVersion = await FeedPosition.current(of: rig.readers)
         rig.ownership.handOver(rig.account)
         await rig.untilWatcherStarted(relay)
+        let watching = census.snapshot()[measure]
+        ownerFeed.publish(owned.record)
         let carried = rig.ui.drain().map { FeedPosition.seen($0.version) }
         let position = await relay.position
         running.cancel()
         await running.value
 
         // Assert
+        #expect(invalidated)
+        #expect(forwarded == [owned.record])
+        #expect(!carried.contains(.seen(owned.record.version)))
         #expect(carried.contains(agentVersion))
         #expect(position == agentVersion)
+        #expect(baseline == 1)
+        #expect(owning == baseline + 1)
+        #expect(watching == baseline)
+        #expect(census.snapshot()[measure] == baseline)
     }
 
     /// The agent commits after the surface read the store's version for the window's models and before the relay
