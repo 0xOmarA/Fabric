@@ -153,11 +153,6 @@ struct FirstClickNeverSendsTests {
         browser.view.frame = CGRect(x: 0, y: 0, width: 820, height: 640)
         await model.settled()
         let browserWindow = Self.window(browser, CGSize(width: 820, height: 640))
-        let room = JoinSheetRoom(id: "!knock:example.org", name: "Knock Club", address: "#knock:example.org", memberCount: 38)
-        let joining = JoinSheetController(room: room, asking: false) { _ in }
-        let joinWindow = Self.window(joining, CGSize(width: 440, height: 240))
-        let asking = JoinSheetController(room: room, asking: true) { _ in }
-        let askWindow = Self.window(asking, CGSize(width: 440, height: 320))
         let request = AskToJoinPopoverController { _ in }
         let requestWindow = Self.window(request, CGSize(width: 320, height: 160))
         let titled = { (title: String, root: NSView) in Self.views(of: FormButton.self, in: root).filter { $0.title == title && !$0.isHiddenOrHasHiddenAncestor } }
@@ -165,22 +160,20 @@ struct FirstClickNeverSendsTests {
         let rowAsk = try #require(titled(FormsCopy.askToJoin, browser.view).first)
         let joinAll = try #require(titled(FormsCopy.joinAll, browser.view).first)
         let loadMore = try #require(titled(FormsCopy.loadMore, browser.view).first)
-        let sheetJoin = try #require(titled(FormsCopy.join, joining.view).first)
-        let sheetAsk = try #require(titled(FormsCopy.askToJoin, asking.view).first)
-        let cancel = try #require(titled(FormsCopy.cancel, joining.view).first)
         let send = try #require(request.sendButton)
 
         // Act
         let refusing = [
             Self.answer("a row's Join", rowJoin), Self.answer("a row's Ask to Join", rowAsk), Self.answer("Join All", joinAll),
-            Self.answer("the join sheet's Join", sheetJoin), Self.answer("the join sheet's Ask to Join", sheetAsk), Self.answer("Send Request", send),
+            Self.answer("Send Request", send),
         ]
-        let taking = [Self.answer("Load More", loadMore), Self.answer("Cancel", cancel)]
-        [browserWindow, joinWindow, askWindow, requestWindow].forEach { $0.close() }
+        let taking = Self.answer("Load More", loadMore)
+        browserWindow.close()
+        requestWindow.close()
 
         // Assert
         #expect(refusing.filter { !$0.refuses }.isEmpty, "\(refusing)")
-        #expect(taking.filter { !$0.takes }.isEmpty, "\(taking)")
+        #expect(taking.takes)
     }
 
     @Test func theLocationSheetsSendLocationDoesNotTakeTheFirstClickAndItsCancelDoes() throws {

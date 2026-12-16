@@ -531,25 +531,6 @@ struct RoomFormBehaviourTests {
         #expect(closed == ["directory", "directory", "space", "space"])
     }
 
-    /// The join sheet passes what was typed in its request field with Ask to Join, and nothing with Join (3.15.5).
-    @Test func joinSheetPassesItsMessage() throws {
-        // Arrange
-        let messages = Captured<String>()
-        let room = JoinSheetRoom(id: "!knock:example.org", name: "Knock Club", address: "#knock:example.org", memberCount: 38)
-        let asking = JoinSheetController(room: room, asking: true) { messages.append($0) }
-        let joining = JoinSheetController(room: room, asking: false) { messages.append($0) }
-        _ = NSWindow(contentViewController: asking)
-        _ = NSWindow(contentViewController: joining)
-
-        // Act
-        try #require(asking.messageBox).text = "Hi, I'm Sam"
-        Self.press(Self.views(of: FormButton.self, in: asking.view).first { $0.title == FormsCopy.askToJoin })
-        Self.press(Self.views(of: FormButton.self, in: joining.view).first { $0.title == FormsCopy.join })
-
-        // Assert
-        #expect(messages.values == ["Hi, I'm Sam", ""])
-    }
-
     /// A child of the space scenarios.
     nonisolated private static func child(_ name: String, joined: Bool) -> SpaceChild {
         SpaceChild(id: try! RoomId("!\(name):example.org"), name: UserText(name), topic: nil, memberCount: 3, isSpace: false, joined: joined)

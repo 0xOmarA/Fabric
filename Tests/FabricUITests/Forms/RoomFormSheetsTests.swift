@@ -439,20 +439,6 @@ struct RoomFormSheetsTests {
         #expect(!plainWords.contains(line))
     }
 
-    /// The join sheet's room card reads the address and member count, and is absent with neither (3.15.5).
-    @Test func joinSheetCardNeedsAnAddressOrACount() {
-        // Arrange
-        let both = JoinSheetRoom(id: "!a:example.org", name: "Climbing Club", address: "#climbing:example.org", memberCount: 1204)
-        let count = JoinSheetRoom(id: "!a:example.org", name: "Climbing Club", address: nil, memberCount: 1)
-        let neither = JoinSheetRoom(id: "!a:example.org", name: nil, address: nil, memberCount: nil)
-
-        // Act
-        let details = [both.detail, count.detail, neither.detail]
-
-        // Assert
-        #expect(details == ["#climbing:example.org \u{00B7} 1,204 members", "1 member", nil])
-    }
-
     /// The glyph follows the join rule (2.8): `number` for public and for a chunk without a rule, `lock` otherwise.
     @Test func directoryGlyphFollowsTheJoinRule() {
         // Arrange

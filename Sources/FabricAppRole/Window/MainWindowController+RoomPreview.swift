@@ -152,54 +152,27 @@ extension MainWindowController {
     private func askToJoinLinked(
         _ summary: RoomPreviewSummary, offer: RoomPreviewOffer, page: RoomPreviewPageController, on window: NSWindow, in session: AccountSession
     ) {
-        let name = UserText(RoomPreviewText.name(of: summary))
-        let card = Self.cardLine(of: summary)
-        switch offer {
-        case .join:
-            statistics.joinLinkSheets += 1
-            let question = Confirmation(
-                message: L10n.joinLinkTitle(room: name), detail: joinDetail(lines: [card].compactMap(\.self), of: session, asking: false),
-                confirmTitle: L10n.joinLinkJoin())
+        guard offer == .join || offer == .askToJoin else { return }
+        statistics.joinLinkSheets += 1
+        let question = AppCopy.previewQuestion(summary, asking: offer == .askToJoin, account: joiningAccount(in: session))
+        if offer == .join {
             session.ui.confirm(question, on: window) { [weak self, weak page] answer in
                 guard case .confirmed = answer, let page, self?.roomPreviewPage === page,
                       case .showing(let preview) = page.model.state else { return }
                 page.join?(preview)
             }
-        case .askToJoin:
-            statistics.joinLinkSheets += 1
-            let question = Confirmation(
-                message: L10n.knockLinkTitle(room: name),
-                detail: joinDetail(lines: [card].compactMap(\.self) + [L10n.knockLinkManagers()], of: session, asking: true),
-                confirmTitle: L10n.joinLinkAskToJoin())
+        } else {
             session.ui.askForText(question, placeholder: L10n.joinLinkMessagePlaceholder(), initial: "", on: window) { [weak self, weak page] answer in
                 guard case .confirmed(let message) = answer, let page, self?.roomPreviewPage === page,
                       case .showing(let preview) = page.model.state else { return }
                 page.askToJoin?(preview, message)
             }
-        case .caption, .nothing:
-            break
         }
     }
 
-    /// The room card's line of a link's question: the address and the member count when known.
-    private static func cardLine(of summary: RoomPreviewSummary) -> String? {
-        let count = summary.joinedMembers > 0 ? Int(clamping: summary.joinedMembers) : nil
-        return switch (summary.alias?.rawValue, count) {
-        case (let address?, let count?): L10n.joinLinkAddressAndCount(address: address, count: count)
-        case (let address?, nil): L10n.joinLinkAddress(address: address)
-        case (nil, let count?): L10n.joinLinkCount(count: count)
-        case (nil, nil): nil
-        }
-    }
-
-    /// The sentences under a join question: `lines`, then, with more than one account signed in on this Mac, the account
-    /// the join or request goes from.
-    func joinDetail(lines: [String], of session: AccountSession, asking: Bool = false) -> String {
-        guard signedInAccounts.count > 1 else {
-            return lines.joined(separator: "\n")
-        }
-        let user = session.surface.account.userId.rawValue
-        return (lines + [asking ? L10n.knockLinkAskingAs(user: user) : L10n.joinLinkJoiningAs(user: user)]).joined(separator: "\n")
+    /// Name the sending account in a join prompt when another account is also signed in.
+    func joiningAccount(in session: AccountSession) -> UserId? {
+        signedInAccounts.count > 1 ? session.surface.account.userId : nil
     }
 
     /// Joins the previewed `room` through `via` and shows it once the store records the join; a refusal is said, worded

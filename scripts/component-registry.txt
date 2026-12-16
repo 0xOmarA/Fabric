@@ -742,7 +742,6 @@ HairlineView legacy
 InviteResultRow legacy
 InviteSheetController legacy
 JoinAllQuestionCard legacy
-JoinSheetController legacy
 KeyFocusRingView legacy
 LinkButton legacy
 NewTagSheet legacy

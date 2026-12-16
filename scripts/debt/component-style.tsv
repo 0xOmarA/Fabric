@@ -81,10 +81,6 @@ Sources/FabricUI/Forms/Rooms/InviteSheet.swift	2	size:11
 Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	size:16
 Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	size:18
 Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	spacing:4
-Sources/FabricUI/Forms/Rooms/JoinSheet.swift	1	radius:12
-Sources/FabricUI/Forms/Rooms/JoinSheet.swift	1	size:15
-Sources/FabricUI/Forms/Rooms/JoinSheet.swift	1	spacing:2
-Sources/FabricUI/Forms/Rooms/JoinSheet.swift	1	width:440
 Sources/FabricUI/Forms/Rooms/PolicyServerSheet.swift	1	size:12
 Sources/FabricUI/Forms/Rooms/PolicyServerSheet.swift	1	spacing:6
 Sources/FabricUI/Forms/Rooms/PolicyServerSheet.swift	1	width:420

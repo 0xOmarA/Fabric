@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricProtocol
 import FabricSearch
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -353,38 +354,45 @@ struct FormsRenders {
         }
     }
 
-    /// A link's join sheets (3.15.5, `joinSheetQuotesTheRoom`): the Join sheet quotes the room in its card, the Ask to
-    /// join sheet adds the account, its sentence and the request field, and a room with neither address nor member
-    /// count has no card; light and dark.
-    @Test func joinSheetQuotesTheRoom() async throws {
+    /// The same preview question as the window. A room without a name or alias must identify its server.
+    @Test func joinSheetQuotesTheRoom() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "forms")
-        let climbing = JoinSheetRoom(id: "!climbing:example.org", name: "Climbing Club", address: "#climbing:example.org", memberCount: 212)
-        let knock = JoinSheetRoom(id: "!knock:example.org", name: "Knock Club", address: "#knock:example.org", memberCount: 38, account: "@noor:example.org")
-        let bare = JoinSheetRoom(id: "!bare:example.org", name: nil, address: nil, memberCount: nil)
-        let bareElsewhere = JoinSheetRoom(id: "!bare:matrix.example.net", name: nil, address: nil, memberCount: nil)
-        let cases: [(String, JoinSheetRoom, Bool, [String], [String])] = [
-            ("join-sheet", climbing, false, ["Join \u{201C}Climbing Club\u{201D}?", "Climbing Club", "212 members", "Cancel", "Join"], []),
-            ("ask-sheet", knock, true, ["Ask to join", "Knock Club", "38 members", "You're asking as @noor:example.org", "Add a message (optional)", "Ask to Join"], []),
-            ("join-sheet-no-card", bare, false, ["Join \u{201C}Unnamed conversation\u{201D}?", "Cancel", "!bare:example.org"], ["members", "!bare:matrix.example.net"]),
-            ("join-sheet-other-server", bareElsewhere, false, ["Join \u{201C}Unnamed conversation\u{201D}?", "Cancel", "!bare:matrix.example.net"], ["members", "!bare:example.org"]),
+        func room(_ id: String, _ name: String? = nil, _ address: String? = nil, _ count: Int64 = 0) throws -> RoomPreviewSummary {
+            RoomPreviewSummary(
+                id: try RoomId(id), name: name.map { UserText($0) }, topic: nil, alias: try address.map { try RoomAlias($0) }, joinedMembers: count,
+                worldReadable: false, guestsCanJoin: false, avatar: nil, joinRule: nil, allowedRooms: [], roomType: nil, roomVersion: nil, membership: nil)
+        }
+        let cases: [(String, RoomPreviewSummary, Bool, [String], [String])] = [
+            ("join-sheet", try room("!climbing:example.org", "Climbing Club", "#climbing:example.org", 212), false,
+                ["Join Climbing Club", "#climbing:example.org", "212 people"], ["joining as"]),
+            ("ask-sheet", try room("!knock:example.org", "Knock Club", "#knock:example.org", 38), true,
+                ["Ask to join Knock Club", "38 people", "You're asking as @noor:example.org", "Add a message (optional)"], ["joining as"]),
+            ("join-sheet-no-card", try room("!bare:example.org"), false, ["Join !bare:example.org"], ["people", "person", "!bare:matrix.example.net"]),
+            ("join-sheet-other-server", try room("!bare:matrix.example.net", nil, nil, 1), false, ["Join !bare:matrix.example.net", "1 person"], ["!bare:example.org"]),
         ]
-        var outputs: [(RenderOutput, [String], [String])] = []
+        var outputs: [(RenderOutput, String, [String], [String])] = []
 
         // Act
         for appearance in RenderSet.a.appearances {
-            for (state, room, asking, words, absent) in cases {
-                let sheet = JoinSheetController(room: room, asking: asking) { _ in }
+            for (state, summary, asking, words, absent) in cases {
+                let question = AppCopy.previewQuestion(summary, asking: asking, account: asking ? try UserId("@noor:example.org") : nil)
+                let sheet = asking
+                    ? SheetPrompts.textSheet(asking: question, placeholder: L10n.joinLinkMessagePlaceholder()).sheet
+                    : SheetPrompts.sheet(asking: question)
                 let window = FormsRenderFixtures.sheetWindow(sheet)
+                window.setContentSize(sheet.view.fittingSize)
                 let key = try RenderKey(surface: "s15", state: state, appearance: appearance)
-                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words, absent))
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), asking ? "Ask to Join" : "Join", words, absent))
+                window.close()
             }
         }
 
         // Assert
-        #expect(outputs.count == 8)
-        for (output, words, absent) in outputs {
-            #expect(output.sidecar.render.size.width == 440, "\(output.sidecar.render)")
+        for (output, confirm, words, absent) in outputs {
+            #expect(output.sidecar.render.size.width == Int(PromptSheet.width), "\(output.sidecar.render)")
+            #expect(!RenderedText.buttons(titled: confirm, in: output.sidecar).isEmpty)
+            #expect(!RenderedText.buttons(titled: AppCopy.cancel, in: output.sidecar).isEmpty)
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
                 #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")

@@ -406,22 +406,10 @@ nonisolated package enum FormsCopy {
 
     /// The encrypted intro line.
     package static let encryptedLine = "Messages here are end-to-end encrypted."
-    /// The Ask to join sheet's sentence.
-    package static let askSentence = "The people who manage it decide whether to let you in."
     /// The request field's placeholder.
     package static let requestPlaceholder = "Add a message (optional)"
     /// Ask to Join's popover button, which sends the request.
     package static let sendRequest = "Send Request"
-
-    /// The Join sheet's title.
-    package static func joinTitle(_ room: String?) -> String {
-        room.map { "Join \u{201C}\($0)\u{201D}?" } ?? "Join this conversation?"
-    }
-
-    /// The Ask to join sheet's title.
-    package static func askTitle(_ room: String?) -> String {
-        room.map { "Ask to join \u{201C}\($0)\u{201D}?" } ?? "Ask to join this conversation?"
-    }
 
     // MARK: Room settings (3.18)
 

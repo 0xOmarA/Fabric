@@ -799,7 +799,8 @@ extension MainWindowController {
             }
         let question = Confirmation(
             message: L10n.joinLinkTitle(room: listedName ?? UserText(address)),
-            detail: joinDetail(lines: AppCopy.outsideLines(address: address, origin: origin) + [AppCopy.joinDetail], of: session), confirmTitle: AppCopy.joinConfirm)
+            detail: AppCopy.joinDetail(lines: AppCopy.outsideLines(address: address, origin: origin) + [AppCopy.joinDetail], account: joiningAccount(in: session)),
+            confirmTitle: AppCopy.joinConfirm)
         let ui = session.ui
         let server = session.surface.account.userId.server.rawValue
         ui.confirm(question, on: window) { [weak self, weak ui] answer in

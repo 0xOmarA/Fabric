@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricComponents
+internal import FabricStrings
 package import FabricUI
 
 extension SheetPrompts {
@@ -76,18 +77,40 @@ extension SheetPrompts {
         textPrompt(question, placeholder: placeholder, initial: initial, on: window, validation: validation, answer: answer)
     }
 
+    /// A moderation reason is optional. A destructive answer always requires a deliberate click.
+    @discardableResult
+    package func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt {
+        let reason = L10n.moderationReasonPlaceholder()
+        return textPrompt(question, placeholder: reason, initial: "", on: window, label: reason, validation: nil, answer: answer)
+    }
+
     /// Presents the same field and footer with or without a validation rule.
     private func textPrompt(
-        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, label: String? = nil,
         validation: (@MainActor (String) -> String?)?, answer: @escaping @MainActor (ReasonAnswer) -> Void
     ) -> ShownPrompt {
         guard let window else {
             answer(.cancelled)
             return .gone
         }
+        let (sheet, field) = Self.textSheet(asking: question, placeholder: placeholder, initial: initial, label: label, validation: validation)
+        return begin(sheet, on: window) { response in
+            guard response == .alertFirstButtonReturn else {
+                answer(.cancelled)
+                return
+            }
+            answer(.confirmed(reason: field.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)))
+        }
+    }
+
+    /// A single input with the question's optional numeric stepper and inline validation.
+    package static func textSheet(
+        asking question: Confirmation, placeholder: String, initial: String = "", label: String? = nil,
+        validation: (@MainActor (String) -> String?)? = nil
+    ) -> (sheet: PromptSheet, field: FormTextBox) {
         let field = FormTextBox(placeholder: placeholder)
         field.text = initial
-        field.field.setAccessibilityLabel(question.message)
+        field.field.setAccessibilityLabel(label ?? question.message)
         let stepper = question.stepperRange.map { range in
             AppKitNumberStepper(label: question.message, range: range, value: field.text) { [weak field] value in
                 field?.text = value
@@ -104,15 +127,11 @@ extension SheetPrompts {
                 refresh?(value)
             }
         }
-        field.onReturn = { [weak sheet] in
-            sheet?.confirmButton?.performClick(nil)
-        }
-        return begin(sheet, on: window) { response in
-            guard response == .alertFirstButtonReturn else {
-                answer(.cancelled)
-                return
+        if !question.destructive {
+            field.onReturn = { [weak sheet] in
+                sheet?.confirmButton?.performClick(nil)
             }
-            answer(.confirmed(reason: field.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
+        return (sheet, field)
     }
 }

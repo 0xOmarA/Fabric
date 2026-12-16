@@ -2,6 +2,7 @@ package import FabricCallMedia
 package import FabricCore
 package import FabricMedia
 package import FabricPresentation
+package import FabricSync
 package import FabricVoIP
 internal import Foundation
 internal import FabricStrings
@@ -262,6 +263,33 @@ nonisolated package enum AppCopy {
     package static let joinDetail = "You'll see its messages, and its members see that you joined."
     /// The confirming button of joining a linked room.
     package static let joinConfirm = "Join"
+
+    /// Quote only details supplied by the room summary. A missing count or alias contributes no line.
+    package static func previewQuestion(_ summary: RoomPreviewSummary, asking: Bool, account: UserId?) -> Confirmation {
+        let name = UserText(RoomPreviewText.name(of: summary))
+        let count = summary.joinedMembers > 0 ? Int(clamping: summary.joinedMembers) : nil
+        var lines: [String] = []
+        switch (summary.alias?.rawValue, count) {
+        case (let address?, let count?): lines.append(L10n.joinLinkAddressAndCount(address: address, count: count))
+        case (let address?, nil): lines.append(L10n.joinLinkAddress(address: address))
+        case (nil, let count?): lines.append(L10n.joinLinkCount(count: count))
+        case (nil, nil): break
+        }
+        if asking { lines.append(L10n.knockLinkManagers()) }
+        return Confirmation(
+            message: asking ? L10n.knockLinkTitle(room: name) : L10n.joinLinkTitle(room: name),
+            detail: joinDetail(lines: lines, account: account, asking: asking),
+            confirmTitle: asking ? L10n.joinLinkAskToJoin() : L10n.joinLinkJoin())
+    }
+
+    /// Both the direct link and the preview name the account when the user has a choice.
+    static func joinDetail(lines: [String], account: UserId?, asking: Bool = false) -> String {
+        var lines = lines
+        if let account {
+            lines.append(asking ? L10n.knockLinkAskingAs(user: account.rawValue) : L10n.joinLinkJoiningAs(user: account.rawValue))
+        }
+        return lines.joined(separator: "\n")
+    }
     /// The standing bar's line for an invite (DESIGN C14).
     package static let invitedLine = "You're invited to this room."
     /// The standing bar's line in place of the message box while the account's store was written by a newer version of

@@ -93,6 +93,7 @@ struct JoinLinkCompositionTests {
         #expect(asked.map(\.message) == [L10n.joinLinkTitle(room: UserText("Elsewhere"))])
         #expect(asked.first?.detail.contains(L10n.joinLinkAddressAndCount(address: "#elsewhere:a.example", count: 4)) == true, "\(asked)")
         #expect(asked.first?.confirmTitle == L10n.joinLinkJoin())
+        #expect(asked.first?.reach == .others)
         #expect(joins == 0)
         #expect(stillPreviewing)
     }
@@ -134,6 +135,7 @@ struct JoinLinkCompositionTests {
         #expect(asked.map(\.message) == [L10n.knockLinkTitle(room: UserText("Elsewhere"))])
         #expect(asked.first?.detail.contains(L10n.knockLinkManagers()) == true)
         #expect(asked.first?.confirmTitle == L10n.joinLinkAskToJoin())
+        #expect(asked.first?.reach == .others)
         #expect(knocks.count == 1)
         #expect(reason == .string("I'm on the climbing team"))
         #expect(joins == 0)

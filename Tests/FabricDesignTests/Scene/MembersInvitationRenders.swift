@@ -66,12 +66,8 @@ struct MembersInvitationRenders {
         let question = MainWindowController.question(
             .kick, name: UserText("Ivo Invited"), room: UserText("Design review"), invitation: true,
             reasonLine: MainWindowController.reasonLine(nil))
-        let words = PromptQuestion(
-            title: question.message, detail: question.detail, confirm: question.confirmTitle,
-            cancel: question.cancelTitle ?? L10n.moderationKeepInvitation(), destructive: question.destructive,
-            defaultButton: question.defaultButton, reach: question.reach, fieldLine: question.fieldLine)
-        let sheet = PromptSheet(question: words, field: FormTextBox(placeholder: L10n.moderationReasonPlaceholder()))
-        _ = sheet.view
+        let reason = L10n.moderationReasonPlaceholder()
+        let sheet = SheetPrompts.textSheet(asking: question, placeholder: reason, label: reason).sheet
         let fitting = sheet.view.fittingSize
         let size = DesignSize(width: Int(fitting.width.rounded(.up)), height: Int(fitting.height.rounded(.up)))
         let window = NSWindow(
