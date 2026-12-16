@@ -78,6 +78,7 @@ struct StringsGeneratorTests {
             contents: "/* One. */\n/* @args resolver:user */\n\"a\" = \"%1$@\";\n",
             reason: "is reserved in Swift"),
         MalformedInput(name: "blank value", contents: "/* One. */\n\"a\" = \"  \";\n", reason: "renders as blank text"),
+        MalformedInput(name: "unquoted value", contents: "/* One. */\n\"a\" = oops\";\n", reason: "expected \"\\\"\""),
         MalformedInput(name: "unterminated string", contents: "/* One. */\n\"a\" = \"x;\n", reason: "unterminated string"),
         MalformedInput(
             name: "unsupported escape", contents: "/* One. */\n\"a\" = \"x\\q\";\n", reason: "unsupported escape"),

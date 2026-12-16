@@ -42,6 +42,7 @@
 require 'fileutils'
 require 'json'
 require 'optparse'
+require 'strscan'
 
 ROOT = File.expand_path('..', __dir__)
 DEFAULT_INPUT = File.join(ROOT, 'Localization', 'en.strings')
@@ -87,8 +88,7 @@ class StringsParser
   RawEntry = Struct.new(:key, :value, :line, :comments)
 
   def initialize(text)
-    @text = text
-    @pos = 0
+    @input = StringScanner.new(text)
     @line = 1
   end
 
@@ -97,19 +97,23 @@ class StringsParser
     entries = []
     pending = []
     loop do
-      newlines = skip_space
-      pending = [] if newlines >= 2
-      break if @pos >= @text.length
+      pending = [] if skip_space >= 2
+      break if @input.eos?
 
-      if @text[@pos, 2] == '/*'
-        pending << block_comment
-      elsif @text[@pos, 2] == '//'
-        pending << line_comment
-      elsif @text[@pos] == '"'
+      if @input.skip(%r{/\*})
+        comment = @input.scan_until(%r{\*/})
+        raise StringsError.new(@line, 'unterminated /* comment') unless comment
+
+        @line += comment.count("\n")
+        pending.concat(comment.delete_suffix('*/').lines.map(&:strip).reject(&:empty?))
+      elsif @input.scan(%r{//([^\n]*)})
+        comment = @input[1].strip
+        pending << comment unless comment.empty?
+      elsif @input.check(/"/)
         entries << entry(pending)
         pending = []
       else
-        raise StringsError.new(@line, "unexpected #{@text[@pos].inspect}, expected a comment or an entry")
+        raise StringsError.new(@line, "unexpected #{@input.getch.inspect}, expected a comment or an entry")
       end
     end
     entries
@@ -117,38 +121,11 @@ class StringsParser
 
   private
 
-  def advance(count = 1)
-    count.times do
-      @line += 1 if @text[@pos] == "\n"
-      @pos += 1
-    end
-  end
-
   # Skips whitespace and returns how many line breaks it contained.
   def skip_space
-    newlines = 0
-    while @pos < @text.length && @text[@pos] =~ /\s/
-      newlines += 1 if @text[@pos] == "\n"
-      advance
-    end
+    newlines = @input.scan(/\s*/).count("\n")
+    @line += newlines
     newlines
-  end
-
-  def block_comment
-    start = @line
-    close = @text.index('*/', @pos + 2)
-    raise StringsError.new(start, 'unterminated /* comment') if close.nil?
-
-    body = @text[(@pos + 2)...close]
-    advance(close + 2 - @pos)
-    body.lines.map(&:strip).reject(&:empty?)
-  end
-
-  def line_comment
-    stop = @text.index("\n", @pos) || @text.length
-    body = @text[(@pos + 2)...stop]
-    advance(stop - @pos)
-    [body.strip].reject(&:empty?)
   end
 
   def entry(comments)
@@ -160,49 +137,41 @@ class StringsParser
     value = quoted
     skip_space
     expect(';')
-    RawEntry.new(key, value, line, comments.flatten)
+    RawEntry.new(key, value, line, comments)
   end
 
   def expect(char)
-    raise StringsError.new(@line, "expected #{char.inspect}") unless @text[@pos] == char
-
-    advance
+    raise StringsError.new(@line, "expected #{char.inspect}") unless @input.getch == char
   end
 
   def quoted
     start = @line
-    advance
+    expect('"')
     result = +''
     loop do
-      char = @text[@pos]
-      raise StringsError.new(start, 'unterminated string') if char.nil?
-
-      if char == '"'
-        advance
-        return result
-      elsif char == '\\'
-        advance
-        result << escape
-      else
-        result << char
-        advance
+      text = @input.scan(/[^"\\]*/)
+      @line += text.count("\n")
+      result << text
+      case @input.getch
+      when '"' then return result
+      when '\\' then result << escape
+      else raise StringsError.new(start, 'unterminated string')
       end
     end
   end
 
   def escape
-    char = @text[@pos]
-    advance
+    char = @input.getch
+    @line += 1 if char == "\n"
     case char
     when '"', '\\' then char
     when 'n' then "\n"
     when 't' then "\t"
     when 'r' then "\r"
     when 'U'
-      hex = @text[@pos, 4].to_s[/\A\h{1,4}/]
+      hex = @input.scan(/\h{1,4}/)
       raise StringsError.new(@line, 'a \\U escape needs one to four hex digits') if hex.nil?
 
-      advance(hex.length)
       [hex.to_i(16)].pack('U')
     else
       raise StringsError.new(@line, "unsupported escape \\#{char}")
@@ -230,8 +199,7 @@ class Catalog
 
   def self.validate(raw)
     check_identifier(raw.line, raw.key, 'key')
-    description = raw.comments.reject { |c| c.start_with?('@args') }
-    directives = raw.comments.select { |c| c.start_with?('@args') }
+    directives, description = raw.comments.partition { |c| c.start_with?('@args') }
     raise StringsError.new(raw.line, "#{raw.key} has no description comment") if description.empty?
     raise StringsError.new(raw.line, "#{raw.key} has more than one @args comment") if directives.length > 1
 
@@ -250,26 +218,19 @@ class Catalog
   def self.segments_of(raw)
     segments = []
     literal = +''
-    rest = raw.value
-    until rest.empty?
-      char = rest[0]
-      rest = rest[1..]
-      if char != '%'
-        literal << char
-        next
-      end
-      if rest.start_with?('%')
+    input = StringScanner.new(raw.value)
+    until input.eos?
+      if input.scan(/[^%]+/)
+        literal << input.matched
+      elsif input.skip(/%%/)
         literal << '%'
-        rest = rest[1..]
-        next
+      elsif input.scan(/%([1-9][0-9]?)\$([@d])/)
+        segments << [:literal, literal] unless literal.empty?
+        literal = +''
+        segments << [:placeholder, input[1].to_i, input[2]]
+      else
+        raise StringsError.new(raw.line, "#{raw.key}: unsupported placeholder near #{input.rest[0, 7]}")
       end
-      match = rest.match(/\A([1-9][0-9]?)\$([@d])/)
-      raise StringsError.new(raw.line, "#{raw.key}: unsupported placeholder near %#{rest[0, 6]}") if match.nil?
-
-      segments << [:literal, literal] unless literal.empty?
-      literal = +''
-      segments << [:placeholder, match[1].to_i, match[2]]
-      rest = rest[match[0].length..]
     end
     segments << [:literal, literal] unless literal.empty?
     visible = segments.any? { |s| s[0] == :placeholder || s[1] =~ /\S/ }
