@@ -2310,7 +2310,7 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
         art.clip.frame = NSRect(x: card.minX, y: card.minY, width: card.width, height: card.width)
         art.ring.frame = bounds
         let picture = art.picture
-        let outset = ceil(FabricMetric.avatarRadius(side: side) * 0.4)
+        let outset = ceil(PersonPictureTokens.radius(side: side) * 0.4)
         let size = PersonPictureSize.avatar(side + 2 * outset)
         let pixels = [240, 480, 600].first { $0 >= size.pixels } ?? 960
         let origin = (card.width - size.side) / 2

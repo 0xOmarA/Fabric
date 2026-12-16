@@ -45,8 +45,8 @@ extension TimelineRowView {
         guard !replyContext.isHidden else {
             return 0
         }
-        let x = nameRowEnd + FabricMetric[.timeToContext]
-        let reserved = badgeRoom > 0 ? FabricMetric[.contextToBadge] + badgeRoom : 0
+        let x = nameRowEnd + FabricMetric.timeToContext
+        let reserved = badgeRoom > 0 ? FabricMetric.contextToBadge + badgeRoom : 0
         return min(replyContext.fittingWidth, max(TimelineRowMetrics.textLeading + textWidth - x - reserved, 0))
     }
 
@@ -58,12 +58,12 @@ extension TimelineRowView {
     ) {
         let inset = TimelineRowMetrics.textLeading
         if !replyContext.isHidden {
-            replyContext.frame = CGRect(x: nameRowEnd + FabricMetric[.timeToContext], y: nameTop, width: contextWidth, height: nameHeight)
+            replyContext.frame = CGRect(x: nameRowEnd + FabricMetric.timeToContext, y: nameTop, width: contextWidth, height: nameHeight)
         }
         if !replyQuote.isHidden {
             replyQuote.frame = CGRect(
                 x: inset, y: nameTop + nameHeight + TimelineRowMetrics.headerToBody,
-                width: min(textWidth, MetricToken.readableMeasure.numbers[0]), height: RowInteractionsLayout.quoteHeight)
+                width: min(textWidth, 820), height: RowInteractionsLayout.quoteHeight)
         }
         var cursor = bodyBottom
         if let reactions, !pills.isHidden {

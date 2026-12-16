@@ -58,7 +58,7 @@ struct SearchRangePromptTests {
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
         let calendar = Self.calendar
         let day = { (day: Int) in calendar.date(from: DateComponents(year: 2026, month: 11, day: day)) ?? .distantPast }
-        let column = PromptSheet.width - 2 * FabricMetric[.sheetPadding]
+        let column = PromptSheet.width - 2 * FabricMetric.sheetPadding
 
         prompts.chooseDateRange(initial: day(3)...day(9), latest: day(16), calendar: calendar, on: window) { _ in }
         let range = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)

@@ -23,7 +23,7 @@ struct RightCardDockTests {
         shell.view.layoutSubtreeIfNeeded()
         let joined = shell.rightCard.card.placement
 
-        #expect(right.minX - conversation.maxX == FabricMetric[.cardGutter])
+        #expect(right.minX - conversation.maxX == FabricMetric.cardGutter)
         #expect(right.maxY == conversation.maxY)
         #expect(docked.conversation.isTrailingPane)
         #expect(docked.right.standsApart && docked.right.isLeadingPane && docked.right.follows == .field)

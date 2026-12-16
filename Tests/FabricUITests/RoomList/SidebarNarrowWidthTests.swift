@@ -78,7 +78,7 @@ import Testing
 
     /// `sample`'s row laid out `width` wide at `density`.
     static func laidOut(_ sample: SidebarSample, density: RoomListDensity, width: CGFloat) -> RoomListRowView {
-        let tall = density == .standard ? StandardRowGeometry.height(previewLines: 2, nameLines: 3) : FabricMetric.listRowPitch(.medium)
+        let tall = density == .standard ? StandardRowGeometry.height(previewLines: 2, nameLines: 3) : ListSize.medium.rowPitch
         let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: width, height: tall))
         row.configure(sample.item, density: density, locale: Locale(identifier: "en_US_POSIX"), time: sample.time, avatars: sample.avatars, presence: sample.presence)
         sample.avatars.deliverToAll(SidebarSamples.photo)
@@ -129,8 +129,8 @@ import Testing
     /// pane's wash, at 2x.
     static func render(_ samples: [SidebarSample], density: RoomListDensity, width: CGFloat, header: ListHeaderContent) throws -> Data {
         let rows = samples.map { laidOut($0, density: density, width: width) }
-        let headerHeight = MetricToken.listHeader.numbers[1]
-        let section = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: width, height: FabricMetric.listRowPitch(.medium)))
+        let headerHeight = FabricMetric.listHeaderHeight
+        let section = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: width, height: ListSize.medium.rowPitch))
         section.configure(SidebarHeader(section: density == .standard ? .directMessages : .rooms, collapsed: false, first: true, count: samples.count))
         let height = headerHeight + section.frame.height + rows.reduce(0) { $0 + $1.frame.height } + 16
         let pane = WashedPane(frame: NSRect(x: 0, y: 0, width: width, height: height))

@@ -478,7 +478,7 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
             return nil
         }
         return WindowFieldRim(
-            leftToRight: leftToRight, radius: FabricMetric[.cardRadius], width: width,
+            leftToRight: leftToRight, radius: FabricMetric.cardRadius, width: width,
             colour: FabricColor.resolved(.containerRim, in: appearance).color.cgColor)
     }
 }
@@ -493,7 +493,7 @@ nonisolated package enum PaneCorners: Sendable, Hashable, CaseIterable {
     /// The pane's outline in `rect` (top-left coordinates), its leading corners on the left, or on the right when not
     /// `leftToRight`.
     package func path(in rect: CGRect, leftToRight: Bool = true) -> CGPath {
-        let radius = FabricMetric[.cardRadius]
+        let radius = FabricMetric.cardRadius
         switch self {
         case .floating:
             return FloatingCardSurface.path(

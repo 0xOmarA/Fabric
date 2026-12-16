@@ -471,7 +471,7 @@ struct ExampleMessage: View {
         MessageExampleRow(
             sender: text("Ava Chen", role: .senderName), time: text("9:41\u{202F}AM", role: .messageTime),
             message: text("The new header spacing works. Can we ship it Thursday?", role: .messageBody),
-            avatarGap: FabricMetric[.avatarToText]
+            avatarGap: FabricMetric.avatarToText
         ) {
             PersonPictureHost((try? UserId(Self.ava)).map { .generated($0) } ?? .unknown, size: .avatar(TimelineRowMetrics.avatarSide))
         }

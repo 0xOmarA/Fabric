@@ -243,7 +243,6 @@ package final class CallParticipantTile: CallParticipantTileView {
             role: role, nameFont: FabricFont.font(size: CallVisualMetrics.namePillType, weight: .regular, design: .standard),
             muteGlyph: FabricSymbol.image(SymbolUse(.micSlashFill, CallVisualMetrics.muteGlyph, .medium)),
             invitationGlyph: Self.invitationGlyph,
-            avatarRadius: { FabricMetric.avatarRadius(side: $0) },
             colours: {
                 let a = DesignAppearance($0)
                 return CallParticipantColours(

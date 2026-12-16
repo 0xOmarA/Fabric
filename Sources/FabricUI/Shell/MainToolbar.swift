@@ -144,7 +144,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             NSLayoutConstraint.deactivate(nativeBandSizing)
             band.translatesAutoresizingMaskIntoConstraints = true
             let height = ToolbarBandView.controlHeight
-            let top = ((FabricMetric[.toolbarBand] - height) / 2).rounded()
+            let top = ((FabricMetric.toolbarBand - height) / 2).rounded()
             band.frame = NSRect(x: 0, y: top, width: field.bounds.width, height: height)
             band.autoresizingMask = [.width, .maxYMargin]
             field.addSubview(band, positioned: .below, relativeTo: nil)

@@ -76,7 +76,7 @@ extension TimelineViewController {
 
     /// Align the list with the pills and keep it in the same pane whenever it fits there.
     private func reactionsFrame(for list: ReactionsListController, from anchor: NSView, in content: NSView) -> CGRect? {
-        let toolbar = FormKit.window(of: content) is ShellWindow ? FabricMetric[.toolbarBand] : 0
+        let toolbar = FormKit.window(of: content) is ShellWindow ? FabricMetric.toolbarBand : 0
         var area = content.bounds
         area.size.height -= min(toolbar, area.height)
         if content.isFlipped { area.origin.y += min(toolbar, content.bounds.height) }

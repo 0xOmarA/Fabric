@@ -922,7 +922,7 @@ package final class FormSheetView: FormSurfaceView {
             )
         } else {
             widthConstraint = AppKitFormLayout.installSheet(
-                in: self, width: width, inset: FabricMetric[.sheetPadding], title: titleRow, subtitle: subtitle, close: close,
+                in: self, width: width, inset: FabricMetric.sheetPadding, title: titleRow, subtitle: subtitle, close: close,
                 body: body, titleGap: titleGap, notice: notice, leading: self.step, actions: buttons, height: height, dialog: dialog
             )
         }

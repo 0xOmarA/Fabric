@@ -10,7 +10,7 @@ package import Foundation
 /// Supplies the shared date pill with the transcript's measured design tokens.
 enum TimelineDatePill {
     /// The date divider as measured in DESIGN SM41 and drawn in the transcript.
-    static let metrics = DatePillMetrics(dividerHeight: FabricMetric[.dateDivider], pillHeight: MetricToken.dateDivider.numbers[1])
+    static let metrics = DatePillMetrics(dividerHeight: FabricMetric.dateDividerHeight, pillHeight: 30)
 
     /// A date pill using the shared font, symbol and colours of the transcript.
     static func makeView() -> DatePillView {

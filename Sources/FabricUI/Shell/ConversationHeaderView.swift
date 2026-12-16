@@ -238,15 +238,15 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
 /// ```
 package final class ConversationHeaderView: FlippedProgrammaticView {
     /// The header's height.
-    package static let height = MetricToken.headerHeight.numbers[0]
+    package static let height: CGFloat = 87
     /// The title row's height.
-    package static let titleRow = MetricToken.headerHeight.numbers[1]
+    package static let titleRow: CGFloat = 50
     /// The height of a header with only its title row and hairline: the right card's, as Slack's side pane's.
-    package static let titleOnlyHeight = MetricToken.headerHeight.numbers[1] + MetricToken.headerHeight.numbers[3]
+    package static let titleOnlyHeight = titleRow + 1
     /// A header button's side and the facepile's and call button's height.
-    package static let buttonSide = MetricToken.headerCapsule.numbers[0]
+    package static let buttonSide: CGFloat = 28
     /// The facepile's and call button's corner radius, which their hover fill takes.
-    package static let buttonRadius = MetricToken.headerCapsule.numbers[2]
+    package static let buttonRadius: CGFloat = 8
     /// The call split button's main segment: Slack's 28 pt Start huddle button.
     package static let callMain: CGFloat = 28
     /// The call split button's chevron segment: Slack's 20 pt More Huddles options button.
@@ -265,7 +265,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     /// channel-header/001).
     package static let tabCentreAboveHairline: CGFloat = 18
     /// The selected tab's underline: 2 pt, drawn over the hairline so their bottom edges meet, as Slack's.
-    package static let underlineHeight = FabricMetric[.tabUnderline]
+    package static let underlineHeight = FabricMetric.tabUnderline
     /// A person's avatar to the name's ink, as Slack's DM header.
     package static let avatarToName: CGFloat = 8.5
     /// The green in-call button's height, as Slack's huddle button (`huddles/038`: y 59 to 90).
@@ -324,7 +324,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         }
     }
     /// Space for the close control beyond the conversation actions.
-    package var trailingReserve: CGFloat { showsClose ? Self.buttonSide + FabricMetric[.space4] : 0 }
+    package var trailingReserve: CGFloat { showsClose ? Self.buttonSide + 4 : 0 }
     /// The tabs beyond Messages the window can show content for: a tab whose content is not connected is not shown, so
     /// no tab only changes its highlight (the window gives the set; every tab by default).
     package var servedTabs = Set(HeaderTab.allCases) {
@@ -392,7 +392,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     /// A room's "#", in the title's face.
     private let kindMark = ConversationHeaderChrome.label("#")
     /// A one-to-one conversation's avatar.
-    private let kindAvatar = AvatarView(side: MetricToken.headerKindAvatar.numbers.first ?? 24, surface: .card)
+    private let kindAvatar = AvatarView(side: 24, surface: .card)
     /// The name.
     private let name = ConversationHeaderChrome.label()
     /// The kind and name as one button that opens the details (3.7.1 item 4), drawn over them.
@@ -446,7 +446,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     /// The tab buttons, in `HeaderTab`'s order.
     package let tabs: [NSButton] = HeaderTab.allCases.map { _ in HeaderTabButton() }
     /// The selected tab's underline: a view, so it draws over the hairline in every rendering, offscreen included.
-    package let underline = HeaderUnderline(radius: MetricToken.tabUnderlineRadius.numbers[0])
+    package let underline = HeaderUnderline(radius: FabricMetric.tabUnderlineRadius)
     /// Slack's hover cap behind a hovered tab: the tab row's height, its top corners round.
     private let tabHover = HeaderUnderline(radius: 8)
     /// The hairline.
@@ -941,7 +941,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             }
         }
         let side = Self.buttonSide
-        var x = FabricMetric[.headerLeading]
+        var x = FabricMetric.headerLeading
         let isPerson: Bool
         if case .person = content.kind { isPerson = true } else { isPerson = false }
         star.isHidden = content.star == .absent
@@ -949,7 +949,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         // header leads with the star too, before the person's picture.
         if !star.isHidden || content.held.star {
             star.frame = CGRect(x: x, y: centre - side / 2, width: side, height: side)
-            x = star.frame.maxX + (isPerson ? Self.starToAvatar : FabricMetric[.headerKindGap])
+            x = star.frame.maxX + (isPerson ? Self.starToAvatar : 10)
         } else if isPerson {
             x += 2
         }
@@ -969,7 +969,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             kindMark.sizeToFit()
             kindView = kindMark
             kindMark.frame = CGRect(x: x, y: (centre - kindMark.frame.height / 2).rounded(), width: kindMark.frame.width, height: kindMark.frame.height)
-            nameGap = FabricMetric[.headerNameGap] - 4
+            nameGap = 2
         case .privateRoom:
             kindView = kindGlyph
             let padlock = SlackGlyph.padlock.size
@@ -992,10 +992,10 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             trailingStart = layoutTrailing(width: width, centre: centre, dropping: level)
         }
         let room = trailingStart - x - ConversationHeaderChrome.titleGap
-        let badgeWidth = badge.fittingWidth + FabricMetric[.headerBadgeGap]
+        let badgeWidth = badge.fittingWidth + FabricMetric.headerBadgeGap
         // The seal never hides while it applies (3.14.5): the name gives up its room first.
         seal.isHidden = content.verifiedPerson == nil
-        let sealWidth = seal.isHidden ? 0 : Self.sealSide + FabricMetric[.headerBadgeGap]
+        let sealWidth = seal.isHidden ? 0 : Self.sealSide + FabricMetric.headerBadgeGap
         // The badge is decided before the name takes its room: it shows only where it leaves the name its whole width or
         // at least 120 pt, so a narrow header (the thread card open, a result beside the search results) drops the badge
         // rather than truncating the name for a badge it would then hide.
@@ -1012,12 +1012,12 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             titleHover.isHidden = true
         }
         if !seal.isHidden {
-            x += FabricMetric[.headerBadgeGap]
+            x += FabricMetric.headerBadgeGap
             seal.frame = CGRect(x: x, y: (centre - Self.sealSide / 2).rounded(), width: Self.sealSide, height: Self.sealSide)
             x = seal.frame.maxX
         }
         if !badge.isHidden {
-            x += FabricMetric[.headerBadgeGap]
+            x += FabricMetric.headerBadgeGap
             badge.frame = CGRect(x: x, y: centre - 10, width: badge.fittingWidth, height: 20)
             // The badge is part of the title (B-119): the title's button, its hover and its pointer reach over it, so a
             // click on the words opens the details where they are explained, as a click on the name does.
@@ -1069,10 +1069,10 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     /// shows just its count; 2: the find button leaves too), and returns where they start.
     private func layoutTrailing(width: CGFloat, centre: CGFloat, dropping: Int) -> CGFloat {
         let side = Self.buttonSide
-        let gap = FabricMetric[.headerCapsuleGap]
+        let gap = FabricMetric.headerCapsuleGap
         let top = (centre - side / 2).rounded()
-        closeControl.frame = CGRect(x: width - FabricMetric[.headerTrailing] - side, y: top, width: side, height: side)
-        more.frame = CGRect(x: width - FabricMetric[.headerTrailing] - trailingReserve - side, y: top, width: side, height: side)
+        closeControl.frame = CGRect(x: width - FabricMetric.headerTrailing - side, y: top, width: side, height: side)
+        more.frame = CGRect(x: width - FabricMetric.headerTrailing - trailingReserve - side, y: top, width: side, height: side)
         bell.isHidden = bell.image == nil
         find.isHidden = !(content?.find ?? true) || dropping >= 2
         let call = content?.call ?? .hidden
@@ -1686,7 +1686,7 @@ struct InkSpan: Equatable {
 /// its ink at the leading edge and the title after the gap, the symbol at the right in a right-to-left language.
 final class HeaderTabCell: NSButtonCell {
     /// The symbol's ink to the label's ink.
-    static let gap = MetricToken.tabSymbolGap.numbers[0]
+    static let gap: CGFloat = 6
 
     /// The compact row uses symbols and gives the pointer the whole icon box.
     var symbolOnly = false

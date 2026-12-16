@@ -155,13 +155,11 @@ package final class CountPillView: CountBadgeView {
     private static func badgeStyle(for style: CountPillStyle, listSize: ListSize) -> CountBadgeStyle {
         switch style {
         case .list, .highlight:
-            let height = FabricMetric.listCountPillHeight(listSize)
-            let numbers = MetricToken.listCountPill.numbers
-            let width = (height * numbers[1] / numbers[0]).rounded()
-            return .notification(height: height, minimumWidth: width, padding: FabricMetric.listCountPillPadding)
+            let height = listSize.countPillHeight
+            let width = (height * 25 / 18).rounded()
+            return .notification(height: height, minimumWidth: width, padding: 7)
         case .rail:
-            let numbers = MetricToken.railBadge.numbers
-            return .notification(height: numbers[0], minimumWidth: numbers[0], padding: numbers[2])
+            return .notification(height: 16, minimumWidth: 16, padding: 5)
         case .iconOnly:
             return .iconOnly
         }
@@ -254,9 +252,9 @@ nonisolated package enum DotKind: Sendable, Hashable, CaseIterable {
     /// The diameter.
     package var diameter: CGFloat {
         switch self {
-        case .list(.unread, _), .list(.hollow, _), .tab: MetricToken.unreadDot.numbers[0]
-        case .list(.invitation, _), .list(.iconOnly, _): MetricToken.invitationDot.numbers[0]
-        case .rail: MetricToken.railDot.numbers[0]
+        case .list(.unread, _), .list(.hollow, _), .tab: 6
+        case .list(.invitation, _), .list(.iconOnly, _): 8
+        case .rail: 10
         }
     }
 

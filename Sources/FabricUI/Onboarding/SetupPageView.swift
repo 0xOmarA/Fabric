@@ -30,7 +30,7 @@ internal import FabricPresentation
 package final class SetupPageView: SetupPageLayoutView {
     /// The page's size where nothing else gives one: the main window's default content size, where Fabric shows the
     /// page while no account is signed in.
-    package static let contentSize = NSSize(width: MetricToken.windowDefault.numbers[0], height: MetricToken.windowDefault.numbers[1])
+    package static let contentSize = FabricMetric.windowDefault
     /// Centre of the sign-in page's header.
     package static let headerCentre = SetupPageMetrics.headerCentre
     /// Top of the sign-in page's title.

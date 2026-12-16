@@ -25,4 +25,18 @@ nonisolated package enum ListSize: Int, Sendable, Hashable, CaseIterable {
 
     /// The global default the system sidebar size is stored under.
     package static let defaultsKey = "NSTableViewDefaultSizeMode"
+
+    package var rowPitch: CGFloat { value(small: 24, medium: 28, large: 32) }
+    package var avatarSide: CGFloat { value(small: 14, medium: 16, large: 20) }
+    package var countPillHeight: CGFloat { value(small: 16, medium: 18, large: 20) }
+    package var roomGlyph: CGFloat { value(small: 13, medium: 14.5, large: 16.5) }
+    package var trailingGlyph: CGFloat { value(small: 12, medium: 14, large: 16) }
+
+    private func value(small: CGFloat, medium: CGFloat, large: CGFloat) -> CGFloat {
+        switch self {
+        case .small: small
+        case .medium: medium
+        case .large: large
+        }
+    }
 }

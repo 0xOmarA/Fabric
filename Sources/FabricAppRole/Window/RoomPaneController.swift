@@ -315,7 +315,7 @@ package final class RoomPaneController: ProgrammaticViewController {
             // An invitation sits above the transcript. It has no typing indicator or Return hint below it.
             composerSurface.bottomInset = reviewingInvitation ? 0 : ComposerLayout.bottomInset
             let accessory = composerSurface.accessoryHeight(cardHeight: top)
-            let invitationInset = reviewingInvitation ? FabricMetric[.space12] : 0
+            let invitationInset: CGFloat = reviewingInvitation ? 12 : 0
             let listHeight = max(top - accessory - invitationInset - ComposerLayout.listGap, 0)
             let composerY = reviewingInvitation ? top - accessory - invitationInset : 0
             let composerFrame = NSRect(x: 0, y: composerY, width: bounds.width, height: accessory)
@@ -333,7 +333,7 @@ package final class RoomPaneController: ProgrammaticViewController {
             let width = max(bounds.width - 2 * inset, 1)
             let fitting = firstMessageNote.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude))
             let height = ceil(fitting?.height ?? firstMessageNote.intrinsicContentSize.height)
-            firstMessageNote.frame = CGRect(x: inset, y: accessory + FabricMetric[.space8], width: width, height: height)
+            firstMessageNote.frame = CGRect(x: inset, y: accessory + 8, width: width, height: height)
         case .status:
             timeline.view.frame = .zero
             composerSurface.frame = .zero

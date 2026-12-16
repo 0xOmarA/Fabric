@@ -102,10 +102,10 @@ struct HoverBarReachTests {
         let timeline = scene.window.timeline
         let wanted = HoverBarCells.cells(for: scene.lower, context: timeline.rowContext, recents: timeline.environment.reactions.list)
         let width = TimelineHoverBar.width(of: wanted.cells)
-        let inset = FabricMetric[.hoverBarInset]
+        let inset = FabricMetric.hoverBarInset
         let viewport = timeline.view.convert(timeline.view.bounds, to: nil)
         let x = direction == .rightToLeft ? viewport.minX + inset : viewport.maxX - inset - width
-        let preferred = CGRect(x: x, y: scene.line + FabricMetric[.hoverBarRise] - TimelineHoverBar.height, width: width, height: TimelineHoverBar.height)
+        let preferred = CGRect(x: x, y: scene.line + FabricMetric.hoverBarRise - TimelineHoverBar.height, width: width, height: TimelineHoverBar.height)
 
         let pointer = PointerPath(window: scene.window.window)
         pointer.move(to: scene.inLowerRowAwayFromBar)
@@ -181,7 +181,7 @@ struct HoverBarReachTests {
 
         #expect(held.state == scene.hoveredLower && held.bar == bar, "before leaving: \(held)")
         #expect(state == scene.hoveredUpper, "\(state)")
-        #expect(abs(moved.maxY - (upperTop + FabricMetric[.hoverBarRise])) < 0.5 || abs(moved.maxY - (upperTop - 8)) < 0.5, "\(moved), row top \(upperTop)")
+        #expect(abs(moved.maxY - (upperTop + FabricMetric.hoverBarRise)) < 0.5 || abs(moved.maxY - (upperTop - 8)) < 0.5, "\(moved), row top \(upperTop)")
     }
 
     /// Leaving the bar sideways over the row before hands that row the hover; leaving it sideways over its own row changes
@@ -251,7 +251,7 @@ struct HoverBarReachTests {
         let under = try #require(long.under, "a row is under the pointer after the long scroll")
         #expect(under.id != scene.lower.id && under.id != scene.upper.id, "\(long.state)")
         #expect(long.hovered == under.id, "\(long.state)")
-        #expect(abs(long.bar.maxY - (underFrame.maxY + FabricMetric[.hoverBarRise])) < 0.5, "\(long.bar) over \(underFrame)")
+        #expect(abs(long.bar.maxY - (underFrame.maxY + FabricMetric.hoverBarRise)) < 0.5, "\(long.bar) over \(underFrame)")
     }
 
     /// The bar's emoji draw pressed where the account gave that reaction on the bar's own message: moving the pointer

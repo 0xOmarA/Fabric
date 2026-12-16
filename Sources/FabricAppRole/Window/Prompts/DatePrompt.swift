@@ -50,7 +50,7 @@ extension SheetPrompts {
         let picker = Self.calendar(latest: latest, calendar: calendar, width: MonthCalendarView.naturalWidth)
         let sheet = PromptSheet(
             question: PromptQuestion(title: L10n.jumpToDateTitle(), detail: "", confirm: L10n.jumpToDateConfirm(), cancel: AppCopy.cancel, reach: .onlyHere),
-            control: picker, width: MonthCalendarView.naturalWidth + 2 * FabricMetric[.sheetPadding])
+            control: picker, width: MonthCalendarView.naturalWidth + 2 * FabricMetric.sheetPadding)
         _ = sheet.view
         return (sheet, picker)
     }
@@ -65,7 +65,7 @@ extension SheetPrompts {
         let calendars = FormKit.row(
             [FormKit.labelled(L10n.searchRangeFrom(), days.first), FormKit.labelled(L10n.searchRangeTo(), days.last)], spacing: SearchPageMetrics.rangeCalendarGap)
         calendars.alignment = .top
-        let control = FormKit.column([days.summary, calendars], spacing: FabricMetric[.space12])
+        let control = FormKit.column([days.summary, calendars], spacing: 12)
         FormKit.fillWidth(control)
         days.first.widthAnchor.constraint(equalTo: days.last.widthAnchor).isActive = true
         let sheet = PromptSheet(
@@ -76,7 +76,7 @@ extension SheetPrompts {
     }
 
     /// The width a question sheet gives its body: the sheet's, less its padding at each side.
-    static var sheetColumn: CGFloat { PromptSheet.width - 2 * FabricMetric[.sheetPadding] }
+    static var sheetColumn: CGFloat { PromptSheet.width - 2 * FabricMetric.sheetPadding }
 
     /// The month calendar of the sheet in `calendar` (the transcript's, whose days its rows show), `width` wide, on
     /// `latest` and ending there (N28L-33: the system's fixed 139 pt picker left most of the sheet empty).

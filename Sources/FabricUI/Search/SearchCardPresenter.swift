@@ -194,7 +194,7 @@ package final class SearchCardPresenter {
         self.arrangement = arrangement
         host.layout = ShellRootController.layout(width: width, fullScreen: false)
         host.followsList = !split.listItem.isCollapsed
-        let gutter = host.layout == .edgeToEdge ? 0 : FabricMetric[.cardGutter]
+        let gutter = host.layout == .edgeToEdge ? 0 : FabricMetric.cardGutter
         let listWidth = split.listItem.isCollapsed ? 0 : split.listItem.viewController.view.frame.width
         let cardWidth = cardWidth(for: host.layout)
         switch arrangement {
@@ -242,7 +242,7 @@ package final class SearchCardPresenter {
 /// `cardGutter` before the window's edge as the last card.
 package final class SearchResultsCardHost: ProgrammaticViewController {
     /// The card's inset from the item's leading edge, the conversation card's.
-    package static let leadingInset = FabricMetric[.cardSharedInset]
+    package static let leadingInset = FabricMetric.cardSharedInset
     /// The card.
     package let card: FloatingCardView
     /// The results page in this card.

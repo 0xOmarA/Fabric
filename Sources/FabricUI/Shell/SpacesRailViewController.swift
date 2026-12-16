@@ -53,7 +53,7 @@ package final class SpacesRailViewController: ProgrammaticViewController, FrameC
     package private(set) var displayed: [SpaceRailItem] = []
     /// How tall the tiles stand, all of them, in whole pitches: what the region needs to show every tile.
     package var contentHeight: CGFloat {
-        CGFloat(tiles.count) * FabricMetric[.railSpacePitch]
+        CGFloat(tiles.count) * FabricMetric.railSpacePitch
     }
     /// Hears that the tiles were built again (the region they lie in sizes itself to them).
     package var tilesChanged: () -> Void = {}
@@ -169,11 +169,11 @@ package final class SpacesRailViewController: ProgrammaticViewController, FrameC
 
     /// Two tiles' worth of placeholder in the first two pitches, read as one loading element.
     private func showPendingTiles() {
-        let side = FabricMetric[.railSpaceTile]
-        let width = scrollView.bounds.width > 0 ? scrollView.bounds.width : FabricMetric[.railWidth]
+        let side = FabricMetric.railSpaceTile
+        let width = scrollView.bounds.width > 0 ? scrollView.bounds.width : FabricMetric.railWidth
         let x = ((width - side) / 2).rounded()
         let shapes = (0..<2).map { index in
-            SkeletonPlaceholderShape(frame: CGRect(x: x, y: RailSpaceLayout.tileTop(at: index), width: side, height: side), radius: FabricMetric[.railTileRadius])
+            SkeletonPlaceholderShape(frame: CGRect(x: x, y: RailSpaceLayout.tileTop(at: index), width: side, height: side), radius: FabricMetric.railTileRadius)
         }
         let contrast = self.contrast
         let pending = SkeletonPlaceholderView(
@@ -446,8 +446,8 @@ package final class SpacesRailViewController: ProgrammaticViewController, FrameC
     /// Frames the document and the tiles: each tile centred in its pitch, so the region, sized to whole pitches, shows
     /// whole tiles with half a gap above the first and below the last.
     private func layoutTiles() {
-        let side = FabricMetric[.railSpaceTile]
-        let pitch = FabricMetric[.railSpacePitch]
+        let side = FabricMetric.railSpaceTile
+        let pitch = FabricMetric.railSpacePitch
         let width = scrollView.bounds.width
         let height = max(CGFloat(tiles.count) * pitch, scrollView.bounds.height)
         document.frame = CGRect(x: 0, y: 0, width: width, height: height)
@@ -469,8 +469,8 @@ package final class SpacesRailViewController: ProgrammaticViewController, FrameC
 nonisolated package enum RailSpaceLayout {
     /// The geometry used by the viewport, document and scrolling.
     package static let measure = WindowFieldSurface.RailPitch(
-        pitch: FabricMetric[.railSpacePitch], tileSide: FabricMetric[.railSpaceTile],
-        firstTileTop: FabricMetric[.railSpaceTop], fadeWidth: FabricMetric[.railSpaceFade])
+        pitch: FabricMetric.railSpacePitch, tileSide: FabricMetric.railSpaceTile,
+        firstTileTop: FabricMetric.railSpaceTop, fadeWidth: FabricMetric.railSpaceFade)
 
     /// The gap between two tiles.
     package static var gap: CGFloat { measure.gap }

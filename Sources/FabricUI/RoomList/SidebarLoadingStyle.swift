@@ -5,9 +5,8 @@ package import FabricComponents
 extension SidebarLoadingRows {
     /// The native startup title and status use the same role palette as the live header and list footer.
     package convenience init(listSize: ListSize, label: String, title: String? = nil, earlyStatus: String? = nil) {
-        let avatar = FabricMetric.listRowAvatar(listSize)
-        let columns = MetricToken.listGlyphColumn.numbers
-        let glyphX = columns[0] + (columns[1] - columns[0] - avatar) / 2
+        let avatar = listSize.avatarSide
+        let glyphX = FabricMetric.listGlyphLeading + (FabricMetric.listGlyphWidth - avatar) / 2
         let titleText = title.map { name in
             NSAttributedString(string: name, attributes: FabricFont.attributes(.listScopeName).merging([
                 .foregroundColor: FabricColor.color(.theme(.listTextUnread)),
@@ -19,7 +18,7 @@ extension SidebarLoadingRows {
             ]) { _, ink in ink })
         }
         self.init(pitch: RoomListDensity.compact.rowHeight(listSize), glyphX: glyphX, blockSide: avatar,
-                  nameX: columns[1] + FabricMetric[.space8], label: label, title: titleText, status: status) { appearance in
+                  nameX: FabricMetric.listGlyphTrailing + 8, label: label, title: titleText, status: status) { appearance in
             FabricColor.resolved(.listSkeleton, in: DesignAppearance(appearance)).color
         }
     }

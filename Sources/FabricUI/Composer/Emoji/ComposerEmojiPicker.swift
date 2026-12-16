@@ -157,7 +157,7 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
     /// and reserve the toolbar before fitting the scrollable grid.
     private func place(_ placement: Placement, from source: CGRect, in content: NSView, window: NSWindow) {
         let bounds = content.convert(content.bounds, to: nil)
-        let toolbar = window is ShellWindow ? FabricMetric[.toolbarBand] : 0
+        let toolbar = window is ShellWindow ? FabricMetric.toolbarBand : 0
         let frame: CGRect
         switch placement {
         case .composer:

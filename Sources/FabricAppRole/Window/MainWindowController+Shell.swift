@@ -861,7 +861,7 @@ extension MainWindowController: MenuBarFacts {
             item.representedObject = row.key.rawValue
             item.subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
             item.state = row.key == shown ? .on : .off
-            item.show(person: row.userId, photo: accountSession?.ownPhoto, from: accountSession?.avatars, side: FabricMetric[.accountMenuAvatar])
+            item.show(person: row.userId, photo: accountSession?.ownPhoto, from: accountSession?.avatars, side: 28)
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
             return item
         }
@@ -2006,7 +2006,7 @@ package struct MainWindowPresence: Equatable {
 /// and the picture once decoded.
 package struct OwnPhotoShown {
     /// The side the rail's own avatar draws it at, in points (3.3.4).
-    static let side = FabricMetric[.railTile]
+    static let side = FabricMetric.railTile
     /// The photo's address.
     package let uri: MxcUri
     /// The component's observation for this account.

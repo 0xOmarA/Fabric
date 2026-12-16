@@ -584,7 +584,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// from its inner edges, as Slack's sidebar lies inside its 1 px border by the rail and its 1 px separator before the
     /// conversation. The rims are alike, so the bounds are the same in a right-to-left language.
     static func innerBounds(of bounds: CGRect) -> CGRect {
-        let rim = FabricMetric[.listPaneRim]
+        let rim = FabricMetric.listPaneRim
         return CGRect(x: bounds.minX + rim, y: bounds.minY, width: max(bounds.width - 2 * rim, 0), height: bounds.height)
     }
 
@@ -594,14 +594,14 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         let clip = scrollView.contentView
         let wasAtEnd = listIsAtEnd
         let previous = listVisibleRect
-        let inset = FabricMetric[.listRowInset]
+        let inset = FabricMetric.listRowInset
         let content = Self.innerBounds(of: view.bounds)
         let width = max(content.width - inset * 2, 0)
         let noticeHeight = failedScope?.notice.height(forWidth: width) ?? 0
         let layout = SidebarViewportLayout(
             in: content, headerHeight: header.height, findHeight: findBand, heldHeight: heldStrip.height,
             footerHeight: footerHeight, liveListHeight: 2 * rowDensity.rowHeight(environment.listSize),
-            noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0, footerShown: followsFooter)
+            noticeHeight: noticeHeight > 0 ? noticeHeight + 4 : 0, footerShown: followsFooter)
         failedScope?.notice.frame = CGRect(x: content.minX + inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
         header.frame = layout.header
         findField.isHidden = header.peeks
@@ -2082,7 +2082,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// The width a standard row's first preview line may take: the list's rows span the scroll view's content.
     private var previewWidth: CGFloat {
-        StandardRowGeometry.previewWidth(rowWidth: scrollView.contentSize.width, trailingInset: FabricMetric[.listTrailingInset])
+        StandardRowGeometry.previewWidth(rowWidth: scrollView.contentSize.width, trailingInset: FabricMetric.listTrailingInset)
     }
 
     /// `rows`' preview and name lines at the list's width, from `earlier`'s one-line widths where it measured them.
@@ -2116,7 +2116,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             return
         }
         let width = previewWidth
-        let measured = StandardRowGeometry.previewWidth(rowWidth: rowWidth, trailingInset: FabricMetric[.listTrailingInset])
+        let measured = StandardRowGeometry.previewWidth(rowWidth: rowWidth, trailingInset: FabricMetric.listTrailingInset)
         guard rowWidth > 0, abs(measured - width) < 0.5 else { return }
         let report = NameLineReport(width: width, title: RoomListText.title(item.title, locale: environment.locale), lines: lines)
         guard nameLineReports[room] != report else {

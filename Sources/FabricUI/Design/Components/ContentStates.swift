@@ -153,7 +153,7 @@ package final class ListStateView: ContentStateView {
     ) {
         self.symbol = symbol
         let image = ContentStateView.makeIllustration(
-            FabricSymbol.image(SymbolUse(symbol, MetricToken.listEmptySymbol.numbers[0])),
+            FabricSymbol.image(SymbolUse(symbol, FabricMetric.listEmptySymbol)),
             color: palette.drawTimeColor(.listMeta, contrast: ContrastSetting(appearance)))
         image.hideFromVoiceOver()
         let titleLabel = stateLabel(title, role: .listEmptyTitle, colour: .theme(.listTextUnread), appearance: appearance, lines: 1)
@@ -246,7 +246,7 @@ package final class FullPageStateView: ContentStateView {
         self.kind = kind
         contrast = ContrastSetting(appearance)
         let image = ContentStateView.makeIllustration(
-            FabricSymbol.image(SymbolUse(kind.symbol, MetricToken.fullPageSymbol.numbers[0])),
+            FabricSymbol.image(SymbolUse(kind.symbol, 48)),
             color: FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance)))
         image.hideFromVoiceOver()
         symbol = image
@@ -381,17 +381,17 @@ nonisolated package enum SkeletonShape: Sendable, Hashable {
         switch self {
         case .block(let origin, let side): CGRect(origin: origin, size: CGSize(width: side, height: side))
         case .railTile(let origin):
-            CGRect(origin: origin, size: CGSize(width: MetricToken.railSpaceTile.numbers[0], height: MetricToken.railSpaceTile.numbers[0]))
-        case .bar(let origin, let width): CGRect(origin: origin, size: CGSize(width: width, height: MetricToken.skeleton.numbers[0]))
+            CGRect(origin: origin, size: CGSize(width: FabricMetric.railSpaceTile, height: FabricMetric.railSpaceTile))
+        case .bar(let origin, let width): CGRect(origin: origin, size: CGSize(width: width, height: FabricMetric.skeletonBarHeight))
         }
     }
 
     /// The shape's radius.
     package var radius: CGFloat {
         switch self {
-        case .block(_, let side): FabricMetric.avatarRadius(side: side)
-        case .bar: FabricMetric[.skeletonBarRadius]
-        case .railTile: MetricToken.railSpaceTileRadius.numbers[0]
+        case .block(_, let side): PersonPictureTokens.radius(side: side)
+        case .bar: FabricMetric.skeletonBarRadius
+        case .railTile: FabricMetric.railSpaceTileRadius
         }
     }
 }
@@ -449,13 +449,12 @@ package final class SkeletonView: SkeletonPlaceholderView {
     /// 45, 70 and 55 percent of the name column in turn. The name column runs to the trailing slot's end, 16 pt inside
     /// the pane's trailing edge, so the bars follow the pane's width as the names do.
     package static func listRows(paneWidth: CGFloat, size: ListSize = .medium, count: Int = 8) -> [SkeletonShape] {
-        let pitch = FabricMetric.listRowPitch(size)
-        let block = FabricMetric.listRowAvatar(size)
-        let column = MetricToken.listGlyphColumn.numbers
-        let blockX = ((column[0] + column[1] - block) / 2).rounded(.down)
-        let nameX = column[1] + nameGap
-        let nameWidth = max(0, paneWidth - nameX - MetricToken.listTrailingInset.numbers[0])
-        let barHeight = MetricToken.skeleton.numbers[0]
+        let pitch = size.rowPitch
+        let block = size.avatarSide
+        let blockX = ((FabricMetric.listGlyphLeading + FabricMetric.listGlyphTrailing - block) / 2).rounded(.down)
+        let nameX = FabricMetric.listGlyphTrailing + nameGap
+        let nameWidth = max(0, paneWidth - nameX - FabricMetric.listTrailingInset)
+        let barHeight = FabricMetric.skeletonBarHeight
         return (0..<max(0, count)).flatMap { row -> [SkeletonShape] in
             let top = CGFloat(row) * pitch
             let share = listBarShares[row % listBarShares.count]
@@ -469,7 +468,7 @@ package final class SkeletonView: SkeletonPlaceholderView {
     /// The rail's skeleton while the space hierarchy loads (3.5.10, 3.31.2): two 32 pt space tiles on the rail's 52 pt
     /// space pitch, from the top of the shape list.
     package static var railTiles: [SkeletonShape] {
-        let pitch = MetricToken.railSpacePitch.numbers[0]
+        let pitch = FabricMetric.railSpacePitch
         return (0..<2).map { .railTile(origin: CGPoint(x: 0, y: CGFloat($0) * pitch)) }
     }
 
@@ -483,9 +482,9 @@ package final class SkeletonView: SkeletonPlaceholderView {
     /// message margin (x 20) and 8 pt bars 10 pt apart from the text column (x 68, C40's: the margin, the 36 pt avatar
     /// column and 12 pt), three bars of 210, 420 and 560 pt on the even rows and two of 210 and 420 on the odd ones,
     /// rows 20 pt apart. The view draws it with `SkeletonFade.towardBottom`.
-    package static func transcriptRows(count: Int, leading margin: CGFloat = FabricMetric[.messageMargin]) -> [SkeletonShape] {
-        let bar = MetricToken.skeleton.numbers[0], barGap = MetricToken.skeleton.numbers[1]
-        let textX = margin + transcriptAvatarColumn + FabricMetric[.avatarToText]
+    package static func transcriptRows(count: Int, leading margin: CGFloat = FabricMetric.messageMargin) -> [SkeletonShape] {
+        let bar = FabricMetric.skeletonBarHeight, barGap = FabricMetric.skeletonBarGap
+        let textX = margin + transcriptAvatarColumn + FabricMetric.avatarToText
         var shapes: [SkeletonShape] = []
         var y: CGFloat = 0
         for row in 0..<max(0, count) {
@@ -516,7 +515,7 @@ package final class SkeletonView: SkeletonPlaceholderView {
 
     /// The standard skeleton rows of a list or a transcript: a block and two bars per row, rows 10 pt apart.
     package static func rows(count: Int, block: CGFloat, width: CGFloat, leading: CGFloat = 16) -> [SkeletonShape] {
-        let barGap = MetricToken.skeleton.numbers[1]
+        let barGap = FabricMetric.skeletonBarGap
         var shapes: [SkeletonShape] = []
         var y: CGFloat = 0
         for _ in 0..<count {

@@ -74,9 +74,9 @@ package final class NewMessagesCapsule: GlassJumpCapsule {
     package let kind: JumpPillKind
 
     /// The capsule's height (2.5 `jumpPill`).
-    package static var height: CGFloat { FabricMetric[.jumpPill] }
+    package static var height: CGFloat { TranscriptOverlayMetrics.unreadHeight }
     /// The distance from the transcript header to the jump (2.3 `jumpPillTop`).
-    package static var gapBelowHeader: CGFloat { FabricMetric[.jumpPillTop] }
+    package static var gapBelowHeader: CGFloat { 8 }
     /// The arrow (2.8: 12 pt semibold).
     package static let arrowSymbol = SymbolUse(.arrowDown, 12, .semibold)
 

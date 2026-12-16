@@ -1002,9 +1002,9 @@ struct AccountInformationTab: View {
             }
             PrefsValueRow(AccountFormCopy.matrixID, value: facts.account.userId.rawValue)
             if !facts.account.isGuest {
-                HStack(alignment: .top, spacing: FabricMetric[.space12]) {
+                HStack(alignment: .top, spacing: 12) {
                     profilePhoto(model: model, facts: facts, picture: model.photoPicture)
-                    VStack(alignment: .leading, spacing: FabricMetric[.space4]) {
+                    VStack(alignment: .leading, spacing: 4) {
                         PrefsText(AccountFormCopy.profilePhoto, role: .prefsBody, colour: .fixed(.bodyText))
                         if facts.photoManaged {
                             PrefsText(AccountFormCopy.photoManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText))
@@ -1012,7 +1012,7 @@ struct AccountInformationTab: View {
                         failureLine(facts, .photo)
                     }
                 }
-                .padding(.top, FabricMetric[.space8])
+                .padding(.top, 8)
             }
         }
     }

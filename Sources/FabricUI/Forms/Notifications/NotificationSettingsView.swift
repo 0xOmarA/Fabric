@@ -269,7 +269,7 @@ struct NotificationPaneUnavailable: View {
 
     /// The account selector remains above the full-pane read state.
     var body: some View {
-        VStack(alignment: .leading, spacing: FabricMetric[.space16]) {
+        VStack(alignment: .leading, spacing: 16) {
             if let accountPicker { accountPicker }
             NativeFormControl(make: makeState, update: { _ in })
                 .frame(maxWidth: .infinity)

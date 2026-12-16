@@ -488,7 +488,7 @@ struct SearchNavigationTests {
         let widened = (search.presenter.arrangement, placed())
         await open.close()
 
-        let trailing = FabricMetric[.headerTrailing]
+        let trailing = FabricMetric.headerTrailing
         #expect(beside.0 == .beside)
         #expect(beside.1)
         #expect(beside.2.circle.minX == trailing, "\(beside.2)")

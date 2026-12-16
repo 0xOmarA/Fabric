@@ -202,7 +202,7 @@ struct TranscriptPeopleTests {
         #expect(!row.drawnMarks.contains { $0.shape == .rounded(radius: 3, fill: .mentionSelfFill, edge: nil) })
         let badge = try #require(row.drawnMarks.first { $0.shape == .symbol(.exclamationmarkShield, size: 11, weight: .regular, colour: .metaText) })
         #expect(!row.replyContext.isHidden)
-        #expect(badge.frame.minX >= row.replyContext.frame.maxX + FabricMetric[.contextToBadge] - 0.01)
+        #expect(badge.frame.minX >= row.replyContext.frame.maxX + FabricMetric.contextToBadge - 0.01)
         #expect(!badge.frame.intersects(row.replyContext.frame))
     }
 

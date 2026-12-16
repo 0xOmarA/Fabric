@@ -97,7 +97,7 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
     package var iconFrame: NSRect {
         let side = SlackGlyph.linkSize.width * SlackGlyph.sectionIconScale
         let frame = NSRect(
-            x: FabricMetric[.listChevronCentre] - side / 2, y: ((bounds.height - side) / 2).rounded(), width: side, height: side)
+            x: FabricMetric.listChevronCentre - side / 2, y: ((bounds.height - side) / 2).rounded(), width: side, height: side)
         return LayoutMirror(self)(frame)
     }
 
@@ -191,8 +191,8 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
     package override func layout() {
         super.layout()
         label.sizeToFit()
-        let x = FabricMetric[.listSectionLabel] - SidebarRowMetrics.labelPadding
-        var end = bounds.width - FabricMetric[.listTrailingInset]
+        let x = FabricMetric.listSectionLabel - SidebarRowMetrics.labelPadding
+        var end = bounds.width - FabricMetric.listTrailingInset
         if let badge = leftToRightBadge {
             end = min(end, badge.glyph.minX - 8)
         }

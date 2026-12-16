@@ -29,8 +29,8 @@ struct AvatarFaceGalleryTests {
         online.showMark(.presence(ink: ink, ring: false, inset: inset))
         away.showMark(.presence(ink: ink, ring: true, inset: inset))
         badged.showMark(.badge(badge))
-        let stack = PortraitPileView(first: first, second: second, side: 36, cutOut: 2)
-        let pile = PortraitPileView(faces: faces, side: 20, cutOutWidth: { _ in 1.5 })
+        let stack = PortraitPileView(first: first, second: second, side: 36)
+        let pile = PortraitPileView(faces: faces, side: 20)
         for (index, avatar) in [plain, online, away, badged, unknown].enumerated() {
             avatar.frame.origin = CGPoint(x: 16 + CGFloat(index) * 44, y: 68)
             surface.addSubview(avatar)
@@ -58,8 +58,7 @@ struct AvatarFaceGalleryTests {
 
     /// A known person or a neutral picture with the established 20–36 point corner geometry.
     private static func avatar(side: CGFloat, user: UserId? = nil) -> AvatarFace {
-        let face = AvatarFace(side: side, metrics: AvatarFace.Metrics(
-            presenceDiameter: side > 24 ? 12 : 8, ringWidth: side > 24 ? 2 : 1.5, badgeSide: max(10, side * 0.4), cutOut: side > 24 ? 2 : 1.5))
+        let face = AvatarFace(side: side)
         face.applyAppearance(unknownFill: .quaternaryLabelColor, mark: .none)
         if let user {
             face.picture.show(.generated(user))

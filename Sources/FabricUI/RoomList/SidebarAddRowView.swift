@@ -135,13 +135,12 @@ package final class SidebarAddRowView: NSTableRowView, HoverLook {
     package override func layout() {
         super.layout()
         let height = bounds.height
-        let column = MetricToken.listGlyphColumn.numbers
         let side = SidebarRowMetrics.addTile
-        let columnStart = column[0] - RoomListRowView.narrowShift(rowWidth: bounds.width)
-        tile.frame = NSRect(x: columnStart + (column[1] - column[0] - side) / 2, y: ((height - side) / 2).rounded(), width: side, height: side)
+        let columnStart = FabricMetric.listGlyphLeading - RoomListRowView.narrowShift(rowWidth: bounds.width)
+        tile.frame = NSRect(x: columnStart + (FabricMetric.listGlyphWidth - side) / 2, y: ((height - side) / 2).rounded(), width: side, height: side)
         label.sizeToFit()
         let x = RoomListRowView.compactNameX(rowWidth: bounds.width)
-        let end = bounds.width - FabricMetric[.listTrailingInset]
+        let end = bounds.width - FabricMetric.listTrailingInset
         label.frame = NSRect(
             x: x, y: ((height - label.frame.height) / 2).rounded(), width: min(label.frame.width, max(end - x, 0)), height: label.frame.height)
         menuAnchor.frame = plate.fillRect

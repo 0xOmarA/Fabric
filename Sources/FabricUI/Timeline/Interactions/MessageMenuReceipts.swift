@@ -275,7 +275,7 @@ package final class MessageMenuReceipts {
         switch face {
         case .photo(let photo):
             let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-                let radius = FabricMetric.avatarRadius(side: side)
+                let radius = PersonPictureTokens.radius(side: side)
                 NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
                 NSGraphicsContext.current?.cgContext.draw(photo, in: rect)
                 return true

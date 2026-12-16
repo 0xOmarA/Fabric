@@ -5,17 +5,17 @@ internal import FabricStrings
 /// Connects the toolbar band's native controls to the window menu and search routes (DESIGN 3.3.2).
 package final class ToolbarBandView: ToolbarBand {
     /// The controls' height, also the constraint of the native toolbar item.
-    package static let controlHeight = FabricMetric[.toolbarItem]
+    package static let controlHeight: CGFloat = 28
     /// The earliest edge of Back, clear of the window controls.
-    package static let arrowsFloor = FabricMetric[.bandArrowsFloor]
+    package static let arrowsFloor: CGFloat = 84
     /// Help's centre before the window's trailing edge.
-    package static let helpTrailing = FabricMetric[.bandHelpTrailing]
+    package static let helpTrailing: CGFloat = 21
     /// Forward's centre before search's leading edge.
-    package static let forwardBeforeSearch = MetricToken.backForward.numbers[2]
+    package static let forwardBeforeSearch: CGFloat = 25
     /// Back's centre before Forward's.
-    package static let arrowPitch = MetricToken.backForward.numbers[1]
+    package static let arrowPitch: CGFloat = 32
     /// The search field's measured narrowest and widest resting widths.
-    package static let searchWidths = MetricToken.searchFieldWidth.numbers[0]...MetricToken.searchFieldWidth.numbers[1]
+    package static let searchWidths: ClosedRange<CGFloat> = 200...1000
     /// The gap between the expanded search field and Help.
     package static let searchBeforeHelp: CGFloat = 8
     /// History's centre before the search field's leading edge, as Slack's clock stands after Forward.
@@ -39,7 +39,7 @@ package final class ToolbarBandView: ToolbarBand {
     private static let bandMetrics = ToolbarBandMetrics(
         controlHeight: controlHeight, arrowsFloor: arrowsFloor, helpTrailing: helpTrailing,
         forwardBeforeSearch: forwardBeforeSearch, arrowPitch: arrowPitch, searchWidths: searchWidths,
-        searchBeforeHelp: searchBeforeHelp, defaultLeading: FabricMetric[.railWidth] + MainSplitViewController.listWidth,
+        searchBeforeHelp: searchBeforeHelp, defaultLeading: FabricMetric.railWidth + MainSplitViewController.listWidth,
         historyBeforeSearch: historyBeforeSearch, historySide: historyShape.side)
 
     /// The native Back action.

@@ -54,7 +54,7 @@ package final class ManagePacksViewController: ProgrammaticViewController {
     /// A row's height.
     package static let rowHeight = ComposerPackManagement.rowHeight
     /// The available width within the modal's C67 edges.
-    private static let contentWidth = width - 2 * FabricMetric[.sheetPadding]
+    private static let contentWidth = width - 2 * FabricMetric.sheetPadding
 
     /// The rows shown, in the document's order.
     package private(set) var packs: [ManagedPack]
@@ -73,7 +73,7 @@ package final class ManagePacksViewController: ProgrammaticViewController {
         font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard), ink: FabricColor.color(.metaText),
         text: L10n.managePacksEmpty())
     /// The C67 empty list card surrounds the original explanation.
-    package let emptyCard = FormSurfaceView(fill: .cardBackground, edge: .hairline, radius: FabricMetric[.searchCardRadius])
+    package let emptyCard = FormSurfaceView(fill: .cardBackground, edge: .hairline, radius: 10)
     /// The dialog's default Done action.
     package let done = FormKit.dialogButton(L10n.managePacksDone(), style: .green)
     /// Describes a refused removal or a local read we cannot complete.
@@ -118,7 +118,7 @@ package final class ManagePacksViewController: ProgrammaticViewController {
         retryRead.action = #selector(reload(_:))
         feedback.preferredMaxLayoutWidth = Self.contentWidth
         feedback.maximumNumberOfLines = 2
-        let padding = FabricMetric[.cardPadding]
+        let padding: CGFloat = 12
         empty.translatesAutoresizingMaskIntoConstraints = false
         emptyCard.addSubview(empty)
         NSLayoutConstraint.activate([

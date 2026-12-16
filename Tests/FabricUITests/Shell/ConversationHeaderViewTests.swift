@@ -527,7 +527,7 @@ struct ConversationHeaderViewTests {
         let wideBadge = try #require(wide.notEncryptedBadgeFrame)
         let trailing = wide.trailingButtons.map { $0.convert($0.bounds, to: wide).minX }.filter { $0 > wideBadge.maxX }
         let capsulesLeading = try #require(trailing.min())
-        let spare = capsulesLeading - 12 - (wideBadge.minX - FabricMetric[.headerBadgeGap])
+        let spare = capsulesLeading - 12 - (wideBadge.minX - FabricMetric.headerBadgeGap)
         let narrowWidth = (1_000 - spare + 10).rounded(.up)
 
         let narrow = ConversationHeaderView()

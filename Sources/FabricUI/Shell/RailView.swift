@@ -144,7 +144,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
         return ActionButtonView.RailTileDecoration(
             button: self, kind: appearance,
-            measure: .init(radius: Self.radius(of: kind), ringWidth: FabricMetric[.railRing], ringRadius: FabricMetric[.railRingRadius]),
+            measure: .init(radius: Self.radius(of: kind), ringWidth: 2, ringRadius: 12),
             font: FabricFont.font(.accountTileInitial))
     }()
     /// The native text field that draws the resolved monogram.
@@ -218,7 +218,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     package init(kind: RailTileKind) {
         self.kind = kind
         switch kind {
-        case .profile: avatar = AvatarView(side: FabricMetric[.railTile], surface: .field)
+        case .profile: avatar = AvatarView(side: FabricMetric.railTile, surface: .field)
         case .tab, .account, .create, .space: avatar = nil
         }
         let side = Self.side(of: kind)
@@ -435,17 +435,17 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// for every other tile.
     package static func side(of kind: RailTileKind) -> CGFloat {
         if case .space = kind {
-            return FabricMetric[.railSpaceTile]
+            return FabricMetric.railSpaceTile
         }
-        return FabricMetric[.railTile]
+        return FabricMetric.railTile
     }
 
     /// The corner radius of a tile of `kind`: 8 for a space, a circle for the +, 10 for every other tile.
     package static func radius(of kind: RailTileKind) -> CGFloat {
         switch kind {
-        case .space: FabricMetric[.railSpaceTileRadius]
-        case .create: FabricMetric[.railTile] / 2
-        case .tab, .account, .profile: FabricMetric[.railTileRadius]
+        case .space: FabricMetric.railSpaceTileRadius
+        case .create: FabricMetric.railTile / 2
+        case .tab, .account, .profile: FabricMetric.railTileRadius
         }
     }
 
@@ -701,7 +701,7 @@ nonisolated package enum SpaceTileInitials {
     package static func image(name: String, roomID: String, locale: Locale, side: CGFloat) -> NSImage {
         let face = face(name: name, roomID: roomID, locale: locale)
         let font = RailTileButton.initialsFont(face)
-        let scaled = NSFontManager.shared.convert(font, toSize: font.pointSize * side / FabricMetric[.railSpaceTile])
+        let scaled = NSFontManager.shared.convert(font, toSize: font.pointSize * side / FabricMetric.railSpaceTile)
         let fill = FabricColor.color(.accountTile)
         let ink = FabricColor.color(.accountTileText)
         return NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
@@ -825,15 +825,15 @@ package final class RailView: FlippedProgrammaticView {
     private let tabReaches: [RailTabReach] = RailTab.allCases.map { _ in RailTabReach() }
     /// The space region under the tabs, holding the space tiles, which scroll under the fixed tabs.
     package let spaceRegion = WindowFieldSurface.RailViewport(
-        measure: RailSpaceLayout.measure, frame: CGRect(x: 0, y: 0, width: FabricMetric[.railWidth], height: 600))
+        measure: RailSpaceLayout.measure, frame: CGRect(x: 0, y: 0, width: FabricMetric.railWidth, height: 600))
     /// The 24 pt hairline between Mentions and the first space, shown while the account has spaces.
     package let spaceHairline = WindowFieldSurface.RailColumn.rule()
     /// The window's measured rail placements.
     private let column = WindowFieldSurface.RailColumn(
-        tile: FabricMetric[.railTile], accountTop: FabricMetric[.railAccountTop], tabTop: FabricMetric[.railTabTop],
-        tabPitch: FabricMetric[.railTabPitch], labelGap: FabricMetric[.railLabelGap],
-        createFromBottom: FabricMetric[.railCreateFromBottom], avatarFromBottom: FabricMetric[.railAvatarFromBottom],
-        fadeSpace: FabricMetric[.railSpaceFade])
+        tile: FabricMetric.railTile, accountTop: 8, tabTop: 25.5,
+        tabPitch: 68, labelGap: 3,
+        createFromBottom: 112, avatarFromBottom: 60,
+        fadeSpace: FabricMetric.railSpaceFade)
     private let updateTile = RailUpdateButton()
 
     package func followUpdates(_ updates: UpdateCoordinator?, settings: @escaping () -> Void) {
@@ -927,7 +927,7 @@ package final class RailView: FlippedProgrammaticView {
 
     /// An empty rail.
     package init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: FabricMetric[.railWidth], height: 600))
+        super.init(frame: CGRect(x: 0, y: 0, width: FabricMetric.railWidth, height: 600))
         identifier = ShellIdentifier.rail
         wantsLayer = true
         setAccessibilityElement(true)

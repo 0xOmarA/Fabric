@@ -177,7 +177,7 @@ struct CallChromeLookTests {
         #expect(FabricColor.components(of: barFill, in: .light) == FabricColor.resolved(.callDockBar, in: .light))
         #expect(hatchStrokes >= 3, "the back square's visible part is hatched: \(hatch)")
         #expect(tile.pill.frame.height == 32.5 && tile.pill.frame.minX == 9 && tile.pill.frame.minY == 9)
-        #expect(small.layer?.cornerRadius == FabricMetric.avatarRadius(side: 78))
+        #expect(small.layer?.cornerRadius == PersonPictureTokens.radius(side: 78))
         #expect(shape.contains(CGPoint(x: badge.maxX - 0.5, y: badge.maxY - 0.5)) && shape.contains(CGPoint(x: badge.minX + 0.5, y: badge.minY + 0.5)))
         #expect(!shape.contains(CGPoint(x: badge.maxX - 0.5, y: badge.minY + 0.5)), "the bottom trailing corner is rounded")
         #expect(bands.title.height == CallWindowLayout.smallTitleBand && bands.controls == CGRect(x: 0, y: 0, width: 388, height: 240))

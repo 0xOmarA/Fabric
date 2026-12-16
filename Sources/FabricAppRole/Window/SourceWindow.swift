@@ -131,7 +131,7 @@ private final class SourceDocumentView: ProgrammaticView {
         copy.target = self
         copy.action = #selector(copySource)
         controls.orientation = .horizontal
-        controls.spacing = FabricMetric[.space8]
+        controls.spacing = 8
         controls.translatesAutoresizingMaskIntoConstraints = false
         addSubview(controls)
         if let formatted = Self.formatted(source) {
@@ -147,7 +147,7 @@ private final class SourceDocumentView: ProgrammaticView {
             showText(source, mode: "original")
         }
         controls.addArrangedSubview(copy)
-        let inset = FabricMetric[.space12]
+        let inset: CGFloat = 12
         NSLayoutConstraint.activate([
             controls.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
             controls.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -inset),
@@ -175,7 +175,7 @@ private final class SourceDocumentView: ProgrammaticView {
         NSLayoutConstraint.activate([
             view.leadingAnchor.constraint(equalTo: leadingAnchor),
             view.trailingAnchor.constraint(equalTo: trailingAnchor),
-            view.topAnchor.constraint(equalTo: controls.bottomAnchor, constant: FabricMetric[.space8]),
+            view.topAnchor.constraint(equalTo: controls.bottomAnchor, constant: 8),
             view.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         return view

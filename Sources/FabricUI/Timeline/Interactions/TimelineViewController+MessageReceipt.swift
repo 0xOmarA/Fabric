@@ -12,7 +12,7 @@ struct MessageReceiptTarget: Equatable {
 
 /// The receipt shares the row's text and card geometry and takes no room from the message.
 nonisolated enum MessageReceiptLayout {
-    static let side = FabricMetric[.space16]
+    static let side: CGFloat = 16
 
     static func frame(beside line: CGRect, bodyTrailing: CGFloat, contentWidth: CGFloat) -> CGRect {
         let limit = contentWidth - 3
@@ -36,7 +36,7 @@ package final class MessageReceiptIndicator: NSObject {
 
     package private(set) lazy var button: IconButton = {
         let button = IconButton(image: MessageReceiptGlyph.delivered, tint: .metaText, label: "",
-                                shape: IconButtonShape(side: MessageReceiptLayout.side, radius: FabricMetric[.space4]))
+                                shape: IconButtonShape(side: MessageReceiptLayout.side, radius: 4))
         button.target = self
         button.action = #selector(press)
         button.accessibilityPress = { [weak self, weak button] in

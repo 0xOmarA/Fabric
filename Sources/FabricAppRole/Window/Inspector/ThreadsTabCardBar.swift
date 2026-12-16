@@ -39,7 +39,7 @@ extension ThreadListViewController {
         // The card's root carries no thread mark, so a deleted root is a deleted message at the root's place.
         let deletedRoot: Bool = if case .redacted = item.content { isRoot } else { false }
         let cells = !isRoot ? Self.replyBarCells : deletedRoot ? Self.deletedRootBarCells : Self.rootBarCells
-        let rise = isRoot ? Self.rootBarRise : FabricMetric[.hoverBarRise]
+        let rise = isRoot ? Self.rootBarRise : FabricMetric.hoverBarRise
         let width = TimelineHoverBar.width(of: cells)
         let height = TimelineHoverBar.height
         let x = table.userInterfaceLayoutDirection == .rightToLeft ? top.minX + Self.cardBarInset : top.maxX - Self.cardBarInset - width

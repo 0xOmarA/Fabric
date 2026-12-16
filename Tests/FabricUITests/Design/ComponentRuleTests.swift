@@ -174,7 +174,6 @@ struct ComponentRuleTests {
         let titleWidths = buttons.map { $0.attributedTitle.size().width }
         #expect(abs(buttons[0].frame.width - (titleWidths[0] + 24)) <= 1 && abs(buttons[1].frame.width - (titleWidths[1] + 16)) <= 1)
         #expect(buttons[2].keyEquivalent == "\r" && buttons[3].keyEquivalent.isEmpty)
-        #expect(MetricToken.sheetWidth.numbers == [420, 520, 640])
     }
 
     /// Every C70 toast has the right words and symbol, takes no focus and carries no button.

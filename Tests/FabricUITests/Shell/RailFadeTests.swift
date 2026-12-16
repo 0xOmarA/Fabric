@@ -25,7 +25,7 @@ struct RailFadeTests {
     @Test func railFadesItsClippedSpaceEdges() {
         let (rail, region) = Self.rail(documentHeight: 1_500)
         let (fitting, _) = Self.rail(documentHeight: 100)
-        let halfGap = (FabricMetric[.railSpacePitch] - FabricMetric[.railSpaceTile]) / 2
+        let halfGap = (FabricMetric.railSpacePitch - FabricMetric.railSpaceTile) / 2
 
         let atRest = (top: rail.topFade.isHidden, bottom: rail.bottomFade.isHidden)
         let regionFrame = region.frame
@@ -93,7 +93,7 @@ struct SingleRailColumnTests {
         let leading = shell.conversationCard.card.convert(shell.conversationCard.card.bounds, to: nil).minX
         window.close()
 
-        let width = FabricMetric[.railWidth]
+        let width = FabricMetric.railWidth
         #expect(without.0 == CGRect(x: 0, y: 40, width: width, height: 860) && without.1 == width)
         #expect(with.0 == without.0 && with.1 == width)
         #expect(rail.spaceRegion.isDescendant(of: rail) && !rail.spaceRegion.isHidden && !rail.spaceHairline.isHidden)
@@ -141,7 +141,7 @@ struct SingleRailColumnTests {
         let inside = shell.rail.spaceRegion.isDescendant(of: shell.rail)
         window.close()
 
-        let width = FabricMetric[.railWidth]
+        let width = FabricMetric.railWidth
         #expect(rail == CGRect(x: 1440 - width, y: 40, width: width, height: 860))
         #expect(split.minX == 0 && split.width == 1440 - width)
         #expect(inside)

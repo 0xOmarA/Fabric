@@ -2,26 +2,6 @@ public import AppKit
 
 /// A rounded picture with a presence indicator or a badge cut out of its trailing corner (C28 and C29).
 open class AvatarFace: ProgrammaticView {
-    /// The measurements for the two kinds of corner mark at this portrait size.
-    package struct Metrics {
-        /// The presence diameter, when this size has room for a dot.
-        let presenceDiameter: CGFloat?
-        /// The width of the away ring.
-        let ringWidth: CGFloat
-        /// The badge's side.
-        let badgeSide: CGFloat
-        /// The gap around either overlaid mark.
-        let cutOut: CGFloat
-
-        /// Accepts the measurements for the current size from the avatar tokens.
-        package init(presenceDiameter: CGFloat?, ringWidth: CGFloat, badgeSide: CGFloat, cutOut: CGFloat) {
-            self.presenceDiameter = presenceDiameter
-            self.ringWidth = ringWidth
-            self.badgeSide = badgeSide
-            self.cutOut = cutOut
-        }
-    }
-
     /// The resolved mark to place on the current picture.
     package enum Mark {
         /// The whole picture shows.
@@ -36,8 +16,9 @@ open class AvatarFace: ProgrammaticView {
     package let side: CGFloat
     /// The view that binds the picture and draws it at its measured size.
     package let picture: PersonPictureView
-    /// The mark measurements for this avatar.
-    private let metrics: Metrics
+    package let presenceDiameter: CGFloat?
+    private let markGap: CGFloat
+    private let badgeSide: CGFloat
     /// The layer for a presence dot or ring.
     private let presence = CAShapeLayer()
     /// The layer for the seal or overlapping picture.
@@ -48,9 +29,11 @@ open class AvatarFace: ProgrammaticView {
     private static let badgeOverhang: CGFloat = 2
 
     /// Starts with an unknown portrait and hidden marks.
-    package init(side: CGFloat, metrics: Metrics) {
+    package init(side: CGFloat) {
         self.side = side
-        self.metrics = metrics
+        presenceDiameter = PersonPictureTokens.presenceDot(side: side)
+        markGap = PersonPictureTokens.markGap(side: side)
+        badgeSide = PersonPictureTokens.badgeSide(side: side)
         picture = PersonPictureView(size: .avatar(side))
         super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
         wantsLayer = true
@@ -79,14 +62,9 @@ open class AvatarFace: ProgrammaticView {
         PersonPictureTokens.radius(side: side)
     }
 
-    /// The presence diameter at this size, if the avatar carries a mark.
-    package var presenceDiameter: CGFloat? {
-        metrics.presenceDiameter
-    }
-
     /// Places a dot using distances from the trailing edge and from the bottom.
     package func frameForPresence(inset: CGPoint) -> CGRect? {
-        guard let diameter = metrics.presenceDiameter else { return nil }
+        guard let diameter = presenceDiameter else { return nil }
         let centreX = userInterfaceLayoutDirection == .rightToLeft ? inset.x : side - inset.x
         return CGRect(x: centreX - diameter / 2, y: inset.y - diameter / 2, width: diameter, height: diameter)
     }
@@ -99,13 +77,13 @@ open class AvatarFace: ProgrammaticView {
     /// Places the badge at the bottom trailing corner.
     package var badgeFrame: CGRect {
         let overhang = Self.badgeOverhang
-        let x = userInterfaceLayoutDirection == .rightToLeft ? -overhang : side - metrics.badgeSide + overhang
-        return CGRect(x: x, y: -overhang, width: metrics.badgeSide, height: metrics.badgeSide)
+        let x = userInterfaceLayoutDirection == .rightToLeft ? -overhang : side - badgeSide + overhang
+        return CGRect(x: x, y: -overhang, width: badgeSide, height: badgeSide)
     }
 
     /// The current notch in the picture, including the gap around the mark.
     package var cutOut: CGPath? {
-        let cut = metrics.cutOut
+        let cut = markGap
         switch visibleMark {
         case .none:
             return nil
@@ -154,7 +132,7 @@ open class AvatarFace: ProgrammaticView {
         case .presence(let ink, let ring, let inset):
             guard let frame = frameForPresence(inset: inset) else { return }
             presence.isHidden = false
-            let width = ring ? metrics.ringWidth : 0
+            let width = ring ? markGap : 0
             presence.path = ComponentShapes.ellipse(frame.insetBy(dx: width / 2, dy: width / 2))
             presence.fillColor = ring ? nil : ink.cgColor
             presence.strokeColor = ring ? ink.cgColor : nil

@@ -211,8 +211,6 @@ nonisolated package enum PersonPictureSize: Equatable {
 
 /// The measured sizes and radii of a person's picture (DESIGN.md C28 and SM61).
 nonisolated package enum PersonPictureTokens {
-    /// Alternating radius and side, followed by the interpolation step. Exposed through MetricToken.avatarRadius.
-    package static let avatarRadius: [CGFloat] = [3.5, 14, 4, 16, 4.5, 18, 5, 20, 6, 24, 7, 28, 7.5, 32, 8, 36, 9, 40, 12, 72, 14, 96, 0.5]
     /// The square profile editor's portrait (DESIGN.md 3.24.2).
     package static let profileEditorSide: CGFloat = 64
     /// Settings' blocked and storage account rows, under their names (3.24.6 and 3.24.11).
@@ -228,29 +226,44 @@ nonisolated package enum PersonPictureTokens {
     /// Pictures are decoded at twice the point size.
     fileprivate static let decodeScale: CGFloat = 2
 
-    /// The named radius pairs, unpacked once from the design table.
-    private static let radii: [(side: CGFloat, radius: CGFloat)] = {
-        /// The radius pairs before the rounding step.
-        let entries = avatarRadius.dropLast()
-        return stride(from: entries.startIndex, to: entries.endIndex, by: 2).map { index in
-            (side: entries[index + 1], radius: entries[index])
-        }
-    }()
+    /// Use the same gap for the away ring and the space around either corner mark.
+    package static func markGap(side: CGFloat) -> CGFloat {
+        side > 24 ? 2 : 1.5
+    }
 
-    /// Interpolates between the neighbouring radii, rounding to the measured step and clamping the ends.
+    package static func badgeSide(side: CGFloat) -> CGFloat {
+        max(10, side * 40 / 100)
+    }
+
+    private typealias Sample = (side: CGFloat, points: CGFloat)
+    private static let radii: [Sample] = [
+        (14, 3.5), (16, 4), (18, 4.5), (20, 5), (24, 6), (28, 7),
+        (32, 7.5), (36, 8), (40, 9), (72, 12), (96, 14),
+    ]
+    private static let dots: [Sample] = [
+        (16, 5.5), (18, 7), (20, 8), (24, 9), (28, 10), (32, 11), (36, 12), (40, 13), (72, 18), (96, 22),
+    ]
+
     package static func radius(side: CGFloat) -> CGFloat {
-        let step = avatarRadius.last ?? 1
-        guard let first = radii.first, let last = radii.last else {
-            return 0
+        interpolated(radii, at: side)
+    }
+
+    package static func presenceDot(side: CGFloat) -> CGFloat? {
+        side >= dots[0].side ? interpolated(dots, at: side) : nil
+    }
+
+    /// Clamp outside the measured sizes. Between sizes round to the nearest half point.
+    private static func interpolated(_ samples: [Sample], at side: CGFloat) -> CGFloat {
+        var lower = samples[0]
+        if side <= lower.side { return lower.points }
+        for upper in samples.dropFirst() {
+            if side <= upper.side {
+                let fraction = (side - lower.side) / (upper.side - lower.side)
+                let points = lower.points + (upper.points - lower.points) * fraction
+                return (points * 2).rounded() / 2
+            }
+            lower = upper
         }
-        if side <= first.side {
-            return first.radius
-        }
-        for (lower, upper) in zip(radii, radii.dropFirst()) where side <= upper.side {
-            let fraction = (side - lower.side) / (upper.side - lower.side)
-            let radius = lower.radius + (upper.radius - lower.radius) * fraction
-            return (radius / step).rounded() * step
-        }
-        return last.radius
+        return lower.points
     }
 }

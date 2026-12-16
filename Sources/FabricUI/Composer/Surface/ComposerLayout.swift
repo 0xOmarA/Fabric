@@ -26,7 +26,7 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
         case .notice(let lines): ComposerNoticeBand.height(lines: min(lines, 2))
         case .reply: ComposerReplyMetrics.height
         case .formatting: ComposerLayout.formattingBarHeight
-        case .pollQuestion: FabricMetric[.space24]
+        case .pollQuestion: 24
         case .poll(let fields, let viewport):
             ComposerPollChoiceList.headerHeight + (viewport ?? ComposerPollChoiceList.contentHeight(fields: fields)) + ComposerPollChoiceList.footerHeight
         }
@@ -66,7 +66,7 @@ nonisolated package enum ComposerLayout {
     /// The box to the card's sides: Slack's message input sits 20 pt in, 4 pt inside the messages' 16 pt gutter. A
     /// surface may set its own (`ComposerSurfaceView.sideInset`): the thread card's is on the gutter, as Slack's thread
     /// pane's is.
-    package static let sideInset: CGFloat = FabricMetric[.space20]
+    package static let sideInset: CGFloat = 20
     /// The box's bottom edge above the card's bottom edge.
     package static let bottomInset: CGFloat = ComposerFieldMetrics.bottomInset
     /// The list's end above the box's top edge at the newest message.

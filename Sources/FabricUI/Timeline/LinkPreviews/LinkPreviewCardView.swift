@@ -37,7 +37,7 @@ package final class LinkPreviewCardView: MessageLinkPreview, PointerFollowing {
     /// An empty card.
     package init(frame frameRect: NSRect = .zero) {
         super.init(
-            frame: frameRect, radius: FabricMetric[.mediaRadius], hideControl: hideButton,
+            frame: frameRect, radius: 8, hideControl: hideButton,
             hideSymbol: { FabricSymbol.image(SymbolUse(.xmarkCircleFill, 15)) })
         // The card's setup leaves AppKit's placeholder in an image-only button; the ✕ shows only when revealed.
         hideButton.image = nil

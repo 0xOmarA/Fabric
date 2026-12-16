@@ -225,11 +225,11 @@ struct SettingsModalHeader: View {
     /// The header.
     var body: some View {
         FormTitleBar(style: .settings, surface: contrast.colour(.cardBackground), separator: contrast.colour(.searchCardEdge)) {
-            HStack(spacing: FabricMetric[.space12]) {
+            HStack(spacing: 12) {
                 if let back {
                     Button(action: back) {
-                        HStack(spacing: FabricMetric[.space4]) {
-                            if let glyph = FabricSymbol.image(SymbolUse(.chevronLeft, FabricMetric[.space12], .semibold)) {
+                        HStack(spacing: 4) {
+                            if let glyph = FabricSymbol.image(SymbolUse(.chevronLeft, 12, .semibold)) {
                                 Image(nsImage: glyph).flipsForRightToLeftLayoutDirection(true).accessibilityHidden(true)
                             }
                             Text(SettingsCopy.windowTitle)
@@ -375,7 +375,7 @@ struct SettingsTabRow: NSViewRepresentable {
     func makeNSView(context: Context) -> NativeControlHost<TabStripView> {
         let strip = TabStripView(style: TabStripStyle(
             font: FabricFont.font(size: 13, weight: .bold, design: .standard), spacing: SettingsWindowMetrics.tabGap,
-            underlineGap: 7, underlineHeight: FabricMetric[.tabUnderline], underlineRadius: FabricMetric[.tabUnderlineRadius]
+            underlineGap: 7, underlineHeight: FabricMetric.tabUnderline, underlineRadius: FabricMetric.tabUnderlineRadius
         ), colours: colours)
         strip.allowsArrowSelection = false
         strip.selectionFollowsHost = true

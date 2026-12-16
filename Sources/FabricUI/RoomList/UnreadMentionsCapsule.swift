@@ -7,7 +7,7 @@ extension UnreadMentionsCapsule {
     /// Creates the shared capsule with the app's design roles and native keyboard button.
     package convenience init() {
         self.init(
-            caption: L10n.listUnreadMentions(), font: FabricFont.font(.jumpPill), height: FabricMetric[.jumpPill],
+            caption: L10n.listUnreadMentions(), font: FabricFont.font(.jumpPill), height: TranscriptOverlayMetrics.unreadHeight,
             button: UnreadMentionsCapsuleButton(),
             symbol: { FabricSymbol.image(SymbolUse($0 == .below ? .arrowDown : .arrowUp, 12, .semibold)) },
             spoken: { $0 == .below ? L10n.a11yUnreadMentionsBelow() : L10n.a11yUnreadMentionsAbove() },

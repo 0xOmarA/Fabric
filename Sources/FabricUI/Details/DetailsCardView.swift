@@ -415,7 +415,7 @@ package final class DetailsRowView: DetailsRowFace {
         let bounds = CGRect(x: 0, y: 0, width: DetailsRowMetrics.initialWidth, height: height)
         let row = CompactListRowVariant.sharedConversation.frames(
             in: bounds, role: .entry, hasLeading: true, titleWidth: 0, detailWidth: nil, rtl: false)
-        let barHeight = MetricToken.skeleton.numbers[0]
+        let barHeight = FabricMetric.skeletonBarHeight
         let shapes: [SkeletonShape] = [
             .block(origin: row.leading.origin, side: row.leading.width),
             .bar(origin: CGPoint(x: row.title.minX, y: (height - barHeight) / 2), width: SkeletonView.transcriptBarWidths[0]),

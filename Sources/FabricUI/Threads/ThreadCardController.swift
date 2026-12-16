@@ -38,7 +38,7 @@ package final class ThreadCardController: ProgrammaticViewController {
     /// What the card shows.
     package private(set) var content: ThreadCardContent?
     /// Feedback shown instead of rows until the root can be drawn.
-    private let rootState = ThreadPanelState(inset: FabricMetric[.messageMargin])
+    private let rootState = ThreadPanelState(inset: FabricMetric.messageMargin)
     /// Whether this thread is waiting for its root instead of showing its timeline.
     package var awaitsRoot: Bool { isViewLoaded && !rootState.isHidden }
     /// Where actions the card does not take itself go: the window's timeline handler.

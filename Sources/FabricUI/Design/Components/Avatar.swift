@@ -217,7 +217,7 @@ nonisolated package enum MonogramRenderer {
     /// Draws a monogram into `rect` of `context` (y up).
     @MainActor
     package static func draw(_ face: MonogramFace, hue: MonogramPalette.Hue, in rect: CGRect, context: CGContext) {
-        let radius = FabricMetric.avatarRadius(side: rect.width)
+        let radius = PersonPictureTokens.radius(side: rect.width)
         context.saveGState()
         context.addPath(Shapes.roundedRect(rect, radius: radius))
         context.clip()
@@ -293,9 +293,7 @@ package final class AvatarView: AvatarFace {
     package init(side: CGFloat, surface: AvatarSurface, contrast: ContrastSetting = .standard) {
         self.surface = surface
         self.contrast = contrast
-        super.init(side: side, metrics: Metrics(
-            presenceDiameter: FabricMetric.presenceDot(side: side), ringWidth: FabricMetric.presenceRingWidth(side: side),
-            badgeSide: FabricMetric.cornerBadge(side: side), cutOut: FabricMetric.cutOutWidth(side: side)))
+        super.init(side: side)
         picture.onPictureChange = { [weak self] state in
             guard let self else { return }
             if let image = state.pixels {
@@ -450,7 +448,7 @@ package final class MemberStackView: PortraitPileView {
         let member = (side * Self.memberShare).rounded()
         first = AvatarView(side: member, surface: surface)
         second = AvatarView(side: member, surface: surface)
-        super.init(first: first, second: second, side: side, cutOut: FabricMetric.cutOutWidth(side: side))
+        super.init(first: first, second: second, side: side)
         first.show(firstMember)
         second.show(secondMember)
     }
@@ -463,13 +461,13 @@ package final class FacepileView: PortraitPileView {
 
     /// A facepile of the first three of `members`.
     package init(members: [AvatarContent], surface: AvatarSurface = .card) {
-        let side = FabricMetric[.facepileAvatar]
+        let side: CGFloat = 20
         avatars = members.prefix(Self.maximum).map { content in
             let view = AvatarView(side: side, surface: surface)
             view.show(content)
             return view
         }
-        super.init(faces: avatars, side: side, cutOutWidth: FabricMetric.cutOutWidth(side:))
+        super.init(faces: avatars, side: side)
     }
 }
 

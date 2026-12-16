@@ -33,7 +33,7 @@ package final class MainWindowController: NSWindowController {
     /// The autosave name of the window's frame.
     package static let frameAutosaveName = "FabricMainWindow"
     /// The window's first content size (2.5 `windowDefault`).
-    package static let initialSize = NSSize(width: MetricToken.windowDefault.numbers[0], height: MetricToken.windowDefault.numbers[1])
+    package static let initialSize = FabricMetric.windowDefault
 
     /// The AppKit parts of the composition.
     package let parts: InterfaceParts
@@ -636,7 +636,7 @@ package final class MainWindowController: NSWindowController {
             guard let self else { return }
             toolbar.band.windowWidth = width
             if split.listFollowsWindow {
-                toolbar.band.contentLeading = FabricMetric[.railWidth] + MainSplitViewController.listWidth(forWindowWidth: width)
+                toolbar.band.contentLeading = FabricMetric.railWidth + MainSplitViewController.listWidth(forWindowWidth: width)
             }
         }
         // The one hook of the split view's layout the results card follows; each account's presenter is reached through

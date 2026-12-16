@@ -163,7 +163,7 @@ final class RailUpdateButton: KeyStopButton, PointerHoverable {
         (blue.blended(withFraction: shade, of: .black) ?? blue).setFill()
         NSBezierPath(ovalIn: bounds.insetBy(dx: 4, dy: 4)).fill()
         if let progress {
-            let stroke = FabricMetric[.railUpdateRing]
+            let stroke: CGFloat = 3
             let track = NSBezierPath(ovalIn: bounds.insetBy(dx: stroke / 2, dy: stroke / 2))
             track.lineWidth = stroke
             FabricColor.color(.fixed(.railUpdateTrack), contrast: contrast).setStroke()
@@ -178,7 +178,7 @@ final class RailUpdateButton: KeyStopButton, PointerHoverable {
             }
         }
         let glyph = NSBezierPath()
-        glyph.lineWidth = FabricMetric[.railUpdateArrow]
+        glyph.lineWidth = 2.4
         glyph.lineCapStyle = .round
         glyph.lineJoinStyle = .round
         let x = centre.x, y = centre.y

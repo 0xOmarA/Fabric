@@ -978,7 +978,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         let badgeRoom = replyContext.isHidden ? 0 : TimelineRowLines.badgeSlotWidth(of: item)
         let contextWidth = replyContextWidth(after: nameRowEnd, textWidth: textWidth, badgeRoom: badgeRoom)
         if badgeRoom > 0 {
-            let slot = nameRowEnd + FabricMetric[.timeToContext] + contextWidth + FabricMetric[.contextToBadge]
+            let slot = nameRowEnd + FabricMetric.timeToContext + contextWidth + FabricMetric.contextToBadge
             drawing = TimelineRowLines.drawing(
                 for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot, scale: scale, upload: upload)
         }

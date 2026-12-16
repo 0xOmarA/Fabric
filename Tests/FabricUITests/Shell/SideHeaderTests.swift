@@ -34,7 +34,7 @@ struct SideHeaderTests {
     /// VoiceOver value, and none while its name is not read.
     @Test(arguments: [ThreadRoomKind.channel, .privateRoom, .directMessage, .unknown])
     func threadHeaderDrawsTheTitleAloneWithNoRule(kind: ThreadRoomKind) throws {
-        let leading = FabricMetric[.headerLeading]
+        let leading = FabricMetric.headerLeading
 
         let (header, grid) = try Self.thread(kind)
         let runs = HeaderInkTests.inkRuns(grid, rows: 10...40, from: leading - 4, to: header.more.frame.minX - 1, gap: 2.5)

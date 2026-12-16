@@ -744,10 +744,10 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     private func skeletonShapes() -> [SkeletonPlaceholderShape] {
         switch segment {
         case .photosAndVideos, .all:
-            return FileLoadingLayout.previews(width: view.bounds.width).map { SkeletonPlaceholderShape(frame: $0, radius: FabricMetric.avatarRadius(side: $0.width)) }
+            return FileLoadingLayout.previews(width: view.bounds.width).map { SkeletonPlaceholderShape(frame: $0, radius: PersonPictureTokens.radius(side: $0.width)) }
         case .documents, .links:
-            return FileLoadingLayout.documents(barHeight: MetricToken.skeleton.numbers[0]).enumerated().map { index, frame in
-                let radius = index.isMultiple(of: 3) ? FabricMetric.avatarRadius(side: frame.width) : FabricMetric[.skeletonBarRadius]
+            return FileLoadingLayout.documents(barHeight: FabricMetric.skeletonBarHeight).enumerated().map { index, frame in
+                let radius = index.isMultiple(of: 3) ? PersonPictureTokens.radius(side: frame.width) : FabricMetric.skeletonBarRadius
                 return SkeletonPlaceholderShape(frame: frame, radius: radius)
             }
         }

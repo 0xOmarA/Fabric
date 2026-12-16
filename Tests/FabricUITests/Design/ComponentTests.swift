@@ -17,8 +17,8 @@ struct ComponentTests {
     @Test func avatarRadiusFollowsTheTable() {
         let sides: [CGFloat] = [14, 16, 18, 20, 24, 28, 32, 36, 40, 72, 96, 29, 56]
 
-        let radii = sides.map(FabricMetric.avatarRadius(side:))
-        let dots = [14, 16, 18, 20, 24, 28, 32, 36, 40, 72, 96].map { FabricMetric.presenceDot(side: CGFloat($0)) }
+        let radii = sides.map(PersonPictureTokens.radius(side:))
+        let dots = [14, 16, 18, 20, 24, 28, 32, 36, 40, 72, 96].map { PersonPictureTokens.presenceDot(side: CGFloat($0)) }
         let view = AvatarView(side: 36, surface: .card)
 
         #expect(radii == [3.5, 4, 4.5, 5, 6, 7, 7.5, 8, 9, 12, 14, 7, 10.5])
@@ -42,7 +42,7 @@ struct ComponentTests {
 
         let grid = try PixelGrid(ComponentGallery.bitmap(of: host))
         let dot = try #require(avatar.presenceFrame)
-        let cut = FabricMetric.cutOutWidth(side: 36)
+        let cut = PersonPictureTokens.markGap(side: 36)
         let centre = CGPoint(x: 12 + dot.midX, y: 60 - (12 + dot.midY))
         let toward = CGPoint(x: -1 / 2.squareRoot(), y: -1 / 2.squareRoot())
         let distance = dot.width / 2 + cut / 2
@@ -240,7 +240,7 @@ struct ComponentTests {
         #expect(NewMessagesCapsule(count: 2, kind: .unreadAbove).button.toolTip == "Jump to First Unread")
         #expect(NewMessagesCapsule(count: 3, kind: .mentionsAbove).button.toolTip == "Jump to Mention")
         #expect(twelve.width > one.width + 5, "\(one.width) to \(twelve.width)")
-        #expect(capsule.frame.height == FabricMetric[.jumpPill] && capsule.cornerRadius == capsule.frame.height / 2)
+        #expect(capsule.frame.height == TranscriptOverlayMetrics.unreadHeight && capsule.cornerRadius == capsule.frame.height / 2)
         #expect(!capsule.button.isBordered && !capsule.button.refusesFirstResponder)
         #expect(FloatingJump.goUp.label == "Go Up")
         #expect(FloatingJump.mention.label == "Jump to Mention")

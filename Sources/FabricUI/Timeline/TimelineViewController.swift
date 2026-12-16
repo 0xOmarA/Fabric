@@ -1922,7 +1922,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// while the bar shows, so the bar never covers it, else at the top.
     package var newLineRest: CGFloat {
         guard barSince != nil else { return 0 }
-        if usesCompactUnreadBanner { return FabricMetric[.space8] }
+        if usesCompactUnreadBanner { return 8 }
         return UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
     }
 
@@ -2177,7 +2177,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
                 placed = (separator, top)
             }
         }
-        let height = stickyDate.metrics.dividerHeight + FabricMetric[.space8]
+        let height = stickyDate.metrics.dividerHeight + 8
         let top = view.isFlipped ? scrollView.frame.minY : scrollView.frame.maxY - height
         let frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
         if stickyDate.frame != frame { stickyDate.frame = frame }
@@ -2291,7 +2291,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             let portrait = card.visiblePortraitFrame else { return 0 }
         let portraitInTable = table.convert(portrait, from: card)
         let fragment = portraitInTable.maxY - band.maxY
-        guard portraitInTable.minY < band.maxY, fragment > 0, fragment <= FabricMetric[.space8] else { return 0 }
+        guard portraitInTable.minY < band.maxY, fragment > 0, fragment <= 8 else { return 0 }
         let under = CGRect(x: band.minX, y: band.maxY, width: band.width, height: fragment)
         return visibleTextFrames(near: under).contains { $0.intersects(under) } ? 0 : fragment
     }

@@ -79,9 +79,9 @@ struct DesignTokenTests {
         let sizes = ListSize.allCases
 
         let rows = sizes.map { TextRole.listRow.style.pointSize(list: $0) }
-        let pitches = sizes.map { FabricMetric.listRowPitch($0) }
-        let avatars = sizes.map { FabricMetric.listRowAvatar($0) }
-        let pills = sizes.map { FabricMetric.listCountPillHeight($0) }
+        let pitches = sizes.map { $0.rowPitch }
+        let avatars = sizes.map { $0.avatarSide }
+        let pills = sizes.map { $0.countPillHeight }
         let fixedRoles = TextRole.allCases.filter { if case .list = $0.style.scaling { false } else { true } }
         let moved = fixedRoles.filter { role in sizes.contains { role.style.pointSize(list: $0) != role.style.pointSize } }
 

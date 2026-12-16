@@ -50,7 +50,7 @@ package final class CallTileView: CallPreviewTileView {
         self.kind = kind
         super.init(
             caption: kind == .sharePreview ? CallStrings.sharingScreen : nil, font: CallType.sharing,
-            radius: FabricMetric[.selfViewRadius],
+            radius: 10,
             colours: {
                 let a = DesignAppearance($0)
                 return (

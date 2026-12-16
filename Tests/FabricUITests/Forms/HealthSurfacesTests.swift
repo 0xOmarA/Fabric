@@ -179,7 +179,7 @@ struct HealthSurfacesTests {
     @Test func narrowRecoveryNoticeKeepsWholeWordsAndSeparateControls() throws {
         let content = try #require(NotificationsBannerContent.of(.recoveryNotSetUp))
         let windowWidths = [760, ShellWindow.minimumSize.width]
-        let railWidth = FabricMetric[.railWidth]
+        let railWidth = FabricMetric.railWidth
 
         let banners = windowWidths.map { width in
             let banner = NotificationsBannerView(content: content) {} close: {}
@@ -195,7 +195,7 @@ struct HealthSurfacesTests {
             #expect(content.sentence.hasPrefix(prefix + " "))
             #expect(banner.sentence.toolTip == content.sentence)
             #expect(banner.accessibilityLabel() == content.sentence)
-            #expect(banner.link.frame.maxX <= banner.close.frame.minX - FabricMetric[.space8])
+            #expect(banner.link.frame.maxX <= banner.close.frame.minX - 8)
             #expect(banner.link.frame.size == banner.link.intrinsicContentSize)
             #expect(banner.close.frame.size == NSSize(width: NotificationsBannerView.closeSide, height: NotificationsBannerView.closeSide))
             #expect(banner.bounds.contains(banner.link.frame) && banner.bounds.contains(banner.close.frame))
@@ -208,7 +208,7 @@ struct HealthSurfacesTests {
     @Test func footBannerSitsUnderTheListPaneAndTheCards() {
         let (shell, window) = FieldCoverTests.shell()
         let before = shell.split.view.frame
-        let gutter = FabricMetric[.cardGutter]
+        let gutter = FabricMetric.cardGutter
 
         let banner = NSView()
         shell.footBanner = banner
@@ -255,7 +255,7 @@ struct HealthSurfacesTests {
         #expect(halfway.inField && halfway.reveal > 0 && halfway.reveal < 1)
         #expect(halfway.split.maxY > shown.split.maxY && halfway.split.maxY < before.maxY, "\(halfway.split)")
         #expect(halfway.banner.minY > shown.banner.minY && halfway.banner.height == shown.banner.height, "\(halfway.banner)")
-        #expect(abs(halfway.banner.minY - halfway.split.maxY - FabricMetric[.cardGutter]) < 0.001, "\(halfway)")
+        #expect(abs(halfway.banner.minY - halfway.split.maxY - FabricMetric.cardGutter) < 0.001, "\(halfway)")
         #expect(!after.inField && !after.running && after.split == before)
     }
 

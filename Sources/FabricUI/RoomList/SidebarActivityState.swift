@@ -25,7 +25,7 @@ package enum SidebarActivityState {
 
     /// An empty list with the rail's at symbol and neutral palette.
     package static func empty(title: String, body: String, appearance: DesignAppearance) -> ContentStateView {
-        let image = FabricSymbol.image(SymbolUse(.at, MetricToken.listEmptySymbol.numbers[0])) ?? NSImage()
+        let image = FabricSymbol.image(SymbolUse(.at, FabricMetric.listEmptySymbol)) ?? NSImage()
         let mark = NSImageView(image: image)
         mark.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
         let heading = stateLabel(title, role: .listEmptyTitle, colour: .fixed(.nameText), appearance: appearance, lines: 1)

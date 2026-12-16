@@ -13,7 +13,7 @@ struct CallStageGalleryTests {
     func miniAudioNamesAreVisibleBelowThePortrait(_ appearance: ComponentGalleryAppearance) throws {
         let portrait = NSView()
         let tile = CallParticipantTileView(
-            role: .peer, nameFont: .systemFont(ofSize: 14), muteGlyph: nil, invitationGlyph: nil, avatarRadius: { _ in 8 },
+            role: .peer, nameFont: .systemFont(ofSize: 14), muteGlyph: nil, invitationGlyph: nil,
             colours: { _ in CallParticipantColours(tile: .black, pill: .black, dim: .black, text: .white, badge: .white, badgeInk: .black) })
         tile.showPortrait { _ in portrait }
         tile.show(name: "Aster", muted: false, invited: false)
@@ -38,7 +38,7 @@ struct CallStageGalleryTests {
         let size = CGSize(width: 600, height: 420)
         let tiles = (0..<2).map { _ in
             let tile = CallParticipantTileView(
-                role: .peer, nameFont: .systemFont(ofSize: 14), muteGlyph: nil, invitationGlyph: nil, avatarRadius: { _ in 8 },
+                role: .peer, nameFont: .systemFont(ofSize: 14), muteGlyph: nil, invitationGlyph: nil,
                 colours: { _ in CallParticipantColours(tile: .black, pill: .black, dim: .black, text: .white, badge: .white, badgeInk: .black) })
             tile.showPortrait { _ in NSView() }
             tile.show(name: "bob", muted: false, invited: false)

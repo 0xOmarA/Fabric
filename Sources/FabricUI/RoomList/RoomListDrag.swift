@@ -163,7 +163,7 @@ package final class SidebarDropFeedback {
             return
         }
         line.fill = FabricColor.resolved(ThemeColourRole.listTextUnread, in: appearance).color
-        line.frame = SidebarDropLayerView.insertionFrame(in: section, at: lineY, inset: FabricMetric[.listRowInset])
+        line.frame = SidebarDropLayerView.insertionFrame(in: section, at: lineY, inset: FabricMetric.listRowInset)
         line.isHidden = false
     }
 

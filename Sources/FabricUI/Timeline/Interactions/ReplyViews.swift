@@ -268,8 +268,8 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
         let mirror = LayoutMirror(self)
         let ink = drawingInk(rightToLeft: mirror.rightToLeft)
         let metrics = ReplySummaryMetrics(
-            faceSide: RowInteractionsLayout.replierSide, faceGap: FabricMetric[.repliersGap], labelGap: FabricMetric[.repliesGap],
-            countGap: FabricMetric[.repliesCountGap])
+            faceSide: RowInteractionsLayout.replierSide, faceGap: 4, labelGap: 8,
+            countGap: 7)
         let geometry = ReplySummaryLayout(
             bounds: bounds, variant: style == .bar ? .bar : .divider, faceCount: avatars.count,
             countSize: ink.count.size(), lastSize: ink.last.size(), cueSize: ink.cue.size(), chevronSize: ink.chevron?.size ?? .zero,

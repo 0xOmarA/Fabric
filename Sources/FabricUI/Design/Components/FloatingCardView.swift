@@ -76,8 +76,8 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
     /// and a corner shared with a neighbour is square. Edge to edge, only the exposed top corners take `cardRadius`.
     /// The card fills the lower corner so macOS can clip it with the window's own outline.
     package var radii: CornerRadii {
-        let card = FabricMetric[.cardRadius]
-        let square = FabricMetric[.cardRadiusEdge]
+        let card = FabricMetric.cardRadius
+        let square: CGFloat = 0
         switch layout {
         case .floating, .fullScreen:
             return CornerRadii(

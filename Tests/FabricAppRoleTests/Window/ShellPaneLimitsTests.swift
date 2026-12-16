@@ -160,7 +160,7 @@ struct ShellPaneLimitsTests {
 
         let minimum = window.contentMinSize.width
 
-        #expect(minimum == FabricMetric[.railWidth] + MainSplitViewController.contentMinimum)
+        #expect(minimum == FabricMetric.railWidth + MainSplitViewController.contentMinimum)
         #expect(minimum <= 756)
     }
 

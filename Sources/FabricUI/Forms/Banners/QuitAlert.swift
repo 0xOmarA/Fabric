@@ -36,7 +36,7 @@ package final class QuitAlert: FormSheetController {
     package static let width: CGFloat = 480
     /// The width of a reason row in the several-reasons form: the dialog's width less its padding.
     package static var accessoryWidth: CGFloat {
-        width - 2 * FabricMetric[.sheetPadding]
+        width - 2 * FabricMetric.sheetPadding
     }
 
     /// The dialog of `model`'s reasons.

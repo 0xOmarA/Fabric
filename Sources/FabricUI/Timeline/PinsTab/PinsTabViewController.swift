@@ -381,7 +381,7 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
         }
         list.frame = layout.documentFrame(viewport: scroll.contentSize)
         // The label's own padding comes off the inset, so the words start at Slack's.
-        let inset = PinnedMessagesLayout.headingInset - FabricMetric[.space2]
+        let inset = PinnedMessagesLayout.headingInset - 2
         heading.alignment = direction == .rightToLeft ? NSTextAlignment.right : .left
         heading.frame = CGRect(x: inset, y: PinnedMessagesLayout.headingInset, width: max(bounds.width - 2 * inset, 0), height: PinnedMessagesLayout.headingHeight)
         heading.isHidden = shownPins.isEmpty

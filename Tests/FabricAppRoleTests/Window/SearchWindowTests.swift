@@ -245,7 +245,7 @@ struct SearchWindowTests {
 
         #expect(abs(before.list - MainSplitViewController.listWidth(forWindowWidth: window.frame.width)) < 1, "\(before)")
         #expect(during.hidden)
-        #expect(during.cardLeading == FabricMetric[.railWidth], "\(during)")
+        #expect(during.cardLeading == FabricMetric.railWidth, "\(during)")
         #expect(during.field == before.field, "\(during) against \(before)")
         #expect(!after.hidden)
         #expect(after.list == before.list)

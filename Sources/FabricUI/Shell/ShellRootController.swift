@@ -59,7 +59,7 @@ package final class ShellRootController: ProgrammaticViewController {
         }
     }
     /// The docked bar's height (2.5 `callCapsule`).
-    package static let dockBarHeight: CGFloat = FabricMetric[.callCapsule]
+    package static let dockBarHeight: CGFloat = 56
     /// The banner along the bottom of the list pane and the cards (DESIGN.md 3.20.2, Slack's permission banner,
     /// `states/038`): the split view stops above it, and it runs from the list pane's leading edge to the window's
     /// trailing gutter with `cardGutter` of field above and below it (none edge to edge), above the docked call bar.
@@ -221,14 +221,14 @@ package final class ShellRootController: ProgrammaticViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = field.bounds
-        let band = FabricMetric[.toolbarBand]
-        let railWidth = FabricMetric[.railWidth]
+        let band = FabricMetric.toolbarBand
+        let railWidth = FabricMetric.railWidth
         let rightToLeft = field.userInterfaceLayoutDirection == .rightToLeft
         layout = Self.layout(width: bounds.width, fullScreen: isFullScreen)
         split.windowWidth = bounds.width
         windowWidthChanged(bounds.width)
         fieldState.direction = rightToLeft ? .rightToLeft : .leftToRight
-        let gutter = layout == .edgeToEdge ? 0 : FabricMetric[.cardGutter]
+        let gutter = layout == .edgeToEdge ? 0 : FabricMetric.cardGutter
         let placement = WindowFieldSurface.ShellPlacement(
             in: bounds, toolbar: band, railWidth: railWidth, gutter: gutter, rightToLeft: rightToLeft,
             accountNoticeHeight: footBanner == nil && footBandExit == nil ? 0 : Self.footBannerHeight,
@@ -269,8 +269,8 @@ package final class ShellRootController: ProgrammaticViewController {
     /// window's trailing edge above the narrow width.
     private func placeCards() {
         let floating = layout != .edgeToEdge
-        let gutter = floating ? FabricMetric[.cardGutter] : 0
-        let shared = FabricMetric[.cardSharedInset]
+        let gutter = floating ? FabricMetric.cardGutter : 0
+        let shared = FabricMetric.cardSharedInset
         let rightShown = split.isRightCardShown
         let listShown = !split.listItem.isCollapsed
         // A card the split holds between the list pane and the conversation (search's results) comes before it.
@@ -316,7 +316,7 @@ package final class ShellRootController: ProgrammaticViewController {
                                           width: max(0, frame.width - gutter), height: height)
         if unsafe activityHeaderClip.superview == nil {
             activityHeaderClip.outline = { bounds, _ in
-                let radius = FabricMetric[.cardRadius]
+                let radius = FabricMetric.cardRadius
                 let radii = CornerRadii(topLeading: radius, topTrailing: radius, bottomLeading: 0, bottomTrailing: 0)
                 return FloatingCardSurface.path(in: bounds, radii: radii, flipped: true)
             }

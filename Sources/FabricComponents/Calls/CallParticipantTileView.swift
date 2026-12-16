@@ -58,8 +58,6 @@ open class CallParticipantTileView: ProgrammaticView {
     private var portrait: (CGFloat) -> NSView? = { _ in nil }
     /// Resolves the current tile, name and invited-state palette.
     private let colours: (NSAppearance) -> CallParticipantColours
-    /// The rounded-square corner radius of the avatar's measured size.
-    private let avatarRadius: (CGFloat) -> CGFloat
     /// The picture view, when the picture is one.
     private var picture: NSView?
     /// The picture layer, when the picture is a camera preview.
@@ -70,7 +68,7 @@ open class CallParticipantTileView: ProgrammaticView {
     /// A tile for `role`.
     package init(
         role: Role, nameFont: NSFont, muteGlyph: NSImage?, invitationGlyph: CountBadgeGlyph?,
-        avatarRadius: @escaping (CGFloat) -> CGFloat, colours: @escaping (NSAppearance) -> CallParticipantColours
+        colours: @escaping (NSAppearance) -> CallParticipantColours
     ) {
         self.role = role
         self.colours = colours
@@ -79,7 +77,6 @@ open class CallParticipantTileView: ProgrammaticView {
             let roles = colours($0)
             return CountBadgeColours(fill: roles.badge, ink: roles.badgeInk)
         }
-        self.avatarRadius = avatarRadius
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerCurve = .continuous
@@ -189,7 +186,7 @@ open class CallParticipantTileView: ProgrammaticView {
         let portraitBox = portraitFrame
         let side = portraitBox.width
         // A small tile takes its avatar's radius, so no band of the tile's fill shows round the avatar's corners.
-        layer?.cornerRadius = tileSide >= CallWindowMetrics.pillTile ? CallWindowMetrics.tileRadius : avatarRadius(tileSide)
+        layer?.cornerRadius = tileSide >= CallWindowMetrics.pillTile ? CallWindowMetrics.tileRadius : PersonPictureTokens.radius(side: tileSide)
         if avatarSide != side, side > 0 {
             avatar?.removeFromSuperview()
             avatar = portrait(side)

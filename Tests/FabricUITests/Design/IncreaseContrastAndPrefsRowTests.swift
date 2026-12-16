@@ -41,7 +41,7 @@ struct IncreaseContrastAndPrefsRowTests {
             CGRect(x: 64, y: 36, width: 560, height: 8), CGRect(x: 20, y: 64, width: 32, height: 32), CGRect(x: 64, y: 64, width: 210, height: 8),
             CGRect(x: 64, y: 82, width: 420, height: 8),
         ], "\(shapes.map(\.frame))")
-        #expect(shapes.map(\.radius) == [FabricMetric.avatarRadius(side: 32), 4, 4, 4, FabricMetric.avatarRadius(side: 32), 4, 4])
+        #expect(shapes.map(\.radius) == [PersonPictureTokens.radius(side: 32), 4, 4, 4, PersonPictureTokens.radius(side: 32), 4, 4])
         #expect(SkeletonView.transcriptHeight(count: rows) == 96)
     }
 

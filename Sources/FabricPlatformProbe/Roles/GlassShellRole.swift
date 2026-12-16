@@ -223,7 +223,7 @@ final class GlassShell: NSObject {
             let y = rail.frame.height - 52 - 36 - CGFloat(index) * 52
             let tile = NSView(frame: CGRect(x: 18, y: y, width: 36, height: 36))
             tile.wantsLayer = true
-            tile.layer?.cornerRadius = FabricMetric[.railTileRadius]
+            tile.layer?.cornerRadius = FabricMetric.railTileRadius
             tile.layer?.backgroundColor = FabricColor.color(index == 0 ? .accountTile : .railTileSelected).cgColor
             tile.identifier = .init(index == 0 ? "account-tile" : "rail-tile-\(index)")
             rail.addSubview(tile)
@@ -239,7 +239,7 @@ final class GlassShell: NSObject {
         let facepile = glassCapsule(width: 84)
         let actions = glassCapsule(width: 90)
         facepile.frame.origin = CGPoint(x: 0, y: 0)
-        actions.frame.origin = CGPoint(x: 84 + FabricMetric[.headerCapsuleGap], y: 0)
+        actions.frame.origin = CGPoint(x: 84 + FabricMetric.headerCapsuleGap, y: 0)
         let headerContent = NSView(frame: CGRect(x: 0, y: 0, width: 182, height: 28))
         headerContent.addSubview(facepile)
         headerContent.addSubview(actions)
@@ -251,12 +251,12 @@ final class GlassShell: NSObject {
             let row = NSTextField(labelWithString: text)
             row.font = FabricFont.font(index % 2 == 0 ? .senderName : .messageBody)
             row.textColor = FabricColor.color(.bodyText)
-            row.frame = CGRect(x: 68, y: 28 + 44 + FabricMetric[.historyEndGap] + CGFloat(3 - index) * 22, width: 600, height: 20)
+            row.frame = CGRect(x: 68, y: 28 + 44 + 10 + CGFloat(3 - index) * 22, width: 600, height: 20)
             content.addSubview(row)
             rows.append(row)
         }
         let composerGlass = NSGlassEffectView(frame: CGRect(x: 0, y: 0, width: 1092 - 32 - 48, height: 44))
-        composerGlass.cornerRadius = FabricMetric[.composerRadius]
+        composerGlass.cornerRadius = 8
         if #available(macOS 27.0, *) {
             composerGlass.effectIsInteractive = true
         }
@@ -280,7 +280,7 @@ final class GlassShell: NSObject {
         composerContent.addSubview(send)
         composer.spacing = 10
         composer.contentView = composerContent
-        composer.frame = CGRect(x: FabricMetric[.composerSideInset], y: FabricMetric[.composerBottom], width: send.frame.maxX, height: 44)
+        composer.frame = CGRect(x: 20, y: 20, width: send.frame.maxX, height: 44)
         content.addSubview(composer)
         let pillContent = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 28))
         for (index, title) in ["↑ 27 new messages", "@ 2"].enumerated() {

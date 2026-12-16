@@ -176,7 +176,7 @@ final class MemberRowView: NSTableRowView {
             text.show([])
             return
         }
-        let columns = MemberRowLayout.summary(in: bounds, inset: FabricMetric[.space12], gap: FabricMetric[.space4])
+        let columns = MemberRowLayout.summary(in: bounds, inset: 12, gap: 4)
         text.show([
             RowLine(text: summary.name, frame: columns.name, style: .summary),
             RowLine(text: summary.detail, frame: columns.caption, style: .secondary, alignment: .trailing),

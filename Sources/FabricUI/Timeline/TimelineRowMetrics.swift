@@ -21,7 +21,7 @@ package import FabricComponents
 /// fails to send grows by its failure line once.
 nonisolated package enum TimelineRowMetrics {
     /// The card's leading edge to the avatar column: Slack's 16 pt gutter.
-    package static let leadingInset = FabricMetric[.space16]
+    package static let leadingInset: CGFloat = 16
     /// The avatar's side.
     package static let avatarSide: CGFloat = 36
     /// The avatar column to the text column.
@@ -29,7 +29,7 @@ nonisolated package enum TimelineRowMetrics {
     /// The card's leading edge to the text column.
     package static let textLeading: CGFloat = leadingInset + avatarSide + avatarGap
     /// The text column's trailing margin: Slack's 16 pt gutter.
-    package static let trailingInset = FabricMetric[.space16]
+    package static let trailingInset: CGFloat = 16
     /// Space above the text of a run's first row: the name row starts here.
     package static let runTop: CGFloat = 4
     /// The top of a run's first row to its avatar.
@@ -66,7 +66,7 @@ nonisolated package enum TimelineRowMetrics {
     /// A gap row with its pill.
     package static let gapHeight: CGFloat = 40
     /// A day divider: the band whose hairline runs 20 pt from its top, with 20 pt under it (`messages/012`).
-    package static let daySeparatorHeight = FabricMetric[.dateDivider]
+    package static let daySeparatorHeight = FabricMetric.dateDividerHeight
     /// The New line: a rule on the boundary between two messages, which takes no room of its own in Slack (`messages/010`),
     /// so the row is the rule's 1 pt and its label overhangs it.
     package static let readMarkerHeight: CGFloat = 1
@@ -74,16 +74,16 @@ nonisolated package enum TimelineRowMetrics {
     /// 20 pt on the sentence line, 6 pt on the encryption line and 20 pt below.
     package static let introHeight: CGFloat = 210
     /// The intro's sides: Slack's foreword is padded 20 pt, 4 pt inside the messages' 16 pt gutter.
-    package static let introInset = FabricMetric[.space20]
+    package static let introInset: CGFloat = 20
     /// The intro's avatar (Slack's 100 pt).
     package static let introAvatarSide: CGFloat = 100
     /// An invitation's intro portrait (DESIGN 3.15.2, C39's room intro: 72 pt).
-    package static let invitationAvatarSide = FabricMetric[.introAvatar]
+    package static let invitationAvatarSide: CGFloat = 72
     /// An invitation's intro: the row's top to the portrait, and the encryption line (or the invited line) to the row's
     /// bottom (`introInsets`, 20 and 12).
-    package static let invitationInsets = (top: MetricToken.introInsets.numbers[0], bottom: MetricToken.introInsets.numbers[1])
+    package static let invitationInsets: (top: CGFloat, bottom: CGFloat) = (top: 20, bottom: 12)
     /// An invitation's intro: portrait to title 12, title to the invited line 4, that line to the encryption line 6 (C39).
-    package static let invitationGaps = (title: FabricMetric[.space12], body: FabricMetric[.space4], encryption: FabricMetric[.space6])
+    package static let invitationGaps: (title: CGFloat, body: CGFloat, encryption: CGFloat) = (title: 12, body: 4, encryption: 6)
     /// The intro row's top to its avatar.
     package static let introAvatarTop: CGFloat = 24
     /// A direct conversation intro's avatar to its sentence's 22 pt line (`owner/02`: the sentence's baseline 31 pt under

@@ -79,7 +79,7 @@ struct OneHoverBarTests {
         let timeline = window.timeline
         let events = try ["$a1", "$a2", "$b1", "$b2", "$m1", "$m2", "$a3"].map { TimelineRowID.item(.event(try EventId($0))) }
         let pointer = PointerPath(window: window.window)
-        let edge = timeline.view.convert(timeline.view.bounds, to: nil).maxX - FabricMetric[.hoverBarInset]
+        let edge = timeline.view.convert(timeline.view.bounds, to: nil).maxX - FabricMetric.hoverBarInset
         let expected = Array(timeline.environment.reactions.list.prefix(3)).map { TimelineHoverBar.Cell.emoji($0) }
             + [.addReaction, .replyInThread, .forward, .reply, .more]
 

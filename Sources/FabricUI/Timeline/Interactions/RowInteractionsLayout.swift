@@ -24,23 +24,23 @@ nonisolated package enum RowInteractionsLayout {
     /// The count font of a pill holding the account's own reaction.
     private static var ownReactionCountFont: NSFont { FabricFont.font(.ownReactionCountLabel) }
     /// Above the reaction line.
-    package static let reactionsAbove = FabricMetric[.reactionsAbove]
+    package static let reactionsAbove: CGFloat = 5
     /// Under the reaction line: Slack's margin under its pills.
-    package static let reactionsBelow = FabricMetric[.reactionsBelow]
+    package static let reactionsBelow: CGFloat = 4
     /// Above the replies bar.
-    package static let repliesAbove = FabricMetric[.repliesAbove]
+    package static let repliesAbove: CGFloat = 0.5
     /// The replies bar's height: Slack's 34 pt box, its faces 5 pt inside.
-    package static let repliesHeight = MetricToken.repliesBar.numbers[0]
+    package static let repliesHeight: CGFloat = 34
     /// A replier's avatar side in the replies bar.
-    package static let replierSide = MetricToken.repliesBar.numbers[1]
+    package static let replierSide: CGFloat = 24
     /// Above the "N replies" divider that stands for the replies bar under the root in its thread card (C54).
-    package static let dividerAbove = FabricMetric[.threadDividerAbove]
+    package static let dividerAbove: CGFloat = 10.5
     /// The height the divider adds; its count overhangs it.
-    package static let dividerHeight = FabricMetric[.threadDivider]
+    package static let dividerHeight: CGFloat = 13
     /// Between the root's hover fill and the divider band: Slack's root row ends above its separator's padding.
     package static let rootFillGap: CGFloat = 5.5
     /// Where the divider's rule stops before the row's trailing edge.
-    package static let dividerTrailing = MetricToken.threadDivider.numbers[1]
+    package static let dividerTrailing: CGFloat = 22
     /// The reply quote's line height (a text quote).
     package static let quoteHeight: CGFloat = 18
     /// The space under the quote, before the body.
@@ -76,8 +76,8 @@ nonisolated package enum RowInteractionsLayout {
             return nil
         }
         let metrics = ReactionLayoutMetrics(
-            height: MetricToken.reactionPill.numbers[0], addWidth: MetricToken.reactionPill.numbers[2],
-            gap: FabricMetric[.reactionGap], padding: FabricMetric[.reactionPadding], emojiSlot: MetricToken.reactionPill.numbers[3])
+            height: 24, addWidth: 34,
+            gap: 4, padding: 8, emojiSlot: 16)
         let labels = reactions.map { ReactionLabel(emoji: $0.key, count: countText($0.count), own: $0.own != .none) }
         return ReactionLayout(
             labels: labels, width: textWidth, metrics: metrics, emojiFont: reactionEmojiFont, countFont: reactionCountFont,

@@ -184,7 +184,7 @@ struct SideListsTests {
         #expect(region.lowerBound == 2)
         #expect((region.upperBound - region.lowerBound).truncatingRemainder(dividingBy: 44) == 0)
         #expect(region.upperBound <= columnHeight && region.upperBound + 44 > columnHeight)
-        #expect(region.lowerBound + RailSpaceLayout.tileTop(at: 0) == FabricMetric[.railSpaceTop])
+        #expect(region.lowerBound + RailSpaceLayout.tileTop(at: 0) == FabricMetric.railSpaceTop)
         #expect(settled == [0, 44, 44, 88, 480])
         #expect(RailSpaceLayout.fadeReach == 4)
     }
@@ -301,7 +301,7 @@ struct SideListsTests {
         await manyStore.release()
         await fewStore.release()
 
-        #expect(bottom == plusTop - FabricMetric[.railSpaceFade], "region \(top)...\(bottom), + at \(plusTop)")
+        #expect(bottom == plusTop - FabricMetric.railSpaceFade, "region \(top)...\(bottom), + at \(plusTop)")
         #expect(cut.count == 1, "\(frames)")
         #expect(fadeShown)
         #expect(!spaceUnder, "\(pressed.map { $0.map { "\(type(of: $0))" } ?? "none" })")
@@ -317,7 +317,7 @@ struct SideListsTests {
         let clip = scroll.contentView
         let pitch = RailSpaceLayout.measure.pitch
         let viewport = host.rail.spaceRegion
-        viewport.frame.size.height = 3 * pitch + FabricMetric[.railSpaceTop] + 2
+        viewport.frame.size.height = 3 * pitch + FabricMetric.railSpaceTop + 2
         viewport.needsLayout = true
         viewport.layoutSubtreeIfNeeded()
         for (index, tile) in host.spaces.tiles.enumerated() {

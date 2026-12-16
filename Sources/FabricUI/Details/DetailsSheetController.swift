@@ -494,13 +494,12 @@ package final class DetailsCardsPageView: DetailsScrollView {
 extension SkeletonView {
     /// The sheet's C38 loading row with a 32 pt block and the 210 pt and 420 pt bars sized to the current column.
     static func detailsRow(width: CGFloat) -> SkeletonView {
-        let tokens = MetricToken.skeleton.numbers
         let left = DetailsMetrics.rowInset
         let block = transcriptBlock
-        let text = left + block + FabricMetric[.avatarToText]
+        let text = left + block + FabricMetric.avatarToText
         let available = max(width - text - left, 0)
         let bars = transcriptBarWidths.prefix(DetailsMetrics.loadingBars).enumerated().map { index, length in
-            SkeletonShape.bar(origin: CGPoint(x: text, y: CGFloat(index) * (tokens[0] + tokens[1])), width: min(available, length))
+            SkeletonShape.bar(origin: CGPoint(x: text, y: CGFloat(index) * (FabricMetric.skeletonBarHeight + FabricMetric.skeletonBarGap)), width: min(available, length))
         }
         let shapes: [SkeletonShape] = [.block(origin: CGPoint(x: left, y: 0), side: block)] + bars
         let row = SkeletonView(shapes: shapes, surface: .card, frame: CGRect(x: 0, y: 0, width: width, height: block))

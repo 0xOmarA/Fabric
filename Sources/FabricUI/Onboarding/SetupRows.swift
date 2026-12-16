@@ -322,7 +322,7 @@ struct SetupRowBuilder {
         box.cornerRadius = page.layout == .step ? SetupFieldBox.stepRadius : SetupFieldBox.radius
         if let title = caption {
             let label = SetupLabel(SetupText.plain(title, font: SetupText.fieldLineFont, colour: .nameText, alignment: .natural), lines: 1)
-            let titleHeight = FabricMetric[.space24]
+            let titleHeight: CGFloat = 24
             return SetupRow(kind: .field, height: SetupFieldBox.height + titleHeight, views: [label, box]) { frame in
                 label.frame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: titleHeight)
                 box.frame = CGRect(x: frame.minX, y: frame.minY + titleHeight, width: frame.width, height: SetupFieldBox.height)
@@ -449,7 +449,7 @@ struct SetupRowBuilder {
         let disclosure = SetupInlineRows.aligned(.qrCode, view: button, size: button.intrinsicContentSize, alignment: .center)
         guard host.showsDeviceCode else { return disclosure }
         let code = plate.row(availableWidth: width)
-        let gap = FabricMetric[.space12]
+        let gap: CGFloat = 12
         return SetupRow(kind: .qrCode, height: disclosure.height + gap + code.height, views: [button, plate]) { frame in
             disclosure.place(CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: disclosure.height))
             code.place(CGRect(x: frame.minX, y: frame.minY + disclosure.height + gap, width: frame.width, height: code.height))

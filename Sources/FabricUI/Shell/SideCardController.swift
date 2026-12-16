@@ -33,12 +33,12 @@ package final class SideCardController: ProgrammaticViewController {
         close.setVoiceOverLabel(L10n.sideCardClose())
         let measure = SideCardFrame.Header.Measure(
             titleRow: ConversationHeaderView.titleRow,
-            leading: ThreadHeaderTokens.leading - FabricMetric[.space2], trailing: FabricMetric[.headerTrailing],
+            leading: ThreadHeaderTokens.leading - 2, trailing: FabricMetric.headerTrailing,
             closeSide: ConversationHeaderView.buttonSide, gap: 8)
         let header = SideCardFrame.Header(close: close, font: FabricFont.font(.headerTitle), measure: measure) {
             (FabricColor.color(.bodyText), FabricColor.color(.headerGlyph))
         }
-        header.frame = CGRect(x: 0, y: 0, width: FabricMetric[.rightCardWidth], height: ConversationHeaderView.titleOnlyHeight)
+        header.frame = CGRect(x: 0, y: 0, width: FabricMetric.rightCardWidth, height: ConversationHeaderView.titleOnlyHeight)
         header.identifier = ShellIdentifier.sideCardHeader
         return header
     }
@@ -57,7 +57,7 @@ package final class SideCardController: ProgrammaticViewController {
     /// Mounts the live content once in the shared frame.
     override package func loadView() {
         addChild(body)
-        frame.frame = CGRect(x: 0, y: 0, width: FabricMetric[.rightCardWidth], height: 600)
+        frame.frame = CGRect(x: 0, y: 0, width: FabricMetric.rightCardWidth, height: 600)
         view = frame
     }
 

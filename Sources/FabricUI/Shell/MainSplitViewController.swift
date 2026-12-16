@@ -80,7 +80,7 @@ package final class MainSplitViewController: NSSplitViewController {
     /// layout: `cardGutter` while the cards float, 0 edge to edge. The right card's item holds it beside the card (the
     /// card insets itself by it, `CardInsets`), so the item is the card's width and this gutter, and the card itself is
     /// 320 pt or wider beside the conversation, with a default of 400 pt (3.3.3).
-    package var trailingGutter: CGFloat = FabricMetric[.cardGutter] {
+    package var trailingGutter: CGFloat = FabricMetric.cardGutter {
         didSet {
             if trailingGutter != oldValue {
                 applyRightCardLimits()
@@ -115,19 +115,19 @@ package final class MainSplitViewController: NSSplitViewController {
     private var rightCardWidthBeforeDrag: CGFloat?
 
     /// The list pane's default width.
-    package static let listWidth = MetricToken.listWidth.numbers[0]
+    package static let listWidth: CGFloat = 260
     /// The narrowest the list pane can be, Slack's sidebar minimum: a drag stops here.
-    package static let listMinimum = MetricToken.listWidth.numbers[1]
+    package static let listMinimum: CGFloat = 181
     /// The widest the list pane can be dragged.
-    package static let listMaximum = MetricToken.listWidth.numbers[2]
+    package static let listMaximum: CGFloat = 451
     /// The narrowest the conversation card can be.
-    package static let contentMinimum = FabricMetric[.contentMinimum]
+    package static let contentMinimum: CGFloat = 400
     /// The right card's minimum width when it sits beside the conversation.
-    package static let rightCardMinimum = MetricToken.rightCardWidth.numbers[1]
+    package static let rightCardMinimum: CGFloat = 320
     /// The right card yields space before the conversation or the list when the window narrows.
     package static let rightCardHolding = NSLayoutConstraint.Priority(rawValue: 250)
     /// Half the gutter: the drag area reaches this far either side of a divider.
-    package static let dragReach = FabricMetric[.cardGutter] / 2
+    package static let dragReach = FabricMetric.cardGutter / 2
 
     /// Items over `list`, `conversation` and `right`.
     package init(list: NSViewController, conversation: NSViewController, right: NSViewController) {
@@ -326,7 +326,7 @@ package final class MainSplitViewController: NSSplitViewController {
     /// The right card's width in a window `windowWidth` wide while the person has not dragged it: `rightCardShare` of
     /// the width beside the tab rail and the trailing gutter, as Slack's thread pane keeps its share as the window resizes.
     private static func rightCardWidth(forWindowWidth windowWidth: CGFloat) -> CGFloat {
-        let beside = windowWidth - FabricMetric[.railWidth] - FabricMetric[.cardGutter]
+        let beside = windowWidth - FabricMetric.railWidth - FabricMetric.cardGutter
         return max((beside * rightCardShare).rounded(), rightCardMinimum)
     }
 
@@ -339,9 +339,9 @@ package final class MainSplitViewController: NSSplitViewController {
     /// The docked card's width in a window `windowWidth` wide: Slack's split share, or in a narrower window half of what
     /// the sidebar leaves, less the gap before its card.
     package static func dockedCardWidth(forWindowWidth windowWidth: CGFloat) -> CGFloat {
-        let beside = windowWidth - FabricMetric[.railWidth] - FabricMetric[.cardGutter]
+        let beside = windowWidth - FabricMetric.railWidth - FabricMetric.cardGutter
         let split = windowWidth > splitHalvingWidth ? (beside * splitShare).rounded() : ((beside - (beside * listShare).rounded()) / 2).rounded(.down)
-        return max(split - FabricMetric[.cardGutter], rightCardMinimum)
+        return max(split - FabricMetric.cardGutter, rightCardMinimum)
     }
 
     /// The width the card asks for: the person's, else Slack's share of the window.
@@ -359,8 +359,8 @@ package final class MainSplitViewController: NSSplitViewController {
     /// the width beside the tab rail and the window's trailing gutter (295 px in a 1302 px window, 318 in a 1399 one), so
     /// the conversation starts where Slack's does, within the drag range.
     package static func listWidth(forWindowWidth windowWidth: CGFloat) -> CGFloat {
-        let beside = windowWidth - FabricMetric[.railWidth] - FabricMetric[.cardGutter]
-        return constrainedListWidth(FabricMetric[.listPaneRim] + (beside * listShare).rounded())
+        let beside = windowWidth - FabricMetric.railWidth - FabricMetric.cardGutter
+        return constrainedListWidth(FabricMetric.listPaneRim + (beside * listShare).rounded())
     }
 
     /// The share of the width beside the rail and the gutter that the DMs page's pane opens at, wider than Home's.
@@ -369,8 +369,8 @@ package final class MainSplitViewController: NSSplitViewController {
     /// The DMs page's pane width in a window `windowWidth` wide: its rim and `directMessagesShare` of the width beside the
     /// tab rail and the trailing gutter, leaving the conversation its minimum.
     package static func directMessagesWidth(forWindowWidth windowWidth: CGFloat) -> CGFloat {
-        let beside = windowWidth - FabricMetric[.railWidth] - FabricMetric[.cardGutter]
-        let width = FabricMetric[.listPaneRim] + (beside * directMessagesShare).rounded()
+        let beside = windowWidth - FabricMetric.railWidth - FabricMetric.cardGutter
+        let width = FabricMetric.listPaneRim + (beside * directMessagesShare).rounded()
         return max(min(width, beside - contentMinimum), listMinimum)
     }
 
@@ -397,7 +397,7 @@ package final class MainSplitViewController: NSSplitViewController {
     /// Restores a manually selected width, or fits the selected mode's automatic width, in one AppKit layout.
     private func fitSidebar(restoring width: CGFloat?) {
         listItem.maximumThickness = directMessagesLayout
-            ? max(Self.listMaximum, windowWidth - FabricMetric[.railWidth] - Self.contentMinimum) : Self.listMaximum
+            ? max(Self.listMaximum, windowWidth - FabricMetric.railWidth - Self.contentMinimum) : Self.listMaximum
         if let width, !listItem.isCollapsed, width >= Self.listMinimum {
             positionList(at: width, layoutNow: false)
             return
@@ -451,7 +451,7 @@ package final class MainSplitViewController: NSSplitViewController {
             return
         }
         if directMessagesLayout {
-            listItem.maximumThickness = max(Self.listMaximum, windowWidth - FabricMetric[.railWidth] - Self.contentMinimum)
+            listItem.maximumThickness = max(Self.listMaximum, windowWidth - FabricMetric.railWidth - Self.contentMinimum)
         }
         let width = directMessagesLayout ? Self.directMessagesWidth(forWindowWidth: windowWidth) : Self.listWidth(forWindowWidth: windowWidth)
         positionList(at: width, layoutNow: layoutNow)
@@ -477,7 +477,7 @@ package final class MainSplitViewController: NSSplitViewController {
             listWidth = nil
         }
         if directMessagesLayout, activityDetail == nil {
-            let maximum = max(Self.listMaximum, windowWidth - FabricMetric[.railWidth] - Self.contentMinimum)
+            let maximum = max(Self.listMaximum, windowWidth - FabricMetric.railWidth - Self.contentMinimum)
             if listItem.maximumThickness != maximum { listItem.maximumThickness = maximum }
         }
         let rightWidth: CGFloat?

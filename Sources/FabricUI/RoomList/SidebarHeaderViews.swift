@@ -150,14 +150,14 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
 
     /// The height of a header row: 28 pt, plus the 10 pt gap above every section but the first.
     nonisolated package static func height(first: Bool, listSize: ListSize = .medium) -> CGFloat {
-        FabricMetric.listRowPitch(listSize) + (first ? 0 : FabricMetric[.listSectionGap])
+        listSize.rowPitch + (first ? 0 : FabricMetric.listSectionGap)
     }
 
     /// The part of a header row `row` (in the flipped table's coordinates) that is the drawn heading: the whole row for
     /// the first section, below the 10 pt gap for every other. Only this face hovers, shows the pointing hand and
     /// collapses on a click; the gap above it is inert (B-110).
     nonisolated package static func face(of row: NSRect, first: Bool) -> NSRect {
-        let gap = first ? 0 : FabricMetric[.listSectionGap]
+        let gap = first ? 0 : FabricMetric.listSectionGap
         return NSRect(x: row.minX, y: row.minY + gap, width: row.width, height: max(row.height - gap, 0))
     }
 
@@ -184,7 +184,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     /// The heading's plate in its bounds: below the gap, inset as the rows' pills, with Slack's 4 pt corners; nil before
     /// a header is shown.
     package var plate: SidebarRowPlate? {
-        header.map { SidebarRowPlate(.section(gap: $0.first ? 0 : FabricMetric[.listSectionGap]), in: bounds, metrics: SidebarRowMetrics.plate) }
+        header.map { SidebarRowPlate(.section(gap: $0.first ? 0 : FabricMetric.listSectionGap), in: bounds, metrics: SidebarRowMetrics.plate) }
     }
 
     /// Whether the caret points toward the name, for a collapsed section (tests read it back).
@@ -338,24 +338,24 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         let parts: [NSView] = [chevron, icon, label, addButton, browseButton, moreButton]
         mirrored.begin(parts)
         defer { mirrored.end(parts, LayoutMirror(self)) }
-        let gap = header.first ? 0 : FabricMetric[.listSectionGap]
+        let gap = header.first ? 0 : FabricMetric.listSectionGap
         let pitch = bounds.height - gap
         let centreY = gap + pitch / 2
         let side = SectionCaretView.side
-        let centreX = FabricMetric[.listChevronCentre]
+        let centreX = FabricMetric.listChevronCentre
         chevron.frame = NSRect(x: centreX - side / 2, y: (centreY - side / 2).rounded(), width: side, height: side)
         let glyph = icon.glyphSize
         icon.frame = NSRect(x: centreX - glyph.width / 2, y: centreY - glyph.height / 2, width: glyph.width, height: glyph.height)
         // The buttons fill the heading's trailing slot as a row's trailing items fill its own: the last ends where a
         // count pill would, 8 inside the plate, as Slack's do.
         let buttonSide = IconButtonShape.sectionHeading.side
-        var trailing = bounds.maxX - FabricMetric[.listTrailingInset]
+        var trailing = bounds.maxX - FabricMetric.listTrailingInset
         for button in [moreButton, browseButton, addButton] where !button.isHidden {
             button.frame = NSRect(x: trailing - buttonSide, y: centreY - buttonSide / 2, width: buttonSide, height: buttonSide)
-            trailing = button.frame.minX - FabricMetric[.listTrailingGap]
+            trailing = button.frame.minX - FabricMetric.listTrailingGap
         }
-        let end = shownButtons.first?.frame.minX ?? bounds.width - FabricMetric[.listTrailingInset]
-        let x = FabricMetric[.listSectionLabel] - SidebarRowMetrics.labelPadding
+        let end = shownButtons.first?.frame.minX ?? bounds.width - FabricMetric.listTrailingInset
+        let x = FabricMetric.listSectionLabel - SidebarRowMetrics.labelPadding
         label.sizeToFit()
         label.frame = NSRect(
             x: x, y: (centreY - label.frame.height / 2).rounded(), width: min(label.frame.width, max(end - x, 0)), height: label.frame.height)
@@ -605,8 +605,7 @@ package final class ListHeaderView: FlippedProgrammaticView {
     /// sits on the title's line).
     package var height: CGFloat {
         if peeks { return Self.peekHeight }
-        let heights = MetricToken.listHeader.numbers
-        return content.topic == nil ? heights[1] : heights[0]
+        return content.topic == nil ? FabricMetric.listHeaderHeight : FabricMetric.listHeaderWithTopic
     }
 
     /// A peek card's header height, Slack's.
@@ -734,10 +733,9 @@ package final class ListHeaderView: FlippedProgrammaticView {
         guard let styledTitles else { return }
         mirrored.begin(parts)
         defer { mirrored.end(parts, LayoutMirror(self)) }
-        let button = MetricToken.listHeaderButton.numbers
         let metrics = SidebarHeaderLayout.Metrics(
-            leading: FabricMetric[.listHeaderLeading], trailing: FabricMetric[.listHeaderTrailing], baseline: peeks ? Self.peekBaseline : FabricMetric[.listTitleBaseline],
-            button: CGSize(width: button[0], height: button[1]))
+            leading: 16, trailing: 8, baseline: peeks ? Self.peekBaseline : 32,
+            button: CGSize(width: 28, height: 28))
         let ascent = FabricFont.font(titleRole).ascender
         let fullTitle = SidebarHeaderLayout.measureName(styledTitles.full, in: name, ascent: ascent)
         let compactTitle = styledTitles.compact.map { SidebarHeaderLayout.measureName($0, in: name, ascent: ascent) }

@@ -6,15 +6,15 @@ nonisolated enum SidebarRowMetrics {
     /// The mute glyph is a point smaller than the trailing glyphs.
     static let mutedGlyphReduction: CGFloat = 1
     /// The compact sidebar pill radius (C33, C34).
-    static let compactPlateRadius = MetricToken.listPillRadius.numbers[0]
+    static let compactPlateRadius: CGFloat = 6
     /// The sidebar theme's spacing tokens for the shared fill and outline.
     static let plate = SidebarRowPlate.Metrics(
-        compactInset: FabricMetric[.listRowInset], compactRadius: compactPlateRadius, sectionRadius: FabricMetric[.listSectionRadius],
-        focusMargin: FabricMetric[.space2], focusWidth: FabricMetric[.space2])
+        compactInset: FabricMetric.listRowInset, compactRadius: compactPlateRadius, sectionRadius: 4,
+        focusMargin: 2, focusWidth: 2)
     /// The measured baseline correction for a run-in status suffix.
     static let suffixBaselineAdjustment: CGFloat = 0.5
     /// Padding on either side of the cell's text.
-    static let labelPadding = FabricMetric[.space2]
+    static let labelPadding: CGFloat = 2
     /// The leading and trailing padding in a label's measured width.
     static let labelHorizontalInsets = 2 * labelPadding
     /// A swipe action's title (the owner's report 6 of 2026-11-22): 12 pt Bold, so two actions of equal width keep their

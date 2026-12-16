@@ -21,7 +21,7 @@ struct SkeletonTintAndRowTests {
         let view = SkeletonView(shapes: shapes, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 36, height: 80))
 
         #expect(shapes.map(\.frame) == [CGRect(x: 0, y: 0, width: 36, height: 36), CGRect(x: 0, y: 44, width: 36, height: 36)])
-        #expect(shapes.map(\.frame.width) == [FabricMetric[.railSpaceTile], FabricMetric[.railSpaceTile]])
+        #expect(shapes.map(\.frame.width) == [FabricMetric.railSpaceTile, FabricMetric.railSpaceTile])
         #expect(shapes[1].frame.minY - shapes[0].frame.minY == drawnPitch)
         #expect(view.shapeLayers.map(\.cornerRadius) == [drawnRadius, drawnRadius] && drawnRadius == 8)
         #expect(view.shapeLayers.allSatisfy { $0.cornerCurve == .continuous })

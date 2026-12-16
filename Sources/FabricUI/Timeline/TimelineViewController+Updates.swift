@@ -570,7 +570,7 @@ extension TimelineViewController {
               case .known(let intro) = rowContext.intro, !intro.isOneToOne, intro.invitation == nil,
               let index = displayed.firstIndex(where: Self.showsIntro) else { return nil }
         let width = layoutWidth.map { CGFloat($0.points) } ?? .greatestFiniteMagnitude
-        return table.rect(ofRow: index).minY + RoomIntroTokens.top(at: width) - FabricMetric[.space4]
+        return table.rect(ofRow: index).minY + RoomIntroTokens.top(at: width) - 4
     }
 
     /// Leave two lines of context beyond the sticky date so a sentence cut by the edge of

@@ -193,11 +193,11 @@ package struct SyncOverviewRows: View {
     @State private var showsComplete: Bool
 
     /// The gap between the overall part and the first group, and between groups.
-    static let groupGap = FabricMetric[.space20]
+    static let groupGap: CGFloat = 20
     /// The gap between a group's heading and its first row.
-    static let headingGap = FabricMetric[.space6]
+    static let headingGap: CGFloat = 6
     /// The gap between the overall line, its meter and Try All Again.
-    static let overallGap = FabricMetric[.space8]
+    static let overallGap: CGFloat = 8
 
     /// Rows of `overview`; Try Again calls `retry`; the complete conversations start listed when `showsComplete`.
     package init(overview: SyncPageOverview, retry: @escaping ([RoomId]) -> Void, showsComplete: Bool = false) {

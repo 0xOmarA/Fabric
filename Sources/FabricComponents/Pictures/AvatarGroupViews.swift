@@ -10,18 +10,18 @@ open class PortraitPileView: ProgrammaticView {
     package static let overlap: CGFloat = 5
 
     /// Places two members in a square with the trailing one on top.
-    package init(first: AvatarFace, second: AvatarFace, side: CGFloat, cutOut: CGFloat) {
+    package init(first: AvatarFace, second: AvatarFace, side: CGFloat) {
         super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
         first.frame.origin = CGPoint(x: 0, y: side - first.side)
         second.frame.origin = CGPoint(x: side - second.side, y: 0)
         addSubview(first)
         addSubview(second)
-        clearOverlap(on: first, below: second, cut: cutOut)
+        clearOverlap(on: first, below: second, cut: PersonPictureTokens.markGap(side: side))
         setAccessibilityElement(false)
     }
 
     /// Places a short row of people with the leading one on top.
-    package init(faces: [AvatarFace], side: CGFloat, cutOutWidth: (CGFloat) -> CGFloat) {
+    package init(faces: [AvatarFace], side: CGFloat) {
         let visibleFaces = faces.prefix(Self.maximum)
         let step = side - Self.overlap
         let width = side + CGFloat(max(0, visibleFaces.count - 1)) * step
@@ -31,7 +31,7 @@ open class PortraitPileView: ProgrammaticView {
             addSubview(face)
         }
         for (above, below) in zip(visibleFaces, visibleFaces.dropFirst()) {
-            clearOverlap(on: below, below: above, cut: cutOutWidth(below.side))
+            clearOverlap(on: below, below: above, cut: PersonPictureTokens.markGap(side: below.side))
         }
         setAccessibilityElement(false)
     }

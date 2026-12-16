@@ -10,9 +10,9 @@ package final class PageHeaderView: FlippedProgrammaticView {
     /// The header's height, its bottom line included.
     package static let height = PageHeaderMetrics.height
     /// The title's words from the leading edge: the conversation header's.
-    package static let titleInset = FabricMetric[.headerLeading]
+    package static let titleInset = FabricMetric.headerLeading
     /// The space a label leaves before its words, which its frame stands back by.
-    private static let labelPadding = FabricMetric[.space2]
+    private static let labelPadding: CGFloat = 2
 
     /// The page's title.
     package let title: NSTextField

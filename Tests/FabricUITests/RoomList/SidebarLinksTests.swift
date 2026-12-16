@@ -112,7 +112,7 @@ struct SidebarLinksTests {
 
         #expect(heights == [28, 24, 44])
         #expect(link.iconFrame == NSRect(x: 16, y: 6, width: 16, height: 16))
-        #expect(link.titleFrame.minX == FabricMetric[.listSectionLabel] - SidebarRowMetrics.labelPadding)
+        #expect(link.titleFrame.minX == FabricMetric.listSectionLabel - SidebarRowMetrics.labelPadding)
         #expect(link.title == L10n.sidebarLinkDirectories())
         #expect(style.font == FabricFont.font(.listRow, list: .medium))
         #expect(style.colour == FabricColor.resolved(.listText, in: appearance).color && link.ink == style.colour)

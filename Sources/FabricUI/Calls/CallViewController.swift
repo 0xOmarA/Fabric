@@ -1346,9 +1346,9 @@ package final class CallViewController: ProgrammaticViewController {
         let previews = showsScreen && !previewsCollapsed ? content.tiles : []
         let previewHeight = previews.isEmpty ? 0 : min(CallWindowLayout.tileSize.height, layout.stage.height / 4)
         let disclosureSize = previewsButton.isHidden ? CGSize.zero : previewsButton.intrinsicContentSize
-        let disclosureHeight = disclosureSize.height == 0 ? 0 : disclosureSize.height + FabricMetric[.space8]
+        let disclosureHeight = disclosureSize.height == 0 ? 0 : disclosureSize.height + 8
         let stripHeight = max(previewHeight, disclosureHeight)
-        let cameraHeight = cameraIssue.isHidden ? 0 : 2 * FabricMetric[.space16] + FabricMetric[.space12]
+        let cameraHeight: CGFloat = cameraIssue.isHidden ? 0 : 44
         let statusHeight = !showsScreen || statusPill.isHidden ? 0 : CallStatusPill.height + 2 * CallWindowLayout.statusInset
         remoteHolder.frame = CGRect(
             x: layout.stage.minX, y: layout.stage.minY + stripHeight + cameraHeight, width: layout.stage.width,
@@ -1365,7 +1365,7 @@ package final class CallViewController: ProgrammaticViewController {
             participantTiles[role]?.frame = frame
         }
         if showsScreen {
-            let spacing = FabricMetric[.space8]
+            let spacing: CGFloat = 8
             let strip = CGRect(x: layout.stage.minX, y: layout.stage.minY, width: max(0, layout.stage.width - disclosureSize.width - 2 * spacing),
                                height: previewHeight)
             previewsButton.frame = CGRect(x: layout.stage.maxX - disclosureSize.width - spacing,
@@ -1391,7 +1391,7 @@ package final class CallViewController: ProgrammaticViewController {
         }
         heldLabel.frame = labelFrame
         if !cameraIssue.isHidden {
-            let inset = FabricMetric[.space12]
+            let inset: CGFloat = 12
             let width = cameraSettings.isHidden ? 0 : cameraSettings.intrinsicContentSize.width
             let y = layout.stage.minY + stripHeight
             cameraIssue.frame = CGRect(x: layout.stage.minX + inset, y: y, width: max(0, layout.stage.width - width - 3 * inset), height: cameraHeight)
