@@ -337,7 +337,12 @@ package enum GallerySamples {
     /// The sheet cells.
     package static func sheetCells(appearance: DesignAppearance, options: DisplayOptions) -> [GalleryCell] {
         var cells: [GalleryCell] = ContentButtonStyle.allCases.map { style in
-            let button = style == .plain ? ContentButton(symbol: SymbolUse(.xmark, 12.5, .semibold), label: "Close") : ContentButton(title: style == .destructive ? "Remove" : "Try Again", style: style)
+            let button = switch style {
+            case .plain: ContentButton(symbol: SymbolUse(.xmark, 12.5, .semibold), label: "Close")
+            case .modalClose: ContentButton(modalClose: IconOutline.detailsClose.image(side: DetailsHeaderTokens.closeGlyph), label: "Close")
+            case .destructive: ContentButton(title: "Remove", style: style)
+            case .outlined, .smallOutlined, .green: ContentButton(title: "Try Again", style: style)
+            }
             button.contrast = options.contrast
             return cell("button-\(style)", button, .card)
         }

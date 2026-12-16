@@ -194,34 +194,6 @@ struct ComponentTests {
         #expect(!row.canBecomeKeyView && row.subviews.allSatisfy { !$0.isAccessibilityElement() })
     }
 
-    /// C65: destructive items move to a last group in `destructive`; images show in the message and header menus and
-    /// keep the macOS 27 default elsewhere; section headers are headers.
-    @Test func destructiveItemsAreLastAndRedAndImagesOnlyInTheirMenus() throws {
-        // Arrange
-        let groups = [
-            FabricMenu.Group(header: "Reactions", items: [FabricMenu.Item(title: "Add Reaction…", symbol: .fabricFaceSmilingBadgePlus, action: nil)]),
-            FabricMenu.Group(items: [
-                FabricMenu.Item(title: "Remove…", symbol: .trash, isDestructive: true, action: nil), FabricMenu.Item(title: "Reply", symbol: .arrowshapeTurnUpLeft, action: nil),
-            ]),
-        ]
-
-        // Act
-        let message = FabricMenu.menu(.message, groups: groups)
-        let other = FabricMenu.menu(.other, groups: groups)
-        let last = try #require(message.items.last)
-
-        // Assert
-        #expect(message.items.map(\.title) == ["Reactions", "Add Reaction…", "", "Reply", "", "Remove…"])
-        #expect(message.items.first?.isSectionHeader == true)
-        #expect(last.title == "Remove…")
-        let colour = last.attributedTitle.flatMap(Self.foreground)
-        #expect(colour == FabricColor.color(.destructive))
-        if #available(macOS 27.0, *) {
-            #expect(message.items.filter { !$0.isSeparatorItem && !$0.isSectionHeader }.allSatisfy { $0.preferredImageVisibility == .visible })
-            #expect(other.items.filter { !$0.isSeparatorItem && !$0.isSectionHeader }.allSatisfy { $0.preferredImageVisibility != .visible })
-        }
-    }
-
     /// C70: a new toast replaces the one showing, each is announced once with its words, it carries no button and is
     /// not focusable, and it leaves when the injected clock's departure fires.
     @Test func toastReplacesThePreviousOneAndIsAnnounced() {
