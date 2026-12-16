@@ -6040,17 +6040,6 @@
 /* Link at the end of a cut result card that shows the whole message. */
 "searchPageShowMore" = "... Show more";
 
-/* The replies line under a result card: one reply. */
-"searchPageRepliesOne" = "1 reply";
-
-/* The replies line under a result card: several replies. */
-/* @args count:int */
-"searchPageRepliesMany" = "%1$d replies";
-
-/* The replies line under a result card: when the last reply came ("3 days ago"). */
-/* @args when:text */
-"searchPageLastReply" = "Last reply %1$@";
-
 /* Quiet mark after the last word of a message edited in place, in the conversation and its thread. */
 "timelineEdited" = "(edited)";
 

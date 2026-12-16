@@ -72,17 +72,14 @@ struct NoticeBodyInkTests {
     /// A notice found only on the server is drawn by the conversation's row as a notice, as a held one is. Mistake: the
     /// record's row made as an ordinary message.
     @Test func searchRecordRowKeepsTheNoticeStyle() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let locale = Locale(identifier: "en_US")
-        let formatter = TimeFormatter(calendar: calendar, locale: locale)
         let sent = Date(timeIntervalSince1970: 1_700_000_000)
         let record = SearchPageRecord(
             event: try EventId("$search-notice"), room: try RoomId("!notices:example.org"), sender: try UserId("@sender:example.org"),
             threadRoot: nil, kinds: [], text: "Build finished", sent: sent)
         let result = SearchMessageResult(
-            record: record, score: 1, matches: [], senderName: "Sender", context: .room(name: "Builds", mark: .privateRoom), bodyStyle: .notice)
+            record: record, matches: [], senderName: "Sender", context: .room(name: "Builds", mark: .privateRoom), bodyStyle: .notice)
 
-        let item = result.recordRow(time: "Nov 14th at 10:13 PM", formatter: formatter)
+        let item = result.recordRow(time: "Nov 14th at 10:13 PM")
 
         guard case .message(let message) = item.content else {
             Issue.record("Expected a message row: \(item.content)")

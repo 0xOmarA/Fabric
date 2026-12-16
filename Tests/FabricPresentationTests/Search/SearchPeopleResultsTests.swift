@@ -1,5 +1,6 @@
 import FabricCore
 import FabricPresentation
+import FabricTestSearch
 import Foundation
 import Synchronization
 import Testing
@@ -48,11 +49,11 @@ struct SearchPeopleResultsTests {
     }
 
     /// The company stand-in.
-    static func standIn() throws -> SearchStandInSource {
+    static func standIn() throws -> SearchPageFixture {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
-        return SearchStandInSource(corpus: try SearchStandInCorpus.company(today: today, calendar: calendar))
+        return try SearchPageFixture.company(today: today, calendar: calendar)
     }
 
     /// The people a page lists, in order.

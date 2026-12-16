@@ -21,9 +21,8 @@ package final class SearchPageCardView: SearchResultCardView {
     package let row = TimelineRowView()
     /// The date beside the sender's name: "Today at 12:22 PM", "Jun 15th, 2025 at 5:51 PM".
     package let date: String
-    private let formatter: TimeFormatter
     /// An evicted or remote hit renders from the same record for every layout pass.
-    lazy var recordRow = result.recordRow(time: date, formatter: formatter)
+    lazy var recordRow = result.recordRow(time: date)
     /// The full date and time VoiceOver reads and the date's help tag shows.
     package let fullDate: String
     /// The "Left" badge, for a conversation the person left, or "Not joined" for a public one they never joined.
@@ -46,7 +45,6 @@ package final class SearchPageCardView: SearchResultCardView {
     /// A card of `result`, dated against `now` in `style`.
     package init(result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale) {
         self.result = result
-        self.formatter = formatter
         date = SearchPageWords.cardTime(result.record.sent, now: now, style: style, formatter: formatter)
         fullDate = TimelineRowLines.fullTime(of: SearchPageCardView.instant(of: result.record.sent), locale: locale)
         let glyph = DecorativeImageView()
@@ -81,7 +79,7 @@ package final class SearchPageCardView: SearchResultCardView {
             text: SearchWords.contextShown(result.context),
             badges: [left])
         showDate(date, help: fullDate)
-        showPills(Self.pills(replies: result.replies?.count ?? 0, reactions: []))
+        showPills([])
         nameLine = { [weak self] in self?.senderLine }
         row.isHidden = true
         unfold = { [weak self] in self?.showWhole() }
@@ -141,11 +139,11 @@ package final class SearchPageCardView: SearchResultCardView {
         return pills
     }
 
-    /// Shows the pills of the message's `header` as its conversation holds it; nil keeps the record's reply count.
+    /// Shows the pills of the message's `header` as its conversation holds it.
     func showPills(for header: EventHeader?) {
         let replies: Int = switch header?.thread {
         case .root(.exact(let count), _), .root(.approximate(atLeast: let count), _): Int(count)
-        case .some(.none), nil: result.replies?.count ?? 0
+        case .some(.none), nil: 0
         }
         showPills(Self.pills(replies: replies, reactions: header?.reactions ?? [], files: fileCards.count))
     }
@@ -190,12 +188,6 @@ package final class SearchPageCardView: SearchResultCardView {
             parts.append(result.record.text)
             if let word = result.authenticity.flatMap(TimelineRowDescription.shieldWord(of:)) {
                 parts.append(word)
-            }
-            if result.edited {
-                parts.append(L10n.a11yEdited())
-            }
-            if let thread = result.replies {
-                parts.append(SearchPageWords.replies(thread.count))
             }
         }
         switch result.standing.conversation {

@@ -4,6 +4,7 @@ import FabricCore
 import FabricE2EE
 import FabricRichText
 import FabricSync
+import FabricTestSearch
 import FabricTestViews
 import FabricTextLayout
 import FabricUI
@@ -294,7 +295,7 @@ struct SearchResultCardTests {
         let me = try UserId("@ava:example.org")
         let ben = try UserId("@ben:example.org")
         let rooms = try (0..<3).map { index in
-            SearchStandInRoom(
+            SampleSearchRoom(
                 room: try RoomId("!room\(index):example.org"), name: "room-\(index)", alias: "room-\(index)", face: index == 2 ? .person(ben) : .room,
                 anyoneMayJoin: false, members: index == 2 ? 2 : 3, encrypted: false)
         }
@@ -314,12 +315,12 @@ struct SearchResultCardTests {
             ("$direct", 2, at(2026, 11, 12, 13, 30), "Can you check the pricing sheet?", .main),
             ("$code", 0, at(2026, 10, 1, 10, 0), "Run make pricing and see the plan", .main),
         ].map { event, room, sent, text, thread in
-            SearchStandInMessage(event: try EventId(event), room: rooms[room].room, sender: room == 2 ? ben : me, sent: sent, text: text, thread: thread)
+            SampleSearchMessage(event: try EventId(event), room: rooms[room].room, sender: room == 2 ? ben : me, sent: sent, text: text, thread: thread)
         }
         let photo = try pictures.map { _ in try MxcUri(Self.avaPhoto) }
-        let people = [SearchStandInPerson(user: me, name: "Ava Chen", photo: photo), SearchStandInPerson(user: ben, name: "Ben Okafor")]
-        let corpus = SearchStandInCorpus(me: me, people: people, rooms: rooms, messages: messages, calendar: calendar)
-        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus), today: { today }, calendar: calendar)
+        let people = [SampleSearchPerson(user: me, name: "Ava Chen", photo: photo), SampleSearchPerson(user: ben, name: "Ben Okafor")]
+        let corpus = SearchPageFixture(people: people, rooms: rooms, messages: messages)
+        let model = SearchPageModel(source: corpus, today: { today }, calendar: calendar)
         model.itemReader = HeldRows(held: held)
         let page = SearchResultsPageController(model: model)
         page.locale = Locale(identifier: "en_US")

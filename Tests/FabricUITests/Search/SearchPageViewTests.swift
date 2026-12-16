@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSearch
+import FabricTestSearch
 import FabricTestViews
 import Foundation
 import Observation
@@ -18,7 +19,7 @@ import Testing
 struct SearchPageViewTests {
     @Test func theSearchingArcTurnsOnlyWhileMotionIsAllowed() throws {
         let options = DisplayOptionsSource.fixed(.standard)
-        let source = SearchStandInSource(corpus: try SearchStandInCorpus.company(today: Date(), calendar: .current))
+        let source = try SearchPageFixture.company(today: Date(), calendar: .current)
         let model = SearchPageModel(source: source, today: { Date() })
         let page = SearchResultsPageController(model: model, displayOptions: options)
         _ = page.view
@@ -684,7 +685,7 @@ struct SearchPageViewTests {
         let make = { (standing: MessageHitStanding) in
             SearchPageCardView(
                 result: SearchMessageResult(
-                    record: record, score: 1, matches: [], senderName: "Sara Chen", context: .room(name: "old-launch", mark: .publicRoom), standing: standing),
+                    record: record, matches: [], senderName: "Sara Chen", context: .room(name: "old-launch", mark: .publicRoom), standing: standing),
                 now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: Locale(identifier: "en_US"))
         }
 
@@ -710,7 +711,7 @@ struct SearchPageViewTests {
 
         let card = SearchPageCardView(
             result: SearchMessageResult(
-                record: record, score: 1, matches: [], senderName: "Sara Chen", context: .room(name: "open-design", mark: .publicRoom),
+                record: record, matches: [], senderName: "Sara Chen", context: .room(name: "open-design", mark: .publicRoom),
                 standing: MessageHitStanding(conversation: .notJoined, event: .held)),
             now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: Locale(identifier: "en_US"))
 
@@ -830,9 +831,8 @@ struct SearchPageViewTests {
     ) throws -> SearchResultsPageController {
         let calendar = calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
-        var corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
-        corpus.ranked = ranked
-        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, sorts: sorts, filters: filters), today: { today }, calendar: calendar)
+        let corpus = try SearchPageFixture.company(today: today, calendar: calendar, ranked: ranked, sorts: sorts, filters: filters)
+        let model = SearchPageModel(source: corpus, today: { today }, calendar: calendar)
         let page = SearchResultsPageController(model: model, avatars: avatars)
         page.locale = Locale(identifier: "en_US")
         page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)

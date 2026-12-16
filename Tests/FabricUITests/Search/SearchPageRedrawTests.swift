@@ -3,6 +3,7 @@ import FabricAPI
 import FabricCore
 import FabricRichText
 import FabricSync
+import FabricTestSearch
 import FabricTextLayout
 import FabricUI
 import Foundation
@@ -148,17 +149,17 @@ struct SearchPageRedrawTests {
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         let me = try UserId("@ava:example.org")
         let rooms = try (0..<conversations).map { index in
-            SearchStandInRoom(
+            SampleSearchRoom(
                 room: try RoomId("!room\(index):example.org"), name: "room-\(index)", alias: "room-\(index)", face: .room, anyoneMayJoin: true, members: 3,
                 encrypted: false)
         }
         let messages = try rooms.enumerated().map { index, room in
-            SearchStandInMessage(
+            SampleSearchMessage(
                 event: try EventId("$pricing-\(index)"), room: room.room, sender: me, sent: today.addingTimeInterval(Double(-60 * index)),
                 text: texts[index])
         }
-        let corpus = SearchStandInCorpus(me: me, people: [SearchStandInPerson(user: me, name: "Ava Chen")], rooms: rooms, messages: messages, calendar: calendar)
-        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus), today: { today }, calendar: calendar)
+        let corpus = SearchPageFixture(people: [SampleSearchPerson(user: me, name: "Ava Chen")], rooms: rooms, messages: messages)
+        let model = SearchPageModel(source: corpus, today: { today }, calendar: calendar)
         model.itemReader = RecordRows()
         let page = SearchResultsPageController(model: model)
         page.locale = Locale(identifier: "en_US")

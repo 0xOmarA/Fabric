@@ -1,32 +1,32 @@
 /// Expected matches for a typed query, labeled when planting its messages.
-package struct GradedQuery: Sendable {
+struct GradedQuery: Sendable {
     /// `q001`, stable across sizes and runs.
-    package let id: String
+    let id: String
     /// What the question exercises.
-    package let queryClass: QueryClass
+    let queryClass: QueryClass
     /// What the viewer types.
-    package let text: String
+    let text: String
     /// The grade of each planted message.
-    package let grades: [MessageID: Grade]
+    let grades: [MessageID: Grade]
     /// The filter the modifiers of `text` express (empty without modifiers).
-    package let filter: QueryFilter
+    let filter: QueryFilter
     /// Pairs whose order is a must-rule: the first message comes before the second.
-    package let orderedPairs: [OrderedPair]
+    let orderedPairs: [OrderedPair]
 
     /// The messages that answer the question at all (answer, about, mentions): for a filtered question, exactly the
     /// set a correct engine returns.
-    package var relevant: Set<MessageID> {
+    var relevant: Set<MessageID> {
         Set(grades.filter { !$0.value.isForbidden }.map(\.key))
     }
 
     /// The messages that must never be returned.
-    package var forbidden: Set<MessageID> {
+    var forbidden: Set<MessageID> {
         Set(grades.filter(\.value.isForbidden).map(\.key))
     }
 }
 
 /// How well a message answers a question.
-package enum Grade: Sendable, Hashable {
+enum Grade: Sendable, Hashable {
     /// The message that is the answer.
     case answer
     /// A message about the subject: the words, in a weaker way (older, scattered, an inflection, a less used place).
@@ -47,7 +47,7 @@ package enum Grade: Sendable, Hashable {
     /// names its conversation.
     case notHeld
 
-    package var isForbidden: Bool {
+    var isForbidden: Bool {
         switch self {
         case .wordBeginning, .insideWord, .outsideQuery, .removed, .notHeld: true
         case .answer, .about, .mentions: false
@@ -56,7 +56,7 @@ package enum Grade: Sendable, Hashable {
 }
 
 /// What a question exercises; the scores are reported class by class.
-package enum QueryClass: String, Sendable {
+enum QueryClass: String, Sendable {
     /// One word.
     case oneWord
     /// Several words, typed in the order the answer has them.
@@ -160,7 +160,7 @@ package enum QueryClass: String, Sendable {
     case mentionByUserID
 
     /// Whether the question carries modifiers, so its result is a set that is right or wrong.
-    package var isFiltered: Bool {
+    var isFiltered: Bool {
         switch self {
         case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread,
             .exclusion, .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe, .orQuery, .timeZoneDates, .coverage:
@@ -171,7 +171,7 @@ package enum QueryClass: String, Sendable {
     }
 
     /// Include this query in the graded count and reserve its words when generating filler.
-    package var isGraded: Bool {
+    var isGraded: Bool {
         switch self {
         case .singleLetter, .orderPair, .oldFrequentWord, .commonWord, .prefixStar, .typoBeyondBounds, .typoInventedCorrection: false
         default: true
@@ -182,7 +182,7 @@ package enum QueryClass: String, Sendable {
     /// compounds. Arabic attaches articles, Chinese and Japanese have no spaces, an identifier's parts are joined by
     /// punctuation, a number is also itself without group separators (M3: "18,400" is "18400"); there the word rules
     /// are not applied, and their traps are judged by their grades.
-    package var hasWordBoundaries: Bool {
+    var hasWordBoundaries: Bool {
         switch self {
         case .identifier, .number, .german, .french, .spanish, .arabic, .chinese, .japanese, .misspelling, .orderPair, .typoWithinBounds,
             .typoBeyondBounds, .typoInventedCorrection, .typoFoundRarely, .mentionByUserID:
@@ -193,58 +193,58 @@ package enum QueryClass: String, Sendable {
 }
 
 /// Two messages a question must list in this order, and the statement that says so.
-package struct OrderedPair: Sendable, Hashable {
+struct OrderedPair: Sendable, Hashable {
     /// The message that must come first.
-    package let first: MessageID
+    let first: MessageID
     /// The message that must come after it.
-    package let second: MessageID
+    let second: MessageID
     /// The spec statement: `R4`, `R5`, ..., or `R10.1` for a worked pair of R10.
-    package let statement: String
+    let statement: String
 }
 
 /// The modifiers of a question, as the generator wrote them; `admits` is the truth of every filter rule.
-package struct QueryFilter: Sendable, Hashable {
+struct QueryFilter: Sendable, Hashable {
     /// `from:@handle`.
-    package var from: PersonID?
+    var from: PersonID?
     /// `in:#channel` or `in:@handle`.
-    package var conversation: ConversationID?
+    var conversation: ConversationID?
     /// `with:@handle`: a direct conversation with them, or a thread they wrote in.
-    package var with: PersonID?
+    var with: PersonID?
     /// `before:day`: earlier than the day's start.
-    package var before: CivilDay?
+    var before: CivilDay?
     /// `after:day`: from the start of the next day.
-    package var after: CivilDay?
+    var after: CivilDay?
     /// `on:day`.
-    package var on: CivilDay?
+    var on: CivilDay?
     /// `during:month` or `during:year`: these days, inclusive.
-    package var during: ClosedRange<CivilDay>?
+    var during: ClosedRange<CivilDay>?
     /// `has:link`.
-    package var hasLink = false
+    var hasLink = false
     /// `has:file`.
-    package var hasFile = false
+    var hasFile = false
     /// `is:thread`: a reply in a thread, or a root that has replies (Q table).
-    package var isThread = false
+    var isThread = false
     /// `has:image`.
-    package var hasImage = false
+    var hasImage = false
     /// `has:reaction`.
-    package var hasReaction = false
+    var hasReaction = false
     /// `has:pin`: pinned now.
-    package var hasPin = false
+    var hasPin = false
     /// `is:dm`: in a direct conversation.
-    package var isDirect = false
+    var isDirect = false
     /// `mentions:@handle`: the message pills them (its structured mentions, not its text).
-    package var mentions: PersonID?
+    var mentions: PersonID?
     /// `mentions:me`: the viewer's pill, `@room`, or the viewer's name as a word (the highlight Fabric already decides).
-    package var mentionsMe = false
+    var mentionsMe = false
 
     /// No modifiers.
-    package init() {}
+    init() {}
 
     /// Whether any modifier is set.
-    package var isEmpty: Bool { self == QueryFilter() }
+    var isEmpty: Bool { self == QueryFilter() }
 
     /// Whether `message` is inside every modifier.
-    package func admits(_ message: Message, in corpus: Corpus, threads: ThreadIndex) -> Bool {
+    func admits(_ message: Message, in corpus: Corpus, threads: ThreadIndex) -> Bool {
         let day = corpus.clock.day(containing: message.time)
         if let from, message.sender != from { return false }
         if let conversation, message.conversation != conversation { return false }
@@ -276,12 +276,12 @@ extension QueryFilter {
 }
 
 /// Who wrote in each thread, for `with:`.
-package struct ThreadIndex: Sendable {
+struct ThreadIndex: Sendable {
     /// The senders of each thread, root and replies, by root.
     private let writers: [MessageID: Set<PersonID>]
 
     /// The threads of `corpus`.
-    package init(_ corpus: Corpus) {
+    init(_ corpus: Corpus) {
         var writers: [MessageID: Set<PersonID>] = [:]
         for message in corpus.messages {
             if let root = message.threadRoot {
@@ -297,12 +297,12 @@ package struct ThreadIndex: Sendable {
     }
 
     /// Whether `root` has replies.
-    package func hasReplies(_ root: MessageID) -> Bool {
+    func hasReplies(_ root: MessageID) -> Bool {
         writers[root] != nil
     }
 
     /// Whether `message` is with `person`: in a direct conversation they belong to, or in a thread they wrote in.
-    package func isWith(_ person: PersonID, _ message: Message, in corpus: Corpus) -> Bool {
+    func isWith(_ person: PersonID, _ message: Message, in corpus: Corpus) -> Bool {
         let conversation = corpus.conversation(message.conversation)
         if conversation.kind == .direct, conversation.members.contains(person) {
             return true

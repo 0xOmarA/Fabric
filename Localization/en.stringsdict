@@ -638,22 +638,6 @@
 			<string>In %1$d Conversations</string>
 		</dict>
 	</dict>
-	<key>searchPageRepliesMany</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count@</string>
-		<key>count</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>d</string>
-			<key>one</key>
-			<string>%1$d reply</string>
-			<key>other</key>
-			<string>%1$d replies</string>
-		</dict>
-	</dict>
 	<key>searchMembersMany</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

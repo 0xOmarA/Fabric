@@ -8,6 +8,7 @@ import FabricRichText
 import FabricSearch
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestSearch
 import FabricTestTime
 import FabricTextLayout
 import FabricUI
@@ -200,7 +201,7 @@ struct SearchPageWindowTests {
         let messages = try [(long, room, body)] + (0..<29).map { number in
             (try EventId("$m0-\(number):fabric.test"), room, "message \(number)")
         }
-        let source = SearchStandInSource(corpus: try Self.corpus(rooms: [room], messages: messages))
+        let source = try Self.corpus(rooms: [room], messages: messages)
         await open.scene.settled {
             open.window.useSearchResultsPage(source: source, today: { Date(timeIntervalSince1970: 1_700_100_000) }, calendar: Self.utc)
         }
@@ -687,11 +688,11 @@ struct SearchPageWindowTests {
 
     /// Puts the new page in `open`'s window over `corpus` and searches `query` from the field, until `ready` holds.
     static func usePage(
-        in open: OpenWindow, corpus: SearchStandInCorpus, query: String, until ready: @escaping @MainActor (SearchResultsPageController) -> Bool
+        in open: OpenWindow, corpus: SearchPageFixture, query: String, until ready: @escaping @MainActor (SearchResultsPageController) -> Bool
     ) async throws -> SearchResultsPageController {
         let controller = open.window
         await open.scene.settled {
-            controller.useSearchResultsPage(source: SearchStandInSource(corpus: corpus), today: { Date(timeIntervalSince1970: 1_700_100_000) }, calendar: utc)
+            controller.useSearchResultsPage(source: corpus, today: { Date(timeIntervalSince1970: 1_700_100_000) }, calendar: utc)
         }
         let search = try #require(controller.search)
         await open.scene.settled { search.search(for: query) }
@@ -701,34 +702,33 @@ struct SearchPageWindowTests {
     }
 
     /// `messages` from Alice in `rooms`, as the stand-in's corpus.
-    static func corpus(rooms: [RoomId], messages: [(EventId, RoomId, String)]) throws -> SearchStandInCorpus {
-        let people = [SearchStandInPerson(user: AppScene.alice, name: "Alice"), SearchStandInPerson(user: AppScene.me, name: "Me")]
-        let places = rooms.enumerated().map { index, room in
-            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: false, members: 2, encrypted: true)
-        }
+    static func corpus(rooms: [RoomId], messages: [(EventId, RoomId, String)]) throws -> SearchPageFixture {
         let texts = messages.enumerated().map { index, message in
-            SearchStandInMessage(
+            SampleSearchMessage(
                 event: message.0, room: message.1, sender: AppScene.alice, sent: Date(timeIntervalSince1970: 1_700_000_100 + Double(index)), text: message.2)
         }
-        return SearchStandInCorpus(me: AppScene.me, people: people, rooms: places, messages: texts, calendar: utc)
+        return fixture(rooms: rooms, messages: texts)
     }
 
     /// The messages `OpenWindow.launch(rooms:messages:)` seeds, as the stand-in's corpus: "message N" from Alice in each
     /// room, a second apart.
-    static func corpus(of rooms: [RoomId], messages: Int) throws -> SearchStandInCorpus {
-        let alice = AppScene.alice
-        let people = [SearchStandInPerson(user: alice, name: "Alice"), SearchStandInPerson(user: AppScene.me, name: "Me")]
-        let places = rooms.enumerated().map { index, room in
-            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: false, members: 2, encrypted: true)
-        }
+    static func corpus(of rooms: [RoomId], messages: Int) throws -> SearchPageFixture {
         let texts = try rooms.enumerated().flatMap { index, room in
             try (0..<messages).map { number in
-                SearchStandInMessage(
-                    event: try EventId("$m\(index)-\(number):fabric.test"), room: room, sender: alice,
+                SampleSearchMessage(
+                    event: try EventId("$m\(index)-\(number):fabric.test"), room: room, sender: AppScene.alice,
                     sent: Date(timeIntervalSince1970: Double(1_700_000_100_000 + Int64(number) * 1_000) / 1_000), text: "message \(number)")
             }
         }
-        return SearchStandInCorpus(me: AppScene.me, people: people, rooms: places, messages: texts, calendar: utc)
+        return fixture(rooms: rooms, messages: texts)
+    }
+
+    private static func fixture(rooms: [RoomId], messages: [SampleSearchMessage]) -> SearchPageFixture {
+        let people = [SampleSearchPerson(user: AppScene.alice, name: "Alice"), SampleSearchPerson(user: AppScene.me, name: "Me")]
+        let places = rooms.enumerated().map { index, room in
+            SampleSearchRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: false, members: 2, encrypted: true)
+        }
+        return SearchPageFixture(people: people, rooms: places, messages: messages)
     }
 
     /// The normal search fixture: named invite-only encrypted rooms without a canonical alias.

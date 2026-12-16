@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricRuntime
 import FabricStrings
+import FabricTestSearch
 import FabricTestTime
 import FabricUI
 import Foundation
@@ -226,8 +227,8 @@ struct SearchPageStateTests {
     @Test func theOlderMentionNoteFollowsTheShownPages() async throws {
         let calendar = Self.calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16)))
-        let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
-        let source = OlderMentionPageSource(corpus: SearchStandInSource(corpus: corpus))
+        let corpus = try SearchPageFixture.company(today: today, calendar: calendar)
+        let source = OlderMentionPageSource(corpus: corpus)
         let model = SearchPageModel(source: source, today: { today }, calendar: calendar)
         let page = SearchResultsPageController(model: model)
         page.locale = Locale(identifier: "en_US")
@@ -273,8 +274,8 @@ struct SearchPageStateTests {
     ) throws -> SearchResultsPageController {
         let calendar = calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
-        let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
-        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, before: before), today: { today }, calendar: calendar)
+        let corpus = try SearchPageFixture.company(today: today, calendar: calendar, before: before)
+        let model = SearchPageModel(source: corpus, today: { today }, calendar: calendar)
         let page = SearchResultsPageController(model: model, loadingClock: clock)
         page.locale = Locale(identifier: "en_US")
         page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
@@ -346,7 +347,7 @@ final class AnswerGate: Sendable {
 /// Reuses sample search cards, with an exact first page and an older mention arriving on load-more.
 private struct OlderMentionPageSource: SearchResultsSource {
     /// Supplies ordinary sample results and counts.
-    let corpus: SearchStandInSource
+    let corpus: SearchPageFixture
 
     /// Returns sample results with a mention marker only on the next page of the filtered search.
     func page(_ request: SearchPageRequest) async throws(SearchPageFailure) -> SearchResultsPage {

@@ -1,6 +1,7 @@
 import FabricCore
 import FabricPresentation
 import FabricSearch
+import FabricTestSearch
 import Foundation
 import Synchronization
 import Testing
@@ -13,12 +14,12 @@ import Testing
 struct SearchPageModelTests {
     @Test func changesWhileTheFirstPageIsBeingReadCauseOneCatchUpRead() async throws {
         let today = Date(timeIntervalSince1970: 1_790_000_000)
-        let corpus = try SearchStandInCorpus.company(today: today, calendar: .current)
+        let corpus = try SearchPageFixture.company(today: today, calendar: .current)
         let reading = WakeSignal()
         let release = WakeSignal()
         let started = reading.generation
         let held = release.generation
-        let source = ChangingSorts(SearchStandInSource(corpus: corpus), honoured: SearchPageSort.allCases)
+        let source = ChangingSorts(corpus, honoured: SearchPageSort.allCases)
         source.holdFirstRead {
             reading.notify()
             await release.wait(since: held)
@@ -39,12 +40,12 @@ struct SearchPageModelTests {
 
     @Test func aPageShowsWhileCountsAreStillWaiting() async throws {
         let today = Date(timeIntervalSince1970: 1_790_000_000)
-        let corpus = try SearchStandInCorpus.company(today: today, calendar: .current)
+        let corpus = try SearchPageFixture.company(today: today, calendar: .current)
         let counting = WakeSignal()
         let release = WakeSignal()
         let started = counting.generation
         let held = release.generation
-        let source = ChangingSorts(SearchStandInSource(corpus: corpus), honoured: SearchPageSort.allCases) {
+        let source = ChangingSorts(corpus, honoured: SearchPageSort.allCases) {
             counting.notify()
             await release.wait(since: held)
         }
@@ -315,8 +316,8 @@ struct SearchPageModelTests {
     @Test func theOfferedSortsFollowTheEngineAnsweringAtEachSearch() async throws {
         let calendar = Self.calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
-        let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
-        let source = ChangingSorts(SearchStandInSource(corpus: corpus), honoured: [.newest])
+        let corpus = try SearchPageFixture.company(today: today, calendar: calendar)
+        let source = ChangingSorts(corpus, honoured: [.newest])
         let page = SearchPageModel(source: source, today: { today }, calendar: calendar)
         page.search("pricing")
         await untilObserved { if case .shown = page.state { page.sorts == [.newest] } else { false } }
@@ -336,8 +337,8 @@ struct SearchPageModelTests {
     @Test func theOfferedFiltersFollowTheEngineAnsweringAtEachSearch() async throws {
         let calendar = Self.calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
-        let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
-        let source = ChangingSorts(SearchStandInSource(corpus: corpus), honoured: SearchPageSort.allCases)
+        let corpus = try SearchPageFixture.company(today: today, calendar: calendar)
+        let source = ChangingSorts(corpus, honoured: SearchPageSort.allCases)
         let nothing = SearchHonouredFilters(toggles: [], facets: [])
         source.honour(filters: nothing)
         let page = SearchPageModel(source: source, today: { today }, calendar: calendar)
@@ -478,8 +479,8 @@ struct SearchPageModelTests {
     static func page(sorts: [SearchPageSort] = SearchPageSort.allCases) throws -> SearchPageModel {
         let calendar = Self.calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
-        let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
-        return SearchPageModel(source: SearchStandInSource(corpus: corpus, sorts: sorts), today: { today }, calendar: calendar)
+        let corpus = try SearchPageFixture.company(today: today, calendar: calendar, sorts: sorts)
+        return SearchPageModel(source: corpus, today: { today }, calendar: calendar)
     }
 
     /// UTC.
@@ -528,7 +529,7 @@ final class ChangingSorts: SearchResultsSource {
     }
 
     /// The source answering.
-    private let inner: SearchStandInSource
+    private let inner: SearchPageFixture
     /// The orders honoured now.
     private let honoured: Mutex<[SearchPageSort]>
     /// The toggles and popovers honoured now.
@@ -536,7 +537,7 @@ final class ChangingSorts: SearchResultsSource {
     private let beforeCounts: @Sendable () async -> Void
 
     /// `inner`, honouring `honoured` until told otherwise.
-    init(_ inner: SearchStandInSource, honoured: [SearchPageSort], beforeCounts: @escaping @Sendable () async -> Void = {}) {
+    init(_ inner: SearchPageFixture, honoured: [SearchPageSort], beforeCounts: @escaping @Sendable () async -> Void = {}) {
         self.inner = inner
         self.honoured = Mutex(honoured)
         self.beforeCounts = beforeCounts

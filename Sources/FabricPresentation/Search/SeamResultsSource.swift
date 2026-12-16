@@ -376,7 +376,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             let context = room.context(inThread: threadRoot != nil)
             return .message(
                 SearchMessageResult(
-                    record: record, score: hit.score ?? 0, matches: matches, senderName: sender.name, context: context,
+                    record: record, matches: matches, senderName: sender.name, context: context,
                     standing: hit.standing, authenticity: authenticity, bodyStyle: bodyStyle, senderPhoto: photo))
         }
     }
@@ -550,7 +550,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     /// The spans of `name`'s words that begin with one of `words`, folded for case and accents.
     static func beginnings(of words: [String], in name: String) -> [SearchMatchSpan] {
         let wanted = words.map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
-        return StandInWords.words(in: name).compactMap { word in
+        return SearchNameWord.split(name).compactMap { word in
             wanted.contains { word.folded.hasPrefix($0) } ? SearchMatchSpan(word.range, grade: word.folded == word.lowered ? .accented : .folded) : nil
         }
     }
@@ -649,5 +649,33 @@ nonisolated extension MessagePageRequest {
         MessagePageRequest(
             typed: typed, query: query, sort: sort, scope: scope, visible: visible, after: cursor, pageSize: pageSize, sequence: sequence,
             interactive: interactive)
+    }
+}
+
+/// Highlight ranges use UTF-16 offsets. Surrogate pairs separate words, as they do
+/// in the directory's existing name highlights.
+nonisolated package struct SearchNameWord {
+    package let lowered: String
+    package let folded: String
+    package let range: Range<Int>
+
+    package static func split(_ text: String) -> [Self] {
+        let string = text as NSString
+        var words: [Self] = []
+        var start = 0
+        let letters = CharacterSet.alphanumerics
+        for (i, unit) in text.utf16.enumerated() {
+            if let scalar = Unicode.Scalar(unit), letters.contains(scalar) { continue }
+            if start < i { words.append(Self(string, start..<i)) }
+            start = i + 1
+        }
+        if start < string.length { words.append(Self(string, start..<string.length)) }
+        return words
+    }
+
+    private init(_ string: NSString, _ range: Range<Int>) {
+        self.range = range
+        lowered = string.substring(with: NSRange(range)).lowercased()
+        folded = lowered.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
     }
 }

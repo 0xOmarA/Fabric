@@ -2,29 +2,9 @@ package import FabricSearch
 package import FabricCore
 package import Foundation
 
-/// Where the results page's data comes from (DESIGN.md 3.6.3 to 3.6.6; spec S11 to S19, R1, R2, T4, T5): a
-/// presentation-side mirror of the engine's reader (`SearchIndexReading`, `docs/research/search-engine-options.md`
-/// section 4.7 item 5), with `SearchStandInSource` behind it until the engine exists.
-///
-/// The three calls are the reader's three: `page` is `page(_:use:)`, `counts` is `counts(_:)`, `corrections(of:)` is
-/// `corrections(of:)`. Where they differ:
-/// - The request carries the field's text (Q9); the engine's carries part F's `StructuredQuery`. Until F's types land
-///   the text is read by `SearchFilterText`, the page's one seam onto the query language.
-/// - A page lists one kind (S12): messages are the engine's ranked hits; files (O5), conversations and people
-///   (M25, DC 14.6) come from their own queries behind the same call.
-/// - A message hit carries the engine's record, score and graded match spans, and the facts a card draws beyond them
-///   (names, the context line, files, replies), which the adapter reads once per page as today's describer does.
-/// - `counts` answers per kind, which the count line and the kind chooser show; the engine counts per filter value (a
-///   conversation, a person), whose sum is the message count.
-/// - The coverage note's facts are the page's own input (`SearchPageModel.coverage`), joined with the page's ranking
-///   bound, unless a first page carries the facts of the engine that answered it (`SearchResultsPage.coverage`).
-/// - `values(of:typed:for:)` fills the From and In popovers from the rooms and people lists, not the engine.
-///
-/// ```swift
-/// let request = SearchPageRequest(text: "pricing from:@sara:example.org", kind: .messages, sort: .relevance)
-/// let page = try await source.page(request)
-/// let counts = try await source.counts(request)
-/// ```
+/// The model keeps the editable query text. `SeamResultsSource` resolves it against the
+/// account's index and directory and enriches each page with the facts its cards draw.
+/// Counts, corrections and popover choices can finish independently of the first page.
 nonisolated package protocol SearchResultsSource: Sendable {
     /// One page of `request`'s kind, in its sort.
     func page(_ request: SearchPageRequest) async throws(SearchPageFailure) -> SearchResultsPage
@@ -277,20 +257,12 @@ nonisolated package struct SearchPageRecord: Sendable, Hashable {
 nonisolated package struct SearchMessageResult: Sendable, Equatable {
     /// The stored facts.
     package let record: SearchPageRecord
-    /// Its score under Most Relevant.
-    package let score: Double
     /// The words that matched, in the form the message has them (S17).
     package let matches: [SearchMatchSpan]
     /// The sender's name as the room shows it.
     package let senderName: String
     /// The context line.
     package let context: SearchCardContext
-    /// Whether it was edited.
-    package let edited: Bool
-    /// Its files, in order.
-    package let files: [SearchAttachment]
-    /// Its thread's replies, for a root with replies.
-    package let replies: SearchReplies?
     /// What the account's store said of it: a left conversation's hit stays findable and says so; an evicted event's
     /// card is drawn from the record alone.
     package let standing: MessageHitStanding
@@ -303,18 +275,14 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
 
     /// A message hit of these parts.
     package init(
-        record: SearchPageRecord, score: Double, matches: [SearchMatchSpan], senderName: String, context: SearchCardContext, edited: Bool = false,
-        files: [SearchAttachment] = [], replies: SearchReplies? = nil, standing: MessageHitStanding = .current,
+        record: SearchPageRecord, matches: [SearchMatchSpan], senderName: String, context: SearchCardContext,
+        standing: MessageHitStanding = .current,
         authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text, senderPhoto: MxcUri? = nil
     ) {
         self.record = record
-        self.score = score
         self.matches = matches
         self.senderName = senderName
         self.context = context
-        self.edited = edited
-        self.files = files
-        self.replies = replies
         self.standing = standing
         self.authenticity = authenticity
         self.bodyStyle = bodyStyle
@@ -349,16 +317,6 @@ nonisolated package enum SearchFileKind: Sendable, Hashable {
     case document
 }
 
-/// A thread's replies under its root's card.
-nonisolated package struct SearchReplies: Sendable, Hashable {
-    /// How many replies.
-    package let count: Int
-    /// When the last one was sent.
-    package let last: Date
-    /// The last repliers, newest first, at most four drawn.
-    package let repliers: [SearchSender]
-}
-
 /// A file hit (O5: its name or caption matched).
 nonisolated package struct SearchFileHit: Sendable, Equatable {
     /// The event carrying it.
@@ -375,6 +333,18 @@ nonisolated package struct SearchFileHit: Sendable, Equatable {
     package let sent: Date
     /// The matched spans of the name.
     package let matches: [SearchMatchSpan]
+
+    package init(
+        event: EventId, room: RoomId, file: SearchAttachment, sender: SearchSender, roomName: String, sent: Date, matches: [SearchMatchSpan]
+    ) {
+        self.event = event
+        self.room = room
+        self.file = file
+        self.sender = sender
+        self.roomName = roomName
+        self.sent = sent
+        self.matches = matches
+    }
 }
 
 /// A conversation hit.
@@ -383,6 +353,11 @@ nonisolated package struct SearchConversationHit: Sendable, Equatable {
     package let conversation: SearchConversation
     /// The matched spans of its name.
     package let matches: [SearchMatchSpan]
+
+    package init(conversation: SearchConversation, matches: [SearchMatchSpan]) {
+        self.conversation = conversation
+        self.matches = matches
+    }
 }
 
 /// A person hit.
@@ -395,6 +370,13 @@ nonisolated package struct SearchPersonHit: Sendable, Equatable {
     package let direct: Bool
     /// The matched spans of the name.
     package let matches: [SearchMatchSpan]
+
+    package init(user: UserId, name: String, direct: Bool, matches: [SearchMatchSpan]) {
+        self.user = user
+        self.name = name
+        self.direct = direct
+        self.matches = matches
+    }
 }
 
 /// A filter whose value names nothing (S7).

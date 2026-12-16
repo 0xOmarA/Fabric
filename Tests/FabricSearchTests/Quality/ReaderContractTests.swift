@@ -1,6 +1,5 @@
 import FabricSearch
 import FabricTestScratchTesting
-import FabricTestSearchQuality
 import Testing
 
 @Suite(.scratchDirectory)

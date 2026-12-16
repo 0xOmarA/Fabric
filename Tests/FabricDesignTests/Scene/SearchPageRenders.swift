@@ -7,21 +7,21 @@ import FabricSearch
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricTestSearchQuality
+import FabricTestSearch
 import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
 
-/// The new results page (DESIGN.md 3.6.8.3, C64 when built) in the assembled window, light and dark, over the stand-in
-/// source and the yardstick's generated company (10,000 messages): the question "search" at the usual and the
-/// minimum width, and at 1,280 and 960, where the results take the list pane's place (3.6.8.3); a question whose first hits carry files and a thread's replies; three filters chosen as a hit has
-/// them; and the From and In popovers open.
+/// Empty, failed and loading searches, and the filter pickers in the assembled window.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchPageRenders {
-    /// A window 1,280 wide, where the list pane would fit beside the results.
-    static let medium = DesignSize(width: 1_280, height: 800)
+    private static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar
+    }
 
     /// The page's states (3.6.8.6) render light and dark in the window: loading with its skeleton cards, nothing found,
     /// nothing found while history still downloads, the index unable to answer, and a filter that names nobody. The
@@ -29,18 +29,21 @@ struct SearchPageRenders {
     /// an untracked wait there kept the scene busy for good, and the render never rested.
     @Test func resultsPageStates() async throws {
         let folder = try DesignRenders.folder(named: "search-page")
-        let company = try SearchPageCompany.corpus()
-        let corpus = try SearchPageCompany.standIn(company)
+        let calendar = Self.calendar
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
         let gate = ClockFreeLatch()
-        let source = SearchStandInSource(corpus: corpus) { request throws(SearchPageFailure) in
+        let people = try [
+            SampleSearchPerson(user: UserId("@nfischer:example.org"), name: "Noah Fischer"),
+            SampleSearchPerson(user: UserId("@nholm:example.org"), name: "Noa Holm"),
+            SampleSearchPerson(user: UserId("@nyilmaz:example.org"), name: "Noa Yilmaz"),
+        ]
+        let source = SearchPageFixture(people: people, rooms: [], messages: []) { request throws(SearchPageFailure) in
             if request.text == "launch plan" {
                 await gate.pass()
             } else if request.text == "budget review" {
                 throw .unavailable
             }
         }
-        let now = SearchPageCompany.now(of: company)
-        let calendar = SearchPageCompany.calendar
         let march = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 12)))
 
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, _ in
@@ -89,11 +92,11 @@ struct SearchPageRenders {
     /// Records the active facet editor and its choices through short, pending, empty and reordered results.
     @Test func compactFacetAndInvalidDateScreens() async throws {
         let folder = try DesignRenders.folder(named: "search-page")
-        let calendar = SearchPageCompany.calendar
+        let calendar = Self.calendar
         let today = Date(timeIntervalSince1970: 1_700_000_000)
-        let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
+        let corpus = try SearchPageFixture.company(today: today, calendar: calendar)
         let delay = ClockFreeLatch()
-        let source = FacetRenderSource(inner: SearchStandInSource(corpus: corpus), delay: delay)
+        let source = FacetRenderSource(inner: corpus, delay: delay)
         let invalidDate = "on:2026-99-99"
 
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, _ in
@@ -174,33 +177,16 @@ struct SearchPageRenders {
     /// The window's smallest size (3.3).
     static let minimum = DesignSize(width: 760, height: 480)
 
-    /// The message hits of `text`'s first page, most relevant first.
-    static func messages(_ text: String, source: SearchStandInSource) async throws -> [SearchMessageResult] {
-        try await source.page(SearchPageRequest(text: text, kind: .messages, sort: .relevance)).items.compactMap {
-            if case .message(let hit) = $0 { hit } else { nil }
-        }
-    }
-
     /// `text` without the isolation marks the strings put around inserted values.
     static func plain(_ text: String) -> String {
         text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
     }
-
-    /// Searches `query` from the window, as Return in the field does, and waits for its cards.
-    static func search(_ query: String, on page: SearchResultsPageController, scene: DesignScene) async throws {
-        let window = try #require(scene.composition.window)
-        await scene.operate("page.search") { window.search?.search(for: query) }
-        try await scene.settle("the results of \(query)") {
-            if case .shown(let shown) = page.model.state { shown.request.text == query && !page.cards.isEmpty } else { false }
-        }
-    }
 }
-
 
 /// Holds an older typed edit while the next one finishes, over the ordinary results and directory fixtures.
 private struct FacetRenderSource: SearchResultsSource {
     /// The corpus used by the rest of the results gallery.
-    let inner: SearchStandInSource
+    let inner: SearchPageFixture
     /// Keeps the older edit's answer pending until the scene has captured its replacement.
     let delay: ClockFreeLatch
 

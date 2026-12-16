@@ -3,11 +3,10 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
-import FabricTestSearchQuality
 import Foundation
 import Testing
 
-/// The live path over the search yardstick's generated corpus (`FabricTestSearchQuality`): every message, its edit and
+/// The live path over the search yardstick's generated corpus: every message, its edit and
 /// its deletion stored as the sync stores them, in two orders, and the search file compared with the corpus's own truth
 /// and with FTS5's vocabulary, so a token left behind anywhere, a record of a deleted message or a missing message
 /// fails.

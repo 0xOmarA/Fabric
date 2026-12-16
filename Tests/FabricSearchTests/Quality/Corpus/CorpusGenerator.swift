@@ -4,26 +4,26 @@
 /// ```swift
 /// let corpus = CorpusGenerator.make(size: .small)
 /// ```
-package enum CorpusGenerator {
+enum CorpusGenerator {
     /// The default seed.
-    package static let defaultSeed: UInt64 = 20_261_116
+    static let defaultSeed: UInt64 = 20_261_116
 
     /// The viewer's time zone, with summer time, so a reading in UTC is wrong near midnight (Q12).
-    package static let clock = ViewerClock(timeZone: "Europe/Berlin")
+    static let clock = ViewerClock(timeZone: "Europe/Berlin")
 
     /// The last local day of every corpus: 2026-11-16. "Now" is its end.
-    package static let lastDay = CivilDay(year: 2026, month: 11, day: 16)
+    static let lastDay = CivilDay(year: 2026, month: 11, day: 16)
     /// How many days the corpus spans.
-    package static let spanDays = 730
+    static let spanDays = 730
 
     /// The corpus of `size` messages from `seed`. A size below the planted messages' count gives the planted messages
     /// alone.
-    package static func make(size: CorpusSize, seed: UInt64 = defaultSeed) throws(CorpusFailure) -> Corpus {
+    static func make(size: CorpusSize, seed: UInt64 = defaultSeed) throws(CorpusFailure) -> Corpus {
         try make(messageCount: size.messages, seed: seed)
     }
 
     /// The corpus of `messageCount` messages from `seed`.
-    package static func make(messageCount: Int, seed: UInt64 = defaultSeed) throws(CorpusFailure) -> Corpus {
+    static func make(messageCount: Int, seed: UInt64 = defaultSeed) throws(CorpusFailure) -> Corpus {
         var cast = Cast.make(seed: seed)
         let drafts = QueryBook.drafts()
         let planted = try Planting.place(drafts, cast: &cast)
@@ -80,13 +80,13 @@ package enum CorpusGenerator {
 }
 
 /// Why a corpus could not be written: the question book names a person or conversation the cast lacks.
-package enum CorpusFailure: Error, Sendable, Equatable {
+enum CorpusFailure: Error, Sendable, Equatable {
     /// The handle or conversation name.
     case unknownName(String)
 }
 
 /// The three sizes of the brief: 10,000 in the everyday run, 100,000 in the lead's check, 1,000,000 on request.
-package enum CorpusSize: Sendable, CaseIterable, CustomStringConvertible {
+enum CorpusSize: Sendable, CaseIterable, CustomStringConvertible {
     /// 10,000 messages.
     case small
     /// 100,000 messages.
@@ -95,7 +95,7 @@ package enum CorpusSize: Sendable, CaseIterable, CustomStringConvertible {
     case large
 
     /// Its message count.
-    package var messages: Int {
+    var messages: Int {
         switch self {
         case .small: 10_000
         case .medium: 100_000
@@ -104,7 +104,7 @@ package enum CorpusSize: Sendable, CaseIterable, CustomStringConvertible {
     }
 
     /// `10k`, `100k`, `1m`.
-    package var description: String {
+    var description: String {
         switch self {
         case .small: "10k"
         case .medium: "100k"

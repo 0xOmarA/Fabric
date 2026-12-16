@@ -1454,7 +1454,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageSuggestions
     case searchPageUnavailable
     case searchPageShowMore
-    case searchPageRepliesOne
     case timelineEdited
     case searchRecentConversations
     case searchConversationsHeader
@@ -3936,7 +3935,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchPageSuggestions: return .literal("Suggestions")
         case .searchPageUnavailable: return .literal("Search isn't available right now.")
         case .searchPageShowMore: return .literal("... Show more")
-        case .searchPageRepliesOne: return .literal("1 reply")
         case .timelineEdited: return .literal("(edited)")
         case .searchRecentConversations: return .literal("Recent Conversations")
         case .searchConversationsHeader: return .literal("Conversations")
@@ -5387,8 +5385,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageUnreadableDate
     case searchPageQueryUnavailable
     case searchPageCardTime
-    case searchPageRepliesMany
-    case searchPageLastReply
     case searchPageMoreFiles
     case searchResultCountMany
     case searchOpenAddress
@@ -7954,16 +7950,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal(" at "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
-        case .searchPageRepliesMany:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" replies"),
-            ])
-        case .searchPageLastReply:
-            return L10nTemplate(segments: [
-                .literal("Last reply "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
         case .searchPageMoreFiles:
             return L10nTemplate(segments: [
                 .literal("+"),
@@ -9336,15 +9322,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" conversation"),
-                    ]))
-        case .searchPageRepliesMany:
-            L10nPluralForms(
-                selector: .p1,
-                zero: nil,
-                one:
-                    L10nTemplate(segments: [
-                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                        .literal(" reply"),
                     ]))
         case .searchResultCountMany:
             L10nPluralForms(
@@ -11600,16 +11577,6 @@ extension L10n {
     /// A result card's date and time ("Oct 28th at 9:06 AM").
     package static func searchPageCardTime(date: String, time: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.searchPageCardTime, arguments: [.plain(date), .plain(time)])
-    }
-
-    /// The replies line under a result card: several replies.
-    package static func searchPageRepliesMany(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchPageRepliesMany, arguments: [.integer(count)])
-    }
-
-    /// The replies line under a result card: when the last reply came ("3 days ago").
-    package static func searchPageLastReply(when: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchPageLastReply, arguments: [.plain(when)])
     }
 
     /// Link after the two file cards of a result card when it has more files.

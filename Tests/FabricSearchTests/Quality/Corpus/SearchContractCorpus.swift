@@ -1,7 +1,7 @@
 /// Search cases with expected event IDs written independently of the reader and the index.
-package enum SearchContractCorpus {
+enum SearchContractCorpus {
     /// Search time, after every event, in milliseconds UTC.
-    package static let now: Int64 = 1_736_006_400_000
+    static let now: Int64 = 1_736_006_400_000
     /// The room selected by the room filter.
     private static let planning = ConversationID(0)
     /// The room that contributes the otherwise identical budget distractor.
@@ -14,7 +14,7 @@ package enum SearchContractCorpus {
     private static let ben = PersonID(2)
 
     /// The fixed account events, in origin-time order.
-    package static func make() -> Corpus {
+    static func make() -> Corpus {
         let people = [
             Person(id: viewer, displayName: "Robin Reed", handle: "robin"),
             Person(id: ann, displayName: "Ann Rao", handle: "ann"),

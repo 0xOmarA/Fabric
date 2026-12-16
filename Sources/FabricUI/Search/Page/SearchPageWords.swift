@@ -182,20 +182,6 @@ nonisolated package enum SearchPageWords {
         return CardTimeLabel.text(of: date, now: now, time: time, style: style)
     }
 
-    /// The replies line's count: "1 reply", "4 replies".
-    package static func replies(_ count: Int) -> String {
-        count == 1 ? L10n.searchPageRepliesOne() : L10n.searchPageRepliesMany(count: count)
-    }
-
-    /// The replies line's last reply: "Last reply 3 days ago".
-    package static func lastReply(_ date: Date, now: Date, locale: Locale) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = locale
-        formatter.unitsStyle = .full
-        formatter.dateTimeStyle = .named
-        return L10n.searchPageLastReply(when: formatter.localizedString(for: date, relativeTo: now))
-    }
-
     /// "1 message", "12 messages".
     private static func messages(_ count: Int, locale: Locale) -> String {
         count == 1 ? L10n.searchPageMessagesOne() : localizedCount(.searchPageMessagesMany, count, locale: locale)
