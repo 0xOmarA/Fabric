@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricRichText
+import FabricTestViews
 import FabricTextLayout
 import Testing
 

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Renders the composer's focus decoration and placeholder for each supported appearance.
@@ -133,7 +134,7 @@ struct ComposerFieldGalleryTests {
     func replyCarriesLoadedMediaInItsOriginalBand(appearance: ComponentGalleryAppearance) throws {
         let close = NSButton(frame: .zero)
         let reply = ComposerReplyContent(close: close, quoteFont: .systemFont(ofSize: 13), quoteInk: .labelColor, glyphInk: .labelColor)
-        let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 16, pixelsHigh: 16))
+        let bitmap = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 16, pixelsHigh: 16))
         let image = try #require(bitmap.cgImage)
         let size = CGSize(width: 270, height: 48)
         let title = NSAttributedString(string: "Replying to Lee")

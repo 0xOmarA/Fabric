@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// A wrapped Details link takes only its own text fragments.

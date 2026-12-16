@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricStrings
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -28,7 +29,7 @@ struct ComposerButtonStateTests {
         button.needsDisplay = true
         button.displayIfNeeded()
         let layer = try #require(button.layer)
-        let rep = try GalleryRenderer.blankBitmap(size: button.bounds.size)
+        let rep = try ComponentGallery.blankBitmap(size: button.bounds.size)
         let context = try #require(NSGraphicsContext(bitmapImageRep: rep))
         layer.render(in: context.cgContext)
         let colour = try #require(rep.colorAt(x: Int(button.bounds.width) / 2, y: 2))

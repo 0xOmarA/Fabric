@@ -1,5 +1,6 @@
 import AppKit
 @_spi(FabricRenderer) import FabricComponents
+import FabricTestViews
 import SwiftUI
 import Testing
 

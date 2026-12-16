@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Transcript media keeps its reserved rectangle through placeholder, play and failure states.

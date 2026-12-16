@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricTestViews
 @testable import FabricUI
 import Testing
 
@@ -60,7 +61,7 @@ struct MemberRowGalleryTests {
         row.isEmphasized = state.focused
         row.layoutSubtreeIfNeeded()
         let frame = host.convert(view.table.rect(ofRow: index), from: view.table)
-        let bitmap = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let bitmap = try PixelGrid(ComponentGallery.bitmap(of: host))
         let probeY = host.bounds.height - frame.maxY + 8
         let fill = state.showsAction ? FabricColor.resolved(.detailsRowHover, in: appearance).over(background) : background
 
@@ -89,7 +90,7 @@ struct MemberRowGalleryTests {
         row.show(.init(id: try UserId("@tern:example.org"), name: "Tern", detail: "Invited"))
         host.layoutSubtreeIfNeeded()
         let labels = row.summaryLines
-        let bitmap = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let bitmap = try PixelGrid(ComponentGallery.bitmap(of: host))
         let name = try #require(labels.first)
         let detail = try #require(labels.last)
         let firstInk = Self.hasInk(in: name.frame, bitmap: bitmap, background: background)

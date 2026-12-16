@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The results document keeps its native commands, static progress arc and formatted coverage actions together, and

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The native tinted button keeps the same AppKit target as its palette and availability change.

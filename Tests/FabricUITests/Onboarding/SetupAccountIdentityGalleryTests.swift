@@ -4,6 +4,7 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricTestTime
+import FabricTestViews
 import Testing
 @testable import FabricAccount
 @testable import FabricUI

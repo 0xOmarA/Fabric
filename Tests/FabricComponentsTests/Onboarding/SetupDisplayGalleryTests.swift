@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The passive setup label and server monogram use their measured presentation at every appearance.

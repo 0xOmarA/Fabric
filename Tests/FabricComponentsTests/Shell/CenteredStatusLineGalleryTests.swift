@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The shell fallback gallery presents either one centered wrapping line or an empty slot.

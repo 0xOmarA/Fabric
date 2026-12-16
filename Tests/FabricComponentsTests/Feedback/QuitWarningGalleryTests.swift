@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The quit sheet fits a notification reason that names its affected account and leaves its controls reachable.

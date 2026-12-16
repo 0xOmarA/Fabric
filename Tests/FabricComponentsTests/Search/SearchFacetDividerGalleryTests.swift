@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The facet group boundary paints a hairline only when both neighbours can be on its line.

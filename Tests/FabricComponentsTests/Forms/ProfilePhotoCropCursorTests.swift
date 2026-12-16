@@ -12,7 +12,7 @@ struct ProfilePhotoCropCursorTests {
     /// when the pointer comes over the picture and the arrow once it leaves, and takes no click, so the drag reaches
     /// the picture.
     @Test func thePictureShowsTheOpenHandFromItsTrackingRegion() throws {
-        let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 8, pixelsHigh: 8))
+        let bitmap = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 8, pixelsHigh: 8))
         let image = try #require(bitmap.cgImage)
         let crops = ProfilePhotoCropCopy(position: "Photo position", zoom: "Zoom", up: "Up", down: "Down", left: "Left", right: "Right")
         let recorder = CropCursor()

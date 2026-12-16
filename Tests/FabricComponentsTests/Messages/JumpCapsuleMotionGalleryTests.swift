@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricTestTime
+import FabricTestViews
 import Testing
 
 /// Transcript jump pills retain their measured separation until a disappearing capsule is gone.

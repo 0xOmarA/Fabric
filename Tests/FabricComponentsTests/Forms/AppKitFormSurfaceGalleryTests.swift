@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Exercises the AppKit form plate and its native one-line and multiline editor placements.

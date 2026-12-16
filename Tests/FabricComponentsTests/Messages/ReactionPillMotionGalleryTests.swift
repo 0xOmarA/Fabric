@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// C49 motion on the native capsule face, where the resting geometry is already placed.

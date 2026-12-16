@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Renders a conversation's header in the Unreads view at the sidebar's width, a short and a long name.

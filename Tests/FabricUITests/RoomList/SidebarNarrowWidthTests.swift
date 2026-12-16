@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestViews
 import enum FabricComponents.StandardRowGeometry
 import FabricCore
 import FabricPresentation
@@ -147,7 +148,7 @@ import Testing
             y += row.frame.height
         }
         pane.layoutSubtreeIfNeeded()
-        let bitmap = try GalleryRenderer.blankBitmap(size: pane.bounds.size)
+        let bitmap = try ComponentGallery.blankBitmap(size: pane.bounds.size)
         pane.cacheDisplay(in: pane.bounds, to: bitmap)
         return try #require(bitmap.representation(using: .png, properties: [:]))
     }
@@ -189,7 +190,7 @@ struct SidebarSample {
 enum SidebarSamples {
     /// A small photo every subscribed avatar receives.
     static let photo: CGImage = {
-        guard let bitmap = try? GalleryRenderer.blankBitmap(size: CGSize(width: 8, height: 8)), let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+        guard let bitmap = try? ComponentGallery.blankBitmap(size: CGSize(width: 8, height: 8)), let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
             preconditionFailure("an 8 pt bitmap")
         }
         NSGraphicsContext.saveGraphicsState()

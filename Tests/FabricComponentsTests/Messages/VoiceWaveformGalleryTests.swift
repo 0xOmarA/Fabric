@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Renders a voice message's waveform bars as the transcript card lays them out (C-417).

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The outbound picture takes the place of an incoming target until its conversation is ready.

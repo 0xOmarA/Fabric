@@ -114,7 +114,7 @@ struct AgentApprovalSheetTests {
             return nil
         }
         let side = AgentApprovalSheet.iconSide
-        let bitmap = try GalleryRenderer.blankBitmap(size: CGSize(width: side, height: side))
+        let bitmap = try ComponentGallery.blankBitmap(size: CGSize(width: side, height: side))
         let context = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context

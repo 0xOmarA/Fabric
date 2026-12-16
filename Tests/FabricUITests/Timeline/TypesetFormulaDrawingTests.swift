@@ -1,5 +1,6 @@
 import AppKit
 import FabricRichText
+import FabricTestViews
 import FabricTextLayout
 import FabricUI
 import Testing
@@ -40,12 +41,12 @@ struct TypesetFormulaDrawingTests {
     }
 
     /// The sRGB pixels of `view`, those whose centres lie in `rect` (view coordinates, top-left origin), drawn into a
-    /// transparent sRGB bitmap of `GalleryRenderer.scale` pixels per point. The bitmap's pixel size is fixed, so the
+    /// transparent sRGB bitmap of `ComponentGallery.scale` pixels per point. The bitmap's pixel size is fixed, so the
     /// counts never follow the main screen's backing scale (`bitmapImageRepForCachingDisplay(in:)` is 1x on a 1x display).
     private static func pixels(in rect: CGRect, of view: NSView) throws -> [Pixel] {
-        let bitmap = try GalleryRenderer.blankBitmap(size: view.bounds.size)
+        let bitmap = try ComponentGallery.blankBitmap(size: view.bounds.size)
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        let scale = CGFloat(GalleryRenderer.scale)
+        let scale = CGFloat(ComponentGallery.scale)
         let columns = max(Int((rect.minX * scale - 0.5).rounded(.up)), 0)..<min(Int((rect.maxX * scale - 0.5).rounded(.up)), bitmap.pixelsWide)
         let rows = max(Int((rect.minY * scale - 0.5).rounded(.up)), 0)..<min(Int((rect.maxY * scale - 0.5).rounded(.up)), bitmap.pixelsHigh)
         var pixels: [Pixel] = []
@@ -101,7 +102,7 @@ struct TypesetFormulaDrawingTests {
         let inked = try Self.pixels(in: band, of: view).filter(\.isInked)
 
         let columns = Set(inked.map(\.column)).count
-        let span = Int(line.metrics.width * Double(GalleryRenderer.scale))
+        let span = Int(line.metrics.width * Double(ComponentGallery.scale))
         #expect(columns * 5 >= span * 4, "\(columns) of \(span) columns")
     }
 

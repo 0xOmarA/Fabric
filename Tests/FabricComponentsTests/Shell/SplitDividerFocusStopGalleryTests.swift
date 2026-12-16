@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// A split divider's keyboard stop: a named splitter that takes the keyboard while shown, passes every press to the

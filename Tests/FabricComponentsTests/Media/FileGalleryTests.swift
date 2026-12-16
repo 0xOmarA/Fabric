@@ -1,6 +1,7 @@
 import AppKit
 import CoreImage
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Files cards preserve the reading measure and current position during input and resize.

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// C37 follows the same narrow and wide fit for account and Settings notices.

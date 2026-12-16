@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The C49 reaction preview and plain tip draw the same measured card in each appearance.

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The kit's editor-line cell draws a large face's prompt and resting text on the line the field editor types on.

@@ -1,5 +1,6 @@
 import AppKit
 import FabricTestScratchTesting
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -98,7 +99,7 @@ struct MenuCardSectionsTests {
 
         let option = try checked(1, of: menu.items, "second menu option")
         let trailing = (MenuCardLayout.trailing(of: option), MenuCardLayout.trailing(of: account))
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: view))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: view))
         let rows = view.rows.map(\.frame)
         let inBox = { (row: CGRect) -> [SRGBValue] in
             stride(from: 4.0, to: 20, by: 0.5).flatMap { x in
@@ -131,7 +132,7 @@ struct MenuCardSectionsTests {
         view.appearance = NSAppearance(named: .darkAqua)
         let heading = try #require(FabricColor.resolved(.menuCardHeading, in: .dark).color.usingColorSpace(.sRGB))
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: view))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: view))
         let frame = try #require(view.rows.first).frame
         let fill = grid.colour(atPoint: CGPoint(x: 12, y: frame.minY + 2))
         let slot = CGRect(x: view.bounds.width - 24 - 15, y: frame.midY - 7.5, width: 15, height: 15)

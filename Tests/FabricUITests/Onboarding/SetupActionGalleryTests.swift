@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricComponents
 import FabricPresentation
+import FabricTestViews
 import FabricUI
 import Testing
 

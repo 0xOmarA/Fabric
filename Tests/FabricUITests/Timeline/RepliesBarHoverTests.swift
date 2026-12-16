@@ -4,6 +4,7 @@ import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import Foundation
 import Testing
 
@@ -159,9 +160,9 @@ struct RepliesBarHoverTests {
         bar.layoutSubtreeIfNeeded()
         let empty = CGPoint(x: bar.frame.minX + 320, y: bar.frame.midY)
 
-        let rest = Self.inked(try PixelGrid(GalleryRenderer.bitmap(of: host)), across: bar.frame, empty: empty)
+        let rest = Self.inked(try PixelGrid(ComponentGallery.bitmap(of: host)), across: bar.frame, empty: empty)
         bar.setHovered(true)
-        let hovered = Self.inked(try PixelGrid(GalleryRenderer.bitmap(of: host)), across: bar.frame, empty: empty)
+        let hovered = Self.inked(try PixelGrid(ComponentGallery.bitmap(of: host)), across: bar.frame, empty: empty)
 
         let countEnd = try #require(rest.last)
         let words = hovered.filter { $0 > countEnd + 4 && $0 < bar.frame.maxX - 30 }
@@ -183,7 +184,7 @@ struct RepliesBarHoverTests {
         bar.layoutSubtreeIfNeeded()
         bar.setHovered(true)
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: host))
 
         let box = bar.frame
         let fill = grid.colour(atPoint: CGPoint(x: box.minX + 320, y: box.midY))

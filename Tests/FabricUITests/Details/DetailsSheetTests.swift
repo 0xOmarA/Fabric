@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricStore
 import FabricStrings
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -233,12 +234,12 @@ struct DetailsSheetTests {
     /// Each band of pixels a view draws, as bounds in its flipped parent's coordinates.
     private static func inkLines(of view: NSView) throws -> [CGRect] {
         /// A transparent bitmap at the gallery's fixed scale.
-        let bitmap = try GalleryRenderer.blankBitmap(size: view.bounds.size)
+        let bitmap = try ComponentGallery.blankBitmap(size: view.bounds.size)
         view.cacheDisplay(in: view.bounds, to: bitmap)
         /// The drawn pixels, read from the top row down.
         let grid = try PixelGrid(bitmap)
         /// The width and height of one pixel in points.
-        let pixel = 1 / CGFloat(GalleryRenderer.scale)
+        let pixel = 1 / CGFloat(ComponentGallery.scale)
         /// The minimum opacity that counts as drawn ink.
         let inkThreshold = 0.5
         /// The merged bounds of successive rows of ink.
@@ -314,7 +315,7 @@ struct DetailsSheetTests {
     /// name, presence and the action buttons show without scrolling (A137: the 240 pt portrait pushed every action below
     /// the fold); a tall profile keeps the 240 pt portrait.
     @Test func aShortProfileKeepsItsActionsInSight() throws {
-        let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 8, pixelsHigh: 8))
+        let bitmap = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 8, pixelsHigh: 8))
         let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap)).cgContext
         graphics.setFillColor(CGColor(srgbRed: 0, green: 0.4, blue: 0.4, alpha: 1))
         graphics.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
@@ -345,7 +346,7 @@ struct DetailsSheetTests {
 
     /// The portrait is centered under the profile heading. The name follows the pane inset.
     @Test func detailsGeometryMatchesSpec() throws {
-        let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 8, pixelsHigh: 8))
+        let bitmap = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 8, pixelsHigh: 8))
         let picture = try #require(bitmap.cgImage)
         let content = ProfileContent(
             photo: .photo(picture), name: "Alice Chen",
@@ -546,6 +547,3 @@ struct DetailsSheetTests {
         text.replacingOccurrences(of: "\u{2068}", with: "").replacingOccurrences(of: "\u{2069}", with: "")
     }
 }
-
-
-

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The existing sidebar slots fit an invitation's pending or refused mark without covering its title or dot.

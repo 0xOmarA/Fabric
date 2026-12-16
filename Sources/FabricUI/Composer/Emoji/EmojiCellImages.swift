@@ -34,7 +34,7 @@ final class EmojiCellImages {
 
     private init?(scale: Int) {
         let size = EmojiGridLayout.cell
-        guard let bitmap = FabricComponents.ComponentGallery.blankBitmap(
+        guard let bitmap = FabricComponents.Bitmap.transparent(
             pixelsWide: Int(size.width) * scale, pixelsHigh: Int(size.height) * scale),
             let context = NSGraphicsContext(bitmapImageRep: bitmap)?.cgContext
         else { return nil }

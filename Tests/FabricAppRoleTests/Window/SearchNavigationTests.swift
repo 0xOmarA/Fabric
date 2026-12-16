@@ -9,6 +9,7 @@ import FabricSearch
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -291,7 +292,7 @@ struct SearchNavigationTests {
     /// The pixels `view`'s layers draw, as bytes of a bitmap of its size.
     static func pixels(of view: NSView) throws -> Data {
         view.layoutSubtreeIfNeeded()
-        let rep = try GalleryRenderer.blankBitmap(size: view.bounds.size)
+        let rep = try ComponentGallery.blankBitmap(size: view.bounds.size)
         let context = try #require(NSGraphicsContext(bitmapImageRep: rep))
         try #require(view.layer).render(in: context.cgContext)
         context.flushGraphics()

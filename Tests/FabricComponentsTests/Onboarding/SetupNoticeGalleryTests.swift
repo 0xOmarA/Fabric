@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Setup's waiting, done, refusal, weather and callout rows keep their own measured layout.

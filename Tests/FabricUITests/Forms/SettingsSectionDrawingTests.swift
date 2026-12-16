@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestViews
 import FabricUI
 import SwiftUI
 import Testing
@@ -20,7 +21,7 @@ struct SettingsSectionDrawingTests {
         host.frame = probe.sheet.bounds
         probe.sheet.addSubview(host)
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: probe.laidOut()))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: probe.laidOut()))
         let scale = CGFloat(grid.width) / width
         let background = grid[x: grid.width - 1, y: 0]
         let inkRows = (0..<grid.height).filter { grid[x: grid.width / 2, y: $0].deltaE(to: background) > 2 }

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The details viewport shares width, fitting height and read-only selection policy across its pages.

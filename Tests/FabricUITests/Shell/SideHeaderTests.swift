@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -17,7 +18,7 @@ struct SideHeaderTests {
         host.addSubview(header)
         header.show(ThreadCardContent(room: try RoomId("!r:example.org"), root: try EventId("$root"), roomName: name, kind: kind, notEncrypted: false, repliesWords: "4 replies"))
         header.layoutSubtreeIfNeeded()
-        return (header, try PixelGrid(GalleryRenderer.bitmap(of: host)))
+        return (header, try PixelGrid(ComponentGallery.bitmap(of: host)))
     }
 
     /// Both headers end with a blank point. Sample the actual bottom edge at 2x.
@@ -72,7 +73,7 @@ struct SideHeaderTests {
 
         header.show(title: "Profile")
         header.layoutSubtreeIfNeeded()
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: host))
 
         #expect(Self.markedRowsUnderTheTitle(grid).isEmpty, "a rule under the title row")
         #expect(header.subviews.allSatisfy { $0.frame.maxY <= ConversationHeaderView.titleRow })

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Checks the fixed window and in-window form layouts without ordering a window onscreen.

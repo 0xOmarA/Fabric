@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Foundation
 import FabricCore
 import FabricPresentation
@@ -199,7 +200,7 @@ struct TimelineClickSelectionTests {
         let look = row.selectionLook
         let ringFrame = row.bounds.insetBy(dx: 4, dy: 4)
         let point = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: host)
-        let render = try GalleryRenderer.bitmap(of: host)
+        let render = try ComponentGallery.bitmap(of: host)
         if let destination = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
             let url = URL(fileURLWithPath: destination).appendingPathComponent("message-selection-\(appearance.rawValue).png")
             try #require(render.representation(using: .png, properties: [:])).write(to: url)

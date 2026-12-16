@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricTestViews
 import Testing
 
 /// Members rows use one identity column for joined members, invitations and requests.

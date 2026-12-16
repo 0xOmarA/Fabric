@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Native setup editor geometry and focus treatment at both setup widths without entering a field editor.

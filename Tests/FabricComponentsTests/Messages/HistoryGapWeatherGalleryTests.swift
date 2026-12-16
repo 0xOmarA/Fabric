@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// C47 keeps the history reason and retry separate in the native gap's measured bounds.

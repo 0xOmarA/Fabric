@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The text and caret of a field and the labels of swipe actions stay optically centred.
@@ -17,7 +18,7 @@ struct CenteredTextTests {
         let cell = DrawingProbeCell(textCell: query)
         cell.placeholderString = "Search commands or keys"
         let control = NSView(frame: NSRect(x: 0, y: 0, width: 330, height: 36))
-        let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 330, pixelsHigh: 36))
+        let bitmap = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 330, pixelsHigh: 36))
         let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }

@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricTestScratchTesting
+import FabricTestViews
 import Testing
 
 /// The native transcript viewport keeps its rows aligned while the enclosing card changes size.

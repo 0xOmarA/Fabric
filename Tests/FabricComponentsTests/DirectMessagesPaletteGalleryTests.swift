@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Samples the neutral sidebar and checks ordinary, unread, secondary, and selected ink against it.

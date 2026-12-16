@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The header, divider and first-run action rows draw through the kit at measured sizes.

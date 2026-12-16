@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The native field and its marks share the same kit construction in a conversation or an inline edit.

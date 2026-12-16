@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Exercises a row's passive AppKit target while the row's own view handles the pointer.

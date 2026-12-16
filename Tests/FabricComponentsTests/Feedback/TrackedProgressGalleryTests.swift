@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The tracked arc in sign-in status, page waits and running primary buttons.

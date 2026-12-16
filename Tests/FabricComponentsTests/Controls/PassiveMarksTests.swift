@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The passive marks keep their measured geometry while the enclosing control supplies accessibility and activation.

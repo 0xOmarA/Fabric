@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// A conversation with no row to show says so in the middle of its transcript: its messages loading beside the kit's

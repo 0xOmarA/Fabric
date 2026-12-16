@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The 44 pt setup action uses one plate for idle, disabled and running appearances.

@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestViews
 import struct FabricComponents.SidebarRowPlate
 import enum FabricComponents.StandardRowGeometry
 import enum FabricComponents.UnreadMentionsDirection
@@ -552,7 +553,7 @@ struct SidebarListTests {
         host.appearance = NSAppearance(named: .aqua)
         host.addSubview(section)
         defer { section.removeFromSuperview() }
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: host))
         let caret = section.chevronFrame
         let columns = Int(caret.minX * 2)..<Int(caret.maxX * 2)
         let rows = Int(caret.minY * 2)..<Int(caret.maxY * 2)

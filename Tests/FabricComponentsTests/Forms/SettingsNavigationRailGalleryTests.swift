@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The Settings rail mounts its content at the measured inset and exposes one accessible element per row.

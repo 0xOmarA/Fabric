@@ -9,20 +9,43 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AppKitFormSurfaceRenders {
+    private typealias Example = (state: String, view: NSView)
+
+    private static func examples(in appearance: FabricUI.DesignAppearance, contrast: ContrastSetting) -> [Example] {
+        let tabs = SheetTabsView(titles: ["About", "Members", "Settings"], selected: 1, contrast: contrast)
+        tabs.layoutSubtreeIfNeeded()
+        let notKey = SheetTabsView(titles: ["About", "Members", "Settings"], selected: 1, contrast: contrast)
+        notKey.keyState = .notKey
+        notKey.layoutSubtreeIfNeeded()
+        let card = ContentCardView(
+            rows: [
+                .labelValue(label: "Topic", value: "Weekly design review", edit: "Edit"), .staticValue(title: "Local time", value: "4:12 PM"),
+                .action(title: "Leave Conversation…", isDestructive: true),
+            ], width: 420, appearance: appearance)
+        card.layoutSubtreeIfNeeded()
+        var examples: [Example] = [("tabs", tabs), ("tabs-not-key", notKey), ("content-card", card)]
+        let toasts: [(String, Toast, String)] = [
+            ("link-copied", .linkCopied, "Link copied"), ("code-copied", .codeCopied, "Copied"),
+            ("forwarded", .forwarded(destination: "design-review"), "Forwarded to design-review"),
+        ]
+        for (name, toast, text) in toasts {
+            examples.append((name, ToastView(toast, text: text, transparency: .standard, appearance: appearance)))
+            examples.append(("\(name)-opaque", ToastView(toast, text: text, transparency: .reduced, appearance: appearance)))
+        }
+        return examples
+    }
+
     /// The delivered surfaces retain their row order, tab selection and native transparency variants.
     @Test func nativeSurfacesKeepTheirMeasuredStates() throws {
         let folder = try DesignRenders.folder(named: "forms")
-        let states: Set<String> = ["content-card", "tabs", "tabs-not-key"]
-        var renders: [(RenderOutput, GalleryCell, FabricUI.DesignAppearance)] = []
+        var renders: [(RenderOutput, Example, FabricUI.DesignAppearance)] = []
 
         for mode in DesignContrast.allCases {
             for lightOrDark in SnapshotAppearance.allCases {
                 let contrast: ContrastSetting = mode == .high ? .increased : .standard
                 let appearance = FabricUI.DesignAppearance(bestMatch: lightOrDark == .light ? .aqua : .darkAqua)
                 let current = contrast == .increased ? appearance.highContrast : appearance
-                let cards = GallerySamples.sheetCells(appearance: current, options: DisplayOptions(contrast: contrast)).filter { states.contains($0.state) }
-                let toasts = GallerySamples.toastCells(appearance: current)
-                for tile in cards + toasts {
+                for tile in Self.examples(in: current, contrast: contrast) {
                     let size = DesignSize(width: Int(tile.view.frame.width.rounded(.up)) + 24, height: Int(tile.view.frame.height.rounded(.up)) + 24)
                     let window = FixtureWindows.make(size: size, styleMask: .borderless)
                     defer { window.close() }

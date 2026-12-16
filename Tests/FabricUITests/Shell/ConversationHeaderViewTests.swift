@@ -574,7 +574,7 @@ struct HeaderInkTests {
         host.addSubview(header)
         header.show(content)
         header.layoutSubtreeIfNeeded()
-        return (header, try PixelGrid(GalleryRenderer.bitmap(of: host)))
+        return (header, try PixelGrid(ComponentGallery.bitmap(of: host)))
     }
 
     /// A private room's padlock is Slack's filled 13 x 15 pt padlock with its ink 5 pt before the name's.
@@ -772,7 +772,7 @@ struct HeaderSlackTitleTests {
 
     /// A one-to-one conversation's header for `name`, its person a plain light photo so only the mark is coloured.
     static func person(_ name: String, presence: PresenceMark?) -> ConversationHeaderContent {
-        let rep = try? GalleryRenderer.blankBitmap(size: CGSize(width: 24, height: 24))
+        let rep = try? ComponentGallery.blankBitmap(size: CGSize(width: 24, height: 24))
         if let rep, let context = NSGraphicsContext(bitmapImageRep: rep) {
             context.cgContext.setFillColor(gray: 0.92, alpha: 1)
             context.cgContext.fill(CGRect(x: 0, y: 0, width: 48, height: 48))
@@ -820,7 +820,7 @@ struct HeaderSlackTitleTests {
             header.layoutSubtreeIfNeeded()
             let avatar = try #require(header.subviews.first { $0 is AvatarView })
             avatar.layoutSubtreeIfNeeded()
-            let rep = try GalleryRenderer.blankBitmap(size: avatar.bounds.size)
+            let rep = try ComponentGallery.blankBitmap(size: avatar.bounds.size)
             let context = try #require(NSGraphicsContext(bitmapImageRep: rep))
             try #require(avatar.layer).render(in: context.cgContext)
             let grid = try PixelGrid(rep)
@@ -847,7 +847,7 @@ struct HeaderSlackTitleTests {
             let host = NSImageView(frame: CGRect(origin: .zero, size: image.size))
             host.image = image
             host.imageScaling = .scaleNone
-            return try PixelGrid(GalleryRenderer.bitmap(of: host))
+            return try PixelGrid(ComponentGallery.bitmap(of: host))
         }
 
         let glyphs = header.tabs.compactMap { ($0 as? HeaderTabButton)?.glyph }

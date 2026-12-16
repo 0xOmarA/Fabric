@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import Foundation
 import Testing
 
@@ -114,7 +115,7 @@ struct UnreadSinceBarTests {
         let top = view.isFlipped ? label.minY : bounds.maxY - label.maxY
         let bottom = top + label.height
         let ruleTop = view.isFlipped ? rule.minY : bounds.maxY - rule.maxY
-        let pixels = try PixelGrid(GalleryRenderer.bitmap(of: view))
+        let pixels = try PixelGrid(ComponentGallery.bitmap(of: view))
         let red = FabricColor.resolved(.newLine, in: .dark)
         let columns = Int((label.minX * 2).rounded(.up))..<Int((label.maxX * 2).rounded(.down))
         func hasLabelInk(from start: CGFloat, to end: CGFloat) -> Bool {

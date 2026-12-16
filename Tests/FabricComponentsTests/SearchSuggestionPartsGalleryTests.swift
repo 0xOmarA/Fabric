@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricTestViews
 import Testing
 
 /// Renders the parts within the existing suggestion surface.

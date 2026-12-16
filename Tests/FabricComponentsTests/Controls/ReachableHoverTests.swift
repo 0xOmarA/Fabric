@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// An overlay revokes hover before its first frame and revealing the control uses the measured fill fade.

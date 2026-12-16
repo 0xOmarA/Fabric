@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The compact group count and decorative sidebar marks share the row's fitted geometry.

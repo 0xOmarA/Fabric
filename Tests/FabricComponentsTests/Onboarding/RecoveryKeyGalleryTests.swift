@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The recovery key card keeps its measure and grouped presentation in every appearance.

@@ -1,5 +1,6 @@
 import AppKit
 @testable import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Covers the room Settings card's value, action tint and read-only rows.

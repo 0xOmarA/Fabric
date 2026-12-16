@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricTestViews
 import FabricUI
 import SwiftUI
 import Testing
@@ -23,7 +24,7 @@ struct SyncPaneTests {
         host.frame = probe.sheet.bounds
         probe.sheet.addSubview(host)
 
-        let bitmap = try GalleryRenderer.bitmap(of: probe.laidOut())
+        let bitmap = try ComponentGallery.bitmap(of: probe.laidOut())
         if let directory = ProcessInfo.processInfo.environment["FABRIC_SYNC_GALLERY"] {
             let png = try #require(bitmap.representation(using: .png, properties: [:]))
             try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: "sync-pane-\(appearance.rawValue).png"))
@@ -50,7 +51,7 @@ struct SyncPaneTests {
         host.frame = probe.sheet.bounds
         probe.sheet.addSubview(host)
 
-        let grid = try PixelGrid(try GalleryRenderer.bitmap(of: probe.laidOut()))
+        let grid = try PixelGrid(try ComponentGallery.bitmap(of: probe.laidOut()))
         let accent = FabricColor.resolved(.fixed(.accent), in: .light)
         let filled = (0..<grid.height).map { y in
             var run = 0

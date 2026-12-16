@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The library's one press rule (B-129): pressed on pointer-down, acting on release inside, cancelled by dragging out.

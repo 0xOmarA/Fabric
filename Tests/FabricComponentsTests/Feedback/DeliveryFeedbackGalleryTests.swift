@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Failed and quiet delivery rows share their geometry at conversation and thread widths.

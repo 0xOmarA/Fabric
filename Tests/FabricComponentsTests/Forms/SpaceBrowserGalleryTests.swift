@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Exercises the browser's disclosure and Join All layouts in each appearance.

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The shared clip follows the background's leading corners when its pane mirrors or resizes.

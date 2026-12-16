@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricProtocol
 import FabricRichText
+import FabricTestViews
 import FabricUI
 
 /// A composer text view in a window of the test's own that is never ordered on screen, driven by key events posted to
@@ -204,7 +205,7 @@ final class ComposerKeyboard {
     /// The view as drawn, at the renderer's scale.
     func pixels() throws -> PixelGrid {
         _ = view.currentMarks()
-        return try PixelGrid(GalleryRenderer.bitmap(of: view))
+        return try PixelGrid(ComponentGallery.bitmap(of: view))
     }
 
     /// Whether `colour` is `role` as the light appearance draws it: its alpha within a rounding step, and both laid over
@@ -225,7 +226,7 @@ final class ComposerKeyboard {
     /// How many pixels of `rect` (view points) are drawn at all (any ink, any alpha above a tenth).
     static func inked(_ grid: PixelGrid, in rect: CGRect) -> Int {
         var count = 0
-        let scale = CGFloat(GalleryRenderer.scale)
+        let scale = CGFloat(ComponentGallery.scale)
         for y in Int(rect.minY * scale)..<Int(rect.maxY * scale) {
             for x in Int(rect.minX * scale)..<Int(rect.maxX * scale) where grid[x: x, y: y].alpha > 0.1 {
                 count += 1

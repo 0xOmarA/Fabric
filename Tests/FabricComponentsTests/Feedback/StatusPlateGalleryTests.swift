@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// C36's quiet, hovered and pressed disclosure and dismissal controls: the disclosure's plate button and the

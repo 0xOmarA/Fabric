@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The secondary setup rows keep their native actions aligned and measured as the column changes size.

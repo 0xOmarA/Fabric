@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The same static skeleton and indeterminate arc used by shipped AppKit and SwiftUI placements.

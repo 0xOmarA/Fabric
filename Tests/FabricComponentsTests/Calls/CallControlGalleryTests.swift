@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The split and single call commands retain the measured geometry and distinct on, pressed and menu looks.

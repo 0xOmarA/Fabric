@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStore
+import FabricTestViews
 @testable import FabricUI
 import Testing
 
@@ -59,7 +60,7 @@ struct SidebarRowGalleryTests {
         let frames = shown.buttons.map { row.convert($0.bounds, from: $0) }
         let alerts = try #require(frames.first)
         let leave = try #require(frames.last)
-        let pixels = try PixelGrid(GalleryRenderer.bitmap(of: port))
+        let pixels = try PixelGrid(ComponentGallery.bitmap(of: port))
         let firstInk = pixels.colour(atPoint: CGPoint(x: alerts.midX, y: 1))
         let lastInk = pixels.colour(atPoint: CGPoint(x: leave.midX, y: 1))
         let mark = try #require(density == .compact ? row.partFrames.glyph : row.partFrames.avatar)
@@ -102,11 +103,11 @@ struct SidebarRowGalleryTests {
         }
         port.layoutSubtreeIfNeeded()
         let centre = CGPoint(x: 34, y: 48)
-        let fallback = try PixelGrid(GalleryRenderer.bitmap(of: port)).colour(atPoint: centre)
+        let fallback = try PixelGrid(ComponentGallery.bitmap(of: port)).colour(atPoint: centre)
         row.showPhoto(SidebarSamples.photo, for: before, address: uri)
         let afterStale = row.portrait.state.pixels
         row.showPhoto(SidebarSamples.photo, for: event, address: uri)
-        let photo = try PixelGrid(GalleryRenderer.bitmap(of: port)).colour(atPoint: centre)
+        let photo = try PixelGrid(ComponentGallery.bitmap(of: port)).colour(atPoint: centre)
         let activated = row.pressTarget.accessibilityPerformPress()
 
         #expect(row.bounds.height == 99)

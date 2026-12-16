@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The 320 by 32 pt completion face adds a held cue without changing keyboard selection.

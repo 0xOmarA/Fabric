@@ -5,6 +5,7 @@ import FabricProtocol
 import FabricStore
 import FabricStrings
 import FabricSync
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -34,7 +35,7 @@ struct FilesCaptionTests {
             for (name, row) in [("file", files[1]), ("picture", picture)] {
                 let view = TranscriptSendingTests.rowView(showing: row)
                 view.appearance = NSAppearance(named: .darkAqua)
-                let render = try GalleryRenderer.bitmap(of: view)
+                let render = try ComponentGallery.bitmap(of: view)
                 try #require(render.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: folder).appendingPathComponent("files-caption-\(name).png"))
             }
         }

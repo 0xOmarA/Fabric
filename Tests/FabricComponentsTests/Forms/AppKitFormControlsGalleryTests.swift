@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Exercises the form switch and the default action's exterior focus in the AppKit controls.

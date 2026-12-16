@@ -1,10 +1,11 @@
 import AppKit
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
 
 /// C29's pills and marks on every row surface, C38's list-state buttons and full pages, C30's edge-to-edge seams, the
-/// 1 pt edges, the render's pinned accent and sidecar text runs, and the custom symbols' shapes, over the production
+/// 1 pt edges, and the custom symbols' shapes, over the production
 /// view classes.
 @MainActor
 @Suite
@@ -34,12 +35,11 @@ struct StateAndMarkTests {
     /// pill's darker green would give about 1.2:1 on it in light).
     @Test(arguments: DesignAppearance.allCases)
     func inactivePillMarksStayLegible(in appearance: DesignAppearance) {
-        let pill = GalleryBackground.listSelectedInactive.colour(in: appearance)
+        let pill = AvatarBackdrop.listSelectedInactive.colour(in: appearance)
 
         let presence = FabricColor.resolved(AvatarSurface.listSelectedInactive.presenceRole, in: appearance).over(pill)
         let dot = FabricColor.resolved(DotKind.list(.unread, on: .selectedInactive).role, in: appearance).over(pill)
 
-        #expect(GalleryBackground.listSelectedInactive.avatarSurface == .listSelectedInactive)
         #expect(presence.contrast(with: pill) >= 3, "presence \(presence.contrast(with: pill)):1")
         #expect(dot.contrast(with: pill) >= 3, "dot \(dot.contrast(with: pill)):1")
         #expect(DotKind.list(.unread, on: .selectedInactive).role == .theme(.listSelectedInactiveText))
@@ -76,6 +76,8 @@ struct StateAndMarkTests {
         #expect(unknown.headlineLabel.stringValue == "Your Account Is Locked")
         #expect(unknown.sentenceLabels.map { Self.plain($0.stringValue) } == ["example.org has locked @noor:example.org. Your conversations and keys stay on this Mac and return when the lock is lifted."])
         #expect(unknown.buttons.isEmpty)
+        #expect(unknown.kind.symbol == .personCropCircleBadgeExclamationmark)
+        #expect(store.kind.symbol == .externaldriveBadgeExclamationmark)
         #expect(offered.sentenceLabels.last.map { Self.plain($0.stringValue) } == "example.org says: “Too many failed sign-ins.”")
         #expect(offered.buttons.map(\.title) == ["Contact Server Support…"])
         #expect(offered.primary?.bezelRole == .primaryGreen)
@@ -130,7 +132,7 @@ struct StateAndMarkTests {
         host.addSubview(card)
         card.layoutSubtreeIfNeeded()
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: host))
         let trailing = leftToRight ? 237 : 2
         let fill = FabricColor.resolved(.cardBackground, in: .dark)
         #expect(grid[x: trailing, y: 157].deltaE(to: fill) < 1)
@@ -156,7 +158,7 @@ struct StateAndMarkTests {
             card.layoutSubtreeIfNeeded()
         }
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: host))
         let divider = (236..<244).map { grid[x: $0, y: 80] }
 
         let rim = FabricColor.resolved(.containerRim, in: .dark).over(backdrop)
@@ -186,8 +188,8 @@ struct StateAndMarkTests {
             return host
         }
 
-        let edged = try PixelGrid(GalleryRenderer.bitmap(of: card(CardPlacement(layout: .floating), contrast: .increased)))
-        let seamed = try PixelGrid(GalleryRenderer.bitmap(of: card(CardPlacement(layout: .edgeToEdge, isTrailingPane: true, follows: .card), contrast: .standard)))
+        let edged = try PixelGrid(ComponentGallery.bitmap(of: card(CardPlacement(layout: .floating), contrast: .increased)))
+        let seamed = try PixelGrid(ComponentGallery.bitmap(of: card(CardPlacement(layout: .edgeToEdge, isTrailingPane: true, follows: .card), contrast: .standard)))
 
         let edge = FabricColor.resolved(.cardEdge, in: .highContrastLight).over(red)
         let hairline = FabricColor.resolved(.hairline, in: .light).over(red)
@@ -210,7 +212,7 @@ struct StateAndMarkTests {
         host.addSubview(card)
         card.layoutSubtreeIfNeeded()
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: host))
         func coverage(_ x: Int, _ y: Int) -> CGFloat {
             let span = white.relativeLuminance - edge.relativeLuminance
             return max(0, min(1, (white.relativeLuminance - grid[x: x, y: y].relativeLuminance) / span))
@@ -220,35 +222,6 @@ struct StateAndMarkTests {
 
         #expect(abs(side - 2) <= 0.3, "side \(side) px")
         #expect(abs(corner - 2) <= 0.5, "corner \(corner) px")
-    }
-
-    /// 5.4 step 4: renders pin the accent to Fabric's Multicolor asset values (2.6.7), whatever the Mac's accent is, so
-    /// the Threads dot draws #1264A3 in light and #1D9BD1 in dark; outside a render the accent is the system's.
-    @Test(arguments: [DesignAppearance.light, .dark])
-    func rendersPinTheAccentToFabricsAsset(in appearance: DesignAppearance) throws {
-        let expected = AccentSource.multicolorValues.value(in: appearance)
-
-        let sidecar = try GalleryRenderer.sidecar(of: .marks, appearance: appearance)
-        let dot = try #require(sidecar.cells.first { $0.state == "dot-tab" })
-        let pinned = FabricColor.$accentSource.withValue(.multicolor) { FabricColor.resolved(.accent, in: appearance) }
-
-        #expect(dot.views.flatMap(\.colours).contains("fill " + ComponentGalleryTests.hex(expected)), "\(dot.views.flatMap(\.colours))")
-        #expect(pinned == expected)
-        #expect(FabricColor.accentSource == .system)
-    }
-
-    /// Rubric G8: the sidecar records each text run's own font, size and weight from the attributed string, not the
-    /// field's default 13 pt font, and the full page's tinted button records its bezel role.
-    @Test func sidecarRecordsEachRunsFontAndTheBezelRole() throws {
-        let sheet = GallerySheet.states
-
-        let sidecar = try GalleryRenderer.sidecar(of: sheet, appearance: .light)
-        let page = try #require(sidecar.cells.first { $0.state == "full-locked" })
-        let headline = try #require(page.views.flatMap(\.text).first { $0.string == "Your Account Is Locked" })
-        let store = try #require(sidecar.cells.first { $0.state == "full-store" })
-
-        #expect(headline.size == 22 && headline.weight >= 0.3, "\(headline)")
-        #expect(store.views.compactMap(\.bezel).first?.hasPrefix("primaryGreen ") == true, "\(store.views.compactMap(\.bezel))")
     }
 
     /// 2.8: the Emoji face `fabric.face.smiling` and `fabric.face.smiling.badge.plus` are the outline face in every

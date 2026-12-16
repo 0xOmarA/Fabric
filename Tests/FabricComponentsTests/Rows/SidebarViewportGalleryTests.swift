@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The list keeps its chrome while waiting, on a scoped result, and when the health footer occupies its lower edge.

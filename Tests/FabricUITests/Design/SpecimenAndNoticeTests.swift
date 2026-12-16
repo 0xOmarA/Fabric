@@ -6,35 +6,9 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// The typography sheet's specimens on the fills their roles are read on (2.2, 2.6.3, 2.6.5), C47's two label lines
-/// (3.14.6, 3.14.7), C37's glyph at full strength and its own size, C29's still typing dots, C67's Edit link, C69's
-/// pop-up size and the field sheet's desktop, over the production view classes
-/// and the gallery's own cells.
 @MainActor
 @Suite
 struct SpecimenAndNoticeTests {
-    /// 2.2 and 2.6: every type specimen sits on the surface its role is read on, so its text reaches 3:1 there; the
-    /// count pill's digits, the rail badge's digits and the account tile's letter are dark on light fills and sit on
-    /// those fills, as the selected row's text sits on its pill.
-    @Test(arguments: DesignAppearance.allCases)
-    func typographySpecimensSitOnTheSurfacesTheirRolesAreReadOn(in appearance: DesignAppearance) throws {
-        let cells = ComponentGallery.cells(of: .typography, appearance: appearance, options: .standard)
-
-        var ratios: [String: CGFloat] = [:]
-        for cell in cells {
-            let label = try #require(TestViews.all(in: cell.view).compactMap { $0 as? NSTextField }.first, "\(cell.state)")
-            let ink = try #require(Self.foreground(of: label.attributedStringValue).map { FabricColor.components(of: $0, in: appearance) }, "\(cell.state)")
-            let surface = cell.background.colour(in: appearance)
-            let fill = cell.view === label ? nil : cell.view.layer?.backgroundColor.flatMap(Self.colour(cg:))
-            let backdrop = fill.map { $0.over(surface) } ?? surface
-            ratios[cell.state] = ink.over(backdrop).contrast(with: backdrop)
-        }
-
-        let illegible = ratios.filter { $0.value < 3 }.mapValues { ($0 * 100).rounded() / 100 }
-        #expect(illegible.isEmpty, "\(illegible)")
-        #expect(ratios.count == GallerySamples.typographyStates.count)
-    }
-
     /// 3.14.7: a verification request's band reads "Verification request · 9:41 AM" in tabular figures with no `eye`,
     /// since the request is the other person's own message; 3.14.6: an identity change keeps "Only visible to you"
     /// after the `eye`. Both labels start the text column, and VoiceOver reads the label before the sentence.
@@ -73,7 +47,7 @@ struct SpecimenAndNoticeTests {
         let image = try #require(banner.glyph.image)
         let ink = try #require(SymbolInk.bounds(of: image))
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: banner))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: banner))
         let frame = banner.glyph.frame
         let inkTop = frame.minY + image.size.height - ink.maxY
         let inkLeft = frame.minX + ink.minX
@@ -136,20 +110,6 @@ struct SpecimenAndNoticeTests {
         #expect(button.titleOfSelectedItem == "Default")
     }
 
-    /// 2.9.12: the field sheet's windows stand on a desktop that neither the field nor `cardBackground` matches, so a
-    /// window's corners and an edge-to-edge card's trailing edge show in every appearance.
-    @Test(arguments: DesignAppearance.allCases)
-    func fieldCellsStandOnADesktopUnlikeTheCardAndTheField(in appearance: DesignAppearance) {
-        let cells = ComponentGallery.cells(of: .fieldAndCards, appearance: appearance, options: .standard)
-
-        let desktops = cells.compactMap { $0.view.layer?.backgroundColor.flatMap(Self.colour(cg:)) }
-
-        let card = FabricColor.resolved(.cardBackground, in: appearance)
-        let field = GalleryBackground.field.colour(in: appearance)
-        #expect(desktops.count == cells.count)
-        #expect(desktops.allSatisfy { $0.deltaE(to: card) > 10 && $0.deltaE(to: field) > 10 }, "\(desktops.map { String($0.hex, radix: 16) })")
-    }
-
     /// The foreground colour of the first run of `text`.
     static func foreground(of text: NSAttributedString) -> NSColor? {
         (try? AttributedString(text, including: \.appKit))?.runs.first?.appKit.foregroundColor
@@ -158,13 +118,5 @@ struct SpecimenAndNoticeTests {
     /// The font of the first run of `text`.
     static func font(of text: NSAttributedString) -> NSFont? {
         text.length > 0 ? text.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont : nil
-    }
-
-    /// A layer's colour in sRGB.
-    static func colour(cg: CGColor) -> SRGBValue? {
-        guard let converted = cg.converted(to: SRGBValue.colourSpace, intent: .defaultIntent, options: nil), let parts = converted.components, parts.count == 4 else {
-            return nil
-        }
-        return SRGBValue(red: parts[0], green: parts[1], blue: parts[2], alpha: parts[3])
     }
 }

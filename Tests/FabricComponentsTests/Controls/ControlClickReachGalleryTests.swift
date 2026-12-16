@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// An area lending its clicks to one control (a rail tab's tile and its label share one click target).

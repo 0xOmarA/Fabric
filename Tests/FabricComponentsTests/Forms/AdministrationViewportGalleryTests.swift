@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The same sessions viewport can fit a short body or keep a long device list inside a small parent window.

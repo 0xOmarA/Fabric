@@ -27,8 +27,8 @@ struct ChoiceMarkRoleTests {
 
         settings.show(isOn: true, label: "Allow replies", contrast: contrast)
         details.show(isOn: true, label: "Allow invitations", contrast: contrast)
-        let selectedSettings = try PixelGrid(GalleryRenderer.bitmap(of: settings))
-        let selectedDetails = try PixelGrid(GalleryRenderer.bitmap(of: details))
+        let selectedSettings = try PixelGrid(ComponentGallery.bitmap(of: settings))
+        let selectedDetails = try PixelGrid(ComponentGallery.bitmap(of: details))
         let settingsFill = selectedSettings.colour(atPoint: CGPoint(x: 6.5, y: 2))
         let detailsFill = selectedDetails.colour(atPoint: CGPoint(x: 7, y: 2))
 

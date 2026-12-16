@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The Join All question's names list (DESIGN 3.16.3): eight whole rows before it scrolls, its scroller shown when it

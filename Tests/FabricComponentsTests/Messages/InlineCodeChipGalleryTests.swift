@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Inline code paints the same chip inside the fragment measured by either text engine.

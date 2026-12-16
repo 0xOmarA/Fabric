@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The unread mentions control follows the same injected contrast and transparency as the sidebar.

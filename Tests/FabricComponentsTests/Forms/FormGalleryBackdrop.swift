@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 
 /// Draws transparent form components over the window colour for inspection in the gallery.
 @MainActor

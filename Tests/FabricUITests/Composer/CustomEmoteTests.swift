@@ -7,6 +7,7 @@ import FabricRichText
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricTextLayout
 import Foundation
 import Synchronization
@@ -193,7 +194,7 @@ struct CustomEmoteTests {
     /// Query text changes keep the same result and image subscription when the suggestion stays visible.
     @Test func theSamePackSuggestionKeepsItsLoadedPictureWhileTyping() throws {
         let popup = AutocompletePopup(presentation: .offscreen(SurfaceRecorder()))
-        let bitmap = try GalleryRenderer.blankBitmap(size: CGSize(width: 16, height: 16))
+        let bitmap = try ComponentGallery.blankBitmap(size: CGSize(width: 16, height: 16))
         let picture = try #require(bitmap.cgImage)
         let images = RecordingInlineImages(delivering: picture)
         popup.images = images

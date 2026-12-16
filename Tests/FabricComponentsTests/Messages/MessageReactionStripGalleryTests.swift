@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The mounted reaction faces and Add Reaction control use the row's wrapped geometry.

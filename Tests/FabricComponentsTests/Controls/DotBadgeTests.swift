@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Checks the C29 dot's outer measure, empty ring centre, and stronger contrast stroke.

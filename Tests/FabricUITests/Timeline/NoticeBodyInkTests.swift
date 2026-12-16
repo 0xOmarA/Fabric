@@ -1,8 +1,10 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricRichText
 import FabricStore
 import FabricSync
+import FabricTestViews
 import FabricTextLayout
 import FabricUI
 import Testing
@@ -183,8 +185,8 @@ private struct NoticeRow {
         let body = view.textView
         body.appearance = appearance.appearance
         let bounds = body.bounds
-        let scale = CGFloat(GalleryRenderer.scale)
-        let bitmap = try GalleryRenderer.blankBitmap(size: bounds.size)
+        let scale = CGFloat(ComponentGallery.scale)
+        let bitmap = try ComponentGallery.blankBitmap(size: bounds.size)
         let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
         let context = graphics.cgContext
         let baseScale = context.userSpaceToDeviceSpaceTransform.a
@@ -219,7 +221,7 @@ private struct NoticeRaster {
         try #require(source.location != NSNotFound, "missing \(word) in \(prepared.attributedString.string)")
         let rects = prepared.selectionRects(for: prepared.snapped(source.location..<NSMaxRange(source)))
         try #require(!rects.isEmpty, "no glyphs for \(word)")
-        let scale = CGFloat(GalleryRenderer.scale)
+        let scale = CGFloat(ComponentGallery.scale)
         return rects.flatMap { rect in
             let frame = rect.cgRect.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
             let xs = max(Int(ceil(frame.minX * scale)), 0)..<min(Int(frame.maxX * scale), bitmap.pixelsWide)
@@ -246,7 +248,7 @@ private struct NoticeRaster {
 
     /// Measures the design colour in the same bitmap format used to sample the text.
     private static func swatch(of colour: SRGBValue) throws -> [Int] {
-        let bitmap = try GalleryRenderer.blankBitmap(pixelsWide: 1, pixelsHigh: 1)
+        let bitmap = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 1, pixelsHigh: 1))
         let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
         graphics.cgContext.setFillColor(colour.color.cgColor)
         graphics.cgContext.fill(CGRect(x: 0, y: 0, width: 1, height: 1))

@@ -11,6 +11,7 @@ import FabricPresentation
 import FabricProtocol
 import FabricStrings
 import FabricSync
+import FabricTestViews
 import FabricUI
 import Foundation
 import ImageIO

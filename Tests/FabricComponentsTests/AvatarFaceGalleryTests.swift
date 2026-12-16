@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricTestViews
 import Testing
 
 /// Checks the corner marks, compact count and both overlapping portrait arrangements.

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Renders the same bounded popover list, clipped card and action menu used by forms.

@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The transcript's native painter respects the measured ink stretches of one shaped line.

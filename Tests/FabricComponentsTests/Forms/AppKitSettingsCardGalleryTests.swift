@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Named administration cards keep a shared geometry with or without an adjacent status line.

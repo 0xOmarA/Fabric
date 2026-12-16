@@ -1,4 +1,6 @@
 import AppKit
+import FabricComponents
+import FabricTestViews
 import FabricUI
 import Foundation
 
@@ -7,7 +9,7 @@ import Foundation
 /// the top row, as `colorAt` counts.
 ///
 /// ```swift
-/// let grid = try PixelGrid(try GalleryRenderer.bitmap(of: view))
+/// let grid = try PixelGrid(try ComponentGallery.bitmap(of: view))
 /// let corner = grid.hex(x: 2, y: 2)
 /// ```
 struct PixelGrid: Equatable {
@@ -21,7 +23,7 @@ struct PixelGrid: Equatable {
     private let bytes: [UInt8]
 
     /// The pixels of `rep`, converted into sRGB if it is in another colour space. A render's bitmap
-    /// (`GalleryRenderer.blankBitmap`) already has the grid's layout, so its bytes are taken as they are.
+    /// (`ComponentGallery.blankBitmap`) already has the grid's layout, so its bytes are taken as they are.
     init(_ rep: NSBitmapImageRep) throws(PixelGridError) {
         let direct = autoreleasepool { rep.cgImage.flatMap { Self(layoutOf: $0) } }
         if let direct {
@@ -62,11 +64,11 @@ struct PixelGrid: Equatable {
     }
 
     /// A grid of `width` by `height` pixels that `draw` paints, as the current graphics context, into a transparent
-    /// 8-bit RGBA sRGB bitmap (`GalleryRenderer.blankBitmap`), read back as bytes.
+    /// 8-bit RGBA sRGB bitmap (`ComponentGallery.blankBitmap`), read back as bytes.
     private init(width: Int, height: Int, draw: (NSGraphicsContext) -> Void) throws(PixelGridError) {
         // In its own autorelease pool, so the drawing bitmap and its copies go now, not when the run loop drains.
         self = try autoreleasepool { () -> Result<PixelGrid, PixelGridError> in
-            guard let rep = try? GalleryRenderer.blankBitmap(pixelsWide: width, pixelsHigh: height), let context = NSGraphicsContext(bitmapImageRep: rep) else {
+            guard let rep = FabricComponents.Bitmap.transparent(pixelsWide: width, pixelsHigh: height), let context = NSGraphicsContext(bitmapImageRep: rep) else {
                 return .failure(.unreadable)
             }
             NSGraphicsContext.saveGraphicsState()

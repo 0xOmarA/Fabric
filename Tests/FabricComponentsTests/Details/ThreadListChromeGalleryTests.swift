@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The Threads tab gallery covers the painted card, its four visible parts and the spacer.

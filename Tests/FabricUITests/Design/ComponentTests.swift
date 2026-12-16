@@ -29,8 +29,8 @@ struct ComponentTests {
     /// A presence mark and a corner badge are cut out of the avatar under them: rendered over the list pane, a selected
     /// pill, a card and the field, the gap pixels between the mark and the tile equal the surface behind within ΔE 1,
     /// and an avatar with no mark has no hole.
-    @Test(arguments: GalleryBackground.allCases)
-    func cutOutsShowTheSurfaceBehind(on background: GalleryBackground) throws {
+    @Test(arguments: AvatarBackdrop.allCases)
+    func cutOutsShowTheSurfaceBehind(on background: AvatarBackdrop) throws {
         let surfaceColour = background.colour(in: .dark)
         let host = SurfaceHost(colour: surfaceColour, size: CGSize(width: 60, height: 60))
         let avatar = AvatarView(side: 36, surface: background.avatarSurface)
@@ -40,7 +40,7 @@ struct ComponentTests {
         host.addSubview(avatar)
         host.appearance = NSAppearance(named: .darkAqua)
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: host))
         let dot = try #require(avatar.presenceFrame)
         let cut = FabricMetric.cutOutWidth(side: 36)
         let centre = CGPoint(x: 12 + dot.midX, y: 60 - (12 + dot.midY))
@@ -338,7 +338,7 @@ struct ComponentTests {
         backdrop.layoutSubtreeIfNeeded()
         let liveColour = capsule.title.textColor
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: backdrop))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: backdrop))
         let title = capsule.convert(capsule.title.frame, to: backdrop)
         var brightest = SRGBValue(red: 0, green: 0, blue: 0)
         for y in stride(from: backdrop.bounds.height - title.maxY, to: backdrop.bounds.height - title.minY, by: 0.5) {
@@ -404,5 +404,39 @@ struct JumpReading: Equatable {
         self.title = title
         self.toolTip = toolTip
         self.width = width
+    }
+}
+
+nonisolated enum AvatarBackdrop: Sendable, Hashable, CaseIterable {
+    case card
+    case listPane
+    case listHover
+    case listSelected
+    case listSelectedInactive
+    case field
+
+    @MainActor
+    func colour(in appearance: DesignAppearance) -> SRGBValue {
+        let painter = FieldPainter(theme: .current, size: FieldPainter.referenceSize, conditions: FieldConditions(appearance: appearance))
+        let pane = ReferenceGeometry.listPane
+        let paneMiddle = painter.paneColour(at: CGPoint(x: pane.midX, y: pane.midY), paneTop: pane.minY, paneHeight: pane.height)
+        switch self {
+        case .card: return FabricColor.resolved(.cardBackground, in: appearance)
+        case .listPane: return paneMiddle
+        case .listHover: return FabricColor.resolved(.listHover, in: appearance).over(paneMiddle)
+        case .listSelected: return FabricColor.resolved(.listSelected, in: appearance).over(paneMiddle)
+        case .listSelectedInactive: return FabricColor.resolved(.listSelectedInactive, in: appearance).over(paneMiddle)
+        case .field: return painter.colour(at: CGPoint(x: 36, y: 450))
+        }
+    }
+
+    var avatarSurface: AvatarSurface {
+        switch self {
+        case .card: .card
+        case .listPane, .listHover: .listPane
+        case .listSelected: .listSelected
+        case .listSelectedInactive: .listSelectedInactive
+        case .field: .field
+        }
     }
 }

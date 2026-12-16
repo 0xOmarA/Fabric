@@ -7,6 +7,7 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestTime
+import FabricTestViews
 import FabricTextLayout
 import FabricUI
 import Testing

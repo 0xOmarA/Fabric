@@ -19,7 +19,7 @@ struct SidebarNewAccountGalleryTests {
         for view in [list, card] as [NSView] {
             view.appearance = NSAppearance(named: appearance.name)
             view.layoutSubtreeIfNeeded()
-            _ = try GalleryRenderer.bitmap(of: view)
+            _ = try ComponentGallery.bitmap(of: view)
         }
         let illustration = try #require(list.subviews.compactMap { $0 as? NSImageView }.first)
         let listTitle = try #require(list.subviews.compactMap { $0 as? NSTextField }.first)

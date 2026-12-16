@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The C36 detail card's explanation, overflow list, anchor and dismissal.

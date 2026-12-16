@@ -108,7 +108,7 @@ struct WindowShellTests {
         #expect(toolbar.band.frame.width == field.bounds.width)
         #expect(toolbar.band.frame.maxY <= controller.shell.rail.frame.minY)
         if let folder = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
-            let bitmap = try GalleryRenderer.bitmap(of: field)
+            let bitmap = try ComponentGallery.bitmap(of: field)
             let png = try #require(bitmap.representation(using: .png, properties: [:]))
             try png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("full-screen-toolbar.png"))
         }

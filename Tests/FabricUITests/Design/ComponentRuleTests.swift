@@ -166,28 +166,6 @@ struct ComponentRuleTests {
         #expect(poster.announcements == ["Your Session Ended"])
     }
 
-    /// 2.8's encryption rule over C38's gallery: no list state or full page shows `lock` or a padlock variant, and the
-    /// locked list and the locked pages show `person.crop.circle.badge.exclamationmark` (W14.17's `SymbolAudit` runs
-    /// the rule over every render of the matrix).
-    @Test func encryptionNeverUsesThePadlockInTheStateGallery() {
-        let appearances: [DesignAppearance] = [.light, .dark]
-
-        let symbols = appearances.map { appearance in
-            ComponentGallery.cells(of: .states, appearance: appearance, options: GalleryRenderer.options(for: appearance)).map { cell in
-                (state: cell.state, symbols: StateSymbols.of(cell.view))
-            }
-        }
-
-        for cells in symbols {
-            let all = cells.flatMap(\.symbols)
-            #expect(!all.isEmpty)
-            #expect(!all.contains { $0.rawValue == "lock" || $0.rawValue.hasPrefix("lock.") }, "\(all)")
-            for locked in ["list-locked", "full-locked", "full-locked-support"] {
-                #expect(cells.first { $0.state == locked }?.symbols == [.personCropCircleBadgeExclamationmark], "\(locked)")
-            }
-        }
-    }
-
     /// C67's anatomy: the header's title in 22 pt Bold at the 24 pt padding, the 20 pt close cell at the top trailing
     /// corner inside the padding, sending `cancelOperation:` on Escape, the body in 13 pt `metaText` under the title;
     /// the outlined button 28 pt at radius 6 with 12 pt padding, the small one 22 pt at radius 5 with 8 pt, the green
@@ -278,21 +256,6 @@ func offscreenWindow() -> NSWindow {
     return window
 }
 
-/// The symbols C38's state views show.
-@MainActor
-enum StateSymbols {
-    /// The symbols of every list state and full page in `view`'s tree.
-    static func of(_ view: NSView) -> [SymbolName] {
-        TestViews.all(in: view).compactMap { view in
-            switch view {
-            case let list as ListStateView: list.symbol
-            case let page as FullPageStateView: page.kind.symbol
-            default: nil
-            }
-        }
-    }
-}
-
 /// Which pixels of a view's drawing are more than half opaque: its shape, whatever its colours.
 struct ShapeMask: Hashable {
     /// One flag per pixel, row by row.
@@ -305,7 +268,7 @@ struct ShapeMask: Hashable {
         window.contentView?.addSubview(view)
         view.layoutSubtreeIfNeeded()
         defer { window.close() }
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: view))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: view))
         opaque = (0..<grid.height).flatMap { y in (0..<grid.width).map { x in grid[x: x, y: y].alpha > 0.5 } }
     }
 }

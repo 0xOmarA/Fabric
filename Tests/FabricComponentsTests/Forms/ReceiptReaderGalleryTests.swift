@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricCore
 import FabricTestScratchTesting
+import FabricTestViews
 import Testing
 
 /// The reader sheet keeps its actions visible above the bottom of a small conversation window.

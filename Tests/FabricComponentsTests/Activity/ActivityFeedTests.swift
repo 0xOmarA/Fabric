@@ -1,6 +1,7 @@
 import AppKit
 @testable import FabricComponents
 import FabricTestScratchTesting
+import FabricTestViews
 import Testing
 
 /// Activity's notification components retain their state without a session or a frontmost window.

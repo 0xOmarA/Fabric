@@ -397,7 +397,7 @@ enum GlyphInk {
         }
         let whole = CGRect(origin: .zero, size: image.size)
         let width = Int((image.size.width * CGFloat(scale)).rounded(.up)), height = Int((image.size.height * CGFloat(scale)).rounded(.up))
-        guard let rep = try? GalleryRenderer.blankBitmap(pixelsWide: width, pixelsHigh: height), let context = NSGraphicsContext(bitmapImageRep: rep) else {
+        guard let rep = FabricComponents.Bitmap.transparent(pixelsWide: width, pixelsHigh: height), let context = NSGraphicsContext(bitmapImageRep: rep) else {
             return whole
         }
         NSGraphicsContext.saveGraphicsState()

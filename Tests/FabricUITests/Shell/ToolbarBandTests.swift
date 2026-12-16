@@ -267,7 +267,7 @@ struct ToolbarBandTests {
         let copy = ToolbarBandView.glyphButton(button.image, label: "")
         copy.frame = host.bounds
         host.addSubview(copy)
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: host))
         let background = SRGBValue(hex: 0x4A154B)
         let heights = (0..<grid.width).map { column in (0..<grid.height).filter { grid[x: column, y: $0].deltaE(to: background) > 20 }.count }
         let tallest = try #require(heights.indices.max { heights[$0] < heights[$1] })
@@ -314,7 +314,7 @@ struct ToolbarBandTests {
         band.searchField.placeholderString = "Search example.org"
         band.layoutSubtreeIfNeeded()
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: host))
         let fill = FabricColor.resolved(.bandSearchFill, in: .light)
         func runs(over background: SRGBValue, from start: CGFloat, to end: CGFloat) -> [ClosedRange<CGFloat>] {
             var found: [ClosedRange<CGFloat>] = []

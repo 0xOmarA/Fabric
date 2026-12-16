@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The C66 arrows share the integer field's row and use its inclusive bounds.

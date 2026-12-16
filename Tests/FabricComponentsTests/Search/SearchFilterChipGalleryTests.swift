@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// A long selected filter keeps its disclosure at either trailing edge.
@@ -34,7 +35,7 @@ struct SearchFilterChipGalleryTests {
         let fullName = String(repeating: "Quarterly planning rooms ", count: 8)
         let chip = CGRect(x: 8, y: 8, width: 250, height: 28)
         let native = try #require(NSAppearance(named: appearance.appearance))
-        let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 266, pixelsHigh: 44))
+        let bitmap = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 266, pixelsHigh: 44))
         let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
         let mark = NSImage(size: CGSize(width: 9, height: 9), flipped: false) { rect in
             NSColor.systemRed.setFill()

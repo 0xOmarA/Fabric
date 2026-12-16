@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Native form surfaces keep the C67 card, sheet radio tabs and reduced transparency confirmation.

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The picker keeps its whole category strip below the search band even at the shortest window height.

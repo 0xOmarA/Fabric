@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// About, settings destinations and profiles use the same document and pane arrangement.

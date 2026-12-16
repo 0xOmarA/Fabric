@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The transcript's unread banner, linked-message status, typing line, and unreadable-message explanation.

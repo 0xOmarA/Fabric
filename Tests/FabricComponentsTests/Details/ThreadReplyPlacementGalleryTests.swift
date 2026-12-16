@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The thread holds open a reply area before an editor can appear, then fits its measured first screen.

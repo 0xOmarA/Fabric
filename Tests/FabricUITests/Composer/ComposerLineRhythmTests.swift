@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -15,13 +16,13 @@ struct ComposerLineRhythmTests {
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let placeholder = surface.placeholderField
-        let resting = try #require(Self.inkBands(PixelGrid(GalleryRenderer.bitmap(of: placeholder)), firstLetterOnly: true).first)
+        let resting = try #require(Self.inkBands(PixelGrid(ComponentGallery.bitmap(of: placeholder)), firstLetterOnly: true).first)
         let restingTop = placeholder.convert(CGPoint(x: 0, y: resting.top), to: surface).y
 
         let view = fixture.controller.textView
         view.insertText("M", replacementRange: NSRange(location: 0, length: 0))
         ComposerSurfaceTests.lay(surface)
-        let typed = try #require(Self.inkBands(PixelGrid(GalleryRenderer.bitmap(of: view)), firstLetterOnly: true).first)
+        let typed = try #require(Self.inkBands(PixelGrid(ComponentGallery.bitmap(of: view)), firstLetterOnly: true).first)
         let typedTop = view.convert(CGPoint(x: 0, y: typed.top), to: surface).y
 
         #expect(abs(restingTop - typedTop) <= 0.5 && abs(resting.height - typed.height) <= 0.5, "placeholder \(resting) at \(restingTop), typed \(typed) at \(typedTop)")
@@ -30,7 +31,7 @@ struct ComposerLineRhythmTests {
     /// The rows of `grid` that hold ink, as bands in points from the top; with `firstLetterOnly`, only in the 8 pt of
     /// columns from the first inked one, the first letter.
     static func inkBands(_ grid: PixelGrid, firstLetterOnly: Bool = false) -> [(top: CGFloat, bottom: CGFloat, height: CGFloat)] {
-        let scale = CGFloat(GalleryRenderer.scale)
+        let scale = CGFloat(ComponentGallery.scale)
         let inked = { (x: Int, y: Int) in grid[x: x, y: y].alpha > 0.25 }
         var columns = 0..<grid.width
         if firstLetterOnly, let first = columns.first(where: { x in (0..<grid.height).contains { inked(x, $0) } }) {

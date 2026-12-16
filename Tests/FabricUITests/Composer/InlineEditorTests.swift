@@ -7,6 +7,7 @@ import FabricRichText
 import FabricStore
 import FabricStrings
 import FabricSync
+import FabricTestViews
 import FabricUI
 import FabricWork
 import Testing
@@ -372,7 +373,7 @@ struct InlineEditorTests {
         button.frame = CGRect(origin: .zero, size: button.intrinsicContentSize)
         button.isEnabled = false
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: button))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: button))
         let fill = grid.colour(atPoint: CGPoint(x: 3, y: button.bounds.midY))
         let strongest = (0..<grid.height).flatMap { y in (0..<grid.width).map { grid[x: $0, y: y] } }
             .filter { $0.alpha > 0.99 }.map { $0.contrast(with: fill) }.max() ?? 0

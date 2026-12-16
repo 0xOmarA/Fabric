@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Clear targets leave the drawn transcript ink visible while routing the right input to each region.

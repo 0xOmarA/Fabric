@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricCore
 import FabricTestScratchTesting
+import FabricTestViews
 import Testing
 
 /// The neutral viewport used by All Unreads retains its table across failures, and its cards fit at minimum width.

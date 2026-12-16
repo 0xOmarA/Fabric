@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// A file's 36 pt lead under a search result and in the Files results: its glyph until the conversation has its

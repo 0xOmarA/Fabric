@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The compact Help window keeps reference text selectable as it wraps into the native document.

@@ -3,6 +3,7 @@ import FabricComponents
 import FabricNotify
 import FabricPresentation
 import FabricRuntime
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -126,7 +127,7 @@ struct HealthSurfacesTests {
         let home = try #require(footer.rows.first?.button as? ContentLinkButton)
         footer.show([line], palette: .mentions)
         let size = CGSize(width: 260, height: footer.contentHeight(forWidth: 260))
-        _ = try #require(FabricComponents.ComponentGallery.bitmap(size: size, appearance: option) { _ in footer })
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: option) { _ in footer })
         let row = try #require(footer.rows.first)
         let link = try #require(row.button as? ContentLinkButton)
         var inks: (text: NSColor?, link: NSColor?) = (nil, nil)

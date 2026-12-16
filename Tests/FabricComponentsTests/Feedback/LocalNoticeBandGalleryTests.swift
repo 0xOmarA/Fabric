@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The C47 private and shared notice at each standard and increased contrast appearance.

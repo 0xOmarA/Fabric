@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -22,7 +23,7 @@ struct OffscreenLabelTests {
         field.frame = CGRect(x: 10, y: 10, width: 180, height: 40)
         probe.sheet.addSubview(field)
 
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: probe.laidOut()))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: probe.laidOut()))
         let pixel = grid[x: 40 * 2, y: 30 * 2]
         probe.close()
 
@@ -49,7 +50,7 @@ struct OffscreenLabelTests {
             probe.sheet.addSubview(field)
             let sheet = probe.laidOut()
             let taken = replaced ? OffscreenLabels.prepareForCaching(sheet) : 0
-            let rep = try GalleryRenderer.blankBitmap(size: sheet.bounds.size)
+            let rep = try ComponentGallery.blankBitmap(size: sheet.bounds.size)
             sheet.cacheDisplay(in: sheet.bounds, to: rep)
             probe.close()
             return RenderedInk(taken: taken, box: try RenderedInk.box(in: PixelGrid(rep)))

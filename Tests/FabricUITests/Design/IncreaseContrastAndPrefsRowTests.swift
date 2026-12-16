@@ -8,59 +8,9 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// Increase Contrast over every custom role the components draw (2.9.9: marks, presence, the count tile, small outlined
-/// buttons, sheet tabs and content cards, skeletons, C69's edges), the gallery's selected pill with its 1 pt edge, the
-/// transcript's skeleton (3.31.2) and C69's radio group, field row, button row and slider row, over the production
-/// view classes.
 @MainActor
 @Suite
 struct IncreaseContrastAndPrefsRowTests {
-    /// 2.9.9 ("every custom role takes its increased-contrast value"): laid out in each Increase Contrast appearance, the
-    /// gallery's count and mention pills, typing dots, presence marks, count tile edge, small outlined buttons, tab
-    /// underlines, content card edge and separators and every skeleton record their role's increased-contrast value.
-    @Test(arguments: [DesignAppearance.highContrastLight, .highContrastDark])
-    func increasedContrastRendersTakeEveryRolesIncreasedValue(in appearance: DesignAppearance) throws {
-        let probes = ContrastProbe.all(in: appearance)
-
-        var recorded: [String: [String]] = [:]
-        for sheet in Set(probes.map(\.sheet)) {
-            let sidecar = try GalleryRenderer.sidecar(of: sheet, appearance: appearance)
-            for cell in sidecar.cells {
-                for view in cell.views {
-                    recorded["\(sheet.rawValue) \(cell.state) \(view.className)", default: []] += view.colours
-                }
-            }
-        }
-
-        for probe in probes {
-            let expected = probe.property + " " + ComponentGalleryTests.hex(FabricColor.resolved(probe.role, in: appearance))
-            let standard = probe.property + " " + ComponentGalleryTests.hex(FabricColor.resolved(probe.role, in: appearance.isDark ? .dark : .light))
-            let colours = recorded["\(probe.sheet.rawValue) \(probe.state) \(probe.className)"] ?? []
-            #expect(expected != standard, "\(probe): the role has no increased-contrast value of its own")
-            #expect(colours.contains(expected), "\(probe): \(colours)")
-        }
-    }
-
-    /// 2.9.9's selected row: in the gallery's light Increase Contrast render the selected pill's stand-in (#FFFFFF)
-    /// draws its 1 pt `listSelectedEdge` (#2A0F2D) inside its edge, so it stands apart from the white sheet; at
-    /// standard contrast the stand-in has no edge.
-    @Test func gallerySelectedPillDrawsItsEdgeUnderIncreaseContrast() throws {
-        let appearances: [DesignAppearance] = [.highContrastLight, .light]
-
-        let edges = try appearances.map { appearance in
-            let drawing = try GalleryRenderer.draw(.marks, appearance: appearance, band: try #require(GalleryBand(index: 0)))
-            let cell = try #require(drawing.sidecar.cells.first { $0.state == "selected-pill-4" })
-            let grid = try PixelGrid(drawing.bitmap)
-            let point = CGPoint(x: cell.frame.x - drawing.region.minX + 0.25, y: cell.frame.y - drawing.region.minY + cell.frame.height / 2)
-            return grid.colour(atPoint: point)
-        }
-
-        let edge = FabricColor.resolved(ThemeColourRole.listSelectedEdge, in: .highContrastLight)
-        let pill = GalleryBackground.listSelected.colour(in: .light)
-        #expect(edges[0].deltaE(to: edge) < 2, "#\(String(edges[0].hex, radix: 16))")
-        #expect(edges[1].deltaE(to: pill) < 2, "#\(String(edges[1].hex, radix: 16))")
-    }
-
     /// C69 and 3.24 under Increase Contrast: the list card's edge, the key cap's edge, the example card's edge and the
     /// section hairline draw the increased-contrast `hairline` (#2D1437 30 percent in light, white 26 in dark) over
     /// what lies under them (the card; the key cap's `reactionFill` on it), not the standard 11 percent.
@@ -327,53 +277,6 @@ struct HostedRow {
     let window: NSWindow
 }
 
-/// One colour a gallery view must record under Increase Contrast: the view of `className` in cell `state` of `sheet`
-/// records `property` in `role`'s value.
-struct ContrastProbe: CustomStringConvertible {
-    /// The sheet.
-    let sheet: GallerySheet
-    /// The cell.
-    let state: String
-    /// The view's class.
-    let className: String
-    /// The layer property ("background", "fill", "stroke").
-    let property: String
-    /// The role.
-    let role: PaintRole
-
-    /// The probe as a failure names it.
-    var description: String {
-        "\(sheet.rawValue) \(state) \(className) \(property) \(role.name)"
-    }
-
-    /// The probes of `appearance`: the selected-inactive pill only in dark, where its role has its own increased value.
-    static func all(in appearance: DesignAppearance) -> [ContrastProbe] {
-        var probes = [
-            ContrastProbe(sheet: .marks, state: "pill-1", className: "CountPillView", property: "background", role: .theme(.listCountPill)),
-            ContrastProbe(sheet: .marks, state: "mention-3", className: "CountPillView", property: "background", role: .theme(.listCountPill)),
-            ContrastProbe(sheet: .marks, state: "icon-only-mention", className: "CountPillView", property: "background", role: .theme(.listCountPill)),
-            ContrastProbe(sheet: .marks, state: "typing", className: "TypingDotsView", property: "background", role: .theme(.listMeta)),
-            ContrastProbe(sheet: .avatars, state: "presence-online-card", className: "AvatarView", property: "fill", role: .fixed(.presenceOnline)),
-            ContrastProbe(sheet: .avatars, state: "presence-online-listPane", className: "AvatarView", property: "fill", role: .theme(.listPresence)),
-            ContrastProbe(sheet: .avatarGroups, state: "count-tile-3", className: "CountTileView", property: "stroke", role: .theme(.listTileEdge)),
-            ContrastProbe(sheet: .localNotices, state: "identityChange", className: "ContentButton", property: "stroke", role: .fixed(.controlEdge)),
-            ContrastProbe(sheet: .inlineErrorLine, state: "retry-beside", className: "ContentButton", property: "stroke", role: .fixed(.controlEdge)),
-            ContrastProbe(sheet: .sheets, state: "tabs", className: "SheetTabsView", property: "background", role: .theme(.tabUnderline)),
-            ContrastProbe(sheet: .sheets, state: "tabs-not-key", className: "SheetTabsView", property: "background", role: .fixed(.tabUnderlineNotKey)),
-            ContrastProbe(sheet: .sheets, state: "content-card", className: "ContentCardView", property: "stroke", role: .fixed(.hairline)),
-            ContrastProbe(sheet: .sheets, state: "content-card", className: "ContentCardView", property: "background", role: .fixed(.hairline)),
-            ContrastProbe(sheet: .states, state: "skeleton-card", className: "SkeletonView", property: "background", role: .fixed(.skeleton)),
-            ContrastProbe(sheet: .states, state: "skeleton-list", className: "SkeletonView", property: "background", role: .theme(.listSkeleton)),
-            ContrastProbe(sheet: .states, state: "skeleton-rail", className: "SkeletonView", property: "background", role: .theme(.railSkeleton)),
-        ]
-        if appearance.isDark {
-            probes.append(
-                ContrastProbe(sheet: .marks, state: "selected-inactive-pill", className: "CountPillView", property: "background", role: .theme(.listSelectedInactiveText)))
-        }
-        return probes
-    }
-}
-
 /// The edges of C69's rows that take `hairline`, each drawn alone on the card.
 enum PrefsEdge: CaseIterable, CustomTestStringConvertible {
     /// The list card's 1 pt edge.
@@ -410,7 +313,7 @@ enum PrefsEdge: CaseIterable, CustomTestStringConvertible {
         case .sectionDivider: hosted = IncreaseContrastAndPrefsRowTests.host(PrefsSectionDivider().frame(width: 300).padding(4).background(card), in: appearance)
         }
         defer { hosted.window.close() }
-        let grid = try PixelGrid(GalleryRenderer.bitmap(of: hosted.view))
+        let grid = try PixelGrid(ComponentGallery.bitmap(of: hosted.view))
         let size = hosted.view.bounds.size
         switch self {
         case .listCard: return grid.colour(atPoint: CGPoint(x: size.width / 2, y: size.height - 4 - 0.25))

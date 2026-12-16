@@ -1,6 +1,7 @@
 import AppKit
 import CoreImage
 @testable import FabricComponents
+import FabricTestViews
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
@@ -208,7 +209,7 @@ struct MediaViewerGalleryTests {
         track.removeFromSuperlayer()
         track.position = CGPoint(x: 30, y: 10)
         segment.frame.origin.x = position
-        let rendered = try #require(ComponentGallery.blankBitmap(pixelsWide: 180, pixelsHigh: 22))
+        let rendered = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 180, pixelsHigh: 22))
         let context = try #require(NSGraphicsContext(bitmapImageRep: rendered))
         canvas.addSublayer(track)
         canvas.render(in: context.cgContext)

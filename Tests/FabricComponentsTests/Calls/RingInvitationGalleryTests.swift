@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Draws the incoming card's measured text and response shapes without opening an invitation.

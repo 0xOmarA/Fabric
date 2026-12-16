@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// An empty Files or Pins tab can take focus while keeping the next Tab stop available to its controls.

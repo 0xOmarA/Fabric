@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricPresentation
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -19,9 +20,9 @@ struct CountBadgeAdapterTests {
         badge.show(.count(1234), onSelectedRow: selected, contrast: contrast)
         let count = badge.digitsLabel.stringValue
         let countHasSymbol = badge.subviews.contains { $0 is NSImageView }
-        let capsule = try PixelGrid(GalleryRenderer.bitmap(of: badge))
+        let capsule = try PixelGrid(ComponentGallery.bitmap(of: badge))
         badge.show(.dot, onSelectedRow: selected, contrast: contrast)
-        let dot = try PixelGrid(GalleryRenderer.bitmap(of: badge))
+        let dot = try PixelGrid(ComponentGallery.bitmap(of: badge))
         let dotText = badge.digitsLabel.stringValue
         let dotHasSymbol = badge.subviews.contains { $0 is NSImageView }
         badge.show(nil, onSelectedRow: selected, contrast: contrast)

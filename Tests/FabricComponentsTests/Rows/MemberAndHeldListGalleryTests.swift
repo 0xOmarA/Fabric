@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The summary columns retain their captions and the recovery rows leave a scrollable conversation list.

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -66,9 +67,9 @@ struct MenuCardTilesTests {
         let fill = FabricColor.resolved(.menuCardFill, in: .dark)
 
         view.highlight(1, opening: false)
-        let message = try PixelGrid(GalleryRenderer.bitmap(of: view))
+        let message = try PixelGrid(ComponentGallery.bitmap(of: view))
         view.highlight(5, opening: false)
-        let browse = try PixelGrid(GalleryRenderer.bitmap(of: view))
+        let browse = try PixelGrid(ComponentGallery.bitmap(of: view))
 
         let washed = FabricColor.resolved(.createMenuWash, in: .dark).over(fill)
         #expect(Self.near(message.colour(atPoint: CGPoint(x: 300, y: 48)), washed), "\(message.colour(atPoint: CGPoint(x: 300, y: 48)))")

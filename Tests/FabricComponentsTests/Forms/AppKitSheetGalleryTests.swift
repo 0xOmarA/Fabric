@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Geometry of the AppKit form shell at each shipped width and appearance.

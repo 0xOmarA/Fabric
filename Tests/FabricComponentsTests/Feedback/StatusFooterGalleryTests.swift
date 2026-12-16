@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The C36 sidebar's mounted status footer collapses and follows the shared row measure.

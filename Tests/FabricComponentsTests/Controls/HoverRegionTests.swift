@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// A tracking overlay reports only changes and leaves the original control's hit area and accessibility intact.

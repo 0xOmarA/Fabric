@@ -4,6 +4,7 @@ import FabricPresentation
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -181,7 +182,7 @@ struct WindowEdgeRowTests {
             window.window.appearance = NSAppearance(named: appearance)
             window.layout()
             view.displayIfNeeded()
-            let rep = try GalleryRenderer.blankBitmap(size: view.bounds.size)
+            let rep = try ComponentGallery.blankBitmap(size: view.bounds.size)
             let pane = try #require(NSGraphicsContext(bitmapImageRep: rep))
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = pane

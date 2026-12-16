@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricStrings
+import FabricTestViews
 import FabricUI
 import Testing
 import FabricTestScratchTesting
@@ -174,7 +175,7 @@ struct EmojiPickerTests {
         let size = CGSize(width: max(hand.frame.maxX, water.frame.maxX), height: grid.layout.height)
         func cells(_ tone: EmojiSkinTone) throws -> (hand: Data, water: Data) {
             grid.tone = tone
-            let pixels = try #require(FabricComponents.ComponentGallery.bitmap(size: size, appearance: .dark) { _ in grid })
+            let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: .dark) { _ in grid })
             let image = try #require(pixels.cgImage)
             func cell(_ frame: CGRect) throws -> Data {
                 let area = frame.applying(CGAffineTransform(scaleX: 2, y: 2))

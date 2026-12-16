@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The controls of a C68 choice prompt, including complete selection identity for look-alike destinations.

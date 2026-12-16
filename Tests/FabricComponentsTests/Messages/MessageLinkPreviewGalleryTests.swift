@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The C42 preview uses the same rectangles to reserve the row and lay out the native card.

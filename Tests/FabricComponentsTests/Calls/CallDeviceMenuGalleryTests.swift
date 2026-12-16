@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Renders the call's noninteractive device information on the native menu's neutral backdrop.

@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricTestTime
+import FabricTestViews
 import Testing
 
 /// C66's known count, person results, and unavailable state share the same compact list.

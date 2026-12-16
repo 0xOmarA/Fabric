@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import SwiftUI
 import Testing
 
@@ -163,7 +164,7 @@ struct ProfilePictureEditorGalleryTests {
 
     /// A synthetic, directional picture helps the crop's visible boundary stand out.
     private static func picture() -> CGImage? {
-        guard let bitmap = ComponentGallery.blankBitmap(pixelsWide: 240, pixelsHigh: 200),
+        guard let bitmap = FabricComponents.Bitmap.transparent(pixelsWide: 240, pixelsHigh: 200),
               let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
         let canvas = context.cgContext
         canvas.setFillColor(CGColor(srgbRed: 0.13, green: 0.36, blue: 0.47, alpha: 1))

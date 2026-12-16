@@ -380,7 +380,7 @@ package final class ModalScrimView: AppKitFormSurface {
     private static func shadowImage(around size: CGSize, margin: CGFloat, scale: CGFloat) -> CGImage? {
         let width = Int(((size.width + 2 * margin) * scale).rounded(.up))
         let height = Int(((size.height + 2 * margin) * scale).rounded(.up))
-        guard let rep = try? GalleryRenderer.blankBitmap(pixelsWide: width, pixelsHigh: height),
+        guard let rep = FabricComponents.Bitmap.transparent(pixelsWide: width, pixelsHigh: height),
               let context = NSGraphicsContext(bitmapImageRep: rep)?.cgContext
         else { return nil }
         let modal = ComponentShapes.roundedRect(

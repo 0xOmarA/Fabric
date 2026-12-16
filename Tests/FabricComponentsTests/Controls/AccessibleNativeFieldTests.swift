@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Native accessibility edits reach the independent kit's real editor and preserve the field's role and focus policy.

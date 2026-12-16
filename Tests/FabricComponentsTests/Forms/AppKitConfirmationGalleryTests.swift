@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The native delete confirmation keeps its preview and action frames aligned as the question and message wrap.

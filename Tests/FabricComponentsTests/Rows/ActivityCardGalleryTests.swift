@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricTestViews
 import Testing
 
 /// The same neutral card outline and selection ink used by Mentions and Threads.

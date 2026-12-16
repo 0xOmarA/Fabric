@@ -1,3 +1,4 @@
+import FabricTestViews
 import enum FabricComponents.DefaultAvatarPalette
 import enum FabricComponents.DefaultAvatarRenderer
 import enum FabricComponents.MonogramHue
@@ -84,7 +85,7 @@ struct DefaultAvatarTests {
         let grids = try sides.map { side in
             let avatar = AvatarView(side: side, surface: .card)
             avatar.show(.defaultAvatar(userID: ava))
-            return try PixelGrid(GalleryRenderer.bitmap(of: avatar))
+            return try PixelGrid(ComponentGallery.bitmap(of: avatar))
         }
 
         for (side, grid) in zip(sides, grids) {

@@ -59,7 +59,7 @@ struct PersonPictureGalleryTests {
 
     /// Synthetic ready pixels, distinct from the neutral tile and the ID-coloured vector.
     private static func solidPhoto() throws -> CGImage {
-        let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 8, pixelsHigh: 8))
+        let bitmap = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 8, pixelsHigh: 8))
         let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap)).cgContext
         graphics.setFillColor(CGColor(srgbRed: 1, green: 33 / 255, blue: 0, alpha: 1))
         graphics.fill(CGRect(x: 0, y: 0, width: 8, height: 8))

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -55,7 +56,7 @@ struct FieldTests {
         for step in WashStep.allCases {
             step.apply(to: shell)
             shell.display()
-            let grid = try PixelGrid(GalleryRenderer.bitmap(of: shell.field))
+            let grid = try PixelGrid(ComponentGallery.bitmap(of: shell.field))
             let pane = shell.wash.paneRectInField
             let painter = shell.field.painter
             for point in WashStep.samples(in: pane) {

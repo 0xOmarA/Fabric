@@ -318,8 +318,8 @@ struct SettingsPaneListLookTests {
         let badges = TestViews.descendants(of: hosted.columns.list.table).compactMap { $0 as? SettingsCountBadgeView }.filter { !$0.isHidden }
         let dot = try #require(badges.first { $0.frame.width == 8 })
         let capsule = try #require(badges.first { $0.frame.width > 8 })
-        let dotCentre = try PixelGrid(try GalleryRenderer.bitmap(of: dot)).colour(atPoint: CGPoint(x: 4, y: 4)).hex
-        let capsuleGrid = try PixelGrid(try GalleryRenderer.bitmap(of: capsule))
+        let dotCentre = try PixelGrid(try ComponentGallery.bitmap(of: dot)).colour(atPoint: CGPoint(x: 4, y: 4)).hex
+        let capsuleGrid = try PixelGrid(try ComponentGallery.bitmap(of: capsule))
         var capsuleInk: [UInt32] = []
         for x in 0..<capsuleGrid.width {
             for y in 0..<capsuleGrid.height where capsuleGrid[x: x, y: y].alpha > 0.99 {
@@ -372,7 +372,7 @@ struct SettingsPaneListLookTests {
         #expect(!hosted.elements.contains { $0.accessibilityLabel()?.hasPrefix("Agents") == true })
 
         if channel == .release, let folder = ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"], !folder.isEmpty {
-            let bitmap = try GalleryRenderer.bitmap(of: list.view)
+            let bitmap = try ComponentGallery.bitmap(of: list.view)
             let png = try #require(bitmap.representation(using: .png, properties: [:]))
             try png.write(to: URL(filePath: folder, directoryHint: .isDirectory).appending(path: "settings-navigation.png"))
         }
@@ -400,12 +400,12 @@ struct SettingsPaneListLookTests {
 
         let selected = try #require(TestViews.descendants(of: list.table).compactMap { $0 as? SettingsCountBadgeView }.first { !$0.isHidden })
         let selectedFrame = selected.frame
-        let selectedFill = try PixelGrid(GalleryRenderer.bitmap(of: selected)).colour(atPoint: point)
+        let selectedFill = try PixelGrid(ComponentGallery.bitmap(of: selected)).colour(atPoint: point)
         let selectedText = selected.digitsLabel.stringValue
         let spoken = hosted.elements.compactMap { $0.accessibilityLabel() }.first { $0.hasPrefix("Agents,") }
         list.keyState = .notKey
         hosted.root.layoutSubtreeIfNeeded()
-        let inactiveFill = try PixelGrid(GalleryRenderer.bitmap(of: selected)).colour(atPoint: point)
+        let inactiveFill = try PixelGrid(ComponentGallery.bitmap(of: selected)).colour(atPoint: point)
         model.showBadges(.none)
         list.refresh()
         hosted.root.layoutSubtreeIfNeeded()
@@ -641,7 +641,7 @@ private struct Hosted {
     /// The columns as drawn, at 2x in sRGB.
     func snapshot() throws -> Snapshot {
         columns.view.layoutSubtreeIfNeeded()
-        let bitmap = try GalleryRenderer.blankBitmap(size: root.bounds.size)
+        let bitmap = try ComponentGallery.blankBitmap(size: root.bounds.size)
         root.cacheDisplay(in: root.bounds, to: bitmap)
         return Snapshot(grid: try PixelGrid(bitmap))
     }
