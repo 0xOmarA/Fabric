@@ -118,44 +118,12 @@ package enum SyncModule: SchemaModule {
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
-            statements: [
-                """
-                CREATE TABLE direct_held (
-                  room_nid      INTEGER PRIMARY KEY,
-                  inviter_nid   INTEGER NOT NULL,
-                  held_commit   INTEGER NOT NULL
-                ) STRICT
-                """,
-                """
-                CREATE TABLE carried_from (
-                  account_key   TEXT    PRIMARY KEY,
-                  carried_commit INTEGER NOT NULL
-                ) STRICT
-                """,
-            ],
+            statements: [SyncTables.directHeld, SyncTables.carriedFrom],
             followUp: .schemaOnly),
         MigrationStep(
             from: .second,
             statements: [
-                """
-                CREATE TABLE held_room (
-                  room_nid      INTEGER PRIMARY KEY,
-                  kind          INTEGER NOT NULL,         -- HeldKind
-                  sender_nid    INTEGER NOT NULL,
-                  reason        TEXT,                     -- present iff the membership event states a string reason
-                  held_commit   INTEGER NOT NULL
-                ) STRICT
-                """,
-                """
-                CREATE TABLE room_user_tag (
-                  tag_name   TEXT    NOT NULL,
-                  room_nid   INTEGER NOT NULL,
-                  sort_key   BLOB    NOT NULL,            -- the tag's order, activity and room (DC 10.5)
-                  PRIMARY KEY (room_nid, tag_name)
-                ) STRICT, WITHOUT ROWID
-                """,
-                "CREATE UNIQUE INDEX room_user_tag_order ON room_user_tag (tag_name, sort_key)",
-                "CREATE TABLE room_list_rekey (room_nid INTEGER PRIMARY KEY) STRICT",
+                SyncTables.heldRoom, SyncTables.userTag, SyncTables.userTagOrder, SyncTables.listRekey,
                 """
                 UPDATE room_list_entry
                 SET sort_key = CAST(substr(sort_key, 1, 1) || x'010000000000000000' || substr(sort_key, 2) AS BLOB)
@@ -171,13 +139,7 @@ package enum SyncModule: SchemaModule {
         MigrationStep(
             from: .fourth,
             statements: [
-                """
-                CREATE TABLE accepted_invite_token (
-                  room_nid   INTEGER NOT NULL,
-                  token      TEXT    NOT NULL,            -- third_party_invite.signed.token of a member event or its prev_content
-                  PRIMARY KEY (room_nid, token)
-                ) STRICT, WITHOUT ROWID
-                """,
+                SyncTables.acceptedInviteToken,
                 """
                 INSERT INTO accepted_invite_token (room_nid, token)
                 SELECT room_nid, token FROM (
@@ -193,14 +155,11 @@ package enum SyncModule: SchemaModule {
             followUp: .schemaOnly),
         MigrationStep(
             from: .fifth,
-            statements: [
-                "CREATE INDEX room_summary_successor ON room_summary (successor_nid) WHERE successor_nid IS NOT NULL",
-                "CREATE INDEX timeline_gap_sequence ON timeline_gap (sequence_id)",
-            ],
+            statements: [SyncTables.successorIndex, SyncTables.gapSequence],
             followUp: .schemaOnly),
         MigrationStep(
             from: .sixth,
-            statements: ["CREATE INDEX event_member_key ON event (room_nid, state_key) WHERE type = 'm.room.member'"],
+            statements: [SyncTables.eventMemberKey],
             followUp: .schemaOnly),
         MigrationStep(from: .seventh, statements: versionEight, followUp: .schemaOnly),
         MigrationStep(from: .eighth, statements: versionNine, followUp: .schemaOnly),
@@ -214,7 +173,7 @@ package enum SyncModule: SchemaModule {
             from: .thirteenth, statements: ["INSERT OR IGNORE INTO member_name_refold (room_nid) SELECT room_nid FROM room_invite"],
             followUp: .schemaOnly),
         MigrationStep(from: .fourteenth, statements: versionFifteen, followUp: .schemaOnly),
-        MigrationStep(from: unreadIndexVersion.previous, statements: ["CREATE INDEX event_room_sender ON event (room_nid, sender_nid)"], followUp: .schemaOnly),
+        MigrationStep(from: unreadIndexVersion.previous, statements: [SyncTables.roomSender], followUp: .schemaOnly),
         MigrationStep(from: .sixteenth, statements: [], followUp: .schemaOnly),
         MigrationStep(from: ownEmojiVersion.previous, statements: versionEighteen, followUp: .schemaOnly),
         MigrationStep(

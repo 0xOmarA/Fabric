@@ -55,19 +55,8 @@ extension SyncTables {
           PRIMARY KEY (user_key, room_key)
         ) STRICT, WITHOUT ROWID
         """,
-        """
-        CREATE TABLE direct_held (
-          room_nid      INTEGER PRIMARY KEY,
-          inviter_nid   INTEGER NOT NULL,
-          held_commit   INTEGER NOT NULL
-        ) STRICT
-        """,
-        """
-        CREATE TABLE carried_from (
-          account_key   TEXT    PRIMARY KEY,
-          carried_commit INTEGER NOT NULL
-        ) STRICT
-        """,
+        directHeld,
+        carriedFrom,
         """
         CREATE TABLE outgoing (
           txn_id          TEXT    PRIMARY KEY,
@@ -206,4 +195,21 @@ extension SyncTables {
         ) STRICT
         """,
     ]
+
+    /// Direct invitations accepted by a guest who cannot yet write `m.direct`.
+    static let directHeld: StaticString = """
+        CREATE TABLE direct_held (
+          room_nid      INTEGER PRIMARY KEY,
+          inviter_nid   INTEGER NOT NULL,
+          held_commit   INTEGER NOT NULL
+        ) STRICT
+        """
+
+    /// Guest accounts whose state was already carried over.
+    static let carriedFrom: StaticString = """
+        CREATE TABLE carried_from (
+          account_key   TEXT    PRIMARY KEY,
+          carried_commit INTEGER NOT NULL
+        ) STRICT
+        """
 }

@@ -105,19 +105,7 @@ extension E2EETables {
         ) STRICT
         """,
         "CREATE INDEX undecryptable_by_session ON undecryptable (session_id)",
-        // The `m.room_key.withheld` notices received, one per session, to-device sender (`sender_nid`, the user ID the
-        // server attaches) and channel (`via`): a notice is read only for the events of that user, so another member's
-        // notice about someone else's session labels nothing (EI 1.20).
-        """
-        CREATE TABLE withheld_notice (
-          session_id     TEXT    NOT NULL,
-          sender_nid     INTEGER NOT NULL,     -- the to-device sender
-          via            INTEGER NOT NULL,     -- WithheldVia: 1 in clear or another device's Olm channel, 2 the creating device's
-          code           TEXT    NOT NULL,     -- WithheldCode raw value
-          received_seq   INTEGER NOT NULL,
-          PRIMARY KEY (session_id, sender_nid, via)
-        ) STRICT, WITHOUT ROWID
-        """,
+        withheldNotice,
         """
         CREATE TABLE redecrypt_mark (
           session_id     TEXT    PRIMARY KEY,
@@ -128,15 +116,9 @@ extension E2EETables {
         "CREATE INDEX redecrypt_mark_order ON redecrypt_mark (priority, marked_seq)",
     ]
 
-    /// Version 10 to 11: no notice kept before recorded who sent it, so none is known to come from its session's sender;
-    /// they are dropped and the table is rebuilt with `sender_nid` and `via`, in the same text as `megolm` creates it
-    /// (literals in both lists: the statement-plan suite builds its store from the literals it finds, and
-    /// `everyFixtureSchemaEqualsItsModulesDDL` holds a store at this version to the creation DDL). `IF EXISTS` keeps the
-    /// step whole on a store without the table, which no store at version 10 is. The events labelled withheld go back to
-    /// waiting for their key (reason 1), which the key requests' and the backup's retries ask for.
-    static let withheldNoticeFromSenderStep: [StaticString] = [
-        "DROP TABLE IF EXISTS withheld_notice",
-        """
+    /// A notice applies only to events from its sender. The to-device sender and channel are part of the key
+    /// so a notice from a different room member cannot label the event as withheld (EI 1.20).
+    private static let withheldNotice: StaticString = """
         CREATE TABLE withheld_notice (
           session_id     TEXT    NOT NULL,
           sender_nid     INTEGER NOT NULL,     -- the to-device sender
@@ -145,7 +127,13 @@ extension E2EETables {
           received_seq   INTEGER NOT NULL,
           PRIMARY KEY (session_id, sender_nid, via)
         ) STRICT, WITHOUT ROWID
-        """,
+        """
+
+    /// Version 10 recorded no sender. Drop those notices and return their events to waiting for a key
+    /// (reason 1) so both key requests and backup retries can recover them.
+    static let withheldNoticeFromSenderStep: [StaticString] = [
+        "DROP TABLE IF EXISTS withheld_notice",
+        withheldNotice,
         "UPDATE undecryptable SET reason = 1, reason_detail = NULL WHERE reason = 4",
     ]
 }

@@ -29,8 +29,8 @@ extension SyncTables {
         ) STRICT
         """,
         "CREATE INDEX event_room_type ON event (room_nid, type)",
-        "CREATE INDEX event_member_key ON event (room_nid, state_key) WHERE type = 'm.room.member'",
-        "CREATE INDEX event_room_sender ON event (room_nid, sender_nid)",
+        eventMemberKey,
+        roomSender,
         """
         CREATE TABLE event_txn (
           txn_id     TEXT    PRIMARY KEY,
@@ -80,7 +80,7 @@ extension SyncTables {
           CHECK ((fill = 2) = (last_failure IS NOT NULL))
         ) STRICT
         """,
-        "CREATE INDEX timeline_gap_sequence ON timeline_gap (sequence_id)",
+        gapSequence,
         """
         CREATE TABLE timeline_page_boundary (
           sequence_id  INTEGER NOT NULL,
@@ -121,4 +121,13 @@ extension SyncTables {
         ) STRICT
         """,
     ]
+
+    /// Locates the account’s own join events.
+    static let eventMemberKey: StaticString = "CREATE INDEX event_member_key ON event (room_nid, state_key) WHERE type = 'm.room.member'"
+
+    /// Finds a sender’s newest event in the room.
+    static let roomSender: StaticString = "CREATE INDEX event_room_sender ON event (room_nid, sender_nid)"
+
+    /// Counts gaps in one sequence.
+    static let gapSequence: StaticString = "CREATE INDEX timeline_gap_sequence ON timeline_gap (sequence_id)"
 }

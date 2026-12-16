@@ -105,7 +105,7 @@ extension SyncTables {
           CHECK ((latest_kind = 3) = (latest_txn IS NOT NULL))
         ) STRICT
         """,
-        "CREATE INDEX room_summary_successor ON room_summary (successor_nid) WHERE successor_nid IS NOT NULL",
+        successorIndex,
         """
         CREATE TABLE member_display (
           room_nid  INTEGER NOT NULL,
@@ -136,16 +136,9 @@ extension SyncTables {
         ) STRICT
         """,
         "CREATE UNIQUE INDEX room_list_order ON room_list_entry (sort_key)",
-        """
-        CREATE TABLE room_user_tag (
-          tag_name   TEXT    NOT NULL,
-          room_nid   INTEGER NOT NULL,
-          sort_key   BLOB    NOT NULL,            -- the tag's order, activity and room (DC 10.5)
-          PRIMARY KEY (room_nid, tag_name)
-        ) STRICT, WITHOUT ROWID
-        """,
-        "CREATE UNIQUE INDEX room_user_tag_order ON room_user_tag (tag_name, sort_key)",
-        "CREATE TABLE room_list_rekey (room_nid INTEGER PRIMARY KEY) STRICT",
+        userTag,
+        userTagOrder,
+        listRekey,
         """
         CREATE TABLE space_edge (
           parent_nid  INTEGER NOT NULL,
@@ -165,4 +158,23 @@ extension SyncTables {
         ) STRICT, WITHOUT ROWID
         """,
     ]
+
+    /// Finds predecessors of a changed room without walking every summary.
+    static let successorIndex: StaticString = "CREATE INDEX room_summary_successor ON room_summary (successor_nid) WHERE successor_nid IS NOT NULL"
+
+    /// Rooms in a tag, with their display order.
+    static let userTag: StaticString = """
+        CREATE TABLE room_user_tag (
+          tag_name   TEXT    NOT NULL,
+          room_nid   INTEGER NOT NULL,
+          sort_key   BLOB    NOT NULL,            -- the tag's order, activity and room (DC 10.5)
+          PRIMARY KEY (room_nid, tag_name)
+        ) STRICT, WITHOUT ROWID
+        """
+
+    /// Ordered seeks within one tag.
+    static let userTagOrder: StaticString = "CREATE UNIQUE INDEX room_user_tag_order ON room_user_tag (tag_name, sort_key)"
+
+    /// Rooms still awaiting a sort key rebuild.
+    static let listRekey: StaticString = "CREATE TABLE room_list_rekey (room_nid INTEGER PRIMARY KEY) STRICT"
 }

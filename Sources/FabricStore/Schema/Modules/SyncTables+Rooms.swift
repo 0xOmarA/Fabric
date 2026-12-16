@@ -72,15 +72,7 @@ extension SyncTables {
           CHECK ((member_coverage = 1) = (member_partial_reason IS NOT NULL))
         ) STRICT
         """,
-        """
-        CREATE TABLE held_room (
-          room_nid      INTEGER PRIMARY KEY,
-          kind          INTEGER NOT NULL,         -- HeldKind
-          sender_nid    INTEGER NOT NULL,
-          reason        TEXT,                     -- present iff the membership event states a string reason
-          held_commit   INTEGER NOT NULL
-        ) STRICT
-        """,
+        heldRoom,
         """
         CREATE TABLE room_parts_coverage (
           room_nid               INTEGER PRIMARY KEY,
@@ -90,13 +82,7 @@ extension SyncTables {
           CHECK ((member_coverage = 1) = (member_partial_reason IS NOT NULL))
         ) STRICT
         """,
-        """
-        CREATE TABLE accepted_invite_token (
-          room_nid   INTEGER NOT NULL,
-          token      TEXT    NOT NULL,            -- third_party_invite.signed.token of a member event or its prev_content
-          PRIMARY KEY (room_nid, token)
-        ) STRICT, WITHOUT ROWID
-        """,
+        acceptedInviteToken,
         """
         CREATE TABLE room_state (
           room_nid        INTEGER NOT NULL,
@@ -188,4 +174,24 @@ extension SyncTables {
         ) STRICT
         """,
     ]
+
+    /// Keeps removed or banned rooms in the list until the user dismisses them.
+    static let heldRoom: StaticString = """
+        CREATE TABLE held_room (
+          room_nid      INTEGER PRIMARY KEY,
+          kind          INTEGER NOT NULL,         -- HeldKind
+          sender_nid    INTEGER NOT NULL,
+          reason        TEXT,                     -- present iff the membership event states a string reason
+          held_commit   INTEGER NOT NULL
+        ) STRICT
+        """
+
+    /// Suppresses invitations already accepted through a third party.
+    static let acceptedInviteToken: StaticString = """
+        CREATE TABLE accepted_invite_token (
+          room_nid   INTEGER NOT NULL,
+          token      TEXT    NOT NULL,            -- third_party_invite.signed.token of a member event or its prev_content
+          PRIMARY KEY (room_nid, token)
+        ) STRICT, WITHOUT ROWID
+        """
 }
