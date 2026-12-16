@@ -362,8 +362,12 @@ package struct ActivityInbox: Sendable {
         _ id: String, members: [ActivityMember], builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ActivityGroup? {
         guard let newest = members.first, let preview = try preview(newest, builder: builder, in: snapshot) else { return nil }
-        let earliestUnread = members.last { $0.unread }
-        let open = try earliestUnread.flatMap { member throws(StoreFailure) in try target(for: member, in: snapshot) } ?? preview.target
+        let open: ActivityTarget
+        if let firstUnread = members.last(where: { $0.unread }), firstUnread.id != newest.id {
+            open = try target(for: firstUnread, in: snapshot) ?? preview.target
+        } else {
+            open = preview.target
+        }
         let ids = members.map(\.id)
         let isDirect: Bool
         let isOneToOne: Bool
@@ -459,7 +463,16 @@ package struct ActivityInbox: Sendable {
             event = id
         }
         let root: EventId?
-        if let rootNid = member.root, case .interned(let rootId) = try snapshot.identifier(of: rootNid) { root = rootId } else { root = nil }
+        if let rootNid = member.root, case .interned(let rootId) = try snapshot.identifier(of: rootNid) {
+            root = rootId
+        } else if member.reasons.contains(.otherHighlight), let target = member.target,
+            case .thread(let parent) = try RelationsRead.threadAssignment(of: target, in: snapshot),
+            case .interned(let ref) = try snapshot.lookup(parent), ref.container == member.room {
+            // A history import runs before the relations index assigns the reply to its thread.
+            root = parent
+        } else {
+            root = nil
+        }
         return .message(room, event, thread: root)
     }
 

@@ -27,17 +27,21 @@ struct OlderMentionsLoaderTests {
     /// A room the account is not in.
     static let elsewhere = try! RoomId("!elsewhere:fabric.test")
 
-    /// The first page holds Bob's mention, his mention in a thread, a mention of a room the account is not in and one
-    /// whose event names that room while its notification names the archive: the two of the archive are recorded newest
-    /// first, the thread reply in its thread, and the request asked for
-    /// highlights, 50 at a time, from the newest; the page again adds nothing; an empty page with a token ends the list.
+    /// Only entries belonging to the archive survive. A reply can open its thread before the parent
+    /// arrives, but must never use a parent that turns out to be in a different room.
     @Test func aPageOfServerMentionsIsRecordedOnceForListedRooms() async throws {
         // Arrange
         let unit = try await LoaderUnit.make()
+        let root = try EventId("$root")
+        let foreign = try EventId("$foreign")
+        _ = try await unit.owner.writer.write(.commandImport(.random()), context: RuntimeUnit.context) { txn throws(StoreFailure) in
+            _ = try txn.intern(foreign, receivedIn: txn.intern(Self.elsewhere))
+        }
         let first: JSONValue = [
             "next_token": "page-2",
             "notifications": .array([
                 Self.notification("$in-thread", in: Self.archive, at: 1_700_000_300_000, thread: "$root"),
+                Self.notification("$cross-room", in: Self.archive, at: 1_700_000_280_000, thread: foreign.rawValue),
                 Self.notification("$stranger", in: Self.elsewhere, at: 1_700_000_250_000),
                 Self.notification("$mislabelled", in: Self.archive, at: 1_700_000_220_000, eventRoom: Self.elsewhere),
                 Self.notification("$plain-mention", in: Self.archive, at: 1_700_000_200_000),
@@ -56,12 +60,19 @@ struct OlderMentionsLoaderTests {
         await unit.end()
 
         // Assert
-        #expect(Self.counts(page) == OlderMentionsPage(reported: 4, added: 2, next: .more("page-2")))
-        #expect(Self.counts(again) == OlderMentionsPage(reported: 4, added: 0, next: .more("page-2")))
+        #expect(Self.counts(page) == OlderMentionsPage(reported: 5, added: 3, next: .more("page-2")))
+        #expect(Self.counts(again) == OlderMentionsPage(reported: 5, added: 0, next: .more("page-2")))
         #expect(Self.counts(last) == OlderMentionsPage(reported: 0, added: 0, next: .end))
         #expect(page.version != nil && again.version.map { version in page.version.map { version > $0 } ?? false } == true)
-        #expect(recorded == ["$in-thread in $root", "$plain-mention in main"])
-        #expect(activity.groups.flatMap(\.members) == ["$in-thread", "$plain-mention"])
+        #expect(recorded == ["$in-thread in $root", "$cross-room in $foreign", "$plain-mention in main"])
+        #expect(activity.groups.flatMap(\.members) == ["$in-thread", "$cross-room", "$plain-mention"])
+        let targets: [ActivityTarget] = [
+            .message(Self.archive, try EventId("$in-thread"), thread: root),
+            .message(Self.archive, try EventId("$cross-room"), thread: nil),
+            .message(Self.archive, try EventId("$plain-mention"), thread: nil),
+        ]
+        #expect(activity.groups.map(\.preview.target) == targets)
+        #expect(activity.groups.map(\.open) == targets)
         #expect(activity.groups.allSatisfy { $0.unread == 0 && $0.preview.reasons == .otherHighlight })
         #expect(activity.badge == .none && activity.tabs.mentions == .none)
         #expect(queries.first == ["limit=20", "only=highlight"])
