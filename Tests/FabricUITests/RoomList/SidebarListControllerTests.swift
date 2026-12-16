@@ -1383,26 +1383,37 @@ struct SidebarListControllerTests {
     }
 
     /// Clicking below the fold loads more rooms above the unread DM. It should still land on the DM.
-    @Test func unreadMessagesBelowTheFoldGetTheCapsuleAndAFootRule() async throws {
+    @Test(arguments: [false, true])
+    func unreadMessagesBelowTheFoldGetTheCapsuleAndAFootRule(unreadAbove: Bool) async throws {
         let store = try await ListsStore.make()
-        let waiting = Self.id("waiting")
-        try await store.joinAll((0..<(RoomListModel.pageRows + 16)).map {
-            ListsRoom(room: Self.id("read\($0)"), name: "Read \($0)")
-        } + [ListsRoom(room: waiting, name: "Alice", members: [ListsStore.alice])])
-        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["\#(waiting.rawValue)"]}"#)
+        let waiting = Self.id("alice")
+        // A second DM on the next page leaves another row below the jump target.
+        let direct = unreadAbove ? [waiting, Self.id("zora")] : [waiting]
+        let rooms = (0..<(RoomListModel.pageRows + 16)).map { ListsRoom(room: Self.id("read\($0)"), name: "Read \($0)") }
+        try await store.joinAll(rooms + direct.map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
+        let ids = direct.map { "\"\($0.rawValue)\"" }.joined(separator: ",")
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":[\#(ids)]}"#)
         try await store.sync([ListsMessage("$waiting", in: waiting, from: ListsStore.alice, body: "are you around", at: 1_700_000_100_000)])
+        if unreadAbove {
+            try await store.syncRoomAccountData(Self.id("read0"), type: "m.marked_unread", content: #"{"unread":true}"#)
+        }
         let window = RoomListWindow(store: store)
         let list = window.list
+        list.setDensity(.compact)
         await window.run { list.displayed.count >= RoomListModel.pageRows && window.scheduler.state == .paused }
         let firstPageRow = try #require(list.row(of: waiting))
         let before = (list.mentionsCapsule.isHidden, list.mentionsCapsule.shownCaption, list.mentionsCapsule.direction, list.footEdge.isHidden)
         let rowsFrame = try #require(list.table.enclosingScrollView?.frame)
         let coversRows = list.mentionsCapsuleHost.frame.intersects(rowsFrame)
 
+        if unreadAbove { list.footerHeight = 110 }
         list.mentionsCapsule.button.performClick(nil)
         await window.run { list.displayed.count > RoomListModel.pageRows && window.scheduler.state == .paused }
         let waitingRow = try #require(list.row(of: waiting))
-        let visible = list.table.rows(in: list.table.visibleRect)
+        window.window.layoutIfNeeded()
+        let visible = list.table.visibleRect
+        let waitingFrame = list.table.rect(ofRow: waitingRow)
+        let above = list.mentionsCapsule.direction == .above
         let after = (list.mentionsCapsule.isHidden, list.footEdge.isHidden)
         window.close()
         await store.release()
@@ -1411,8 +1422,13 @@ struct SidebarListControllerTests {
         #expect(before.3 == false && list.footEdge.frame.height == 1)
         #expect(!coversRows, "the capsule lies on rows in view")
         #expect(waitingRow > firstPageRow)
-        #expect(NSLocationInRange(waitingRow, visible))
-        #expect(after == (true, true))
+        #expect(visible.contains(waitingFrame))
+        #expect(after.0 == !unreadAbove)
+        if unreadAbove {
+            #expect(above)
+        } else {
+            #expect(after.1)
+        }
     }
 
     /// The DMs list leaves space after the final row and puts the jump to an earlier unread at the head.

@@ -2236,7 +2236,9 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// host, the pane's `list-capsule-host`, as large as the capsule; a hidden capsule's host leaves the view tree, so no
     /// glass of it is ever drawn.
     private func updateMentionsCapsule() {
-        guard isViewLoaded, !updatingCapsule else { return }
+        // Table resizing posts scroll notifications before the anchor is restored. Moving the
+        // capsule then would shrink the viewport under the very row we are trying to keep visible.
+        guard isViewLoaded, case .idle = restoringSelection, !updatingCapsule else { return }
         updatingCapsule = true
         defer {
             updatingCapsule = false
