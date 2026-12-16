@@ -356,22 +356,6 @@ struct SearchWindowTests {
         return nil
     }
 
-    /// Scrolls the timeline so an event row near the middle of its rows is at the middle of the visible rows, and
-    /// returns that event.
-    static func scrollToMiddle(of window: MainWindowController) throws -> EventId {
-        let rows = window.timeline.displayed
-        let table = window.timeline.table
-        let clip = try #require(table.enclosingScrollView?.contentView)
-        let index = try #require((rows.count / 2..<rows.count).first { if case .item(.event(_)) = rows[$0].id { true } else { false } })
-        guard case .item(.event(let event)) = rows[index].id else {
-            throw SearchWindowTestError.noEvent
-        }
-        let rect = table.rect(ofRow: index)
-        clip.scroll(to: NSPoint(x: 0, y: rect.midY - clip.bounds.height / 2))
-        table.enclosingScrollView?.reflectScrolledClipView(clip)
-        return event
-    }
-
     /// The row at the middle of the timeline's visible rows.
     static func middleRow(of window: MainWindowController) -> TimelineRowID? {
         let table = window.timeline.table
@@ -422,7 +406,6 @@ struct SearchWindowTests {
         // Assert
         #expect(rooms == [room])
     }
-
 }
 
 /// Why a search window test could not arrange its scene.

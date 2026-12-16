@@ -137,20 +137,6 @@ struct OwnLevelQuestionCompositionTests {
         #expect(writes == 0)
     }
 
-    /// The Roles card's button titled `title` in the first room's Settings tab, in the details sheet.
-    static func rolesCardButton(_ title: String, in open: OpenWindow) async throws -> NSButton {
-        try await open.showRoomWithRows(open.rooms[0])
-        let window = open.window
-        window.openConversationDetails(tab: .settings)
-        func found() -> NSButton? {
-            (window.details.sheet?.settings as? RoomSettingsTabController)?.appendix.flatMap { buttons(in: $0) }
-                .first { $0.title == title || $0.accessibilityLabel() == title }
-        }
-        await open.scene.settle { found() != nil }
-        window.details.sheetWindow?.layoutIfNeeded()
-        return try #require(found(), "no \(title) on the Roles card")
-    }
-
     /// Every button under `view`, itself included.
     static func buttons(in view: NSView) -> [NSButton] {
         ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap { buttons(in: $0) }

@@ -304,13 +304,3 @@ struct FirstClickTests {
         #expect(goTo.holds, "\(goTo)")
     }
 }
-
-extension WindowHit {
-    /// Whether the hit is `view` itself.
-    func isView(_ view: NSView) -> Bool {
-        if case .view(let hit) = self {
-            return hit === view
-        }
-        return false
-    }
-}

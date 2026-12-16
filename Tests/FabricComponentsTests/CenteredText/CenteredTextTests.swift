@@ -2,10 +2,8 @@ import AppKit
 import FabricComponents
 import Testing
 
-/// Every component that shows one line of text in a box draws that line in the middle of the box (the owner's reports
-/// 2, 3, 6, 15 and 16 of 2026-11-22: "Are they incapable of making vertically centered text?"): the text's optical
-/// middle, the middle of its capitals, and a field's insertion point lie within half a point of the box's middle, in
-/// every size and state the gallery has. Measured from the component's own pixels (`CenteredTextProbe`).
+/// The text and caret of a field and the labels of swipe actions stay optically centred.
+/// Measure the rendered pixels with the bundled fonts.
 @MainActor
 @Suite
 struct CenteredTextTests {
@@ -277,91 +275,6 @@ struct CenteredTextTests {
                 #expect(abs((group.map { ($0.lowerBound + $0.upperBound) / 2 } ?? .infinity) - strip.buttons[index].frame.midX) <= Self.tolerance,
                         "\(appearance) action \(index): icon and title \(String(describing: group)) in \(strip.buttons[index].frame)")
             }
-        }
-    }
-}
-
-/// One component in one size and state, as the check draws it.
-struct Specimen: CustomTestStringConvertible, Sendable {
-    /// What it is, in the test's arguments and its pictures.
-    let name: String
-    /// The size it is drawn at.
-    let size: CGSize
-    /// Builds it showing `CenteredTextProbe.sample`.
-    let make: @MainActor @Sendable () -> NSView
-    /// The box its text belongs in the middle of; its bounds when nil.
-    var box: (@MainActor @Sendable (NSView) -> CGRect)?
-    /// Builds it with transparent text, for a component that draws its text itself.
-    var makeHidden: (@MainActor @Sendable () -> NSView)?
-
-    /// The name in the test's arguments.
-    var testDescription: String { name }
-
-    /// Every specimen.
-    static var all: [Specimen] {
-        badges + pills + tabs + buttons + batchOne + batchTwo
-    }
-
-    /// Search results' badge.
-    static var buttons: [Specimen] {
-        [
-            Specimen(name: "search-result-badge", size: CGSize(width: 90, height: 16)) {
-                let badge = SearchResultBadge(font: CenteredTextProbe.lato(10.5, .semibold), radius: 8) { _ in (.windowBackgroundColor, .labelColor) }
-                badge.stringValue = CenteredTextProbe.sample
-                badge.alignment = .center
-                return badge
-            },
-        ]
-    }
-
-    /// Count badges: the sidebar's and tabs' notification count, Settings' count and a call's status capsule.
-    static var badges: [Specimen] {
-        let styles: [(String, CountBadgeStyle, CGFloat)] = [
-            ("notification-18", .notification(height: 18, minimumWidth: 18, padding: 5), 13),
-            ("notification-16", .notification(height: 16, minimumWidth: 16, padding: 4), 11),
-            ("settings-count", .settingsCount, 12),
-            ("call-status", .callStatus, 13),
-        ]
-        return styles.map { name, style, size in
-            let measured = CGSize(width: 64, height: style.height)
-            let badge = { @MainActor @Sendable (ink: NSColor) -> NSView in
-                let badge = CountBadgeView(style: .hidden) { _ in CountBadgeColours(fill: .systemRed, ink: ink) }
-                badge.show(style: style, digits: CountBadgeText(CenteredTextProbe.sample, font: CenteredTextProbe.lato(size, .bold)))
-                return badge
-            }
-            return Specimen(name: "badge-\(name)", size: measured, make: { badge(.white) }, makeHidden: { badge(.clear) })
-        }
-    }
-
-    /// Pill actions of Details and a profile, at rest, hovered and disabled.
-    static var pills: [Specimen] {
-        [PillAction.Placement.details, .profilePopover].flatMap { placement in
-            ["rest", "hovered", "disabled"].map { state in
-                Specimen(name: "pill-\(placement)-\(state)", size: CGSize(width: 140, height: 28)) {
-                    let words = NSTextField(labelWithString: "")
-                    words.font = CenteredTextProbe.lato(15, .bold)
-                    let pill = PillAction(
-                        placement: placement, words: words, height: 28, radius: 6, outlined: true, edge: CALayer(),
-                        placeEdge: { _, _, _, _ in }, palette: { _, _, _ in PillAction.Palette(fill: .systemGray, text: .labelColor, glyph: .labelColor, outline: nil) })
-                    pill.showPill(title: CenteredTextProbe.sample, image: nil, width: 0, menuImage: nil)
-                    pill.isEnabled = state != "disabled"
-                    pill.setPillHovered(state == "hovered")
-                    return pill
-                }
-            }
-        }
-    }
-
-    /// Details' section tabs, plain and with a count.
-    static var tabs: [Specimen] {
-        [nil, "4"].map { count in
-            let tab = { @MainActor @Sendable (ink: NSColor) -> NSView in
-                DetailsSectionTab(
-                    title: CenteredTextProbe.sample, count: count, upgrade: nil, requestsWait: false, font: CenteredTextProbe.lato(15, .bold),
-                    countFont: CenteredTextProbe.lato(15)
-                ) { _ in DetailsSectionTab.Palette(normal: ink, active: ink, detail: ink, badge: .systemBlue) }
-            }
-            return Specimen(name: "details-tab-\(count ?? "plain")", size: CGSize(width: 120, height: 32), make: { tab(.labelColor) }, makeHidden: { tab(.clear) })
         }
     }
 }

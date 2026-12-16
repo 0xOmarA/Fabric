@@ -67,13 +67,6 @@ final class ImageLoadingRig {
         loop = time.activity.root("media.repository") { await repository.run(memoryPressure: MemoryPressureFeed.none()) }
     }
 
-    /// The same folder opened again by a new launch: a new repository, decoded cache and clock over the same files, with the
-    /// same script of downloads.
-    func relaunched() async throws -> ImageLoadingRig {
-        try await end()
-        return try ImageLoadingRig(root: root, transfers: transfers)
-    }
-
     /// Stops the repository's loop and writes the cache's access order.
     func end() async throws {
         loop.cancel()

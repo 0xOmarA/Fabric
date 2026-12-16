@@ -294,11 +294,6 @@ final class ScriptedAccountCompletion: AccountCompleting, Sendable {
         }
     }
 
-    /// Every grant completed so far.
-    var grants: [AccountGrant] {
-        completed.withLock { $0 }
-    }
-
     /// Records the grant, waits at the gate and answers.
     func complete(_ grant: AccountGrant) async throws(AccountCreationFailure) -> AccountKey {
         completed.withLock { $0.append(grant) }

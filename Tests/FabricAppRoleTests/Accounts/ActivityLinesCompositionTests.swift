@@ -302,12 +302,6 @@ struct ActivityLinesCompositionTests {
         #"{"next_batch":"\#(next)","account_data":{"events":[{"type":"app.fabric.activity_lines","content":\#(content)}]}}"#
     }
 
-    /// A `/sync` answer whose account data for `room` is the server's copy of the carry-over's document.
-    nonisolated static func echo(_ room: RoomId) -> String {
-        let document = #"{"type":"app.fabric.activity_lines","content":{"v":1,"kinds":{"joins_and_leaves":"always_hide","profile_changes":"always_hide"}}}"#
-        return #"{"next_batch":"s9","rooms":{"join":{""# + room.rawValue + #"":{"account_data":{"events":["# + document + "]}}}}}"
-    }
-
     /// The review's second finding: an access this build cannot read (a code a newer build wrote) is not "nothing to
     /// carry": the carry-over records nothing and waits; a guest, which has no account data, is recorded as done.
     @Test func unknownAccessWaitsAndAGuestIsDone() async throws {

@@ -135,15 +135,6 @@ enum CorpusOwner: String, Sendable, CaseIterable {
     /// (15)).
     case uploadProgress = "upload progress in the window"
 
-    /// The package that builds what the part waits for: the wave 14 rows that draw the window's part.
-    var package: String {
-        switch self {
-        case .uploadProgress: "W14.5 and W14.7"
-        case .setTag: "W14.3"
-        case .serverTrouble: "W14.4"
-        }
-    }
-
     /// The PLAN row that adds the part to the corpus once `package` lands: the window's own rows.
     var builtInto: String {
         switch self {
@@ -152,67 +143,4 @@ enum CorpusOwner: String, Sendable, CaseIterable {
         case .serverTrouble: "W14.4"
         }
     }
-}
-
-/// The self-test renders of DESIGN.md 5.2's 24 rows (PLAN W14.17's and W14.17b's "Renders"): the rows `CorpusRowRenders`
-/// and `CorpusStateRenders` render, and the rows rendered from scenes of their own by the tests of `CorpusSceneRenders`
-/// and `CallCorpusRenders`, read from those suites' source files, so a render test dropped from its suite drops its rows
-/// and its PLAN render. What today's window does not draw is owed to the surface rows that draw it, whose renders read
-/// it from the corpus (CR-W14-63 (15)): row 16's identity-change band [C47] (W14.5) and paused bar (W14.7), row 17's
-/// upload bar [C42] (W14.5) and pill [C56] (W14.7), and row 23's call capsule and in-call toolbar item [S25] (W14.12,
-/// the item in W14.3's toolbar).
-enum CorpusRenderCoverage {
-    /// The renders PLAN row W14.17b still owes, by row: none.
-    static let owedToW1417b: [CorpusRow: [String]] = [:]
-
-    /// The suites whose tests render corpus rows from scenes of their own, by source file under
-    /// `Tests/FabricDesignTests/Scene`.
-    static let sceneSuiteFiles = ["CorpusSceneRenders.swift", "CallCorpusRenders.swift"]
-
-    /// Each test of those suites with the rows it renders. Every test the files declare is here, and every test here is
-    /// declared.
-    static let sceneTests: [String: [CorpusRow]] = [
-        "rowSeventeenRendersTheGapRowAfterTheTransportFailure": [.delays],
-        "rowNineteenRendersThisMacIsNotVerified": [.health],
-        "rowNineteenRendersTheNotificationsLine": [.health],
-        "rowNineteenRendersTheCatchUp": [.health],
-        "rowTwentyRendersTheListAndRailAtScale": [.largeAccount],
-        "rowTwentyRendersTheSkeletonSegments": [.largeAccount],
-        "rowTwentyOneRendersEachSignInVariant": [.signInVariants],
-        "rowTwentyThreeRendersTheCallSurfacesOverAlicesCall": [.calls],
-    ]
-
-    /// The self-test renders PLAN row W14.17b names, each with where it is rendered: a scene test by its name, or a case
-    /// of `CorpusRowRenders` by its state.
-    static let w1417bRenders: [(render: String, at: CorpusRenderSite)] = [
-        ("row 16's blocked send", .rowCase("row-16-blocked-send")),
-        ("row 17's gap row after the transport failure", .sceneTest("rowSeventeenRendersTheGapRowAfterTheTransportFailure")),
-        ("row 19's This Mac isn't verified", .sceneTest("rowNineteenRendersThisMacIsNotVerified")),
-        ("row 19's notifications line", .sceneTest("rowNineteenRendersTheNotificationsLine")),
-        ("row 19's catch-up", .sceneTest("rowNineteenRendersTheCatchUp")),
-        ("row 20's list and rail at scale", .sceneTest("rowTwentyRendersTheListAndRailAtScale")),
-        ("row 20's skeleton segments", .sceneTest("rowTwentyRendersTheSkeletonSegments")),
-        ("row 21's sign-in states", .sceneTest("rowTwentyOneRendersEachSignInVariant")),
-        ("row 23's call window", .sceneTest("rowTwentyThreeRendersTheCallSurfacesOverAlicesCall")),
-    ]
-
-    /// The tests the scene suites' source files declare (`@Test` functions), by name.
-    static func declaredSceneTests() throws -> Set<String> {
-        let folder = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Scene", directoryHint: .isDirectory)
-        let test = #/@Test(?:\([^\n]*\))?\s+func\s+([A-Za-z0-9_]+)/#
-        var names: Set<String> = []
-        for file in sceneSuiteFiles {
-            let source = try String(contentsOf: folder.appending(path: file), encoding: .utf8)
-            names.formUnion(source.matches(of: test).map { String($0.output.1) })
-        }
-        return names
-    }
-}
-
-/// Where a corpus render is rendered.
-enum CorpusRenderSite: Sendable, Equatable {
-    /// A test of the scene suites, by name.
-    case sceneTest(String)
-    /// A case of `CorpusRowRenders`, by its state.
-    case rowCase(String)
 }

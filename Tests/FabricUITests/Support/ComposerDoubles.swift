@@ -61,20 +61,6 @@ final class ComposerGate: Sendable {
         waiting.forEach { $0.resume() }
     }
 
-    /// Lets the waiting tasks through and stays closed for later ones.
-    func releaseWaiting() {
-        let waiting = state.withLock { state in
-            defer { state.waiting.removeAll() }
-            return state.waiting
-        }
-        waiting.forEach { $0.resume() }
-    }
-
-    /// The number of tasks waiting now.
-    var waitingCount: Int {
-        state.withLock { $0.waiting.count }
-    }
-
     /// Suspends until at least `count` tasks wait, or until the test is cancelled (its time limit ran out), so a
     /// wait for a task that never comes ends in a failed expectation instead of a hung run.
     func untilWaiting(_ count: Int) async {

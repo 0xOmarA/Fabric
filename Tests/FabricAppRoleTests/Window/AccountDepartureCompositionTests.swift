@@ -215,10 +215,6 @@ enum DepartureCompositionError: Error {
 
 /// A sheet the user answers only once the run asking it is cancelled, with a password typed just then.
 final class LateSheet: UIAResponder {
-    /// Yields once when the sheet is first asked.
-    private let asks: AsyncStream<Void>
-    /// The continuation of `asks`.
-    private let ask: AsyncStream<Void>.Continuation
     /// Never yields; its iteration ends with the task's cancellation.
     private let unanswered: AsyncStream<Void>
     /// Kept so `unanswered` never finishes by itself.
@@ -226,20 +222,11 @@ final class LateSheet: UIAResponder {
 
     /// A sheet not yet asked.
     init() {
-        (asks, ask) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         (unanswered, held) = AsyncStream.makeStream(of: Void.self)
-    }
-
-    /// Returns once the sheet was asked.
-    func asked() async {
-        for await _ in asks {
-            return
-        }
     }
 
     /// Waits until the asking task is cancelled, then answers with a password.
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
-        ask.yield()
         for await _ in unanswered {}
         return .password(Passphrase("correct horse"))
     }

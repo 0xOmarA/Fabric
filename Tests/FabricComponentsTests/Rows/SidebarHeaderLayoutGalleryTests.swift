@@ -1,62 +1,10 @@
 import AppKit
-import CoreText
 import FabricComponents
 import Testing
 
-/// The sidebar title and its native controls use the same measure in Home, a space and DMs.
+/// The Unread switch used in the sidebar header.
 @MainActor
 struct SidebarHeaderLayoutGalleryTests {
-    /// A whole-account, space-topic or DM header.
-    nonisolated enum Placement: CaseIterable, Sendable {
-        /// Home shows a chevron, Filter and New Message.
-        case home
-        /// A long space name leaves its topic and selected Filter visible.
-        case space
-        /// DMs retain the Unread switch and New Message.
-        case people
-        /// DMs use the full title when the pane has room.
-        case peopleWide
-
-        /// The title provided by the scope or view.
-        var title: String {
-            switch self {
-            case .home: "example.org"
-            case .space: "Library and evening study"
-            case .people, .peopleWide: "Direct messages"
-            }
-        }
-
-        /// DM headings keep the same controls at both widths.
-        var isPeople: Bool { self == .people || self == .peopleWide }
-    }
-
-    /// Uses the app's bundled font files without adding a UI dependency to the gallery target.
-    private static func bundledFace(_ face: String, size: CGFloat) throws -> NSFont {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let file = root.appending(path: "Sources/FabricTextLayout/Resources/Fonts/\(face).ttf")
-        let descriptors = try #require(CTFontManagerCreateFontDescriptorsFromURL(file as CFURL) as? [CTFontDescriptor])
-        return CTFontCreateWithFontDescriptor(try #require(descriptors.first), size, nil) as NSFont
-    }
-
-    /// Paints the live switch's on-state in its measured control slot.
-    private final class SwitchStamp: ProgrammaticView {
-        /// Resolved switch ink.
-        private let ink: NSColor
-
-        /// A switch stamp from its measured slot and current appearance.
-        init(frame: CGRect, ink: NSColor) {
-            self.ink = ink
-            super.init(frame: frame)
-        }
-
-        /// Uses the exact painter that the native switch calls.
-        override func draw(_ dirtyRect: NSRect) {
-            let knob = CGRect(x: bounds.maxX - 14, y: bounds.midY - 5.5, width: 11, height: 11)
-            SidebarHeaderLayout.drawSwitch(in: bounds, knob: knob, isOn: true, off: ink, track: .systemIndigo, onKnob: .white)
-        }
-    }
-
     /// The switch at rest and held, off and on: held, its knob stretches 3 pt toward the middle (B-129).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theSwitchStretchesItsKnobWhileHeld(appearance: ComponentGalleryAppearance) throws {

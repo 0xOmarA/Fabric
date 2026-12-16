@@ -58,16 +58,6 @@ struct StoragePanePressTests {
         key: try! AccountKey("fedcba9876543210fedcba9876543210"), userId: try! UserId("@ben:example.org"), displayName: UserText("Ben Ortiz"), access: .member)
 }
 
-/// Records the navigation invoked by a storage warning's action.
-@MainActor
-private final class StorageWarningActions: BannerActions {
-    /// The actions in activation order.
-    private(set) var presses: [BannerButton] = []
-
-    /// Records the action carried out by the button.
-    func perform(_ button: BannerButton) { presses.append(button) }
-}
-
 /// No damaged interface data.
 private struct NoDamagedFiles: DamagedUIStateAccess {
     /// None.

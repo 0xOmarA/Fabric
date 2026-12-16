@@ -6,118 +6,20 @@ import FabricStore
 @testable import FabricUI
 import Testing
 
-/// The live sidebar row at each shipped pitch and appearance, including native Mentions selection.
+/// Selection and swipe actions in Home, DMs and Mentions.
 @MainActor
 struct SidebarRowGalleryTests {
-    /// The measured Home density and DM preview pitches.
-    nonisolated enum Variant: CaseIterable, Sendable {
-        /// Home with the small sidebar preference.
-        case homeSmall
-        /// Home with the default sidebar preference.
-        case homeMedium
-        /// Home with the large sidebar preference.
-        case homeLarge
-        /// A DM without a preview.
-        case dmEmpty
-        /// A DM with a single preview line.
-        case dmOneLine
-        /// A DM with a two-line preview.
-        case dmTwoLines
-
-        /// The rendered pitch expected for the case.
-        var height: CGFloat {
-            switch self {
-            case .homeSmall: 24
-            case .homeMedium: 28
-            case .homeLarge: 32
-            case .dmEmpty: 68
-            case .dmOneLine: 73
-            case .dmTwoLines: 94
-            }
-        }
-
-        /// The list preference of the case.
-        var size: ListSize {
-            switch self {
-            case .homeSmall: .small
-            case .homeLarge: .large
-            default: .medium
-            }
-        }
-
-        /// Home uses the inset treatment, DMs use the full row.
-        var density: RoomListDensity {
-            switch self {
-            case .homeSmall, .homeMedium, .homeLarge: .compact
-            case .dmEmpty, .dmOneLine, .dmTwoLines: .standard
-            }
-        }
-
-        /// Long enough to lay out on the intended number of lines at the fixture width.
-        var preview: String? {
-            switch self {
-            case .dmOneLine: "The map is ready."
-            case .dmTwoLines: "The marked route passes the old landing, then follows the gravel lane west to the mill. Meet where the lane turns."
-            default: nil
-            }
-        }
-    }
-
-    /// Each distinct look the conversation rows draw. The action itself switches the selected room on mouse-down.
-    nonisolated enum State: CaseIterable, Sendable {
-        /// No pointer or cursor.
-        case rest
-        /// The pointer is inside but the row is not chosen.
-        case hover
-        /// The active window's current room.
-        case selected
-        /// A chosen row in a window that is not key.
-        case selectedInactive
-        /// A keyboard cursor over an unopened room.
-        case focused
-        /// Selection wins over hover, with a separate focus stroke.
-        case selectedFocused
-
-        /// Whether the row is chosen in this case.
-        var isSelected: Bool { self == .selected || self == .selectedInactive || self == .selectedFocused }
-        /// Whether the row holds the keyboard cursor.
-        var hasFocus: Bool { self == .focused || self == .selectedFocused }
-        /// The fill from the measured row's state, sampled well inside the edges; on Slack's dark list with previews
-        /// (`darkPreviews`) the theme's hover marks the chosen row, in and out of the key window, and the pointer draws
-        /// none.
-        func centreRole(darkPreviews: Bool) -> ThemeColourRole {
-            switch (self, darkPreviews) {
-            case (.rest, _), (.focused, _), (.hover, true): .listWashOpaque
-            case (.hover, false), (.selected, true), (.selectedFocused, true), (.selectedInactive, true): .listHover
-            case (.selected, false), (.selectedFocused, false): .listSelected
-            case (.selectedInactive, false): .listSelectedInactive
-            }
-        }
-    }
-
-    /// One conversation size and interaction state in the gallery.
-    nonisolated struct Specimen: Sendable, CustomTestStringConvertible {
-        /// The row density and measured pitch.
-        let variant: Variant
-        /// The interaction look.
-        let state: State
-        /// Each combination of size and interaction state.
-        static let all = Variant.allCases.flatMap { variant in State.allCases.map { Self(variant: variant, state: $0) } }
-        /// The size and state reported by a failed assertion.
-        var testDescription: String { "\(variant) \(state)" }
-    }
-
     /// The selected room's lock stays drawn in the row's ink while the list has the keyboard: the row's parts keep the
     /// normal background style, so AppKit does not turn the glyph white on the light selected plate.
     @Test(arguments: DesignAppearance.allCases)
     func focusedSelectionKeepsTheJoinRuleGlyphInk(_ appearance: DesignAppearance) throws {
         // Arrange
         let item = try SidebarSamples.item("Design review", access: .closed)
-        let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: Variant.homeMedium.height))
+        let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
         let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
         port.appearance = NSAppearance(named: appearance.name)
         port.addSubview(row)
-        row.configure(item, density: .compact, listSize: Variant.homeMedium.size, locale: Locale(identifier: "en_US"), time: "09:00", avatars: RecordingRoomAvatars())
+        row.configure(item, density: .compact, listSize: .medium, locale: Locale(identifier: "en_US"), time: "09:00", avatars: RecordingRoomAvatars())
 
         // Act
         row.isSelected = true
@@ -133,25 +35,26 @@ struct SidebarRowGalleryTests {
 
     /// The open Home and DM row keep their original identity clear of the full-height action surfaces, which lie in the
     /// row's plate and share its width equally.
-    @Test(arguments: [Variant.homeMedium, Variant.dmOneLine], DesignAppearance.allCases)
-    func swipeStateKeepsTitleOutOfBothActions(_ variant: Variant, _ appearance: DesignAppearance) throws {
+    @Test(arguments: [RoomListDensity.compact, .standard], DesignAppearance.allCases)
+    func swipeStateKeepsTitleOutOfBothActions(_ density: RoomListDensity, _ appearance: DesignAppearance) throws {
         // Arrange
+        let height: CGFloat = density == .compact ? 28 : 73
         let title = "Design notes for the long conversation that reaches the trailing action slot"
-        let item = if variant.density == .compact {
+        let item = if density == .compact {
             try SidebarSamples.item(title, access: .open)
         } else {
-            try SidebarSamples.person(title, preview: variant.preview)
+            try SidebarSamples.person(title, preview: "The map is ready.")
         }
-        let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: variant.height))
+        let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: height))
         let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
         port.appearance = NSAppearance(named: appearance.name)
         port.addSubview(row)
-        row.configure(item, density: variant.density, listSize: variant.size, locale: Locale(identifier: "en_US"), time: "09:00", avatars: RecordingRoomAvatars())
+        row.configure(item, density: density, listSize: .medium, locale: Locale(identifier: "en_US"), time: "09:00", avatars: RecordingRoomAvatars())
         row.isSelected = true
         row.isEmphasized = true
         port.layoutSubtreeIfNeeded()
         let before = row.partFrames.name
-        let originalMark = try #require(variant.density == .compact ? row.partFrames.glyph : row.partFrames.avatar)
+        let originalMark = try #require(density == .compact ? row.partFrames.glyph : row.partFrames.avatar)
 
         // Act
         row.installSwipe(actions: [RowSwipe(.hideAlerts) {}, RowSwipe(.leave) {}], edge: .trailing) { _ in }
@@ -164,13 +67,13 @@ struct SidebarRowGalleryTests {
         let pixels = try PixelGrid(GalleryRenderer.bitmap(of: port))
         let firstInk = pixels.colour(atPoint: CGPoint(x: alerts.midX, y: 1))
         let lastInk = pixels.colour(atPoint: CGPoint(x: leave.midX, y: 1))
-        let mark = try #require(variant.density == .compact ? row.partFrames.glyph : row.partFrames.avatar)
-        let prefixFont = FabricFont.font(variant.density == .compact ? .listRow : .listSection, list: variant.size)
+        let mark = try #require(density == .compact ? row.partFrames.glyph : row.partFrames.avatar)
+        let prefixFont = FabricFont.font(density == .compact ? .listRow : .listSection, list: .medium)
         let prefix = ceil("Design…".size(withAttributes: [.font: prefixFont]).width) + 4
 
         // Assert
         #expect(frames.count == 2 && alerts.maxX == leave.minX)
-        #expect(alerts.height == variant.height && leave.height == variant.height)
+        #expect(alerts.height == height && leave.height == height)
         #expect(before.intersects(alerts))
         #expect(!frames.contains { action in row.shownParts.contains { $0.frame.intersects(action) } })
         #expect(row.bounds.contains(mark) && mark.size == originalMark.size)

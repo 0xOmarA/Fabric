@@ -98,26 +98,6 @@ struct StorageAndCallsRenders {
         }
     }
 
-    /// The points between `button` and the card's border above and below it, read 6 pt to the button's left, where
-    /// only the card's own fill lies between them: the first pixel up and down that differs from the fill beside the
-    /// button's middle is the border.
-    static func clearance(of button: DesignRect, in pixels: RenderPixels) throws -> (above: Double, below: Double) {
-        let scale = 2
-        let x = Int((button.x - 6) * Double(scale))
-        let middle = Int((button.y + button.height / 2) * Double(scale))
-        let fill = try #require(pixels.colour(x: x, y: middle))
-        let edge = { (step: Int) -> Int in
-            var y = middle
-            while let colour = pixels.colour(x: x, y: y + step), colour.deltaE(to: fill) < 2 {
-                y += step
-            }
-            return y
-        }
-        let top = Double(edge(-1)) / Double(scale)
-        let bottom = Double(edge(1)) / Double(scale)
-        return (above: button.y - top, below: bottom - (button.y + button.height))
-    }
-
     /// `window` in `appearance`, laid out again, rendered as `state` of the Settings surface.
     static func render(
         _ window: SettingsPressWindow, state: String, appearance: FabricTestHarness.DesignAppearance, into folder: RenderRunFolder

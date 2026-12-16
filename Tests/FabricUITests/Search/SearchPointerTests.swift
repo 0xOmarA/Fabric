@@ -124,11 +124,6 @@ final class PanelBench {
         layout()
     }
 
-    /// Hands `table` the ↓ key, as AppKit hands the key view a key down (nothing is posted to the system).
-    static func pressDown(in table: NSTableView) throws {
-        table.keyDown(with: try SettingsPaneListLookTests.arrow(.downArrow))
-    }
-
     /// Every view under `view`, itself included.
     static func descendants(of view: NSView) -> [NSView] {
         [view] + view.subviews.flatMap { descendants(of: $0) }

@@ -143,11 +143,6 @@ final class DesignCorpus {
             stickers: stickers, noticesAccount: noticesAccount, skipped: skipped)
     }
 
-    /// Seeds whole `rows` (Design Review's three parts for row 4) and what they build on; the manifest.
-    func seed(_ rows: [CorpusRow] = DesignCorpus.builtRows) async throws -> CorpusManifest {
-        try await seed(parts: rows.map(CorpusPart.row), entering: true)
-    }
-
     /// Seeds `asked` and the parts they build on, and settles until Fabric's store holds every expectation; the
     /// manifest. People are registered when a row first needs them, and row 1 registers the whole cast. Each row first
     /// makes its room on Monday morning; then every row's events are replayed in one time order, so the worlds' clock

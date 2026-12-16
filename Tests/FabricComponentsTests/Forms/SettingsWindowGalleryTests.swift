@@ -56,18 +56,6 @@ struct SettingsWindowGalleryTests {
         #expect(frame.minX > 100 && frame.maxX < 498.5)
     }
 
-    /// The header is specific to the account pane. An authorization notice can appear in either pane.
-    enum PaneState: CaseIterable {
-        /// An ordinary Settings pane.
-        case ordinary
-        /// Settings with a pending authorization notice.
-        case waiting
-        /// The account pane, with its account header and tabs.
-        case account
-        /// The account pane with a pending authorization notice.
-        case accountWaiting
-    }
-
     /// Realizes the view offscreen at the proposed dimensions.
     private static func host(_ view: some View, width: CGFloat, appearance: NSAppearance) -> NSView {
         let proposed = view.frame(width: width)

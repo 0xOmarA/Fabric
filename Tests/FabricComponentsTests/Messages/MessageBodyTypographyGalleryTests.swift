@@ -1,5 +1,4 @@
 import AppKit
-import CoreText
 import FabricComponents
 import FabricRichText
 import FabricTextLayout
@@ -24,17 +23,6 @@ struct MessageBodyTypographyGalleryTests {
         try MessageGalleryPictures.save(bitmap, as: "message-emote-\(appearance)")
         #expect(emote.lines.count == 1 && emote.size.height == 22)
         #expect(emote.text(in: emote.fullRange).hasPrefix("Tern "))
-    }
-
-    /// The typographic width of a measured line.
-    private static func width(_ line: PreparedLine) -> Double {
-        CTLineGetBoundsWithOptions(line.line, []).width
-    }
-
-    /// The first font Core Text uses in a measured line.
-    private static func firstFont(_ line: PreparedLine) -> NSFont? {
-        guard let run = (CTLineGetGlyphRuns(line.line) as? [CTRun])?.first else { return nil }
-        return (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as? NSFont
     }
 
     /// Shapes the sample at the gallery's column width through the production layout engine.

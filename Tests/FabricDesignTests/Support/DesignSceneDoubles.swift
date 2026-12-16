@@ -26,11 +26,6 @@ final class MemoryKeychain: KeychainBackend {
     /// An empty keychain.
     init() {}
 
-    /// Writes an item as login leaves it.
-    func place(_ item: KeychainItemName, bytes: [UInt8]) {
-        items.withLock { $0[item] = bytes }
-    }
-
     /// A keychain holding the items this one holds now: the Keychain of a scene cloned from a template's data root
     /// (`DesignCorpusTemplate`). Nothing written to one later shows in the other.
     func duplicate() -> MemoryKeychain {
@@ -178,11 +173,6 @@ final class RecordedExports: LogExporting {
     /// None yet.
     init() {}
 
-    /// The destinations written so far.
-    var destinations: [URL] {
-        written.withLock { $0 }
-    }
-
     /// Writes one line to `destination`.
     func export(to destination: URL) async -> LogExportOutcome {
         do {
@@ -234,15 +224,6 @@ final class HandFrames: FrameSourceMaking {
         let source = HandFrameSource(wake: wake)
         sources.append(source)
         return source
-    }
-
-    /// Runs a refresh of the newest window's source each time the scheduler asks for one until `done` holds after one;
-    /// it waits on the scheduler's resume signal between frames, so it ends on events only.
-    func refreshAsRequested(until done: () -> Bool) async {
-        guard let source = sources.last else {
-            return
-        }
-        await source.refreshAsRequested(until: done)
     }
 }
 
@@ -468,16 +449,6 @@ final class NoPickedScreens: ScreenContentChoices {
 final class ScriptedCallEngine: CallMediaEngine {
     /// Sessions prepared and ended.
     private let state = Mutex(ScriptedEngineRecord())
-
-    /// The sessions prepared, in order.
-    var prepared: [MediaSessionID] {
-        state.withLock { $0.prepared }
-    }
-
-    /// The capture plans of the prepared sessions, in order.
-    var plans: [CapturePlan] {
-        state.withLock { $0.plans }
-    }
 
     /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {

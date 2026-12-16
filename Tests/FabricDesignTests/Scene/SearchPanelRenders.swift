@@ -11,28 +11,6 @@ import Foundation
 import Testing
 
 extension SearchRenders {
-
-    /// The spread of luminance across `rect` of `pixels`: about 0 for a blank strip, large where text is drawn.
-    static func inkSpread(in rect: DesignRect, of pixels: RenderPixels) -> Double {
-        let scale = Double(pixels.scale)
-        let luminances = (Int(rect.y * scale)..<Int((rect.y + rect.height) * scale)).flatMap { y in
-            (Int(rect.x * scale)..<Int((rect.x + rect.width) * scale)).compactMap { x in pixels.colour(x: x, y: y)?.relativeLuminance }
-        }
-        guard let low = luminances.min(), let high = luminances.max() else {
-            return 0
-        }
-        return Double(high - low)
-    }
-
-    /// Captures a panel state at standard and increased contrast.
-    private static func renderPanel(
-        _ state: String, in scene: DesignScene, into folder: RenderRunFolder, size: DesignSize
-    ) async throws -> [RenderOutput] {
-        let standard = try await Self.render(state, in: scene, into: folder, size: size)
-        let increased = try await Self.render(state, in: scene, into: folder, size: size, contrast: .high)
-        return standard + increased
-    }
-
     /// The narrowest main window: 470 pt wide (`windowMinimum`).
     static let narrowest = DesignSize(width: 470, height: 760)
 

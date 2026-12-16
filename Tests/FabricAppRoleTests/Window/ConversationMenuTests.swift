@@ -377,13 +377,3 @@ extension OpenWindow {
         }
     }
 }
-
-extension MenuConversation {
-    /// The joined conversation's tags; nil for any other state.
-    var tags: StoredRoomTags? {
-        guard case .joined(let facts) = self else {
-            return nil
-        }
-        return facts.tags
-    }
-}

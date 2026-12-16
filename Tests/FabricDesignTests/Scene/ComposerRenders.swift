@@ -20,7 +20,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ComposerRenders {
-
     /// Three or twenty answers leave the question, actions and at least 96 pt of transcript in the minimum window.
     @Test func compactPollKeepsTheConversationVisible() async throws {
         // Arrange
@@ -383,18 +382,6 @@ struct ComposerRenders {
         }
     }
 
-    /// A window that is never shown, holding `picker` on the card's colour, the opaque stand-in for the popover's glass in
-    /// a render.
-    static func pickerWindow(_ picker: NSView) -> NSWindow {
-        let window = FixtureWindows.make(size: DesignSize(width: 361, height: 480), styleMask: [.borderless])
-        let card = ComposerFillView(fill: .cardBackground, radius: 0)
-        card.frame = CGRect(x: 0, y: 0, width: 361, height: 480)
-        picker.frame = card.bounds
-        card.addSubview(picker)
-        window.contentView = card
-        return window
-    }
-
     /// The message an item lets the account edit: its own text message.
     static func editable(_ item: TimelineItem) -> EditableMessage? {
         guard case .message(let message) = item.content, message.header.authorship == .own, let event = item.shownEvent else {
@@ -587,22 +574,6 @@ struct ComposerRenders {
         let video = folder.appendingPathComponent("walkthrough.mov")
         try Data(count: 4_096).write(to: video)
         return [pdf, photo, video]
-    }
-}
-
-extension ComposerRenders {
-    /// A clip's first frame: a dark stage with a lighter window on it, as a screen recording's frame reads.
-    static func videoFrame() -> CGImage? {
-        let image = NSImage(size: CGSize(width: 120, height: 120), flipped: false) { rect in
-            NSColor(srgbRed: 0.16, green: 0.20, blue: 0.27, alpha: 1).setFill()
-            rect.fill()
-            NSColor(srgbRed: 0.93, green: 0.94, blue: 0.96, alpha: 1).setFill()
-            CGRect(x: 18, y: 30, width: 84, height: 60).fill()
-            NSColor(srgbRed: 0.29, green: 0.60, blue: 0.80, alpha: 1).setFill()
-            CGRect(x: 26, y: 70, width: 40, height: 10).fill()
-            return true
-        }
-        return image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.cgImage
     }
 }
 

@@ -537,13 +537,4 @@ struct SearchNavigationTests {
             content: #"{"msgtype":"m.file","body":"photo-notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":1234}}"#,
             timestamp: 1_700_000_090_000)
     }
-
-    /// Image `index` of room 0, one second after the one before it.
-    static func image(_ index: Int) -> SceneMessage {
-        SceneMessage(
-            room: try! RoomId("!room0:fabric.test"), id: "$photo\(index):fabric.test", type: "m.room.message",
-            content: #"{"msgtype":"m.image","body":"photo\#(index).png","url":"mxc://fabric.test/photo\#(index)","info":{"mimetype":"image/png","w":400,"h":300,"size":1234}}"#,
-            timestamp: 1_700_000_100_000 + Int64(index) * 1_000)
-    }
-
 }

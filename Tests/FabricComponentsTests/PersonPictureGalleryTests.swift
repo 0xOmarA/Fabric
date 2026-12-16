@@ -72,29 +72,6 @@ struct PersonPictureGalleryTests {
         graphics.flush()
         return try #require(bitmap.cgImage)
     }
-
-    /// Reads a rendered pixel from the gallery's RGBA bitmap without conversion through NSBitmapImageRep.colorAt.
-    private static func sample(_ data: Data, offset: Int) -> Pixel {
-        return Pixel(red: data[offset], green: data[offset + 1], blue: data[offset + 2], alpha: data[offset + 3])
-    }
-
-    /// A sampled 8-bit RGBA pixel. Opaque samples allow a few bytes of colour rounding.
-    private struct Pixel {
-        /// Premultiplied red.
-        let red: UInt8
-        /// Premultiplied green.
-        let green: UInt8
-        /// Premultiplied blue.
-        let blue: UInt8
-        /// Opacity.
-        let alpha: UInt8
-
-        /// Checks opacity and colour independently of the renderer.
-        func matches(_ other: Pixel) -> Bool {
-            alpha == other.alpha && abs(Int(red) - Int(other.red)) <= 4
-                && abs(Int(green) - Int(other.green)) <= 4 && abs(Int(blue) - Int(other.blue)) <= 4
-        }
-    }
 }
 
 /// A controllable source that retains the delivery to model an in-flight callback racing cancellation.

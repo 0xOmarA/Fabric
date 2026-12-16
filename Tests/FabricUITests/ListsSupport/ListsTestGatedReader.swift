@@ -100,11 +100,6 @@ final class RulesGate: SnapshotReading {
         self.pool = pool
     }
 
-    /// The rules' reads waiting at the gate.
-    var held: Int {
-        state.withLock { $0.held.count }
-    }
-
     /// Returns once a rules' read waits at the gate.
     func untilHeld() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in

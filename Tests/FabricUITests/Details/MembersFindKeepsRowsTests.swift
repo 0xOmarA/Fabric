@@ -58,11 +58,6 @@ struct MembersFindKeepsRowsTests {
         #expect(focusRestored)
     }
 
-    /// The names of the people `text` finds, in the tab's order (by user ID), the account's own row included.
-    static func found(by text: String) -> [String] {
-        (people + ["me"]).sorted().filter { text.isEmpty || $0.hasPrefix(text) }.map { $0.prefix(1).uppercased() + $0.dropFirst() }
-    }
-
     /// The names of the people the tab lists, in order, without the marks that isolate a name.
     static func listed(_ view: DetailsMembersView) -> [String] {
         view.rows.compactMap { row in
@@ -71,24 +66,5 @@ struct MembersFindKeepsRowsTests {
             }
             return DetailsMembersFeedTests.plain(member.name)
         }
-    }
-
-    /// How many member rows fit in the tab's list at once.
-    static func fitting(in view: DetailsMembersView) -> Int {
-        Int(view.scrollView.contentView.bounds.height / DetailsMetrics.memberRow)
-    }
-
-    /// A probe of the tab's rows: one identity per row, a member by user ID, so each rectangle is its own row's.
-    static func probe(of view: DetailsMembersView) -> RowRedrawProbe {
-        RowRedrawProbe(
-            table: view.table, root: view,
-            rows: {
-                view.rows.enumerated().map { index, row in
-                    if case .member(let member) = row { AnyHashable(member.id) } else { AnyHashable("line \(index)") }
-                }
-            },
-            identify: { rowView in
-                (rowView.view(atColumn: 0) as? DetailsMemberCell).map { (AnyHashable($0.member.id), $0.configurationCount) }
-            })
     }
 }

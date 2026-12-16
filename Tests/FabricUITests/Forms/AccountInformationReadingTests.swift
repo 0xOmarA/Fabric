@@ -153,26 +153,6 @@ private struct HostedForm {
         return found
     }
 
-    /// The checkboxes' labels and values once `count` of them are drawn, or after `turns` main-queue turns.
-    func checkboxes(count: Int) async -> [(label: String, value: String)] {
-        var found: [(label: String, value: String)] = []
-        for _ in 0..<Self.turns {
-            found = nodes().filter { $0.role == "AXCheckBox" }.map { ($0.label, $0.value) }
-            if found.count >= count {
-                break
-            }
-            await Self.turn()
-            host.layoutSubtreeIfNeeded()
-        }
-        return found
-    }
-
-    /// The screen frame of the element whose label or value is `text`, once it is drawn.
-    func frame(of text: String) async -> CGRect? {
-        _ = await labels(showing: text)
-        return nodes().first { $0.labels.contains(text) }?.frame
-    }
-
     /// Presses the button named `name` through its accessibility action, as VoiceOver does; whether it was found and
     /// pressed.
     func press(_ name: String) -> Bool {

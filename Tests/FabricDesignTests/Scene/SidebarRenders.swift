@@ -237,48 +237,4 @@ struct SidebarRenders {
         #expect((shown["dms-unread-on"]?.count ?? 0) < (shown["dms-unread-off"]?.count ?? 0))
         #expect((shown["filter-off"]?.count ?? 0) > (shown["tag-projects"]?.count ?? 0))
     }
-
-    /// Whether `tile` lies whole inside the rail's space region as scrolled.
-    static func visible(_ tile: NSView, in rail: SpacesRailViewController) -> Bool {
-        let region = rail.scrollingView
-        let frame = region.contentView.convert(tile.frame, from: region.documentView)
-        return region.contentView.bounds.contains(frame)
-    }
-}
-
-extension DesignScene {
-    /// Gives `people` their presence as a server with presence on reports it: the server answers each one's presence
-    /// read with their state ("online", "unavailable", "offline") and the account reads it through its lease, as the
-    /// Details header reads someone it shows; the scene settles once the account holds each state.
-    ///
-    /// Each read runs as a tracked task of the scene's clock, busy from the moment it is made: a plain task started from
-    /// the test is untracked, so on a loaded machine the scene could come to rest before the task sent its request and
-    /// fail the wait with the read never asked, as `operate(_:_:)` explains for the window's own actions.
-    func report(presence people: [(UserId, String)], in session: AccountSession) async throws {
-        let reads = session.surface.presence
-        let relay = session.surface.ephemeral
-        for (user, state) in people {
-            worlds.org.routes.setPresence(user.rawValue, state)
-            let read = time.activity.root("scene.presenceRead") { await reads.refresh(user) }
-            try await settle("presence of \(user.rawValue)") { relay.snapshot().presence[user]?.state == state }
-            _ = await read.value
-        }
-    }
-}
-
-/// What the sidebar's run produced.
-struct SidebarRun {
-    /// The renders.
-    let outputs: [RenderOutput]
-    /// The sections each state listed, top to bottom.
-    let sections: [[SidebarSectionID]]
-    /// The sections the list held after each of a state's renders, light then dark, top to bottom: the whole list,
-    /// the sections scrolled out of the visible rows included.
-    let listed: [String: [[SidebarSectionID]]]
-    /// The list header's name after each state.
-    let headers: [String]
-    /// The capsule's caption after each state's renders, nil while it was hidden.
-    let capsule: [String: String]
-    /// Whether a ringed space tile showed whole in the rail after each state's renders.
-    let ringed: [String: Bool]
 }

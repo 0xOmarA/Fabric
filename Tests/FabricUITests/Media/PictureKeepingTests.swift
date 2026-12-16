@@ -249,28 +249,14 @@ struct PictureRig {
     }
 }
 
-/// A server that answers every download with a PNG, records each path, and keeps one ordered log of its answers and of
-/// what the test notes (a picture handed to a view).
+/// Records download paths and answers each request with a one-pixel PNG.
 final class RecordingPictureServer: TransferSender, Sendable {
-    /// The paths asked, in order, and the log.
-    private let state = Mutex<(paths: [String], log: [String])>(([], []))
-
-    /// A server with nothing asked.
-    init() {}
+    /// The paths the server has received.
+    private let received = Mutex<[String]>([])
 
     /// The paths asked, in order.
     var paths: [String] {
-        state.withLock { $0.paths }
-    }
-
-    /// The answers (`answer <path>`) and the notes, in order.
-    var log: [String] {
-        state.withLock { $0.log }
-    }
-
-    /// Adds `event` to the log.
-    func note(_ event: String) {
-        state.withLock { $0.log.append(event) }
+        received.withLock { $0 }
     }
 
     /// Uploads are not part of these tests.
@@ -281,14 +267,13 @@ final class RecordingPictureServer: TransferSender, Sendable {
     /// Records the path and answers a one-pixel PNG.
     func download(_ request: DownloadRequest, into target: DownloadTarget, progress: TransferID) async throws(NetworkFailure) -> DownloadReceipt {
         let path = request.download.path.encoded
-        state.withLock { $0.paths.append(path) }
+        received.withLock { $0.append(path) }
         let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==") ?? Data()
         do {
             try png.write(to: target.destination, options: .atomic)
         } catch {
             throw .localFault(.unclassifiedTransportOutcome)
         }
-        state.withLock { $0.log.append("answer " + path) }
         return DownloadReceipt(file: target.destination, byteCount: UInt64(png.count), contentType: "image/png", serverDate: .unknown(.notReportedByServer))
     }
 }

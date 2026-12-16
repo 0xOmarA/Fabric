@@ -61,20 +61,6 @@ struct PixelGrid: Equatable {
         }
     }
 
-    /// `path` moved by `offset` points and filled without antialiasing in opaque black on a `width` by `height` grid,
-    /// one pixel per point: each pixel is opaque exactly when the rasterizer finds the pixel's centre inside the path,
-    /// so two paths cover the same grid points when their grids are equal.
-    init(filling path: CGPath, width: Int, height: Int, offset: CGPoint) throws(PixelGridError) {
-        try self.init(width: width, height: height) { context in
-            let graphics = context.cgContext
-            graphics.setShouldAntialias(false)
-            graphics.translateBy(x: offset.x, y: offset.y)
-            graphics.addPath(path)
-            graphics.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
-            graphics.fillPath()
-        }
-    }
-
     /// A grid of `width` by `height` pixels that `draw` paints, as the current graphics context, into a transparent
     /// 8-bit RGBA sRGB bitmap (`GalleryRenderer.blankBitmap`), read back as bytes.
     private init(width: Int, height: Int, draw: (NSGraphicsContext) -> Void) throws(PixelGridError) {
@@ -159,20 +145,6 @@ struct PixelGrid: Equatable {
     private func row(_ y: Int) -> ArraySlice<UInt8> {
         let start = y * bytesPerRow
         return bytes[start..<(start + width * 4)]
-    }
-
-    /// The red component at (`x`, `y`), un-premultiplied; 0 outside the grid or where nothing is drawn. Cheaper than
-    /// the whole colour, for scans that read one channel of every pixel.
-    func red(x: Int, y: Int) -> CGFloat {
-        guard x >= 0, y >= 0, x < width, y < height else {
-            return 0
-        }
-        let offset = y * bytesPerRow + x * 4
-        let alpha = bytes[offset + 3]
-        guard alpha > 0 else {
-            return 0
-        }
-        return min(1, CGFloat(bytes[offset]) / CGFloat(alpha))
     }
 
     /// The four stored bytes at (`x`, `y`) (premultiplied red, green, blue and alpha) as one `0xRRGGBBAA` word; 0

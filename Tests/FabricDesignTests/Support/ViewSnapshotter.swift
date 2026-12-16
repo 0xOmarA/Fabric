@@ -14,11 +14,6 @@ import Foundation
 /// draws, not as its role's correct value.
 @MainActor
 enum ViewSnapshotter {
-    /// The records of every view of `window`, the frame view first.
-    static func views(of window: NSWindow) -> [SidecarView] {
-        snapshot(of: window).views
-    }
-
     /// The records of every view of `window` and the index of its initial first responder.
     static func snapshot(of window: NSWindow) -> WindowSnapshot {
         guard let root = FrameView.of(window) else {
@@ -28,14 +23,6 @@ enum ViewSnapshotter {
         walk.visit(root, parent: nil)
         return WindowSnapshot(
             views: walk.records(resolvingKeyViews: true), initialKeyView: window.initialFirstResponder.flatMap(walk.index(of:)), indices: walk.indices)
-    }
-
-    /// The records of `view` and its subviews, `view` first, with frames measured in `window`.
-    static func views(under view: NSView, in window: NSWindow) -> [SidecarView] {
-        let height = FrameView.of(window)?.bounds.height ?? window.frame.height
-        var walk = TreeWalk(windowHeight: height)
-        walk.visit(view, parent: nil)
-        return walk.records(resolvingKeyViews: true)
     }
 
     /// The menus `menus` as sidecar records, validated first so each item's enabled state is what a click would see.

@@ -212,14 +212,6 @@ struct SpecimenAndNoticeTests {
         return SRGBValue(red: parts[0], green: parts[1], blue: parts[2], alpha: parts[3])
     }
 
-    /// `colour` in sRGB.
-    static func colour(_ colour: NSColor?) -> SRGBValue? {
-        guard let srgb = colour?.usingColorSpace(.sRGB) else {
-            return nil
-        }
-        return SRGBValue(red: srgb.redComponent, green: srgb.greenComponent, blue: srgb.blueComponent, alpha: srgb.alphaComponent)
-    }
-
     /// Every view under `root`, `root` included.
     static func descendants(of root: NSView) -> [NSView] {
         [root] + root.subviews.flatMap(descendants)

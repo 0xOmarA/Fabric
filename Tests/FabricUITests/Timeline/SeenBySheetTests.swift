@@ -271,13 +271,6 @@ struct SeenBySheetTests {
         try? RoomListAvatarTests.image()
     }
 
-    /// A Return key event for `window`.
-    static func returnKey(in window: NSWindow) -> NSEvent? {
-        NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\r",
-            charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)
-    }
-
     /// `text` without bidirectional isolates.
     static func plain(_ text: String) -> String {
         String(text.unicodeScalars.filter { !(0x2066...0x2069).contains($0.value) }.map(Character.init))

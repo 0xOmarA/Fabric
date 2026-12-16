@@ -111,14 +111,6 @@ struct SetupPageGalleryTests {
         #expect(actions.frame.minY == initialY + 14)
     }
 
-    /// A centred label for the device-grant gallery.
-    private func centredLabel(_ words: String, size: CGFloat) -> NSTextField {
-        let label = NSTextField(labelWithString: words)
-        label.font = .systemFont(ofSize: size)
-        label.alignment = .center
-        return label
-    }
-
     /// A fixed-height row that fills the space given to it by the page.
     private func row(_ kind: SetupRowKind, height: CGFloat, view: NSView) -> SetupRow {
         SetupRow(kind: kind, height: height, views: [view]) { view.frame = $0 }

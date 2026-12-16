@@ -267,35 +267,6 @@ struct SendStatesRenders {
         return nil
     }
 
-    /// Writes `menu`, with its Seen by list open beside it, over `output`'s render where the hover bar's More opens it:
-    /// the menu's top-right under the bar's trailing end, the list to the menu's left level with the Seen by row (the
-    /// menu sits near the window's trailing edge, as Slack's opens leftward, `message-actions/015`, `019`).
-    static func compose(_ menu: NSMenu, over output: RenderOutput, hoverBar: NSView, appearance: FabricTestHarness.DesignAppearance) throws {
-        guard let window = ViewTreeIsland.window(of: hoverBar) else {
-            return
-        }
-        let bar = hoverBar.convert(hoverBar.bounds, to: nil)
-        let height = window.frame.height
-        let seenIndex = menu.items.lastIndex { $0.submenu != nil }
-        let picture = MenuPicture(menu: menu, highlighted: seenIndex)
-        // Under the bar where it fits; otherwise moved up until its bottom is 8 pt inside the window, as macOS moves a menu
-        // that would leave the screen.
-        let origin = NSPoint(x: bar.maxX - picture.bounds.width, y: min(height - bar.minY + 4, height - picture.bounds.height - 8))
-        var pictures: [(MenuPicture, NSPoint)] = [(picture, origin)]
-        if let seenIndex, let list = menu.items[seenIndex].submenu, let row = picture.frame(ofItemAt: seenIndex) {
-            let listPicture = MenuPicture(menu: list)
-            let top = min(origin.y + row.minY - MenuPicture.padding, height - listPicture.bounds.height - 8)
-            pictures.append((listPicture, NSPoint(x: origin.x - listPicture.bounds.width + 2, y: top)))
-        }
-        let name = output.png.deletingPathExtension().lastPathComponent + "-menu-open.png"
-        guard let drawing = NSAppearance(named: appearance == .dark ? .darkAqua : .aqua) else {
-            return
-        }
-        try MenuComposite.write(
-            over: output.png, scale: CGFloat(output.sidecar.scale), pictures: pictures, appearance: drawing,
-            to: output.png.deletingLastPathComponent().appending(path: name))
-    }
-
     /// `text` without the bidirectional isolates the strings put around names and times.
     static func withoutIsolates(_ text: String) -> String {
         text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }

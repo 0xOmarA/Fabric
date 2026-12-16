@@ -60,31 +60,6 @@ enum SidebarLook {
         }
     }
 
-    /// `SidebarLook.sectionHeaderProblems` (3.4.3, C33): the light and the dark render of one state draw the same
-    /// headers in one treatment: every header shows its icon or, without one, its caret, and its caret, its icon, its
-    /// name's font, size and start are the same in both. A light form that hides both at rest, moves the name or draws
-    /// it Bold fails.
-    static func sectionHeaderProblems(light: RenderSidecar, dark: RenderSidecar) -> [String] {
-        let lit = headers(in: light), darkHeaders = headers(in: dark)
-        var problems: [String] = []
-        if lit.isEmpty {
-            problems.append("no section header drawn in \(light.render)")
-        }
-        if lit.map(\.name) != darkHeaders.map(\.name) {
-            problems.append("light draws \(lit.map(\.name)), dark \(darkHeaders.map(\.name))")
-        }
-        for header in lit + darkHeaders where header.caretShown == header.iconShown {
-            problems.append("not one of icon and caret shown: \(header)")
-        }
-        for (light, dark) in zip(lit, darkHeaders)
-        where light.caret != dark.caret || light.icon != dark.icon || light.iconShown != dark.iconShown || light.font != dark.font || light.size != dark.size
-            || light.nameX != dark.nameX
-        {
-            problems.append("light \(light) differs from dark \(dark)")
-        }
-        return problems
-    }
-
     /// One footer line as drawn: its sentence (the row's label), the symbol of its glyph (nil for the spinner) and
     /// whether the sentence is cut.
     struct FooterLine: Equatable, CustomStringConvertible {
@@ -217,52 +192,5 @@ enum SidebarLook {
             problems.append("the list draws no table")
         }
         return problems + listTextUnderFooter(in: sidecar)
-    }
-
-    /// Row 17's transport failure at the pane's foot (3.20.2, C36, MAP §21; F18 of the W14.15 review): with the network
-    /// path up it is `server` out of reach, one footer line, the outline `exclamationmark.triangle` with "Can't reach
-    /// <server> · Fabric will keep trying" whole, never the no-path line "Offline · Fabric will reconnect", with no
-    /// status line of the pane's own beside it and no list text under it. The card beside it is not checked.
-    static func unreachableProblems(in sidecar: RenderSidecar, server: String) -> [String] {
-        var problems: [String] = []
-        let lines = footerLines(in: sidecar)
-        let sentence = "Can't reach \(server) · Fabric will keep trying"
-        let unreachable = lines.filter { $0.text == sentence }
-        if unreachable.count != 1 {
-            problems.append("the footer draws \(lines), not one line \"\(sentence)\"")
-        }
-        for line in unreachable where line.symbol != "exclamationmark.triangle" || line.cut {
-            problems.append("the line is \(line), not exclamationmark.triangle with its whole sentence")
-        }
-        for line in lines where line.text == HealthLine.offline.text {
-            problems.append("the footer draws the no-path line \(line) for a server out of reach")
-        }
-        let stray = strayPaneText(in: sidecar)
-        if !stray.isEmpty {
-            problems.append("the list pane draws \(stray) outside its rows and footer lines")
-        }
-        problems += listTextUnderFooter(in: sidecar)
-        return problems
-    }
-
-    /// Row 19's catch-up at the pane's foot (3.20.2, C36; F19 of the W14.15 review): one waiting line with the spinner
-    /// (the catch-up's progress, the one line that says the list is catching up), its sentence whole on as many lines
-    /// as it needs, with no status line of the pane's own under it and no list text under it. The account's recovery
-    /// reminder line may stand beside it, as A62 keeps optional reminders in the sidebar.
-    static func catchUpProblems(in sidecar: RenderSidecar) -> [String] {
-        var problems: [String] = []
-        let lines = footerLines(in: sidecar).filter { $0.text != BannerCopy.recoverySidebar }
-        if lines.count != 1 || lines.first?.spinner != true {
-            problems.append("the footer draws \(lines), not one waiting line")
-        }
-        for line in lines where line.cut {
-            problems.append("the line \(line) is cut at \(line.frame)")
-        }
-        let stray = strayPaneText(in: sidecar)
-        if !stray.isEmpty {
-            problems.append("the list pane draws \(stray) outside its rows and footer lines")
-        }
-        problems += listTextUnderFooter(in: sidecar)
-        return problems
     }
 }

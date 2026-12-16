@@ -215,22 +215,3 @@ private enum CoverageProbe: StoreQuery, SyncStatement {
         "SELECT m.member_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     }
 }
-
-/// One member's `room_member.membership` code, by room and user ID.
-private enum MemberRowProbe: StoreQuery, SyncStatement {
-    /// One member.
-    case membership
-
-    /// The room and user IDs.
-    typealias Bindings = FabricStore.Parameters<String, String>
-    /// The code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
-        """
-        SELECT m.membership FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid JOIN user_ref AS u ON u.user_nid = m.user_nid
-        WHERE r.room_id = ?1 AND u.user_id = ?2
-        """
-    }
-}

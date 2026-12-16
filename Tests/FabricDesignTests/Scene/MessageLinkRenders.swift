@@ -51,26 +51,6 @@ struct MessageLinkRenders {
         }
     }
 
-    /// The link metadata with a thumbnail or a panorama for the same preview.
-    private static func previewBody(width: Int) -> Data {
-        Data(
-            #"{"og:title":"Fabric window sketch","og:site_name":"Example","og:image":"mxc://example.org/sketch","og:image:width":\#(width),"og:image:height":80}"#.utf8)
-    }
-
-    /// Three visible bands let a narrow capture show the image's actual crop.
-    private static func previewSketch(width: Int) -> CGImage? {
-        let height = 80
-        guard let context = ViewTreeIsland.bitmapContext(width: width, height: height) else {
-            return nil
-        }
-        let third = CGFloat(width) / 3
-        for (index, colour) in [NSColor.systemBlue, .systemYellow, .systemTeal].enumerated() {
-            context.setFillColor(colour.cgColor)
-            context.fill(CGRect(x: CGFloat(index) * third, y: 0, width: third, height: CGFloat(height)))
-        }
-        return context.makeImage()
-    }
-
     /// The link's address.
     static let address = "https://matrix.to/#/!big:example.org/$first:example.org"
 
