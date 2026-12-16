@@ -28,17 +28,10 @@ class Row:
 
 
 class TryTests(unittest.TestCase):
-    def test_a_try_that_sees_the_sticker_answers_true(self) -> None:
-        self.assertTrue(b17.shows_within(Row(), "the sticker", lambda: True, 5))  # type: ignore[arg-type]
-
-    def test_a_try_that_does_not_answers_none_so_the_outer_wait_tries_again(self) -> None:
-        self.assertIsNone(b17.shows_within(Row(), "the sticker", lambda: False, 5))  # type: ignore[arg-type]
-
-    def test_the_outer_wait_reaches_a_sticker_that_shows_at_the_second_try(self) -> None:
-        tries = iter([False, True])
-        outer = [b17.shows_within(Row(), "the sticker", lambda: next(tries), 5) for _ in range(2)]  # type: ignore[arg-type]
-        self.assertEqual(outer, [None, True])
-
+    def test_a_timed_out_try_allows_a_second_try_to_succeed(self) -> None:
+        row = Row()
+        self.assertIsNone(b17.shows_within(row, "the sticker", lambda: False, 5))  # type: ignore[arg-type]
+        self.assertTrue(b17.shows_within(row, "the sticker", lambda: True, 5))  # type: ignore[arg-type]
 
 
 class LeakCallTests(unittest.TestCase):

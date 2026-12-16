@@ -80,6 +80,17 @@ class Exchange:
     def is_sync(self) -> bool:
         return self.path.endswith("/sync")
 
+    def names_changed_lists(self, status: int, payload: bytes) -> bool:
+        """Only a successful sync naming users in device_lists.changed requires a later key query."""
+        if status != 200 or not self.is_sync:
+            return False
+        try:
+            answer = json.loads(payload)
+        except ValueError:
+            return False
+        lists = answer.get("device_lists") if isinstance(answer, dict) else None
+        return bool(isinstance(lists, dict) and lists.get("changed"))
+
 
 class Hold:
     def __init__(self, pattern: str, stage: str):
@@ -139,14 +150,10 @@ class HoldingProxy:
         with self.lock:
             return [e for e in self.exchanges if e.arrived >= start and (end is None or e.arrived <= end)]
 
-    def in_flight(self) -> List[Exchange]:
+    def idle(self, owned_since: float) -> bool:
+        """Check one snapshot of the exchanges, including replies that just arrived."""
         with self.lock:
-            return [e for e in self.exchanges if e.answered is None]
-
-    def lists_changed_at(self) -> Optional[float]:
-        """When the last sync answer whose device_lists.changed named anyone was answered; None before any."""
-        with self.lock:
-            return max((e.answered for e in self.exchanges if e.lists_changed and e.answered is not None), default=None)
+            return idle_window_opens(self.exchanges, owned_since, time.monotonic())
 
     def stop(self) -> None:
         with self.lock:
@@ -185,7 +192,7 @@ class HoldingProxy:
             for needle, seen in self.needles.items():
                 if seen is None and needle in payload:
                     self.needles[needle] = time.monotonic()
-        exchange.lists_changed = exchange.is_sync and status == 200 and names_changed_lists(payload)
+        exchange.lists_changed = exchange.names_changed_lists(status, payload)
         try:
             handler.send_response(status, reason)
             for key, value in answer_headers:
@@ -198,8 +205,9 @@ class HoldingProxy:
             handler.wfile.flush()
         except OSError:
             handler.close_connection = True
-        exchange.status = status
-        exchange.answered = time.monotonic()
+        with self.lock:
+            exchange.status = status
+            exchange.answered = time.monotonic()
 
     @staticmethod
     def read_body(handler: BaseHTTPRequestHandler) -> Optional[bytes]:
@@ -217,16 +225,6 @@ class HoldingProxy:
                 handler.rfile.readline()
             return b"".join(parts)
         return None
-
-
-def names_changed_lists(payload: bytes) -> bool:
-    """Whether a sync answer's body names anyone in device_lists.changed (an unreadable body names no one)."""
-    try:
-        answer = json.loads(payload)
-    except ValueError:
-        return False
-    lists = answer.get("device_lists") if isinstance(answer, dict) else None
-    return bool(isinstance(lists, dict) and lists.get("changed"))
 
 
 def proxy_for(t: Row, server: Any) -> HoldingProxy:
@@ -478,44 +476,41 @@ def summarise_top(rows: List[List[str]]) -> str:
             f"{len(rows)} samples, power mean {sum(power) / len(power):.2f}, threads {rows[-1][-1]}")
 
 
-def idle_window_opens(in_flight: List[Exchange], recent: List[Exchange], owned_since: float, now: float,
-                      lists_changed_at: Optional[float] = None) -> bool:
-    """Whether an idle window may start at `now` for an owner first seen holding the account at `owned_since`, with the
-    exchanges the proxy has `in_flight` and those that arrived in the last `QUIET_SECONDS` (`recent`).
-
-    It opens only once the owner's take-over is behind it: `QUIET_SECONDS` since the owner took the account (the reads a
-    take-over makes once, the server's facts and the backup version, and its catch-up, are not idle traffic, ES-B12);
-    nothing but long polls in the last `QUIET_SECONDS`; a long poll the owner sent open; and no long poll sent before
-    the owner took the account still open. A quit app's last long poll stays open at this proxy until the server
-    answers it at its timeout, after the app and its connection are gone: counted, it made the window start at the
-    very moment of a take-over, before the new owner had sent anything (develop e6cc887e9's table: the agent's
-    take-over reads, its CPU and a second open poll all fell inside the window). And `LIST_REST_SECONDS` since the last
-    sync answer that named anyone in device_lists.changed (`lists_changed_at`): the key query that answer owes goes out
-    with the first sync batch past the 60 s the app rests a list it read, so a window opened sooner counted it as idle
-    traffic (I5 on 2026-11-29, the frame helper's probe 1129-070913-5252: the query 62 s after the answer)."""
+def idle_window_opens(exchanges: List[Exchange], owned_since: float, now: float) -> bool:
+    """Wait out the takeover traffic and require an open poll from the current owner only.
+    A quit app's last poll can stay open until its server timeout. A device-list change can
+    trigger a key query on the first sync after the 60-second rest, so allow that work to finish.
+    """
     if now - owned_since < QUIET_SECONDS:
         return False
-    if lists_changed_at is not None and now - lists_changed_at < LIST_REST_SECONDS:
-        return False
-    if any(not exchange.is_sync for exchange in recent):
-        return False
-    polls = [exchange for exchange in in_flight if exchange.is_sync]
-    owners = [poll for poll in polls if poll.arrived >= owned_since]
-    earlier = [poll for poll in polls if poll.arrived < owned_since]
-    return bool(owners) and not earlier
+    own_poll = False
+    for exchange in exchanges:
+        if exchange.arrived > now:
+            continue
+        if not exchange.is_sync:
+            if exchange.arrived >= now - QUIET_SECONDS:
+                return False
+        elif exchange.answered is None or exchange.answered > now:
+            if exchange.arrived < owned_since:
+                return False
+            own_poll = True
+        elif exchange.lists_changed and now - exchange.answered < LIST_REST_SECONDS:
+            return False
+    return own_poll
 
 
 def settle(t: Row, proxy: HoldingProxy, owner: int, who: str) -> None:
     """Waits until `owner` holds the account store and the idle window may start (`idle_window_opens`)."""
-    seen: Dict[str, float] = {}
+    owned_since: Optional[float] = None
 
     def quiet() -> bool:
+        nonlocal owned_since
         if owner not in t.store_writers():
-            seen.clear()
+            owned_since = None
             return False
-        now = time.monotonic()
-        since = seen.setdefault("owned", now)
-        return idle_window_opens(proxy.in_flight(), proxy.since(now - QUIET_SECONDS), since, now, proxy.lists_changed_at())
+        if owned_since is None:
+            owned_since = time.monotonic()
+        return proxy.idle(owned_since)
 
     t.wait(f"{who} to own the account and go idle ({QUIET_SECONDS:g} s after taking it, only its own long poll open, "
            f"no other request for {QUIET_SECONDS:g} s, {LIST_REST_SECONDS:g} s after a sync answer that changed a "
