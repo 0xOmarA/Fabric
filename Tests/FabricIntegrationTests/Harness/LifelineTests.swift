@@ -139,7 +139,7 @@ import Testing
         try FileManager.default.createDirectory(at: database, withIntermediateDirectories: true)
         let environment = StandInServer.environment(executable: standIn)
         let pool = HarnessPool(environment: environment)
-        let variant = InstanceVariant(suite: "cancelled-start", database: .prebuilt(database))
+        let variant = InstanceVariant(suite: "cancelled-start", configuration: .init(database: .prebuilt(database)))
         let gate = StartGate(stoppingAt: stop)
         let observer = gate.observer
         let start = Task {

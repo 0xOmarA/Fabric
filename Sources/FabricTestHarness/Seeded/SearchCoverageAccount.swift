@@ -33,8 +33,8 @@ package struct SearchCoverageAccount: Sendable {
         let bytes = try SeedCache.manifest(in: cache, name: "search-coverage")
         let database = cache.appending(path: "db", directoryHint: .isDirectory)
         return SearchCoverageAccount(
-            variant: InstanceVariant(suite: suite, database: .prebuilt(database)), manifest: try LargeAccountManifest.read(bytes),
-            rooms: try SeededRoomHistory.read(bytes))
+            variant: InstanceVariant(suite: suite, configuration: .init(database: .prebuilt(database))),
+            manifest: try LargeAccountManifest.read(bytes), rooms: try SeededRoomHistory.read(bytes))
     }
 }
 

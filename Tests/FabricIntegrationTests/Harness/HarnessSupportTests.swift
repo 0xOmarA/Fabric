@@ -92,11 +92,11 @@ import Testing
     /// Base configuration carries the keys that keep instances fast, and a variant adds only its own keys.
     @Test func configurationRendersBaseKeysAndVariantKeys() throws {
         // Arrange
-        let variant = InstanceVariant(
+        let settings = ServerConfiguration(
             tokens: .shortLived(access: .seconds(5), refresh: .seconds(60), grace: .seconds(0), expiredRefresh: .hardLogout),
             media: .uploadLimit(bytes: 10 * 1024 * 1024), bundling: .editsAndReferences, guests: .allowed)
         let directory = try TestScratch.newFolder(named: "instance")
-        let configuration = TuwunelConfiguration(configuration: variant.configuration, directory: directory, port: nil, registrationToken: "secret")
+        let configuration = TuwunelConfiguration(configuration: settings, directory: directory, port: nil, registrationToken: "secret")
 
         // Act
         let text = try configuration.rendered()
@@ -121,10 +121,10 @@ import Testing
     /// Native OAuth must know its URL, so it is refused without a reserved port and written with one.
     @Test func nativeOAuthNeedsAReservedPortAndWritesItsWellKnownTable() throws {
         // Arrange
-        let variant = InstanceVariant(listening: .reserved, oauth: .native)
+        let settings = ServerConfiguration(listening: .reserved, oauth: .native)
         let directory = try TestScratch.newFolder(named: "instance")
-        let withoutPort = TuwunelConfiguration(configuration: variant.configuration, directory: directory, port: nil, registrationToken: "t")
-        let withPort = TuwunelConfiguration(configuration: variant.configuration, directory: directory, port: 40123, registrationToken: "t")
+        let withoutPort = TuwunelConfiguration(configuration: settings, directory: directory, port: nil, registrationToken: "t")
+        let withPort = TuwunelConfiguration(configuration: settings, directory: directory, port: 40123, registrationToken: "t")
 
         // Act
         let refusal = #expect(throws: HarnessFailure.self) { try withoutPort.rendered() }
@@ -144,11 +144,11 @@ import Testing
         // Arrange
         let issuer = try #require(URL(string: "http://127.0.0.1:40200"))
         let callback = try #require(URL(string: "http://127.0.0.1:40300/_fabric/sso/callback"))
-        let variant = InstanceVariant(sso: .upstream(issuer: issuer))
+        let settings = ServerConfiguration(sso: .upstream(issuer: issuer))
         let directory = try TestScratch.newFolder(named: "instance")
-        let unregistered = TuwunelConfiguration(configuration: variant.configuration, directory: directory, port: nil, registrationToken: "t")
+        let unregistered = TuwunelConfiguration(configuration: settings, directory: directory, port: nil, registrationToken: "t")
         let registered = TuwunelConfiguration(
-            configuration: variant.configuration, directory: directory, port: nil, registrationToken: "t",
+            configuration: settings, directory: directory, port: nil, registrationToken: "t",
             identityProvider: IdentityProviderSettings(issuer: issuer, clientID: "client-1", callback: callback))
 
         // Act

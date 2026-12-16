@@ -207,7 +207,7 @@ struct ProcessRigTests {
     /// followed their write), a later poll's: one the agent asked after the send returned asks from a token before the
     /// message, so tuwunel answers it with the message at once (`longPolls(of:from:in:carrying:)`).
     @Test func ownedServerRigBringsAMessageSentAtItsServerIntoTheAgentsStoreOnce() async throws {
-        try await OwnedServerProcessRig.with(variant: InstanceVariant(suite: "system", media: .createRateLimited)) { rig in
+        try await OwnedServerProcessRig.with(variant: InstanceVariant(suite: "system", configuration: .init(media: .createRateLimited))) { rig in
             // Arrange
             let bob = try await rig.instance.registerUser(prefix: "bob")
             let alice = try await rig.instance.registerUser(prefix: "alice")

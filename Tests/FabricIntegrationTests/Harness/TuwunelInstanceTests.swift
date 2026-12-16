@@ -73,7 +73,7 @@ struct TuwunelInstanceTests {
     /// A variant that must know its URL before it starts binds a port the harness reserved.
     @Test func reservedPortInstanceAnswersOnTheReservedPort() async throws {
         try await TuwunelInstance.withInstance(
-            InstanceVariant(suite: "reserved", listening: .reserved), using: await Self.ownSlot()
+            InstanceVariant(suite: "reserved", configuration: .init(listening: .reserved)), using: await Self.ownSlot()
         ) { instance in
             // Arrange
             let port = instance.baseURL.port

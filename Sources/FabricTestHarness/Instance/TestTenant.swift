@@ -33,18 +33,17 @@ package actor TestTenant {
     /// The proxy hosts this tenant opened listeners on, each told the token of every user the tenant registers.
     private var proxyHosts: [ProxyHost] = []
 
-    /// A tenant on `server`.
-    init(server: FarmServer, naming: TenantNaming, retry: SetupRetry = .standard) {
+    /// The address for this tenant, including a test's proxy when requested.
+    package nonisolated let serverURL: URL
+
+    /// A tenant on `server`. Only this tenant sends requests through `proxy`.
+    init(server: FarmServer, naming: TenantNaming, retry: SetupRetry = .standard, proxy: URL? = nil) {
         self.server = server
         self.naming = naming
         self.retry = retry
         configuration = server.configuration
-        http = HarnessHTTP(baseURL: server.serverURL)
-    }
-
-    /// The server's own address, `http://127.0.0.1:<port>`; a proxy listener of this test forwards to it.
-    package nonisolated var serverURL: URL {
-        server.serverURL
+        serverURL = proxy ?? server.serverURL
+        http = HarnessHTTP(baseURL: serverURL)
     }
 
     /// The server name of the configuration.

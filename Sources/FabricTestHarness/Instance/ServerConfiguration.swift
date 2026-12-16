@@ -1,7 +1,6 @@
 package import Foundation
 
-/// What a tuwunel server is configured to be: every field of `InstanceVariant` except the run folder it is collected
-/// in (ES 1.13.1).
+/// Settings for a tuwunel server, shared or exclusive (ES 1.13.1).
 ///
 /// The configuration is the key of a shared server: `ServerFarm` starts one server per distinct configuration per
 /// test process, so two tests that ask for equal configurations share a server and two that differ in any field get

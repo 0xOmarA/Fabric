@@ -106,7 +106,7 @@ enum FarmRegistrar: Sendable {
     case sharedSecret(String)
 }
 
-/// One running shared server and what its tenants need of it.
+/// One running server and what its tenants need of it.
 struct FarmServer: Sendable {
     /// The implementation.
     let homeserver: HomeserverKind
@@ -128,9 +128,30 @@ struct FarmServer: Sendable {
 
     /// Starts a server of `configuration` from its template in a numbered `farm` folder of the run.
     static func start(_ configuration: ServerConfiguration, environment: HarnessEnvironment) async throws(HarnessFailure) -> FarmServer {
-        let directory = try await HarnessPool.shared.allocateDirectory(suite: "farm")
-        let template = try await TemplateStore.shared.template(for: configuration, environment: environment)
-        try TemplateBuilder.clone(template.database, to: directory.appending(path: "db", directoryHint: .isDirectory))
+        let variant = InstanceVariant(suite: "farm", configuration: configuration)
+        let directory = try await HarnessPool.shared.allocateDirectory(suite: variant.suite)
+        return try await launch(variant, in: directory, environment: environment, phases: .unobserved)
+    }
+
+    /// Start the server in its allocated folder. If the launch fails or is cancelled, close the process and
+    /// the optional SSO broker before returning control to the owner of the folder and any pool slot.
+    static func launch(
+        _ variant: InstanceVariant, in directory: URL, environment: HarnessEnvironment, phases: StartPhaseObserver
+    ) async throws(HarnessFailure) -> FarmServer {
+        let configuration = variant.configuration
+        let database: URL
+        let operatorAccount: OperatorPresence
+        switch configuration.database {
+        case .prebuilt(let folder):
+            database = folder
+            operatorAccount = .unknown
+        case .freshTemplate:
+            let template = try await TemplateStore.shared.template(for: configuration, environment: environment)
+            database = template.database
+            operatorAccount = .registered(template.operatorAccount)
+        }
+        try TemplateBuilder.clone(database, to: directory.appending(path: "db", directoryHint: .isDirectory))
+        try await phases.report(.cloned, starting: variant.suite)
         let token = UUID().uuidString.lowercased()
         let broker: SSOBroker? =
             switch configuration.sso {
@@ -140,8 +161,10 @@ struct FarmServer: Sendable {
             }
         do throws(HarnessFailure) {
             let running = try await TuwunelLauncher(environment: environment).start(
-                configuration: configuration, directory: directory, registrationToken: token, identityProvider: broker?.settings)
+                configuration: configuration, directory: directory, registrationToken: token, identityProvider: broker?.settings,
+                phases: phases)
             do throws(HarnessFailure) {
+                try await phases.report(.answered(running.process), starting: variant.suite)
                 try await broker?.connect(to: running.baseURL)
             } catch {
                 await TuwunelLauncher.terminate(running.process)
@@ -149,7 +172,7 @@ struct FarmServer: Sendable {
             }
             return FarmServer(
                 homeserver: .tuwunel, registrar: .registrationToken, configuration: configuration, process: running.process,
-                serverURL: running.baseURL, registrationToken: token, operatorAccount: .registered(template.operatorAccount), broker: broker)
+                serverURL: running.baseURL, registrationToken: token, operatorAccount: operatorAccount, broker: broker)
         } catch {
             await broker?.stop()
             throw error

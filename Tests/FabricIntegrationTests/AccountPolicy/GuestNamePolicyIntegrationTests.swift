@@ -17,7 +17,7 @@ struct GuestNamePolicyIntegrationTests {
     /// A guest named "Ada" on the sheet: the owner sends the queued `edge.profileEdit`, tuwunel's profile then says
     /// "Ada", and no request the guest module does not list (no `GET /capabilities`) reached the proxy.
     @Test func guestTypedNameIsSetWithoutAskingForCapabilities() async throws {
-        try await GuestScenario.with(InstanceVariant(suite: "guests", guests: .allowed)) { scenario in
+        try await GuestScenario.with(InstanceVariant(suite: "guests", configuration: .init(guests: .allowed))) { scenario in
             // Arrange
             let runtime = try scenario.processRuntime()
             let running = Task { await runtime.run() }

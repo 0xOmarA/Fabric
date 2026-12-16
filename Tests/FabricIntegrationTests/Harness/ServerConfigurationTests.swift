@@ -52,9 +52,10 @@ import Testing
     /// hashed configurations, and a variant that differs in a field does not.
     @Test func variantsDifferingOnlyInTheirSuiteShareOneConfiguration() {
         // Arrange
-        let first = InstanceVariant(suite: "first", guests: .allowed)
-        let second = InstanceVariant(suite: "second", guests: .allowed)
-        let other = InstanceVariant(suite: "first", guests: .allowedWithOperator)
+        let settings = ServerConfiguration(guests: .allowed)
+        let first = InstanceVariant(suite: "first", configuration: settings)
+        let second = InstanceVariant(suite: "second", configuration: settings)
+        let other = InstanceVariant(suite: "first", configuration: .init(guests: .allowedWithOperator))
 
         // Act
         let keys: Set<ServerConfiguration> = [first.configuration, second.configuration, other.configuration]

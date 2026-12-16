@@ -113,7 +113,7 @@ struct InstanceVariantTests {
     /// anything else: the start reports no step to its observer and the pool lends no slot.
     @Test func uploadLimitBelowTenMebibytesIsRefusedBeforeStart() async {
         // Arrange
-        let variant = InstanceVariant(suite: "variants", media: .uploadLimit(bytes: 64 * 1024))
+        let variant = InstanceVariant(suite: "variants", configuration: .init(media: .uploadLimit(bytes: 64 * 1024)))
         let pool = HarnessPool(environment: .current)
         let steps = StepLog()
 
@@ -132,10 +132,11 @@ struct InstanceVariantTests {
     /// The template key distinguishes the two things a fresh database depends on.
     @Test func templateKeyDependsOnServerNameAndAdminRoomOnly() {
         // Arrange
-        let plain = InstanceVariant()
-        let sameDatabase = InstanceVariant(listening: .reserved, tokens: .shortLived(access: .seconds(5), refresh: .seconds(5), grace: .seconds(1), expiredRefresh: .hardLogout))
-        let otherServer = InstanceVariant(serverName: "other.test:8448")
-        let noAdmin = InstanceVariant(adminRoom: .absent)
+        let plain = ServerConfiguration()
+        let sameDatabase = ServerConfiguration(
+            listening: .reserved, tokens: .shortLived(access: .seconds(5), refresh: .seconds(5), grace: .seconds(1), expiredRefresh: .hardLogout))
+        let otherServer = ServerConfiguration(serverName: "other.test:8448")
+        let noAdmin = ServerConfiguration(adminRoom: .absent)
 
         // Act
         let keys = [plain, sameDatabase, otherServer, noAdmin].map(\.templateKey)

@@ -43,7 +43,7 @@ package struct LargeAccount: Sendable {
             named: "rows-i-account", script: script, namedAlsoBy: acceptanceRowsFill(environment), environment: environment)
         let manifest = try LargeAccountManifest.read(try SeedCache.manifest(in: cache, name: "rows-i-account"))
         let database = cache.appending(path: "db", directoryHint: .isDirectory)
-        return LargeAccount(variant: InstanceVariant(suite: suite, database: .prebuilt(database)), manifest: manifest)
+        return LargeAccount(variant: InstanceVariant(suite: suite, configuration: .init(database: .prebuilt(database))), manifest: manifest)
     }
 
     /// The files that make the acceptance rows' account: `fill`'s module and the `matrix` client it registers and sends
@@ -61,7 +61,7 @@ package struct LargeAccount: Sendable {
         let cache = try await SeedCache.folder(named: "large-account", script: script, arguments: arguments, environment: environment)
         let manifest = try LargeAccountManifest.read(try SeedCache.manifest(in: cache, name: "large-account"))
         let database = cache.appending(path: "db", directoryHint: .isDirectory)
-        return LargeAccount(variant: InstanceVariant(suite: suite, database: .prebuilt(database)), manifest: manifest)
+        return LargeAccount(variant: InstanceVariant(suite: suite, configuration: .init(database: .prebuilt(database))), manifest: manifest)
     }
 }
 

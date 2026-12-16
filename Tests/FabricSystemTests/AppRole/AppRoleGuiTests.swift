@@ -24,7 +24,7 @@ struct AppRoleGuiTests {
         // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
         defer { AppBundleRig.unregister(bundle) }
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "es-s1", listening: .reserved, oauth: .native))
+        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "es-s1", configuration: .init(listening: .reserved, oauth: .native)))
         let owner = try await instance.registerUser(prefix: "owner")
         let root = try TestScratch.newFolder(named: "app-root")
         let run = "w121-signin-\(UUID().uuidString.prefix(8).lowercased())"

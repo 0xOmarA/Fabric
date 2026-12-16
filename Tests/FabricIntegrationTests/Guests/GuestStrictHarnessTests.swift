@@ -15,7 +15,7 @@ struct GuestStrictHarnessTests {
     /// alone (no prose restriction) would forward the `avatar_url` and `m.tz` writes, and one that ignores the markers
     /// would forward the delete on v1.15.
     @Test func guestStrictRefusesWhatTheModuleForbids() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "guests", guests: .allowed)) { instance in
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "guests", configuration: .init(guests: .allowed))) { instance in
             try await withProxy(for: instance) { proxy in
                 // Arrange
                 let entries = try await proxy.enableGuestStrict()

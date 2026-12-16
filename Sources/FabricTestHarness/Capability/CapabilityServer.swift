@@ -54,7 +54,7 @@ package final class CapabilityServer: Sendable {
 
     /// The only tenant of `instance`, a tuwunel of the test's own (a seeded large account), named after `test` in `file`.
     package static func open(test: String, file: String, on instance: TuwunelInstance) -> CapabilityServer {
-        CapabilityServer(tenant: TestTenant(server: instance.farmServer(), naming: TenantNaming(test: "\(file)/\(test)", ordinal: 0)))
+        CapabilityServer(tenant: TestTenant(server: instance.server, naming: TenantNaming(test: "\(file)/\(test)", ordinal: 0)))
     }
 
     /// The server's parts.

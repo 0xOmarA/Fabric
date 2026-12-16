@@ -24,7 +24,7 @@ struct RelationsInteropScenario {
         let service = AppserviceRegistration(
             id: "massager", url: url, protocols: [], senderLocalpart: "massager", asToken: serviceToken,
             users: .shared(regex: #"@.*:fabric\.test"#))
-        return InstanceVariant(suite: "relations", bundling: .editsAndReferences, appservice: .registered(service))
+        return InstanceVariant(suite: "relations", configuration: .init(bundling: .editsAndReferences, appservice: .registered(service)))
     }
 
     /// The server, with edits and references bundled.
