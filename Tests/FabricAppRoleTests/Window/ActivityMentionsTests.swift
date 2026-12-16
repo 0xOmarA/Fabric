@@ -47,10 +47,10 @@ struct ActivityMentionsTests {
         await open.scene.settle { inbox.adjacentActivity(.next, unreadOnly: false) == "$older:fabric.test" }
         feed.layoutSubtreeIfNeeded()
         let table = try #require(feed.keyboardTarget as? NSTableView)
-        let row = table.numberOfRows > 0 ? table.view(atColumn: 0, row: 0, makeIfNecessary: true) : nil
-        let label = row?.accessibilityLabel()
+        let row = try #require(table.view(atColumn: 0, row: try checkedRow(0, of: table.numberOfRows, "older mentions"), makeIfNecessary: true))
+        let label = row.accessibilityLabel()
         let requests = wire.requests(.get, path)
-        let pressed = row?.accessibilityPerformPress()
+        let pressed = row.accessibilityPerformPress()
         await open.scene.settle { wire.count(.get, rootPath) == 1 }
         let pending = open.window.inspector.content == .thread(open.rooms[0], root: root)
         wire.answerOnce(.get, rootPath, status: 200, body: #"""
@@ -65,7 +65,7 @@ struct ActivityMentionsTests {
         #expect(automatic == 0)
         #expect(requests.map { $0.query("only") } == ["highlight", "highlight"])
         #expect(label?.contains("Prints are ready") == true)
-        #expect(pressed == true)
+        #expect(pressed)
         #expect(pending)
         #expect(opened == root)
     }
