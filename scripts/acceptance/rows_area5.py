@@ -89,7 +89,7 @@ def a18(t: Row) -> None:
     app = t.launch(agent=False)
     device, _ = a5.signed_in_account(t, app, Via(link.url), alice)
     t.check(device in [d["device_id"] for d in alice.devices()], f"Synapse lists the app's device {device}")
-    a5.open_account_information(t, app, alice, "Sign Out…")
+    steps.open_account_information(t, app, alice.user_id, "Sign Out…")
     link.cut()
     cut_at = time.monotonic()
     a5.press_text(t, app, "Sign Out…")

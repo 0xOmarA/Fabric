@@ -203,33 +203,8 @@ def pressable(app: kit.App, text: str) -> Optional[Dict]:
 
 
 def remove_account(t: Row, app: kit.App, user: matrix.User) -> None:
-    """Signs `user` out through Settings: Fabric > Settings…, `user`'s pane, Sign Out…, then the question's Sign Out.
-
-    The Settings sidebar's rows carry no accessible name (accounts-rooms.md, defect 1), so they are selected in order
-    until the pane's heading shows `user`'s Matrix ID; on another account's pane its Account information tab is pressed."""
-    app.menu(f"{kit.plist_value(t.bundle, 'CFBundleName')}/Settings…")
-    tried: List[str] = []
-
-    def ready() -> bool:
-        tree = app.tree()
-        heading = any(n["role"] == "AXStaticText" and n.get("value") == user.user_id for n in tree)
-        if heading and pressable(app, "Sign Out…"):
-            return True
-        tab = next((n for n in tree if n.get("description") == "Account information" and "AXPress" in n["actions"]), None)
-        if heading and tab:
-            app.ax("press", f"path={tab['path']}", check=False)
-            return False
-        lists = {n["path"] for n in tree if n.get("description") == "Settings sections"}
-        rows = [n["path"] for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] in lists]
-        untried = [p for p in rows if p not in tried]
-        if untried:
-            tried.append(untried[0])
-            app.ax("select", f"path={untried[0]}", check=False)
-        return False
-
-    t.wait(f"Settings to show {user.user_id}'s pane with Sign Out…", ready, 60, interval=1.0)
+    steps.open_account_information(t, app, user.user_id, "Sign Out…")
     act(t, app, "press", f"path={pressable(app, 'Sign Out…')['path']}")
     confirm = t.wait("the sign-out question's Sign Out", lambda: pressable(app, "Sign Out"), 20)
     act(t, app, "press", f"path={confirm['path']}")
-    t.note(f"signed {user.user_id} out from Settings (sidebar row {tried[-1] if tried else 'shown'}) > Sign Out… > "
-           f"Sign Out")
+    t.note(f"signed {user.user_id} out from Settings > Sign Out… > Sign Out")

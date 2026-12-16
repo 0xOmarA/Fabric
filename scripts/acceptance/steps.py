@@ -385,6 +385,24 @@ def select_settings_row(t: kit.Row, app: kit.App, name: str, timeout: float = 20
     app.select(f"path={path}")
 
 
+def open_account_information(t: kit.Row, app: kit.App, user_id: str, control: str, *, guest: bool = False) -> None:
+    """Select the account by name. Check its Matrix ID and the action together before the caller proceeds."""
+    app.menu(f"{kit.plist_value(t.bundle, 'CFBundleName')}/Settings…")
+    select_settings_row(t, app, "Guest account" if guest else user_id)
+
+    def ready() -> bool:
+        tree = app.tree()
+        button = kit.find_named(tree, "AXButton", control)
+        if button and button.get("enabled") and "AXPress" in button.get("actions", []):
+            return any(n["role"] == "AXStaticText" and n.get("value") == user_id for n in tree)
+        tab = kit.find_named(tree, "AXButton", "Account information")
+        if tab and "AXPress" in tab.get("actions", []):
+            app.ax("press", "role=AXButton;exact=Account information", check=False)
+        return False
+
+    t.wait(f"{user_id}'s Account information with “{control}”", ready, 60)
+
+
 # MARK: Absence
 
 

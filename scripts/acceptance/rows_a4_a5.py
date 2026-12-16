@@ -73,44 +73,6 @@ def shows(app: kit.App, text: str) -> bool:
 # MARK: Settings > Account information
 
 
-def open_account_information(t: Row, app: kit.App, user: matrix.User, wait_for: str) -> None:
-    """Fabric > Settings…, then `user`'s Account information (its sidebar row and tab when the window opened elsewhere);
-    waits until the control `wait_for` can be pressed."""
-    name = kit.plist_value(t.bundle, "CFBundleName")
-    app.menu(f"{name}/Settings…")
-
-    tried: List[str] = []
-
-    def showing() -> bool:
-        """Whether Settings shows `user`'s pane (its heading's user ID line) with `wait_for` pressable."""
-        return bool(pressable(app, wait_for)) and any(n["role"] == "AXStaticText" and n.get("value") == user.user_id
-                                                      for n in app.tree())
-
-    def ready() -> bool:
-        if showing():
-            return True
-        tree = app.tree()
-        tab = next((n for n in tree if n.get("description") == "Account information" and "AXPress" in n["actions"]), None)
-        if tab and any(n["role"] == "AXStaticText" and n.get("value") == user.user_id for n in tree):
-            app.ax("press", f"path={tab['path']}", check=False)
-            return False
-        # The sidebar's rows carry no accessible name (accounts-rooms.md, defect 1), so they are selected in order (the
-        # accounts come first) until one shows the account. Only rows are selected: the main window's account tile also
-        # carries the user ID, and pressing it opens a menu that holds the app until it closes.
-        rows = [n["path"] for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] in
-                {m["path"] for m in tree if m.get("description") == "Settings sections"}]
-        untried = [p for p in rows if p not in tried]
-        if untried:
-            tried.append(untried[0])
-            app.ax("select", f"path={untried[0]}", check=False)
-        return False
-
-    t.wait(f"Settings to show {user.user_id}'s Account information with “{wait_for}”", ready, 60, interval=1.0)
-    if tried:
-        t.note(f"Settings' sidebar rows have no accessible name; selected row {tried[-1]} by position to reach "
-               f"{user.user_id}'s Account information")
-
-
 def sheet_words(app: kit.App, button: str) -> str:
     """The static texts of the sheet or dialog that holds the control `button`, for the evidence."""
     tree = app.tree()
@@ -301,7 +263,7 @@ def a5(t: Row) -> None:
 
     # Sign Out… ends this Mac's session only and removes its copy.
     device, account = signed_in_account(t, app, server, alice)
-    open_account_information(t, app, alice, "Sign Out…")
+    steps.open_account_information(t, app, alice.user_id, "Sign Out…")
     press_text(t, app, "Sign Out…")
     confirm(t, app, "Sign Out")
     t.wait(f"the server to drop the app's device {device}",
@@ -315,7 +277,7 @@ def a5(t: Row) -> None:
     app.wait_for("the sign-in page after signing out", 60, label="Sign in to Matrix")
     device, account = signed_in_account(t, app, server, alice)
     others = [d["device_id"] for d in alice.devices()]
-    open_account_information(t, app, alice, "Sign Out of All Devices…")
+    steps.open_account_information(t, app, alice.user_id, "Sign Out of All Devices…")
     press_text(t, app, "Sign Out of All Devices…")
     confirm(t, app, "Sign Out of All Devices")
     asked = answer_password_stage(t, app, alice.password, timeout=15)
@@ -366,7 +328,7 @@ def a5(t: Row) -> None:
             f"device was made ({', '.join(devices)}), and the store is the same file")
 
     # Deactivate Account… ends the account on the server.
-    open_account_information(t, app, bob, "Deactivate Account…")
+    steps.open_account_information(t, app, bob.user_id, "Deactivate Account…")
     press_text(t, app, "Deactivate Account…")
     confirm(t, app, "Deactivate")
     asked = answer_password_stage(t, app, bob.password)

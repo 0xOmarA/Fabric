@@ -174,34 +174,6 @@ def open_by_address(t: Row, app: kit.App, address: str) -> None:
     app.press("role=AXButton;exact=Open")
 
 
-def open_account_information(t: Row, app: kit.App, anchor: str) -> None:
-    """Fabric › Settings…, then the account's Account information, until the control `anchor` can be pressed. The
-    sidebar's rows carry no name (recorded in accounts-rooms.md), so they are chosen in order until it shows."""
-    name = kit.plist_value(t.bundle, "CFBundleName")
-    app.menu(f"{name}/Settings…")
-    tried: List[str] = []
-
-    def ready() -> bool:
-        tree = app.tree()
-        if pressable(app, anchor, tree):
-            return True
-        tab = next((n for n in tree if (n.get("title") or n.get("description") or "").lower() == "account information"
-                    and "AXPress" in n.get("actions", [])), None)
-        if tab:
-            app.ax("press", f"path={tab['path']}", check=False)
-            if pressable(app, anchor):
-                return True
-        sections = next((n for n in tree if n["role"] == "AXList" and n.get("description") == "Settings sections"), None)
-        rows = [n for n in tree if sections and n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] == sections["path"]
-                and n["path"] not in tried]
-        if rows:
-            tried.append(rows[0]["path"])
-            app.ax("select", f"path={rows[0]['path']}", check=False)
-        return bool(pressable(app, anchor))
-
-    t.wait(f"Settings to show the account's Account information with “{anchor}”", ready, 60, interval=1.5)
-
-
 def sheet_text(app: kit.App, button: str) -> str:
     """The static texts of the sheet holding the control `button`."""
     tree = app.tree()
@@ -350,7 +322,7 @@ def guest_row(t: Row) -> None:
             app.press(f"role=AXButton;exact={button}")
             break
     #    Account information offers nothing a guest cannot use.
-    open_account_information(t, app, "Create Account…")
+    steps.open_account_information(t, app, guest, "Create Account…", guest=True)
     tree = app.tree()
     present = [label for label in GUEST_PRESENT if labelled(app, label, tree)]
     absent = [label for label in GUEST_ABSENT if not labelled(app, label, tree)]
