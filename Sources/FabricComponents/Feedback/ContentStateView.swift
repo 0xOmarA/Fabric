@@ -152,10 +152,8 @@ open class ContentStateView: FlippedProgrammaticView {
     private let details: [NSView]
     /// The offered controls. No space is reserved for an absent action.
     private let controls: [NSButton]
-    /// The host selects a measured semantic placement before installation.
-    package var statePlacement: Placement {
-        didSet { needsLayout = true }
-    }
+    /// Which part of the field this state occupies.
+    package let statePlacement: Placement
     /// Fraction of height to the midpoint of an upper card's stack.
     package var upperShare = ContentStateView.upperAnchor {
         didSet { needsLayout = true }

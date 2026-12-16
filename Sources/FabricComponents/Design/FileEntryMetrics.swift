@@ -35,7 +35,7 @@ nonisolated package enum FileEntryMetrics {
     /// The tab's default body before its host places it.
     static let defaultTabSize = CGSize(width: 720, height: 520)
     /// The Files card's header height: the search field, the pills and the space under them.
-    static let tabHeader: CGFloat = 122
+    package static let tabHeader: CGFloat = 122
     /// The search field's top.
     static let searchTop: CGFloat = 20
     /// The search field's height.

@@ -83,35 +83,31 @@ struct FilesTabSurfaceGalleryTests {
         let loading = SkeletonPlaceholderView(shapes: loadingFrames.enumerated().map { index, frame in
             SkeletonPlaceholderShape(frame: frame, radius: index.isMultiple(of: 3) ? 9 : 4)
         }, fade: .none, label: "Loading", frame: gridFrame) { _ in dark ? .darkGray : .lightGray }
-        grid.isHidden = true
         status.stringValue = ""
         footer.isHidden = true
-        shell.addSubview(loading)
-        shell.stateView = loading
+        shell.showState(loading)
         try Self.record(shell, size: size, appearance: appearance, name: "documents-loading")
         let loadingFrame = loading.frame
 
-        loading.removeFromSuperview()
         pills[1].isChosen = false
         pills[2].isChosen = true
         filter.isHidden = false
         let empty = Self.notice("No Videos", "Videos shared here appear here.", dark: dark)
-        shell.addSubview(empty)
-        shell.stateView = empty
+        shell.showState(empty)
         try Self.record(shell, size: size, appearance: appearance, name: "videos-empty")
         let filterFrame = filter.frame
         let emptyFrame = empty.frame
 
-        empty.removeFromSuperview()
         let retry = FilesTabControls.action(titled: "Try Again")
         retry.sizeToFit()
         let failed = Self.notice("Couldn't Load Files", "Fabric couldn't read this conversation's files.", dark: dark, actions: [retry])
-        shell.addSubview(failed)
-        shell.stateView = failed
+        shell.showState(failed)
         try Self.record(shell, size: size, appearance: appearance, name: "failed")
 
         // Assert
         #expect(gridFrame.minY == 122 && gridFrame.maxY == 368)
+        #expect(!loading.isDescendant(of: shell) && !empty.isDescendant(of: shell))
+        #expect(failed.isDescendant(of: shell) && grid.isHidden)
         #expect(filter.frame == filterFrame && filter.frame.maxX == size.width - FileEntryMetrics.tabInset)
         #expect(search.frame == CGRect(x: 16, y: 20, width: size.width - 32, height: 36))
         #expect(pills.map(\.frame.minY) == [78, 78, 78] && pills[1].frame.minX == pills[0].frame.maxX + 8)

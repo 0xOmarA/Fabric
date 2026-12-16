@@ -13,13 +13,17 @@ package final class FilesTabSurface: TabContentFocusView {
     /// The scroll or collection group is the content at rest.
     private let body: NSView
     /// The current waiting, empty or error component.
-    package weak var stateView: NSView? {
-        didSet { needsLayout = true }
-    }
-    /// Whether `stateView` measures the whole tab rather than the content below the segments: an empty tab's words stand
-    /// where every conversation tab's do (Pins' place, Slack's `states/071`), the segments and filter drawn over it.
-    package var stateCoversTheTab = false {
-        didSet { needsLayout = true }
+    package private(set) var stateView: NSView?
+    /// Empty tabs measure the whole field. Search and filter controls remain in front of them.
+    private var stateCoversTheTab: Bool { (stateView as? ContentStateView)?.statePlacement == .upperCard }
+
+    /// Installs the replacement for the grid and keeps only that view active.
+    package func showState(_ state: NSView?) {
+        stateView?.removeFromSuperview()
+        stateView = state
+        body.isHidden = state != nil
+        if let state { addSubview(state, positioned: stateCoversTheTab ? .below : .above, relativeTo: nil) }
+        needsLayout = true
     }
 
     /// Mounts the controls within the Files tab's measured field.
@@ -83,7 +87,7 @@ package final class FilesTabSurface: TabContentFocusView {
         let footerHeight = status.stringValue.isEmpty && action.isHidden ? 0 : metrics.tabFooter
         body.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top - footerHeight))
         stateView?.frame = stateCoversTheTab ? bounds : body.frame
-        (stateView as? ContentStateView)?.reservedTop = stateCoversTheTab ? top + gap : 0
+        (stateView as? ContentStateView)?.reservedTop = stateCoversTheTab ? top : 0
         action.sizeToFit()
         action.frame.origin = CGPoint(x: max(0, bounds.width - inset - action.frame.width), y: body.frame.maxY + (footerHeight - action.frame.height) / 2)
         status.frame = CGRect(x: inset, y: body.frame.maxY + (footerHeight - labelHeight) / 2,

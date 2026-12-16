@@ -135,7 +135,7 @@ struct PinsTabCompositionTests {
         state?.layoutSubtreeIfNeeded()
         let title = state?.titleLabel?.stringValue
         let body = state?.bodyLabel?.stringValue.replacingOccurrences(of: "\u{00A0}", with: " ")
-        let placement = state?.placement
+        let placement = state?.statePlacement
         let height = state?.bounds.height ?? 0
         let middle = ((state?.titleLabel?.frame.minY ?? 0) + (state?.bodyLabel?.frame.maxY ?? 0)) / 2
         let onTheField = window.pinsTab?.view.isOpaque == true
@@ -146,7 +146,7 @@ struct PinsTabCompositionTests {
         // Assert
         #expect(title == L10n.pinsTabEmpty())
         #expect(body == L10n.pinsTabEmptyMayPin())
-        #expect(placement == .highOnTheField)
+        #expect(placement == .upperCard)
         #expect(abs(middle - (height * 0.225).rounded()) <= 1, "the words' middle at \(middle) of \(height), not where Slack's live Pins puts them")
         #expect(onTheField)
         #expect(count == 0)

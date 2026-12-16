@@ -85,7 +85,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     /// The command is also available from the empty state's central action.
     private var canLoadOlder = false
     /// The state shown in place of the grid (loading, empty, failed), if any.
-    package private(set) var stateView: NSView?
+    package var stateView: NSView? { (viewIfLoaded as? FilesTabSurface)?.stateView }
     /// Every segment shares the same older-history action until the scan advances.
     private var earlierRows: Int?
     /// Whether the loading wait has passed while the first read has not ended.
@@ -690,8 +690,6 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         }
         if state == .earlier, earlierRows == scanned { return }
         earlierRows = state == .earlier ? scanned : nil
-        stateView?.removeFromSuperview()
-        stateView = nil
         let appearance = DesignAppearance(view.effectiveAppearance)
         let shown: NSView?
         switch state {
@@ -716,21 +714,15 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
                 FabricColor.resolved(SkeletonSurface.card.role, in: DesignAppearance(native)).color
             }
         case .empty:
-            let empty =
-                switch (segment, visualFilter) {
-                case (.all, _): TextStateView(title: MediaStrings.noFiles, body: MediaStrings.noFilesBody, appearance: appearance)
-                case (.photosAndVideos, .videos):
-                    TextStateView(title: MediaStrings.noVideos, body: MediaStrings.noVideosBody, appearance: appearance)
-                case (.photosAndVideos, .photos):
-                    TextStateView(title: MediaStrings.noPhotos, body: MediaStrings.onlyPhotosBody, appearance: appearance)
-                case (.photosAndVideos, .all):
-                    TextStateView(title: MediaStrings.noPhotosOrVideos, body: MediaStrings.noPhotosBody, appearance: appearance)
-                case (.documents, _): TextStateView(title: MediaStrings.noDocuments, body: MediaStrings.noDocumentsBody, appearance: appearance)
-                case (.links, _): TextStateView(title: L10n.filesNoLinks(), body: L10n.filesNoLinksBody(), appearance: appearance)
-                }
-            // As high on the tab as Pins' empty words, measured over the whole tab (the owner saw them at two heights).
-            empty.placement = .highOnTheField
-            shown = empty
+            let words = switch (segment, visualFilter) {
+            case (.all, _): (MediaStrings.noFiles, MediaStrings.noFilesBody)
+            case (.photosAndVideos, .videos): (MediaStrings.noVideos, MediaStrings.noVideosBody)
+            case (.photosAndVideos, .photos): (MediaStrings.noPhotos, MediaStrings.onlyPhotosBody)
+            case (.photosAndVideos, .all): (MediaStrings.noPhotosOrVideos, MediaStrings.noPhotosBody)
+            case (.documents, _): (MediaStrings.noDocuments, MediaStrings.noDocumentsBody)
+            case (.links, _): (L10n.filesNoLinks(), L10n.filesNoLinksBody())
+            }
+            shown = TextStateView(title: words.0, body: words.1, appearance: appearance, emptyTab: true)
         case .failed:
             let retry = StateAction(title: MediaStrings.tryAgain) { [weak self] in self?.model.refresh() }
             shown = TextStateView(title: MediaStrings.filesReadFailed, body: MediaStrings.filesReadFailedBody, actions: [retry], appearance: appearance)
@@ -741,18 +733,10 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
             window?.makeFirstResponder(view)
         }
         scroll.isHidden = shown != nil
-        gridArea.isHidden = shown != nil
+        (view as? FilesTabSurface)?.showState(shown)
         if shown == nil, window?.firstResponder === view {
             window?.makeFirstResponder(grid)
         }
-        let coversTheTab = if case .empty = state { true } else { false }
-        if let shown {
-            // Under the segments and the filter, which stay where they are and take their clicks over an empty tab.
-            view.addSubview(shown, positioned: coversTheTab ? .below : .above, relativeTo: nil)
-            stateView = shown
-        }
-        (view as? FilesTabSurface)?.stateCoversTheTab = coversTheTab
-        (view as? FilesTabSurface)?.stateView = shown
         showsNothingYet =
             switch state {
             case .waiting: true

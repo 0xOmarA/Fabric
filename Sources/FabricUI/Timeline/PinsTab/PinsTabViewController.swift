@@ -77,7 +77,7 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
     /// Where the pointer is, in window coordinates; a test sets it, else the key window's pointer.
     package var pointerSource: (() -> CGPoint?)?
     /// The state shown in place of the list (loading, empty, failed), if any.
-    package private(set) var stateView: NSView?
+    package var stateView: NSView? { pane.state }
     /// The pins shown, in their order: each card's event.
     package private(set) var shownPins: [PinnedListItem] = []
     /// Whether Unpin is offered.
@@ -448,12 +448,8 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
             skeleton.hideFromVoiceOver(because: .loading)
             shown = skeleton
         case .empty(let mayPin):
-            // Text only, high on the field, as Slack's empty Pins tab (`states/071`); the words are Fabric's own.
-            let empty = TextStateView(
-                title: L10n.pinsTabEmpty(), body: mayPin ? L10n.pinsTabEmptyMayPin() : L10n.pinsTabEmptyBody(), appearance: appearance, pins: true)
-            empty.placement = .highOnTheField
-            empty.upperShare = TextStateView.pinsShare
-            shown = empty
+            shown = TextStateView(
+                title: L10n.pinsTabEmpty(), body: mayPin ? L10n.pinsTabEmptyMayPin() : L10n.pinsTabEmptyBody(), appearance: appearance, emptyTab: true)
         case .failed:
             shown = TextStateView(title: L10n.pinsTabReadFailed(), body: L10n.pinsTabReadFailedBody(), actions: [retry], appearance: appearance)
         }
@@ -462,7 +458,6 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
             : nil
         pane.showState(shown)
         pane.showRefreshNotice(refreshNotice)
-        stateView = shown
         mayShowSomething?()
     }
 

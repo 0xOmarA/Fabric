@@ -108,7 +108,7 @@ package final class PinnedMessagesPane: TabContentFocusView {
     /// The caller places measured message rows within the fitted viewport.
     package var onLayout: ((CGRect) -> Void)?
     /// The current empty, waiting or failed state, when it covers the list.
-    private var state: NSView?
+    package private(set) var state: NSView?
     /// The notice beside the retained cards after a failed refresh.
     package private(set) var refreshNotice: InlineNoticeView?
     /// Resolves the header tabs' field in the current appearance.
