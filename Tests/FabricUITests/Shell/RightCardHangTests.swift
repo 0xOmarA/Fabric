@@ -8,15 +8,6 @@ import Testing
 /// conversation card lends out while it reaches over the card and takes back after.
 @MainActor
 struct RightCardHangTests {
-    /// The share gives Slack's widths at Slack's window widths, and never less than the card's minimum.
-    @Test func rightCardWidthKeepsSlacksShareOfTheWindow() {
-        // Act
-        let widths = [1302, 1399, 700].map { MainSplitViewController.rightCardWidth(forWindowWidth: CGFloat($0)) }
-
-        // Assert
-        #expect(widths == [373, 402, MainSplitViewController.rightCardMinimum])
-    }
-
     /// The docked card takes Slack's split share above the breakpoint and half of what the sidebar leaves at or below it,
     /// less the gap before it.
     @Test func dockedCardWidthFollowsSlacksSplitView() {

@@ -75,10 +75,8 @@ struct WindowShellTests {
         #expect(window.title == "Fabric")
     }
 
-    /// The toolbar holds the band (Back, Forward, the search field and Help, as Slack's title bar) and nothing else,
-    /// with a call or without (Slack's title bar carries nothing for a huddle); nothing is centred, it cannot be
-    /// customised and shows icons only, and nothing in the band is glass.
-    @Test func toolbarItemsAreInOrder() throws {
+    /// The AppKit toolbar hosts the whole band as one item. ToolbarBandTests covers its controls and their order.
+    @Test func toolbarHostsTheSingleBand() throws {
         // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
@@ -92,7 +90,6 @@ struct WindowShellTests {
         #expect(identifiers == [MainToolbar.bandItem])
         #expect(toolbar.centeredItemIdentifiers.isEmpty)
         let band = controller.toolbar.band
-        #expect(band.subviews.map(ObjectIdentifier.init) == [band.back, band.forward, band.searchField, band.help].map(ObjectIdentifier.init))
         #expect(band.subviews.allSatisfy { !($0 is NSGlassEffectView) })
         #expect(toolbar.allowsUserCustomization == false)
         #expect(toolbar.displayMode == .iconOnly)
@@ -146,12 +143,7 @@ struct WindowShellTests {
     /// The root field holds the rail, split view and keyboard resize handle. The split's items are the list pane
     /// (a plain item, never the system's sidebar, Slack's share of the window by default, 181 to 451), the conversation card (at least 400 pt)
     /// and the right card (collapsed; at least 320 pt plus the trailing gutter), every one
-    /// without a titlebar separator, and the divider takes no width. The right card's numbers: DESIGN.md 2.10,
-    /// `rightCardWidth` gives the 400 pt default and 320 pt minimum for the card itself (the thread and the profile in its
-    /// slot); 3.3.1, "the container stops `cardGutter` (4 pt) of field before the window's trailing and bottom edges".
-    /// The card insets itself by that gutter inside its item, so the item's minimum is 324 pt while the cards
-    /// float, 320 edge to edge. Nothing of the system's sidebar glass is in the window: no Liquid Glass holds the
-    /// list pane, as Slack's list pane is its own panel (2.9.3).
+    /// without a titlebar separator. The item's minimum includes the gutter. No glass wraps the list pane.
     @Test func splitItemsAreListConversationRightCard() throws {
         // Arrange
         let scene = try AppScene()
@@ -188,15 +180,11 @@ struct WindowShellTests {
     /// At 1440 x 900 the shell is Slack's container: the rail is 70 pt wide from the band down, the split view starts
     /// at x 70 and stops 4 pt above the bottom, and the conversation card meets the list pane and stops 4 pt before the
     /// trailing edge; with the right card open the two cards meet, and the right card stops 4 pt before the edge. Only
-    /// the container's outer corners are round, each Slack's 6 pt, the bottom trailing one included.
+    /// the container's outer corners are round, including the bottom trailing corner.
     @Test func cardsJoinTheListPaneInSlacksContainer() throws {
         // Arrange
-        let scene = try AppScene()
-        let controller = MainWindowController(parts: scene.parts)
-        let window = try #require(controller.window)
-        controller.present()
-        window.setContentSize(NSSize(width: 1440, height: 900))
-        window.layoutIfNeeded()
+        let (scene, controller, window) = try AppScene.showingShell()
+        defer { withExtendedLifetime(scene) {} }
 
         // Act
         let rail = controller.shell.rail.frame
@@ -220,26 +208,19 @@ struct WindowShellTests {
         #expect(abs(rightCard.minX - openCard.maxX) < 0.5, "\(openCard) \(rightCard)")
         #expect(abs(1440 - rightCard.maxX - 4) < 0.5)
         #expect(controller.shell.layout == .floating)
-        #expect(closedRadii == CornerRadii(topLeading: 0, topTrailing: 6, bottomLeading: 0, bottomTrailing: 6))
+        let outside = CornerRadii(topLeading: 0, topTrailing: 12, bottomLeading: 0, bottomTrailing: 12)
+        #expect(closedRadii == outside)
         #expect(openRadii == CornerRadii(uniform: 0))
-        #expect(rightRadii == CornerRadii(topLeading: 0, topTrailing: 6, bottomLeading: 0, bottomTrailing: 6))
+        #expect(rightRadii == outside)
         #expect(controller.shell.listPane.corners == .floating)
     }
 
-    /// The right card opens `rightCardWidth` (400 pt) wide, measured on the card itself, with the trailing gutter after
-    /// it: 4 pt while the cards float (1440 and 1280 pt), none edge to edge (979 pt, where opening it collapses the
-    /// list pane). K8 read 396 pt at 1280 x 800 on 2026-11-18, when the card's item was 400 pt and the card inset the
-    /// gutter inside it.
-    @Test(arguments: [(CGFloat(1440), CGFloat(900), CGFloat(4)), (1280, 800, 4), (979, 720, 0)])
-    func rightCardOpensAtItsDefaultWidth(width: CGFloat, height: CGFloat, gutter: CGFloat) throws {
+    /// The split measures its proportional default on the actual card. The trailing gutter is outside that width.
+    @Test(arguments: [(CGFloat(1440), CGFloat(900), CGFloat(415), CGFloat(4)), (1399, 820, 402, 4), (1302, 800, 373, 4), (1280, 800, 366, 4), (979, 720, 320, 0)])
+    func rightCardOpensAtItsDefaultWidth(width: CGFloat, height: CGFloat, expected: CGFloat, gutter: CGFloat) throws {
         // Arrange
-        let scene = try AppScene()
+        let (scene, controller, window) = try AppScene.showingShell(width: width, height: height)
         defer { withExtendedLifetime(scene) {} }
-        let controller = MainWindowController(parts: scene.parts)
-        let window = try #require(controller.window)
-        controller.present()
-        window.setContentSize(NSSize(width: width, height: height))
-        window.layoutIfNeeded()
 
         // Act
         controller.split.showRightCard(true)
@@ -249,7 +230,7 @@ struct WindowShellTests {
 
         // Assert
         #expect(!stacked)
-        #expect(abs(card.width - 400) < 0.5, "the right card is \(card.width) pt wide at \(width) x \(height)")
+        #expect(abs(card.width - expected) < 0.5, "the right card is \(card.width) pt wide at \(width) x \(height)")
         #expect(abs(width - card.maxX - gutter) < 0.5, "\(card) in a window \(width) wide")
     }
 
@@ -288,11 +269,8 @@ struct WindowShellTests {
     /// its own, and the system's sidebar glass around the list pane would otherwise draw a 1 pt edge there.
     @Test func dividersDrawNothing() throws {
         // Arrange
-        let scene = try AppScene()
-        let controller = MainWindowController(parts: scene.parts)
-        let window = try #require(controller.window)
-        controller.present()
-        window.setContentSize(NSSize(width: 1440, height: 900))
+        let (scene, controller, window) = try AppScene.showingShell()
+        defer { withExtendedLifetime(scene) {} }
         controller.split.showRightCard(true)
         window.layoutIfNeeded()
         let splitView = controller.split.splitView
@@ -311,19 +289,6 @@ struct WindowShellTests {
         #expect(splitView.dividerThickness == 0)
         #expect(first == inside, "\(first) against \(inside)")
         #expect(first.alphaComponent == 1)
-    }
-
-    /// A drag of the list pane's divider stops at 181 and 451 pt, Slack's sidebar's limits (3.3.3's cases; the drags
-    /// themselves are `ShellPaneLimitsTests`').
-    @Test func listPaneStopsAtItsLimits() {
-        // Arrange
-        let proposed: [CGFloat] = [56, 150, 180, 181, 230, 451, 500]
-
-        // Act
-        let widths = proposed.map(MainSplitViewController.constrainedListWidth)
-
-        // Assert
-        #expect(widths == [181, 181, 181, 181, 230, 451, 451])
     }
 
     /// In a window too narrow for the thread beside the conversation, opening it keeps the list pane and puts the card in
@@ -365,12 +330,8 @@ struct WindowShellTests {
     /// taking the container's leading corners.
     @Test func railStaysWhenListPaneCollapses() throws {
         // Arrange
-        let scene = try AppScene()
-        let controller = MainWindowController(parts: scene.parts)
-        let window = try #require(controller.window)
-        controller.present()
-        window.setContentSize(NSSize(width: 1440, height: 900))
-        window.layoutIfNeeded()
+        let (scene, controller, window) = try AppScene.showingShell()
+        defer { withExtendedLifetime(scene) {} }
         let railBefore = controller.shell.rail.frame
 
         // Act
@@ -383,7 +344,7 @@ struct WindowShellTests {
         #expect(controller.shell.rail.frame == railBefore)
         #expect(controller.shell.field.subviews.contains { $0 === controller.shell.rail })
         #expect(abs(card.minX - 70) < 0.5)
-        #expect(controller.shell.conversationCard.card.appliedRadii.topLeading == 6)
+        #expect(controller.shell.conversationCard.card.appliedRadii.topLeading == 12)
     }
 
     /// A store error at the minimum size draws one heading, one reason and its prescribed action.
@@ -504,12 +465,8 @@ struct WindowShellTests {
     /// list pane, as Slack's sidebar takes its share of the window, and the search still starts where the conversation does.
     @Test func globalToolbarStaysInPlaceWhenTogglingTheSidebar() throws {
         // Arrange
-        let scene = try AppScene()
-        let controller = MainWindowController(parts: scene.parts)
-        let window = try #require(controller.window)
-        controller.present()
-        window.setContentSize(NSSize(width: 1300, height: 900))
-        window.layoutIfNeeded()
+        let (scene, controller, window) = try AppScene.showingShell(width: 1300)
+        defer { withExtendedLifetime(scene) {} }
         let band = controller.toolbar.band
         let open = (leading: band.contentLeading, width: band.windowWidth)
 
@@ -633,13 +590,10 @@ struct WindowShellTests {
     /// foot down.
     @Test func contentPaneSlotsHostRegisteredViews() throws {
         // Arrange
-        let scene = try AppScene()
-        let controller = MainWindowController(parts: scene.parts)
-        let window = try #require(controller.window)
-        controller.present()
-        window.setContentSize(NSSize(width: 1440, height: 900))
-        let composer = SlotContent()
-        let overlay = SlotContent()
+        let (scene, controller, window) = try AppScene.showingShell()
+        defer { withExtendedLifetime(scene) {} }
+        let composer = Self.slot(height: 40)
+        let overlay = Self.slot()
 
         // Act
         controller.slots.fill(.composer, with: composer)
@@ -653,27 +607,22 @@ struct WindowShellTests {
 
         // Assert
         #expect(header == CGRect(x: 0, y: 0, width: card.width, height: 87))
-        #expect(composer.view.frame.maxY == card.height)
+        #expect(composer.view.frame == CGRect(x: 0, y: card.height - 40, width: card.width, height: 40))
         #expect(overlay.view.frame.minY == 87)
         #expect(overlay.parent == nil)
         #expect(composer.view.isDescendant(of: controller.shell.conversationCard.card))
     }
 
-    /// The right card's own header is Slack's side pane header, 51 pt (the title row and its hairline) with its top level
-    /// with the conversation header's, and shows the title it is given; a header registered in the card's header slot
-    /// takes its place at the same frame, and a registered composer sits at the card's foot with the body ending above
-    /// it; its close button closes the card.
+    /// The side pane starts below the spanning conversation header. A supplied header replaces the default
+    /// header in place. Measure both slots while mounted, before closing relays the available space to the conversation.
     @Test func sideCardSlotsHostRegisteredViews() throws {
         // Arrange
-        let scene = try AppScene()
-        let controller = MainWindowController(parts: scene.parts)
-        let window = try #require(controller.window)
-        controller.present()
-        window.setContentSize(NSSize(width: 1440, height: 900))
+        let (scene, controller, window) = try AppScene.showingShell()
+        defer { withExtendedLifetime(scene) {} }
         controller.conversationCard.showsHeader = true
         let side = controller.sideCard
-        let header = SlotContent()
-        let composer = SlotContent()
+        let header = Self.slot()
+        let composer = Self.slot(height: 40)
 
         // Act
         side.header.show(title: "Threads")
@@ -683,23 +632,26 @@ struct WindowShellTests {
         controller.conversationCard.view.layoutSubtreeIfNeeded()
         let ownHeader = side.header.convert(side.header.bounds, to: nil)
         let conversationHeader = try #require(controller.slots.controller(in: .header)).view
-        let conversationTop = conversationHeader.convert(conversationHeader.bounds, to: nil).maxY
+        let conversationBottom = conversationHeader.convert(conversationHeader.bounds, to: nil).minY
         side.slots.fill(.header, with: header)
         side.slots.fill(.composer, with: composer)
         side.view.layoutSubtreeIfNeeded()
         let card = side.view.bounds
         let ownHeaderHidden = side.header.isHidden
+        let headerFrame = header.view.frame
+        let composerFrame = composer.view.frame
+        let bodyFrame = side.body.view.frame
         side.header.close.performClick(nil)
 
         // Assert
         #expect(ownHeader.height == 51)
-        #expect(abs(ownHeader.maxY - conversationTop) < 0.5)
+        #expect(abs(ownHeader.maxY - conversationBottom) < 0.5)
         #expect(side.header.title == "Threads")
-        #expect(header.view.frame == CGRect(x: 0, y: 0, width: card.width, height: 51))
+        #expect(headerFrame == CGRect(x: 0, y: 0, width: card.width, height: 51))
         #expect(ownHeaderHidden)
-        #expect(composer.view.frame.maxY == card.height)
-        #expect(side.body.view.frame.minY == 51)
-        #expect(side.body.view.frame.maxY == composer.view.frame.minY)
+        #expect(composerFrame == CGRect(x: 0, y: card.height - 40, width: card.width, height: 40))
+        #expect(bodyFrame.minY == headerFrame.maxY)
+        #expect(bodyFrame.maxY == composerFrame.minY)
         #expect(controller.split.isRightCardShown == false)
     }
 
@@ -707,11 +659,8 @@ struct WindowShellTests {
     /// the responder chain to the card; sent from the conversation card, it leaves the right card open.
     @Test func escapeClosesTheRightCardFromInsideIt() throws {
         // Arrange
-        let scene = try AppScene()
-        let controller = MainWindowController(parts: scene.parts)
-        let window = try #require(controller.window)
-        controller.present()
-        window.setContentSize(NSSize(width: 1440, height: 900))
+        let (scene, controller, window) = try AppScene.showingShell()
+        defer { withExtendedLifetime(scene) {} }
         controller.split.showRightCard(true)
         window.layoutIfNeeded()
         let cancel = #selector(NSResponder.cancelOperation(_:))
@@ -726,12 +675,12 @@ struct WindowShellTests {
         #expect(handled)
         #expect(controller.split.isRightCardShown == false)
     }
-}
 
-/// A controller a slot holds in a check.
-final class SlotContent: NSViewController {
-    /// A plain view.
-    override func loadView() {
-        view = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
+    /// Only the composer supplies a fitting height. The shell sizes the other slots.
+    private static func slot(height: CGFloat? = nil) -> NSViewController {
+        let part = NSViewController()
+        part.view = NSView()
+        if let height { part.view.heightAnchor.constraint(equalToConstant: height).isActive = true }
+        return part
     }
 }

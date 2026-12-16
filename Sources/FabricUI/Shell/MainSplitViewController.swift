@@ -122,8 +122,6 @@ package final class MainSplitViewController: NSSplitViewController {
     package static let listMaximum = MetricToken.listWidth.numbers[2]
     /// The narrowest the conversation card can be.
     package static let contentMinimum = FabricMetric[.contentMinimum]
-    /// The right card's default width.
-    package static let rightCardWidth = MetricToken.rightCardWidth.numbers[0]
     /// The right card's minimum width when it sits beside the conversation.
     package static let rightCardMinimum = MetricToken.rightCardWidth.numbers[1]
     /// The right card yields space before the conversation or the list when the window narrows.
@@ -318,25 +316,25 @@ package final class MainSplitViewController: NSSplitViewController {
 
     /// Where a drag of the list pane's divider to `proposed` ends: within 181 to 451 pt, where Slack's sidebar stops, its
     /// rims included.
-    package static func constrainedListWidth(_ proposed: CGFloat) -> CGFloat {
+    private static func constrainedListWidth(_ proposed: CGFloat) -> CGFloat {
         min(max(proposed, listMinimum), listMaximum)
     }
 
     /// The share of the width beside the rail and the gutter that Slack's thread pane takes.
-    package static let rightCardShare: CGFloat = 0.3037
+    private static let rightCardShare: CGFloat = 0.3037
 
     /// The right card's width in a window `windowWidth` wide while the person has not dragged it: `rightCardShare` of
     /// the width beside the tab rail and the trailing gutter, as Slack's thread pane keeps its share as the window resizes.
-    package static func rightCardWidth(forWindowWidth windowWidth: CGFloat) -> CGFloat {
+    private static func rightCardWidth(forWindowWidth windowWidth: CGFloat) -> CGFloat {
         let beside = windowWidth - FabricMetric[.railWidth] - FabricMetric[.cardGutter]
         return max((beside * rightCardShare).rounded(), rightCardMinimum)
     }
 
     /// The share of the width beside the rail and the gutter that Slack's split view takes, its card's leading gap included.
-    package static let splitShare: CGFloat = 0.30
+    private static let splitShare: CGFloat = 0.30
 
     /// The widest window in which Slack's split view halves the width beside the sidebar with the conversation.
-    package static let splitHalvingWidth: CGFloat = 1200
+    private static let splitHalvingWidth: CGFloat = 1200
 
     /// The docked card's width in a window `windowWidth` wide: Slack's split share, or in a narrower window half of what
     /// the sidebar leaves, less the gap before its card.

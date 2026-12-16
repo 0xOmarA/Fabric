@@ -180,7 +180,7 @@ struct ServerAdministrationCompositionTests {
 
         // Assert
         let other = L10n.serverAdminOtherAdministrator(name: UserText(content.person), server: content.server)
-        let lost = L10n.serverAdminLostAccess(server: content.server)
+        let lost = "Administration data on \(content.server) is unavailable to \(open.account.userId.rawValue)."
         #expect(checkedGrants == grantChecks + 1 && offersAdministration == retainsGrant)
         #expect(content.problem == (retainsGrant ? other : lost) && !content.retryRead)
         #expect(content.suspend == .absent && content.lock == .absent && content.devices == nil)

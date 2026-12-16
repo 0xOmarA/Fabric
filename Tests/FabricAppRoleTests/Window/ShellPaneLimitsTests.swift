@@ -17,22 +17,22 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ShellPaneLimitsTests {
-    /// Drags ending at 180, 150, 120 and 60 pt leave the sidebar at 181 pt. A drag ending at 230 pt leaves it there.
-    @Test func listPaneCannotBeDraggedNarrowerThanItsMinimum() throws {
+    /// Real divider drags clamp at each limit and keep a position inside them.
+    @Test func listPaneDragsClampAtBothLimits() throws {
         // Arrange
-        let (scene, controller, window) = try Self.window(width: 1440)
+        let (scene, controller, window) = try AppScene.showingShell(width: 1440)
         defer { withExtendedLifetime(scene) {} }
         let split = controller.split
         window.layoutIfNeeded()
 
         // Act
-        let widths = [180, 150, 120, 60, 230].map { (proposed: CGFloat) -> CGFloat in
+        let widths = [180, 60, 230, 451, 500].map { (proposed: CGFloat) -> CGFloat in
             Self.drag(divider: 0, to: proposed, in: split, window: window)
             return split.listItem.viewController.view.frame.width
         }
 
         // Assert
-        #expect(widths == [181, 181, 181, 181, 230])
+        #expect(widths == [181, 181, 230, 451, 451])
         #expect(split.listItem.isCollapsed == false)
     }
 
@@ -43,7 +43,7 @@ struct ShellPaneLimitsTests {
     @Test(arguments: [false, true])
     func windowResizeNeverSqueezesAPane(rightCard: Bool) throws {
         // Arrange
-        let (scene, controller, window) = try Self.window(width: 1440)
+        let (scene, controller, window) = try AppScene.showingShell(width: 1440)
         defer { withExtendedLifetime(scene) {} }
         let split = controller.split
         if rightCard {
@@ -79,7 +79,7 @@ struct ShellPaneLimitsTests {
     @Test(arguments: [(CGFloat(1440), CGFloat(637), false), (1800, 911, false), (1440, 637, true)])
     func rightCardWidensUntilTheConversationReachesItsMinimum(windowWidth: CGFloat, maximum: CGFloat, rightToLeft: Bool) throws {
         // Arrange
-        let (scene, controller, window) = try Self.window(width: windowWidth)
+        let (scene, controller, window) = try AppScene.showingShell(width: windowWidth)
         defer { withExtendedLifetime(scene) {} }
         let split = controller.split
         if rightToLeft {
@@ -112,7 +112,7 @@ struct ShellPaneLimitsTests {
     /// preferences all use the chosen width again; the first open layout already has the correct width.
     @Test func wideRightCardKeepsItsChosenWidth() throws {
         // Arrange
-        let (scene, controller, window) = try Self.window(width: 1800)
+        let (scene, controller, window) = try AppScene.showingShell(width: 1800)
         let split = controller.split
         split.showRightCard(true)
         let initial = controller.shell.rightCard.card.frame.width
@@ -172,7 +172,7 @@ struct ShellPaneLimitsTests {
     /// leaves Fabric room to share a 14-inch MacBook's screen side by side with another app (756 pt).
     @Test func windowMinimumIsTheRailAndTheConversation() throws {
         // Arrange
-        let (scene, _, window) = try Self.window(width: 1440)
+        let (scene, _, window) = try AppScene.showingShell(width: 1440)
         defer { withExtendedLifetime(scene) {} }
 
         // Act
@@ -187,7 +187,7 @@ struct ShellPaneLimitsTests {
     /// width it was resized to.
     @Test func directMessagesPageWidensTheListAndGivesHomeItsWidthBack() throws {
         // Arrange
-        let (scene, controller, window) = try Self.window(width: 1440)
+        let (scene, controller, window) = try AppScene.showingShell(width: 1440)
         defer { withExtendedLifetime(scene) {} }
         let split = controller.split
         let list = { split.listItem.viewController.view.frame.width }
@@ -249,14 +249,16 @@ struct ShellPaneLimitsTests {
         }
         return faults
     }
+}
 
-    /// The production window of a scene, `width` wide and 900 tall.
-    static func window(width: CGFloat) throws -> (AppScene, MainWindowController, NSWindow) {
+extension AppScene {
+    /// A real window with its split view laid out at the requested size, without starting a session.
+    static func showingShell(width: CGFloat = 1440, height: CGFloat = 900) throws -> (AppScene, MainWindowController, NSWindow) {
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
         let window = try #require(controller.window)
         controller.present()
-        window.setContentSize(NSSize(width: width, height: 900))
+        window.setContentSize(NSSize(width: width, height: height))
         window.layoutIfNeeded()
         return (scene, controller, window)
     }

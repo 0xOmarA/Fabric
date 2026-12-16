@@ -306,7 +306,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case cornerBadge
     /// 2.5: the conversation card's minimum width
     case contentMinimum
-    /// 2.5: the default and minimum widths of the right card [C54, S13].
+    /// 2.5: the initial frame and minimum widths of the right card [C54, S13].
     case rightCardWidth
     /// 2.5: the results card beside the chosen conversation
     case searchResultsWidth

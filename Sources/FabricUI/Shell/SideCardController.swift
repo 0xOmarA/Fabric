@@ -38,7 +38,7 @@ package final class SideCardController: ProgrammaticViewController {
         let header = SideCardFrame.Header(close: close, font: FabricFont.font(.headerTitle), measure: measure) {
             (FabricColor.color(.bodyText), FabricColor.color(.headerGlyph))
         }
-        header.frame = CGRect(x: 0, y: 0, width: 400, height: ConversationHeaderView.titleOnlyHeight)
+        header.frame = CGRect(x: 0, y: 0, width: FabricMetric[.rightCardWidth], height: ConversationHeaderView.titleOnlyHeight)
         header.identifier = ShellIdentifier.sideCardHeader
         return header
     }
@@ -57,7 +57,7 @@ package final class SideCardController: ProgrammaticViewController {
     /// Mounts the live content once in the shared frame.
     override package func loadView() {
         addChild(body)
-        frame.frame = CGRect(x: 0, y: 0, width: 400, height: 600)
+        frame.frame = CGRect(x: 0, y: 0, width: FabricMetric[.rightCardWidth], height: 600)
         view = frame
     }
 

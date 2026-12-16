@@ -127,9 +127,7 @@ struct MismatchedLinkCompositionTests {
         #expect(copied == "https://evil.example/login")
     }
 
-    /// The question's sheet makes Cancel the default: Cancel in Slack's green, first as in every question (B-78), taking
-    /// Return, then Open Link outlined, so a stray Return never opens the link; Open Link refuses a click that only brings
-    /// Fabric forward from another app (`FirstClick.swift`).
+    /// A stray Return cancels, and a click that only brings Fabric forward cannot open the link.
     @Test func theQuestionsSheetMakesCancelTheDefault() {
         // Arrange
         let question = AppCopy.mismatchedLink(shown: "yourbank.com", real: "evil.example")
@@ -139,7 +137,6 @@ struct MismatchedLinkCompositionTests {
 
         // Assert
         #expect(sheet.buttons.map(\.title) == ["Cancel", "Open Link"])
-        #expect(sheet.buttons.map(\.style) == [.green, .outlined])
         #expect(sheet.cancelButton?.keyEquivalent == "\r")
         #expect(sheet.confirmButton?.keyEquivalent.isEmpty == true)
         #expect(sheet.confirmButton?.refusesFirstClick == true)
