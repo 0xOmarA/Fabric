@@ -38,8 +38,9 @@ final class VideoPlaybackBar: ProgrammaticView {
         elapsed.alignment = .center
         for control in [playback, position, elapsed, speaker, volume] { addSubview(control) }
         update()
-        observation = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.update() }
+        let refresh: @MainActor @Sendable () -> Void = { [weak self] in self?.update() }
+        observation = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { _ in
+            MainActor.assumeIsolated(refresh)
         }
     }
 
