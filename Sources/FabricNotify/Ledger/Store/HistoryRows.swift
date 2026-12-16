@@ -2,8 +2,8 @@ internal import FabricCore
 package import FabricStore
 
 /// The kind of a stored decision of `notify_history` (PN 1.7.1, CR-W7-19): whether the push rules highlighted the
-/// event or only notified for it. The Mentions list and the Dock's Mentions section read the highlight records only
-/// (owner decision 16, answer 17); the notify records serve the notification summary.
+/// event or only notified for it. Mention search and Activity history import read highlights only.
+/// The notify records serve the notification summary.
 package enum HistoryKind: Int64, PersistedCode, CaseIterable, Sendable {
     /// The decision carried the `highlight` tweak: a mention of the user, `@room` from a sender allowed to notify the
     /// room, a keyword or any other highlight rule.

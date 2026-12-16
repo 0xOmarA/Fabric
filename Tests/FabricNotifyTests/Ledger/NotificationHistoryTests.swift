@@ -1,6 +1,6 @@
 import FabricCore
 import FabricJSON
-import FabricNotify
+@testable import FabricNotify
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -8,8 +8,7 @@ import Testing
 
 /// The stored, bounded history of highlight and notify decisions (PN 1.7.1 `notify_history`, CR-W7-19; owner decision
 /// 16, answer 17): every decision that notifies for a readable message is recorded with its kind whatever became of
-/// its notification, it outlives the pruned notification, and the Mentions list's reads return the highlight records
-/// only, newest first, narrowed to a set of rooms, leaving out redacted messages.
+/// its notification. Mention search reads highlights newest first and excludes redacted and forgotten messages.
 @Suite(.scratchDirectory)
 struct NotificationHistoryTests {
     /// A member.
@@ -20,8 +19,6 @@ struct NotificationHistoryTests {
     static let lounge = try! RoomId("!lounge:example.org")
     /// The second room.
     static let garden = try! RoomId("!garden:example.org")
-    /// The third room.
-    static let attic = try! RoomId("!attic:example.org")
 
     /// A highlight and a plain notifying message are recorded with their kinds, the user's own message is not; the
     /// highlight read lists the mention alone.
@@ -37,13 +34,13 @@ struct NotificationHistoryTests {
             origin: LedgerOrigins.live())
         try await fixture.sync(Self.lounge, [.text("$own", from: LedgerFixture.me, "mine", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
         let stored = try await fixture.historyRows()
-        let highlights = try await fixture.highlights(.every)
+        let highlights = try await fixture.highlights()
 
         // Assert
         #expect(stored == ["$mention highlight", "$plain notify"])
         #expect(highlights.map(\.event.rawValue) == ["$mention"])
-        #expect(highlights.first?.room == Self.lounge)
-        #expect(highlights.first?.thread == .main)
+        #expect(try await fixture.roomNid(Self.lounge) == highlights.first?.room)
+        #expect(highlights.first?.threadRoot == nil)
         await fixture.release()
     }
 
@@ -59,7 +56,7 @@ struct NotificationHistoryTests {
         try await fixture.prune(retainedDecisions: 0, retainedCommits: 0)
         let presented = try await fixture.presented()
         let candidates = try await fixture.candidates(Self.lounge)
-        let highlights = try await fixture.highlights(.every)
+        let highlights = try await fixture.highlights()
 
         // Assert
         #expect(presented.isEmpty)
@@ -80,7 +77,7 @@ struct NotificationHistoryTests {
             Self.lounge, [.text("$m1", from: Self.alice, "look", mentions: [LedgerFixture.me]), .text("$own", from: LedgerFixture.me, "seen")],
             origin: LedgerOrigins.live())
         let candidate = try await fixture.candidate(Self.lounge, try EventId("$m1"))
-        let highlights = try await fixture.highlights(.every)
+        let highlights = try await fixture.highlights()
 
         // Assert
         #expect(candidate?.state == .suppressed(.readBeforeShown))
@@ -135,71 +132,43 @@ struct NotificationHistoryTests {
         await fixture.release()
     }
 
-    /// The highlight read is newest first by the event's time, pages from a cursor, and narrows to a set of rooms.
-    @Test func highlightsAreNewestFirstPagedAndNarrowedToRooms() async throws {
+    /// Later records win ties across rooms. Plain notifications do not set the floor for mention search.
+    @Test func searchHighlightsAreNewestFirstAcrossRooms() async throws {
         // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice])
         try await fixture.createRoom(Self.garden, members: [Self.bob])
-        try await fixture.sync(Self.lounge, [Self.mention("$a1", from: Self.alice, at: 1_000)], origin: LedgerOrigins.live())
+        try await fixture.sync(Self.lounge, [Self.plain("$n", from: Self.alice, at: 500),
+                                             Self.mention("$a1", from: Self.alice, at: 1_000)], origin: LedgerOrigins.live())
         try await fixture.sync(Self.garden, [Self.mention("$b2", from: Self.bob, at: 2_000)], origin: LedgerOrigins.live())
-        try await fixture.sync(Self.lounge, [Self.mention("$a3", from: Self.alice, at: 3_000)], origin: LedgerOrigins.live())
+        try await fixture.sync(Self.lounge, [Self.mention("$a2", from: Self.alice, at: 2_000)], origin: LedgerOrigins.live())
 
         // Act
-        let first = try await fixture.highlights(.every, limit: 2)
-        let second = try await fixture.highlights(.every, limit: 2, after: first.last?.cursor)
-        let garden = try await fixture.highlights(.only([Self.garden]))
-        let unknown = try await fixture.highlights(.only([Self.attic]))
+        let window = try await fixture.searchWindow()
 
         // Assert
-        #expect(first.map(\.event.rawValue) == ["$a3", "$b2"])
-        #expect(first.map(\.time.milliseconds) == [3_000, 2_000])
-        #expect(second.map(\.event.rawValue) == ["$a1"])
-        #expect(garden.map(\.event.rawValue) == ["$b2"])
-        #expect(unknown.isEmpty)
+        #expect(window.eventIDs.map(\.rawValue) == ["$a2", "$b2", "$a1"])
+        #expect(window.oldest == 1_000)
+        #expect(!window.full)
         await fixture.release()
     }
 
-    /// The conversations with highlights come newest highlight first, at most the limit, and a room with notify
-    /// records only is not one of them.
-    @Test func conversationsWithHighlightsAreNewestFirstAndLimited() async throws {
-        // Arrange
-        let fixture = try await LedgerFixture.make()
-        try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
-        try await fixture.createRoom(Self.garden, members: [Self.alice, Self.bob])
-        try await fixture.createRoom(Self.attic, members: [Self.alice, Self.bob])
-        try await fixture.sync(Self.lounge, [Self.mention("$l1", from: Self.alice, at: 1_000), Self.mention("$l4", from: Self.bob, at: 4_000)], origin: LedgerOrigins.live())
-        try await fixture.sync(Self.garden, [Self.mention("$g2", from: Self.alice, at: 2_000)], origin: LedgerOrigins.live())
-        try await fixture.sync(Self.attic, [Self.plain("$p5", from: Self.alice, at: 5_000)], origin: LedgerOrigins.live())
-
-        // Act
-        let all = try await fixture.conversations(limit: 5)
-        let one = try await fixture.conversations(limit: 1)
-
-        // Assert
-        #expect(all.map(\.room) == [Self.lounge, Self.garden])
-        #expect(all.map(\.latest.milliseconds) == [4_000, 2_000])
-        #expect(one.map(\.room) == [Self.lounge])
-        await fixture.release()
-    }
-
-    /// A mention redacted since it was recorded leaves the highlight read and the conversations.
+    /// A redacted mention leaves search while its record still occupies retention space.
     @Test func redactedMentionLeavesTheReads() async throws {
         // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice])
         try await fixture.sync(Self.lounge, [.text("$m1", from: Self.alice, "look", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
-        let before = try await fixture.highlights(.every)
+        let before = try await fixture.searchWindow()
 
         // Act
         try await fixture.redact(Self.lounge, try EventId("$m1"))
-        let highlights = try await fixture.highlights(.every)
-        let conversations = try await fixture.conversations(limit: 5)
+        let after = try await fixture.searchWindow()
 
         // Assert
-        #expect(before.count == 1)
-        #expect(highlights.isEmpty)
-        #expect(conversations.isEmpty)
+        #expect(before.eventIDs.map(\.rawValue) == ["$m1"])
+        #expect(after.eventIDs.isEmpty)
+        #expect(after.oldest == before.oldest)
         await fixture.release()
     }
 
@@ -227,9 +196,8 @@ struct NotificationHistoryTests {
     }
 
     /// A history record pins no integer (DC 16 "Interning"): once the reply's candidate is pruned, eviction may release
-    /// the integers of the mention and of its thread root, and the Mentions list still names and opens the message in
-    /// its thread.
-    @Test func evictedMentionStillOpensAfterItsIntegersAreReleased() async throws {
+    /// the integers of the mention and of its thread root. The record still identifies both by event ID.
+    @Test func evictedMentionKeepsItsThreadAfterItsIntegersAreReleased() async throws {
         // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice])
@@ -258,15 +226,15 @@ struct NotificationHistoryTests {
             return named
         }
         let released = [try await fixture.eventNid(try EventId("$root")), try await fixture.eventNid(try EventId("$reply"))]
-        let highlights = try await fixture.highlights(.every)
+        let highlights = try await fixture.highlights()
 
         // Assert
         #expect(try await fixture.candidates(Self.lounge).isEmpty)
         #expect(named.isEmpty)
         #expect(released == [nil, nil])
         #expect(highlights.map(\.event.rawValue) == ["$reply"])
-        #expect(highlights.first?.room == Self.lounge)
-        #expect(highlights.first?.thread == .thread(root: try EventId("$root")))
+        #expect(highlights.first?.room == room)
+        #expect(highlights.first?.threadRoot == (try EventId("$root")))
         await fixture.release()
     }
 
@@ -344,8 +312,7 @@ struct NotificationHistoryTests {
         await fixture.release()
     }
 
-    /// While a forgotten room waits for its deletion (its compaction mark is stored), its records are left out of the
-    /// highlight reads and the conversations, every room's and the narrowed ones alike, and another room's stay.
+    /// A room queued for deletion disappears from search while other rooms remain visible.
     @Test func forgottenRoomWaitingForDeletionLeavesTheReads() async throws {
         // Arrange
         let fixture = try await LedgerFixture.make()
@@ -353,20 +320,16 @@ struct NotificationHistoryTests {
         try await fixture.createRoom(Self.garden, members: [Self.alice])
         try await fixture.sync(Self.lounge, [Self.mention("$l1", from: Self.alice, at: 1_000)], origin: LedgerOrigins.live())
         try await fixture.sync(Self.garden, [Self.mention("$g2", from: Self.alice, at: 2_000)], origin: LedgerOrigins.live())
-        let before = try await fixture.conversations(limit: 5)
+        let before = try await fixture.searchWindow()
 
         // Act
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in try ForgottenRooms.schedule(Self.garden, in: &txn) }
-        let every = try await fixture.highlights(.every)
-        let narrowed = try await fixture.highlights(.only([Self.lounge, Self.garden]))
-        let conversations = try await fixture.conversations(limit: 5)
+        let after = try await fixture.searchWindow()
         let stored = try await fixture.historyRows()
 
         // Assert
-        #expect(before.map(\.room) == [Self.garden, Self.lounge])
-        #expect(every.map(\.event.rawValue) == ["$l1"])
-        #expect(narrowed.map(\.event.rawValue) == ["$l1"])
-        #expect(conversations.map(\.room) == [Self.lounge])
+        #expect(before.eventIDs.map(\.rawValue) == ["$g2", "$l1"])
+        #expect(after.eventIDs.map(\.rawValue) == ["$l1"])
         #expect(stored == ["$l1 highlight", "$g2 highlight"])
         await fixture.release()
     }
@@ -478,16 +441,13 @@ extension LedgerFixture {
         }
     }
 
-    /// The highlight records of `rooms`, one page.
-    func highlights(_ rooms: HistoryRooms, limit: Int = 50, after cursor: HistoryCursor? = nil) async throws -> [HistoryRecord] {
-        let page = HistoryPage(limit: try PageLimit(limit), after: cursor)
-        return try await read { snapshot throws(StoreFailure) in try NotificationHistory.highlights(rooms, page: page, in: snapshot) }
+    /// The retained records, including thread IDs kept after local event numbers are released.
+    func highlights() async throws -> [StoredHistoryRecord] {
+        try await read { snapshot throws(StoreFailure) in try NotificationHistory.highlights(in: snapshot) }
     }
 
-    /// The conversations with highlights.
-    func conversations(limit: Int) async throws -> [HistoryConversation] {
-        let limit = try PageLimit(limit)
-        return try await read { snapshot throws(StoreFailure) in try NotificationHistory.conversationsWithHighlights(limit: limit, in: snapshot) }
+    func searchWindow() async throws -> MentionHistoryWindow {
+        try await read { snapshot throws(StoreFailure) in try NotificationHistory.searchHighlights(in: snapshot) }
     }
 }
 

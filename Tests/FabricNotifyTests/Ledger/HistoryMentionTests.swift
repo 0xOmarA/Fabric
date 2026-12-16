@@ -1,6 +1,6 @@
 import FabricCore
 import FabricJSON
-import FabricNotify
+@testable import FabricNotify
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -131,11 +131,11 @@ struct HistoryMentionTests {
             Self.room,
             [.text("$root", from: Self.bob, "topic"), .text("$reply", from: Self.bob, "in the thread", mentions: [LedgerFixture.me], thread: root)],
             limited: true, origin: LedgerOrigins.initialSkeleton())
-        let highlights = try await fixture.highlights(.every)
+        let highlights = try await fixture.highlights()
 
         // Assert
         #expect(highlights.map(\.event.rawValue) == ["$reply"])
-        #expect(highlights.first?.thread == .thread(root: root))
+        #expect(highlights.first?.threadRoot == root)
         await fixture.release()
     }
 

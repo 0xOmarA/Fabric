@@ -2,7 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricJSON
-import FabricNotify
+@testable import FabricNotify
 import FabricProtocol
 import FabricRuntime
 import FabricStore
@@ -158,14 +158,8 @@ private struct LoaderUnit {
 
     /// The highlight records, newest first, as `<event> in <thread root or main>`.
     func highlights() async throws -> [String] {
-        let page = HistoryPage(limit: try PageLimit(50), after: nil)
-        return try await owner.readers.read { snapshot throws(StoreFailure) -> [String] in
-            try NotificationHistory.highlights(.every, page: page, in: snapshot).map { record in
-                switch record.thread {
-                case .main: "\(record.event.rawValue) in main"
-                case .thread(let root): "\(record.event.rawValue) in \(root.rawValue)"
-                }
-            }
+        try await owner.readers.read { snapshot throws(StoreFailure) -> [String] in
+            try NotificationHistory.highlights(in: snapshot).map { "\($0.event.rawValue) in \($0.threadRoot?.rawValue ?? "main")" }
         }.value
     }
 
