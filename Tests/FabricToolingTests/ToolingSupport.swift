@@ -235,43 +235,16 @@ actor ChildLimiter {
     }
 }
 
-/// A value the test process computes once, in the scratch scope of the first test that asks, and every later caller
-/// awaits: what the repository holds (its manifest, its tracked files) does not change while a test process runs, so
-/// one child run serves every test that reads it.
-actor ProcessOnce<Value: Sendable> {
-    /// Computes the value; run once, by the first caller.
-    private let compute: @Sendable () async throws -> Value
-    /// The computation, once a caller started it.
-    private var computation: Task<Value, any Error>?
-
-    /// A value `compute` computes when first asked for.
-    init(_ compute: @escaping @Sendable () async throws -> Value) {
-        self.compute = compute
-    }
-
-    /// The value, computed now if no caller asked before; the computation inherits the first caller's scratch scope,
-    /// which outlives it because that caller awaits it.
-    func value() async throws -> Value {
-        if let computation {
-            return try await computation.value
-        }
-        let compute = compute
-        let started = Task { try await compute() }
-        computation = started
-        return try await started.value
-    }
-}
-
 /// The files of this repository's work tree.
 enum RepositoryFiles {
     /// Every file of the work tree that git does not ignore, committed or not (`git ls-files --cached --others
     /// --exclude-standard`, less files deleted from the work tree), so the result depends on the files alone.
     static func tracked() async throws -> [String] {
-        try await trackedOnce.value()
+        try await trackedOnce.value
     }
 
     /// The one listing of tracked files per process.
-    private static let trackedOnce = ProcessOnce<[String]> {
+    private static let trackedOnce = Task<[String], any Error> {
         let result = try await Tooling.run(
             URL(filePath: "/usr/bin/git"),
             arguments: ["-C", Tooling.repositoryRoot.path(percentEncoded: false), "ls-files", "--cached", "--others", "--exclude-standard"])

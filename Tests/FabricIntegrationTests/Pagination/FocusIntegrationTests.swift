@@ -131,7 +131,7 @@ private enum FocusTimeline {
 
     /// A model of `room`'s `thread` over the fixture, asking `pagination` (the fixture's controller unless given).
     static func model(
-        of room: RoomId, thread: ThreadSelection, fixture: HistoryFixture, frames: FocusFrames, pagination: (any PaginationRequesting)? = nil
+        of room: RoomId, thread: ThreadSelection, fixture: HistoryFixture, frames: IntegrationFrames, pagination: (any PaginationRequesting)? = nil
     ) -> TimelineModel {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
@@ -144,7 +144,7 @@ private enum FocusTimeline {
 
     /// Focuses `room`'s main timeline on `event` and returns the focus state once DC answered.
     static func focus(on event: EventId, in room: RoomId, fixture: HistoryFixture) async throws -> EventFocus {
-        let frames = FocusFrames()
+        let frames = IntegrationFrames()
         let timeline = model(of: room, thread: .main, fixture: fixture, frames: frames)
         await frames.run { timeline.statistics.applications >= 1 }
         timeline.focus(on: event)
@@ -155,7 +155,7 @@ private enum FocusTimeline {
 
     /// Focuses on `link`, waits for DC's answer, and when it placed `expected` runs frames until the window shows it.
     static func open(_ link: EventId, showing expected: EventId, in room: RoomId, fixture: HistoryFixture) async throws -> ShownFocus {
-        let frames = FocusFrames()
+        let frames = IntegrationFrames()
         let timeline = model(of: room, thread: .main, fixture: fixture, frames: frames)
         await frames.run { timeline.statistics.applications >= 1 }
         timeline.focus(on: link)
@@ -173,7 +173,7 @@ private enum FocusTimeline {
     /// runs frames until the view shows them; a fill places its replies and stores their relations in one commit, so the
     /// rows read then show the relations too.
     static func openThread(_ root: EventId, in room: RoomId, rows count: Int, fixture: HistoryFixture) async throws -> [ShownReply] {
-        let frames = FocusFrames()
+        let frames = IntegrationFrames()
         let pagination = AnsweredPagination(controller: fixture.controller)
         let timeline = model(of: room, thread: .thread(root: root), fixture: fixture, frames: frames, pagination: pagination)
         await frames.run { timeline.statistics.applications >= 1 }
@@ -330,55 +330,5 @@ private enum FocusSyncPosition: SyncStatement {
         VALUES (1, 2, ?1, 1, x'ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB')
         ON CONFLICT (id) DO UPDATE SET stream_phase = 2, token = excluded.token
         """
-    }
-}
-
-/// A frame scheduler the test drives: a frame runs as soon as a client asked for one, so the test waits on the model's
-/// own requests, never on a clock.
-@MainActor
-private final class FocusFrames: FrameScheduling {
-    /// The clients that asked for the next frame.
-    private var pending: [any FrameClient] = []
-    /// The number of the last frame.
-    private var number: UInt64 = 0
-    /// The test waiting for a request.
-    private var waiter: CheckedContinuation<Void, Never>?
-
-    /// A scheduler with no requests.
-    init() {}
-
-    /// Records the request once per frame and wakes the waiting test.
-    func requestFrame(for client: any FrameClient) {
-        guard !pending.contains(where: { $0 === client }) else {
-            return
-        }
-        pending.append(client)
-        waiter?.resume()
-        waiter = nil
-    }
-
-    /// Runs frames as clients ask for them until `done` holds after a frame, or the test is cancelled.
-    func run(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            if pending.isEmpty {
-                await withTaskCancellationHandler {
-                    await withCheckedContinuation { waiter = $0 }
-                } onCancel: {
-                    Task { @MainActor in self.wake() }
-                }
-            }
-            number += 1
-            let clients = pending
-            pending.removeAll()
-            for client in clients {
-                client.frame(FrameTick(number: number))
-            }
-        }
-    }
-
-    /// Wakes the waiting test.
-    private func wake() {
-        waiter?.resume()
-        waiter = nil
     }
 }

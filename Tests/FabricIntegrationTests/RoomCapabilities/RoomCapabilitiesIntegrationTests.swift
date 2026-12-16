@@ -54,7 +54,7 @@ struct RoomCapabilitiesIntegrationTests {
             let aliceAccount = try CapabilityRooms.account(of: await scenario.signInOnTheSheet(user: alice.userID.rawValue, password: alice.password))
             let bobOwner = try await scenario.acquired(bobAccount, in: runtime)
             let aliceOwner = try await scenario.acquired(aliceAccount, in: runtime)
-            let frames = CapabilityFrames()
+            let frames = IntegrationFrames()
             let models = rooms.map {
                 RoomCapabilitiesModel(room: $0, own: bob.userID, reader: bobOwner.readers, feed: bobOwner.feed, scheduler: frames)
             }
@@ -347,30 +347,7 @@ enum CapabilityStore {
     }
 }
 
-/// A frame scheduler the test drives: a frame runs as soon as a client asked for one, so the test waits on the models'
-/// own requests, never on a clock, and compares the models with the store only while they are at rest.
-@MainActor
-final class CapabilityFrames: FrameScheduling {
-    /// The clients that asked for the next frame.
-    private var pending: [any FrameClient] = []
-    /// The number of the last frame.
-    private var number: UInt64 = 0
-    /// The test waiting for a request.
-    private var waiter: CheckedContinuation<Void, Never>?
-
-    /// A scheduler with no requests.
-    init() {}
-
-    /// Records the request once per frame and wakes the waiting test.
-    func requestFrame(for client: any FrameClient) {
-        guard !pending.contains(where: { $0 === client }) else {
-            return
-        }
-        pending.append(client)
-        waiter?.resume()
-        waiter = nil
-    }
-
+private extension IntegrationFrames {
     /// The models' capabilities once they show what `read` reads of `owner`'s store, both taken at rest: frames run as
     /// the models ask for them, and whenever none is asked for and every model's read was handed back, the store is read
     /// again and compared with what the models show. Equal, that is the answer. Different, a commit the models have not
@@ -387,7 +364,7 @@ final class CapabilityFrames: FrameScheduling {
             for model in models {
                 await model.untilRunning(atMost: Self.listenerOnly)
             }
-            guard pending.isEmpty else {
+            guard isIdle else {
                 continue
             }
             let stored = try await readers.read { snapshot throws(StoreFailure) in try read(snapshot) }.value
@@ -404,34 +381,4 @@ final class CapabilityFrames: FrameScheduling {
 
     /// The tasks a model's query owns at rest: its listener.
     private static let listenerOnly = 1
-
-    /// Runs one frame for every client that asked for one.
-    private func runPending() {
-        while !pending.isEmpty {
-            number += 1
-            let clients = pending
-            pending.removeAll()
-            for client in clients {
-                client.frame(FrameTick(number: number))
-            }
-        }
-    }
-
-    /// Returns once a client asks for a frame, or the test is cancelled.
-    private func nextRequest() async {
-        guard pending.isEmpty else {
-            return
-        }
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { waiter = $0 }
-        } onCancel: {
-            Task { @MainActor in self.wake() }
-        }
-    }
-
-    /// Wakes the waiting test.
-    private func wake() {
-        waiter?.resume()
-        waiter = nil
-    }
 }

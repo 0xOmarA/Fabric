@@ -15,7 +15,7 @@ struct SeamYardstickTests {
     @Test func todaysEngineThroughTheSeamAnswersAsTodaysSearch() async throws {
         // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
-        let direct = try await SharedRuns.today.value()
+        let direct = try await SharedRuns.today.value
         let todays = try await TodaysSearch.make(corpus)
         let engine = try SeamSearch.make(over: todays, engines: MessageSearchEngines(choice: .blindIndex))
 

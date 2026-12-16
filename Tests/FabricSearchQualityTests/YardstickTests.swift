@@ -6,25 +6,25 @@ import Testing
 /// The runs of the test process, each made once: the truth, and today's search, on the 10,000-message corpus.
 enum SharedRuns {
     /// The truth engine's run.
-    static let truth = ProcessOnce {
+    static let truth = Task {
         let corpus = try await SharedCorpus.corpus(.small)
         return try await YardstickRun.measure(TruthEngine(corpus: corpus), on: corpus)
     }
 
     /// The truth engine's run on the planted messages alone.
-    static let plantedTruth = ProcessOnce {
-        let corpus = try await SharedCorpus.planted.value()
+    static let plantedTruth = Task {
+        let corpus = try await SharedCorpus.planted.value
         return try await YardstickRun.measure(TruthEngine(corpus: corpus), on: corpus)
     }
 
     /// The starting weights' run on the everyday corpus.
-    static let startingWeights = ProcessOnce {
+    static let startingWeights = Task {
         let corpus = try await SharedCorpus.corpus(.small)
         return try await YardstickRun.measure(StartingWeightsEngine(corpus: corpus), on: corpus)
     }
 
     /// Today's search's run.
-    static let today = ProcessOnce {
+    static let today = Task {
         let corpus = try await SharedCorpus.corpus(.small)
         return try await YardstickRun.measure(try await TodaysSearch.make(corpus), on: corpus)
     }
@@ -42,7 +42,7 @@ struct TruthEngineTests {
     @Test(arguments: HardRule.allCases)
     func theTruthKeepsTheHardRule(_ rule: HardRule) async throws {
         // Arrange
-        let run = try await SharedRuns.truth.value()
+        let run = try await SharedRuns.truth.value
 
         // Act
         let violations = run.violations(of: rule)
@@ -55,7 +55,7 @@ struct TruthEngineTests {
     /// pair, and the arguments of the order tests list every statement the question book names.
     @Test func theTruthKeepsEveryOrderRule() async throws {
         // Arrange
-        let run = try await SharedRuns.truth.value()
+        let run = try await SharedRuns.truth.value
 
         // Act
         let violations = run.orderStatements.flatMap(run.orderViolations)
@@ -69,7 +69,7 @@ struct TruthEngineTests {
     /// every measure and gets every filter set exactly right.
     @Test func theTruthScoresTheCeiling() async throws {
         // Arrange
-        let run = try await SharedRuns.truth.value()
+        let run = try await SharedRuns.truth.value
 
         // Act
         let scores = run.scores()
@@ -93,7 +93,7 @@ struct StartingWeightsTests {
     @Test(arguments: SharedRuns.orderStatements)
     func theStartingWeightsOrderThePairAsTheBookDoes(_ statement: String) async throws {
         // Arrange
-        let run = try await SharedRuns.startingWeights.value()
+        let run = try await SharedRuns.startingWeights.value
 
         // Act
         let violations = run.orderViolations(of: statement)
@@ -112,8 +112,8 @@ struct YardstickSensitivityTests {
     @Test(arguments: WorseEngine.Fault.allCases)
     func aWorseEngineIsCaught(_ fault: WorseEngine.Fault) async throws {
         // Arrange
-        let corpus = try await SharedCorpus.planted.value()
-        let truth = try await SharedRuns.plantedTruth.value()
+        let corpus = try await SharedCorpus.planted.value
+        let truth = try await SharedRuns.plantedTruth.value
 
         // Act
         let run = try await YardstickRun.measure(WorseEngine(corpus: corpus, fault: fault), on: corpus)
@@ -222,7 +222,7 @@ struct TodaysSearchTests {
     @Test(arguments: HardRule.allCases)
     func todaysSearchAgainstTheHardRule(_ rule: HardRule) async throws {
         // Arrange
-        let run = try await SharedRuns.today.value()
+        let run = try await SharedRuns.today.value
 
         // Act
         let violations = run.violations(of: rule)
@@ -235,7 +235,7 @@ struct TodaysSearchTests {
     @Test(arguments: SharedRuns.orderStatements)
     func todaysSearchAgainstTheOrderRule(_ statement: String) async throws {
         // Arrange
-        let run = try await SharedRuns.today.value()
+        let run = try await SharedRuns.today.value
 
         // Act
         let violations = run.orderViolations(of: statement)
@@ -249,12 +249,12 @@ struct TodaysSearchTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["FABRIC_SEARCH_YARDSTICK_REPORT"] != nil))
     func writeTheBaselineReport() async throws {
         // Arrange
-        let today = try await SharedRuns.today.value()
-        let truth = try await SharedRuns.truth.value()
+        let today = try await SharedRuns.today.value
+        let truth = try await SharedRuns.truth.value
         let path = ProcessInfo.processInfo.environment["FABRIC_SEARCH_YARDSTICK_REPORT"] ?? ""
 
         // Act
-        let weights = try await SharedRuns.startingWeights.value()
+        let weights = try await SharedRuns.startingWeights.value
         let report =
             Self.ownerExamples(today)
             + YardstickReport.markdown(today, title: "Today's search (develop)", ceiling: truth)
@@ -289,8 +289,8 @@ struct TodaysSearchTests {
 
     /// What each deliberately worse engine does to the overall scores and the rules, on the planted messages alone.
     private static func worseEngineTable() async throws -> String {
-        let corpus = try await SharedCorpus.planted.value()
-        let truth = try await SharedRuns.plantedTruth.value()
+        let corpus = try await SharedCorpus.planted.value
+        let truth = try await SharedRuns.plantedTruth.value
         var lines = [
             "## The deliberately worse engines (planted messages alone)", "",
             "| Engine | Success at 1 | nDCG at 10 | Exact sets | Hard rules broken | Order statements broken |", "|---|---|---|---|---|---|",

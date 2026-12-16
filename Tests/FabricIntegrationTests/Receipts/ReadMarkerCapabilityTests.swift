@@ -181,7 +181,7 @@ struct ReadMarkerCapabilityTests {
     /// Who a timeline of `room`'s main timeline built now over `surface` says has seen `event`, as its More actions menu
     /// reads it on opening; nil when it cannot say.
     private static func seenByOfNewTimeline(over surface: AccountSurface, room: RoomId, event: EventId) async -> [UserId]? {
-        let timeline = TimelineModel(context: context(of: surface, frames: SurfaceFrames()), room: room, thread: .main)
+        let timeline = TimelineModel(context: context(of: surface, frames: IntegrationFrames()), room: room, thread: .main)
         guard case .readers(let readers) = await timeline.readers(of: event) else {
             return nil
         }
@@ -190,7 +190,7 @@ struct ReadMarkerCapabilityTests {
 
     /// The timeline context the window builds for `surface` (`AccountSession.context(for:capabilities:)`), with frames
     /// from `frames`.
-    private static func context(of surface: AccountSurface, frames: SurfaceFrames) -> TimelineContext {
+    private static func context(of surface: AccountSurface, frames: IntegrationFrames) -> TimelineContext {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         return TimelineContext(
@@ -308,53 +308,4 @@ private enum FailedMarkerIntentsProbe: StoreQuery, WorkStatement {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state = 5" }
-}
-
-/// A frame scheduler the test drives: frames run as the models ask for them, only while the test waits.
-@MainActor
-final class SurfaceFrames: FrameScheduling {
-    /// The clients that asked for the next frame.
-    private var pending: [any FrameClient] = []
-    /// The number of the last frame.
-    private var number: UInt64 = 0
-    /// The test waiting for a request.
-    private var waiter: CheckedContinuation<Void, Never>?
-
-    /// A scheduler with no requests.
-    init() {}
-
-    /// Records the request once per frame and wakes the waiting test.
-    func requestFrame(for client: any FrameClient) {
-        guard !pending.contains(where: { $0 === client }) else {
-            return
-        }
-        pending.append(client)
-        waiter?.resume()
-        waiter = nil
-    }
-
-    /// Runs frames as clients ask for them until `done` holds after a frame, or the test is cancelled.
-    func run(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            if pending.isEmpty {
-                await withTaskCancellationHandler {
-                    await withCheckedContinuation { waiter = $0 }
-                } onCancel: {
-                    Task { @MainActor in self.wake() }
-                }
-            }
-            number += 1
-            let clients = pending
-            pending.removeAll()
-            for client in clients {
-                client.frame(FrameTick(number: number))
-            }
-        }
-    }
-
-    /// Wakes the waiting test.
-    private func wake() {
-        waiter?.resume()
-        waiter = nil
-    }
 }

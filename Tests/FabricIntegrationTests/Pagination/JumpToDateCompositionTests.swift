@@ -34,7 +34,7 @@ struct JumpToDateCompositionTests {
                 sent.append(try await DayRoom.send("day \(index)", to: room, in: scenario))
             }
             let capabilities = try await DayRoom.capabilitiesFromStoredFacts(of: scenario.surface)
-            let frames = DayFrames()
+            let frames = IntegrationFrames()
             let model = TimelineModel(context: DayRoom.context(of: scenario.surface, capabilities: capabilities, frames: frames), room: room, thread: .main)
             let newest = sent[sent.count - 1]
             await frames.run { DayRoom.events(of: model).contains(newest.event) }
@@ -117,7 +117,7 @@ private enum DayRoom {
 
     /// The timeline context `SessionServices.context(for:capabilities:)` composes, with a UTC formatter and the test's
     /// frames.
-    static func context(of surface: AccountSurface, capabilities: LiveCapabilities, frames: DayFrames) -> TimelineContext {
+    static func context(of surface: AccountSurface, capabilities: LiveCapabilities, frames: IntegrationFrames) -> TimelineContext {
         TimelineContext(
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed,
             scheduler: frames, pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes, freshness: FreshnessBoard(),
@@ -157,55 +157,5 @@ private func untilObservedJump(_ done: @escaping @MainActor () -> Bool) async {
                 continuation.resume()
             }
         }
-    }
-}
-
-/// A frame scheduler the test drives: a frame runs as soon as a client asked for one, so the test waits on the model's
-/// own requests, never on a clock.
-@MainActor
-private final class DayFrames: FrameScheduling {
-    /// The clients that asked for the next frame.
-    private var pending: [any FrameClient] = []
-    /// The number of the last frame.
-    private var number: UInt64 = 0
-    /// The test waiting for a request.
-    private var waiter: CheckedContinuation<Void, Never>?
-
-    /// A scheduler with no requests.
-    init() {}
-
-    /// Records the request once per frame and wakes the waiting test.
-    func requestFrame(for client: any FrameClient) {
-        guard !pending.contains(where: { $0 === client }) else {
-            return
-        }
-        pending.append(client)
-        waiter?.resume()
-        waiter = nil
-    }
-
-    /// Runs frames as clients ask for them until `done` holds after a frame, or the test is cancelled.
-    func run(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            if pending.isEmpty {
-                await withTaskCancellationHandler {
-                    await withCheckedContinuation { waiter = $0 }
-                } onCancel: {
-                    Task { @MainActor in self.wake() }
-                }
-            }
-            number += 1
-            let clients = pending
-            pending.removeAll()
-            for client in clients {
-                client.frame(FrameTick(number: number))
-            }
-        }
-    }
-
-    /// Wakes the waiting test.
-    private func wake() {
-        waiter?.resume()
-        waiter = nil
     }
 }

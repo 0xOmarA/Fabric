@@ -21,11 +21,11 @@ struct EvaluatedManifest {
     /// of the first test that asks, and every graph test reads that one result; the caller's suite must carry the
     /// `.scratchDirectory` trait.
     static func checkedIn() async throws -> EvaluatedManifest {
-        try await checkedInOnce.value()
+        try await checkedInOnce.value
     }
 
     /// The one evaluation of the checked-in manifest per process, started by whichever test asks first.
-    private static let checkedInOnce = ProcessOnce { try await evaluateCheckedIn() }
+    private static let checkedInOnce = Task { try await evaluateCheckedIn() }
 
     /// Evaluates the checked-in `Package.swift` with `dump-package` of a copy placed alone in a scratch folder.
     private static func evaluateCheckedIn() async throws -> EvaluatedManifest {

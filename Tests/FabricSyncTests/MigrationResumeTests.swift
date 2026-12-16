@@ -17,7 +17,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct MigrationResumeTests {
     /// The digest store and its uninterrupted migration, built once per test process and cloned by every case.
-    static let seeded = ProcessOnce { try await DigestSeed.build() }
+    static let seeded = Task { try await DigestSeed.build() }
 
     /// A newer build runs the ledger module's three schema steps and dies inside step `k` (`migration.inStep(k)`) or
     /// right after its commit, for every step: the steps before stay committed, the dying one leaves nothing behind
@@ -83,7 +83,7 @@ struct MigrationResumeTests {
     @Test(arguments: DigestCrash.all)
     func dataMigrationHaltedInAndAfterEveryChunkEqualsUninterrupted(_ crash: DigestCrash) async throws {
         // Arrange
-        let seed = try await Self.seeded.value()
+        let seed = try await Self.seeded.value
         let world = try CrashWorld(root: try seed.clone(into: TestScratch.newFolder(named: "world")))
 
         // Act

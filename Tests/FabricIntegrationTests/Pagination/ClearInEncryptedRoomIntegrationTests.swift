@@ -61,7 +61,7 @@ struct ClearInEncryptedRoomIntegrationTests {
     /// The authenticity Alice's timeline shows on each of `events`, once every one of them has a row.
     @MainActor
     private static func observeMarks(fixture: HistoryFixture, room: RoomId, events: [EventId]) async throws -> [EventId: AuthenticityMark] {
-        let frames = MarkFrames()
+        let frames = IntegrationFrames()
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
@@ -92,55 +92,5 @@ private struct MarkNoEchoes: EchoSource {
     /// None.
     func echoes(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem] {
         []
-    }
-}
-
-/// A frame scheduler the test drives: a frame runs as soon as a client asked for one, so the test waits on the model's
-/// own requests, never on a clock.
-@MainActor
-private final class MarkFrames: FrameScheduling {
-    /// The clients that asked for the next frame.
-    private var pending: [any FrameClient] = []
-    /// The number of the last frame.
-    private var number: UInt64 = 0
-    /// The test waiting for a request.
-    private var waiter: CheckedContinuation<Void, Never>?
-
-    /// A scheduler with no requests.
-    init() {}
-
-    /// Records the request once per frame and wakes the waiting test.
-    func requestFrame(for client: any FrameClient) {
-        guard !pending.contains(where: { $0 === client }) else {
-            return
-        }
-        pending.append(client)
-        waiter?.resume()
-        waiter = nil
-    }
-
-    /// Runs frames as clients ask for them until `done` holds after a frame, or the test is cancelled.
-    func run(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            if pending.isEmpty {
-                await withTaskCancellationHandler {
-                    await withCheckedContinuation { waiter = $0 }
-                } onCancel: {
-                    Task { @MainActor in self.wake() }
-                }
-            }
-            number += 1
-            let clients = pending
-            pending.removeAll()
-            for client in clients {
-                client.frame(FrameTick(number: number))
-            }
-        }
-    }
-
-    /// Wakes the waiting test.
-    private func wake() {
-        waiter?.resume()
-        waiter = nil
     }
 }

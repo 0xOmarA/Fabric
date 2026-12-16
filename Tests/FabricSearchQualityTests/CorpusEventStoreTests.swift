@@ -48,8 +48,8 @@ struct YardstickReportFileTests {
     /// kind of search and names no failing rule; a worse engine's names the rule it breaks.
     @Test func theSummaryNamesExactlyTheFailingRules() async throws {
         // Arrange
-        let corpus = try await SharedCorpus.planted.value()
-        let truth = try await SharedRuns.plantedTruth.value()
+        let corpus = try await SharedCorpus.planted.value
+        let truth = try await SharedRuns.plantedTruth.value
         let worse = try await YardstickRun.measure(WorseEngine(corpus: corpus, fault: .duplicateAcrossPages), on: corpus)
 
         // Act

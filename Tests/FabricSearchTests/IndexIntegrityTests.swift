@@ -17,7 +17,7 @@ struct IndexIntegrityTests {
     static let queries = ["alpha", "bravo charlie", "delta", "echo", "\"foxtrot golf\"", "hotel", "india juliet kilo", "lima"]
 
     /// The seeded corpus of the indexing crash cases, built once per test process and cloned by every case.
-    static let seeded = ProcessOnce { try await IndexingSeed.build() }
+    static let seeded = Task { try await IndexingSeed.build() }
 
     /// One case of the indexing crash matrix: 300 messages stored in three transactions of 100 (64 indexed inline each,
     /// the other 108 queued for the `searchIndex` job, here composed with chunks of 20: six chunks), seeded once per
@@ -29,7 +29,7 @@ struct IndexIntegrityTests {
     @Test(arguments: IndexingCrash.all)
     func searchIndexingHaltedAtEveryChunkMatchesTheOracle(_ crash: IndexingCrash) async throws {
         // Arrange
-        let seed = try await Self.seeded.value()
+        let seed = try await Self.seeded.value
         let world = try CrashWorld(root: try seed.clone(into: TestScratch.newFolder(named: "world")))
 
         // Act

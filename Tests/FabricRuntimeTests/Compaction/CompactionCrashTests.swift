@@ -19,7 +19,7 @@ struct CompactionCrashTests {
     static let policy = CompactionPolicy(budget: .fixed(try! StoreBytes(1)), periodCommits: 1, rowsPerChunk: 12, negativeFetchCommits: 10)
 
     /// The seeded store and its uninterrupted run, built once per test process and cloned by every case.
-    static let seeded = ProcessOnce { try await CompactionSeed.build(policy: policy) }
+    static let seeded = Task { try await CompactionSeed.build(policy: policy) }
 
     /// One case of the crash matrix over a store with a room of 20 read messages in pages of 5 (kept whole), a forgotten room of 30 messages in one sync batch (its events in three chunks of 12 rows, so a case
     /// kills between two of them and the next run, without the dead run's scan, finishes a half-deleted room; then its
@@ -32,7 +32,7 @@ struct CompactionCrashTests {
     @Test(arguments: CompactionCrash.all)
     func crashAtEveryCompactionChunkLosesNothing(_ crash: CompactionCrash) async throws {
         // Arrange
-        let seed = try await Self.seeded.value()
+        let seed = try await Self.seeded.value
         let world = try CrashWorld(root: try seed.clone(into: TestScratch.newFolder(named: "world")))
 
         // Act
