@@ -45,17 +45,6 @@ package struct ToDevicePut: SpecEndpoint, Equatable {
             segments: [.literal("sendToDevice"), .parameter(frozen.eventType.rawValue), .parameter(frozen.transaction.rawValue)])
     }
 
-    /// No query items.
-    package var query: [QueryItem] { [] }
-
     /// The frozen body's compact bytes.
     package var body: RequestBody { .json(EncodedJSON(frozen.body)) }
-
-    /// The standard deadlines.
-    package var timeout: TimeoutProfile { .standard }
-
-    /// Decodes the empty object.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> JSONObject {
-        try ResponseDecoding.decode(JSONObject.self, from: response)
-    }
 }

@@ -75,12 +75,5 @@ package struct UploadContentToMXC: SpecEndpoint, Equatable {
     }
 
     /// The first-byte and idle deadlines of the request.
-    package var timeout: TimeoutProfile {
-        .transfer
-    }
-
-    /// Decodes the success response.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
-    }
+    package var timeout: TimeoutProfile { .transfer }
 }

@@ -60,21 +60,6 @@ package struct GetNotifications: SpecEndpoint, ReadEndpoint, Equatable {
             only.map { QueryItem(name: "only", value: $0) }
         ] as [QueryItem?]).compactMap(\.self)
     }
-
-    /// The request body.
-    package var body: RequestBody {
-        .none
-    }
-
-    /// The first-byte and idle deadlines of the request.
-    package var timeout: TimeoutProfile {
-        .standard
-    }
-
-    /// Decodes the success response.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
-    }
 }
 
 /// An element of the notifications list of GetNotificationsResponse.

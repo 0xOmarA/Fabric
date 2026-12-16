@@ -88,22 +88,8 @@ package struct GetRoomEvents: SpecEndpoint, ReadEndpoint, Equatable {
         ] as [QueryItem?]).compactMap(\.self)
     }
 
-    /// The request body.
-    package var body: RequestBody {
-        .none
-    }
-
-    /// The first-byte and idle deadlines of the request: a computed request's, since a server may fetch the history from
-    /// other servers before it answers, and keeps working on it after a client that gave up (the owner's report of
-    /// 2026-11-22: pages cut at 30 s loaded only on the third press, when the server had the answer ready).
-    package var timeout: TimeoutProfile {
-        .computed(attempt: 0)
-    }
-
-    /// Decodes the success response.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
-    }
+    /// The first-byte and idle deadlines of the request.
+    package var timeout: TimeoutProfile { .computed(attempt: 0) }
 }
 
 /// A list of messages with a new token to request more.

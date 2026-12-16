@@ -32,26 +32,6 @@ package struct GetWellknownPolicy: SpecEndpoint, ReadEndpoint, Equatable {
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("policy_server")])
     }
-
-    /// The query items, formatted without a locale.
-    package var query: [QueryItem] {
-        []
-    }
-
-    /// The request body.
-    package var body: RequestBody {
-        .none
-    }
-
-    /// The first-byte and idle deadlines of the request.
-    package var timeout: TimeoutProfile {
-        .standard
-    }
-
-    /// Decodes the success response.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
-    }
 }
 
 /// The unpadded base64-encoded public keys for the Policy Server. MUST contain at least ed25519.

@@ -88,15 +88,8 @@ package struct Sync: SpecEndpoint, ReadEndpoint, Equatable {
         ] as [QueryItem?]).compactMap(\.self)
     }
 
-    /// The request body.
-    package var body: RequestBody {
-        .none
-    }
-
     /// The first-byte and idle deadlines of the request.
-    package var timeout: TimeoutProfile {
-        profile
-    }
+    package var timeout: TimeoutProfile { profile }
 
     /// Decodes the success response.
     package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {

@@ -56,21 +56,6 @@ package struct InitialSync: SpecEndpoint, ReadEndpoint, Equatable {
             archived.map { QueryItem(name: "archived", value: $0 ? "true" : "false") }
         ] as [QueryItem?]).compactMap(\.self)
     }
-
-    /// The request body.
-    package var body: RequestBody {
-        .none
-    }
-
-    /// The first-byte and idle deadlines of the request.
-    package var timeout: TimeoutProfile {
-        .standard
-    }
-
-    /// Decodes the success response.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
-    }
 }
 
 /// The pagination chunk for this room.

@@ -42,24 +42,9 @@ package struct PostRoomKeysVersion: SpecEndpoint, Equatable {
         EndpointPath(base: Self.base, segments: [.literal("room_keys"), .literal("version")])
     }
 
-    /// The query items, formatted without a locale.
-    package var query: [QueryItem] {
-        []
-    }
-
     /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
-    }
-
-    /// The first-byte and idle deadlines of the request.
-    package var timeout: TimeoutProfile {
-        .standard
-    }
-
-    /// Decodes the success response.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
     }
 }
 

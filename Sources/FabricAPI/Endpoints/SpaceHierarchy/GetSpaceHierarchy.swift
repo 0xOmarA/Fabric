@@ -79,21 +79,6 @@ package struct GetSpaceHierarchy: SpecEndpoint, ReadEndpoint, Equatable {
             from.map { QueryItem(name: "from", value: $0.rawValue) }
         ] as [QueryItem?]).compactMap(\.self)
     }
-
-    /// The request body.
-    package var body: RequestBody {
-        .none
-    }
-
-    /// The first-byte and idle deadlines of the request.
-    package var timeout: TimeoutProfile {
-        .standard
-    }
-
-    /// Decodes the success response.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
-    }
 }
 
 /// An element of the rooms list of GetSpaceHierarchyResponse.

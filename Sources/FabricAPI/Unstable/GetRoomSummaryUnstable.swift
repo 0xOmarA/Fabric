@@ -50,21 +50,6 @@ package struct GetRoomSummaryUnstable: SpecEndpoint, ReadEndpoint, Equatable {
     package var query: [QueryItem] {
         (via ?? []).map { QueryItem(name: "via", value: $0.rawValue) }
     }
-
-    /// No body.
-    package var body: RequestBody {
-        .none
-    }
-
-    /// Standard deadlines.
-    package var timeout: TimeoutProfile {
-        .standard
-    }
-
-    /// Decodes the stable response.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
-    }
 }
 
 /// Which room summary request a server serves (DESIGN 3.15's summary gate, CR-W14-26; owner decision 15: a request is

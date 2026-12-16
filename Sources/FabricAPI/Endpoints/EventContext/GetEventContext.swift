@@ -72,21 +72,6 @@ package struct GetEventContext: SpecEndpoint, ReadEndpoint, Equatable {
             filter.map { QueryItem(name: "filter", value: $0) }
         ] as [QueryItem?]).compactMap(\.self)
     }
-
-    /// The request body.
-    package var body: RequestBody {
-        .none
-    }
-
-    /// The first-byte and idle deadlines of the request.
-    package var timeout: TimeoutProfile {
-        .standard
-    }
-
-    /// Decodes the success response.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
-    }
 }
 
 /// The events and state surrounding the requested event.

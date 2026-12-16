@@ -72,11 +72,6 @@ package struct BootstrapSyncRequest: SpecEndpoint, ReadEndpoint, Equatable {
         ]
     }
 
-    /// No body.
-    package var body: RequestBody {
-        .none
-    }
-
     /// A computed request: the server builds the whole chunk before its first byte (backbone F21).
     package var timeout: TimeoutProfile {
         .computed(attempt: attempt)

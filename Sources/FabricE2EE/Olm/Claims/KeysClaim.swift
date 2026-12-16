@@ -48,9 +48,6 @@ package struct KeysClaim: SpecEndpoint, Equatable {
         EndpointPath(base: Self.base, segments: [.literal("keys"), .literal("claim")])
     }
 
-    /// No query items.
-    package var query: [QueryItem] { [] }
-
     /// `{"timeout": 10000, "one_time_keys": {user: {device: "signed_curve25519"}}}`, users and devices in order.
     package var body: RequestBody {
         var users: [UserId: JSONObject] = [:]
@@ -66,14 +63,6 @@ package struct KeysClaim: SpecEndpoint, Equatable {
             "timeout": .number(JSONNumber(Self.serverTimeoutMilliseconds)), "one_time_keys": .object(JSONObject(members: members)),
         ]
         return .json(EncodedJSON(request))
-    }
-
-    /// The standard deadlines.
-    package var timeout: TimeoutProfile { .standard }
-
-    /// Decodes the response device by device.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> KeysClaimResult {
-        try ResponseDecoding.decode(KeysClaimResult.self, from: response)
     }
 }
 

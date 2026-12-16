@@ -41,10 +41,28 @@ package protocol SpecEndpoint: Endpoint {
     var path: EndpointPath { get }
 }
 
-/// A spec endpoint's location is its path.
+/// A spec request has a path. Only operations with query parameters, a payload or special deadlines
+/// need to supply those parts. Even a required empty JSON object counts as a payload.
 extension SpecEndpoint {
     /// The path under the homeserver's base URL.
     package var location: EndpointLocation { .path(path) }
+
+    /// No query parameters.
+    package var query: [QueryItem] { [] }
+
+    /// No payload.
+    package var body: RequestBody { .none }
+
+    /// Ordinary first-byte and idle deadlines.
+    package var timeout: TimeoutProfile { .standard }
+}
+
+/// The response type determines the JSON decoder. Raw bytes and empty responses supply their own.
+extension SpecEndpoint where Response: JSONDecodable {
+    /// Decodes a successful JSON response.
+    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
+        try ResponseDecoding.decode(Response.self, from: response)
+    }
 }
 
 /// An operation of the Identity Service API (`data/api/identity`, ES 1.2.8): its path is under one of the identity

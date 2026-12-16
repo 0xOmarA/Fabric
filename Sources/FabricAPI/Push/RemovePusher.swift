@@ -46,11 +46,6 @@ package struct RemovePusher: SpecEndpoint, Equatable {
         EndpointPath(base: Self.base, segments: [.literal("pushers"), .literal("set")])
     }
 
-    /// No query.
-    package var query: [QueryItem] {
-        []
-    }
-
     /// `{"app_id", "pushkey", "kind": null}`.
     package var body: RequestBody {
         .json(
@@ -60,15 +55,5 @@ package struct RemovePusher: SpecEndpoint, Equatable {
                         JSONObject.Member(key: "app_id", value: .string(appId)), JSONObject.Member(key: "pushkey", value: .string(pushkey)),
                         JSONObject.Member(key: "kind", value: .null),
                     ]))))
-    }
-
-    /// The standard deadlines.
-    package var timeout: TimeoutProfile {
-        .standard
-    }
-
-    /// Decodes the empty object the server answers.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
     }
 }

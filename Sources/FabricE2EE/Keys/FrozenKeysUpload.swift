@@ -41,17 +41,6 @@ package struct FrozenKeysUpload: SpecEndpoint, Equatable {
         EndpointPath(base: Self.base, segments: [.literal("keys"), .literal("upload")])
     }
 
-    /// No query items.
-    package var query: [QueryItem] { [] }
-
     /// The frozen body's compact bytes.
     package var body: RequestBody { .json(EncodedJSON(frozenBody)) }
-
-    /// The standard deadlines.
-    package var timeout: TimeoutProfile { .standard }
-
-    /// Decodes the counts.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> UploadKeysResponse {
-        try ResponseDecoding.decode(UploadKeysResponse.self, from: response)
-    }
 }

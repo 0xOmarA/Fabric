@@ -58,24 +58,4 @@ package struct DeleteRoomTag: SpecEndpoint, Equatable {
                 .parameter(tag),
             ])
     }
-
-    /// The query items, formatted without a locale.
-    package var query: [QueryItem] {
-        []
-    }
-
-    /// The request body.
-    package var body: RequestBody {
-        .none
-    }
-
-    /// The first-byte and idle deadlines of the request.
-    package var timeout: TimeoutProfile {
-        .standard
-    }
-
-    /// Decodes the success response.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
-    }
 }

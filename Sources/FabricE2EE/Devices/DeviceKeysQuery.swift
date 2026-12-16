@@ -48,9 +48,6 @@ package struct DeviceKeysQuery: SpecEndpoint, ReadEndpoint, Equatable {
         EndpointPath(base: Self.base, segments: [.literal("keys"), .literal("query")])
     }
 
-    /// No query items.
-    package var query: [QueryItem] { [] }
-
     /// `{"timeout": 10000, "device_keys": {user: []}}`.
     package var body: RequestBody {
         let members = users.map { JSONObject.Member(key: JSONKey($0.rawValue), value: .array([])) }
@@ -58,14 +55,6 @@ package struct DeviceKeysQuery: SpecEndpoint, ReadEndpoint, Equatable {
             "timeout": .number(JSONNumber(Self.serverTimeoutMilliseconds)), "device_keys": .object(JSONObject(members: members)),
         ]
         return .json(EncodedJSON(request))
-    }
-
-    /// The standard deadlines.
-    package var timeout: TimeoutProfile { .standard }
-
-    /// Decodes the response item by item.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> DeviceKeysQueryResult {
-        try ResponseDecoding.decode(DeviceKeysQueryResult.self, from: response)
     }
 }
 

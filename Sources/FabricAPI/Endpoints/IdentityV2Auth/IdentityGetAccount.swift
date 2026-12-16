@@ -31,26 +31,6 @@ package struct IdentityGetAccount: IdentityServiceEndpoint, ReadEndpoint, Equata
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("account")])
     }
-
-    /// The query items, formatted without a locale.
-    package var query: [QueryItem] {
-        []
-    }
-
-    /// The request body.
-    package var body: RequestBody {
-        .none
-    }
-
-    /// The first-byte and idle deadlines of the request.
-    package var timeout: TimeoutProfile {
-        .standard
-    }
-
-    /// Decodes the success response.
-    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {
-        try ResponseDecoding.decode(Response.self, from: response)
-    }
 }
 
 /// The 200 response of getAccount.

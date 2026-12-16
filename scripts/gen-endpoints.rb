@@ -123,6 +123,9 @@ end
 TIMEOUT_BY_OPERATION = {
   'getWellknown' => '.discovery', 'getVersions' => '.discovery', 'getAuthMetadata' => '.discovery',
   'getLoginFlows' => '.discovery',
+  # A history page can require a fetch from other servers. Giving up after 30 s leaves that work
+  # running and used to make people retry the same page several times.
+  'getRoomEvents' => '.computed(attempt: 0)',
   'uploadContent' => '.transfer', 'uploadContentToMXC' => '.transfer',
   'getContent' => '.transfer', 'getContentOverrideName' => '.transfer', 'getContentThumbnail' => '.transfer',
   'getContentAuthed' => '.transfer', 'getContentOverrideNameAuthed' => '.transfer',
@@ -421,7 +424,7 @@ end
 # table above; `spec_id` is the `operationId` as the spec spells it.
 Operation = Struct.new(
   :id, :spec_id, :api, :type_name, :case_name, :file_stem, :file, :method, :base, :segments, :template, :summary,
-  :description, :deprecated, :added_in, :auth, :effect, :rate, :timeout, :parameters, :raw,
+  :description, :deprecated, :added_in, :auth, :effect, :rate, :parameters, :raw,
   keyword_init: true
 )
 Parameter = Struct.new(:name, :location, :required, :schema, :file, :description, keyword_init: true)
@@ -483,7 +486,6 @@ class OperationReader
     op.effect = effect_of(id, method)
     file_key = @api == CLIENT_SERVER_API ? stem : "#{@api.name}/#{stem}"
     op.rate = RATE_BY_OPERATION[id] || RATE_BY_FILE[file_key] || (op.effect == 'read' ? 'fetch' : 'send')
-    op.timeout = TIMEOUT_BY_OPERATION[id] || '.standard'
     op.parameters = (raw['parameters'] || []).map { |p| read_parameter(p, file) }
     op
   end
@@ -1151,17 +1153,10 @@ class SwiftEmitter
       out << "    package let #{esc(stored.name)}: #{stored_spelling(stored)}"
       out << ''
     end
-    out << endpoint_init(plan)
-    out << ''
-    out << endpoint_path(op)
-    out << ''
-    out << endpoint_query(plan)
-    out << ''
-    out << endpoint_body(plan)
-    out << ''
-    out << endpoint_timeout(plan)
-    out << ''
-    out << endpoint_decode(plan)
+    # SpecEndpoint supplies the defaults. Emit only the parts that vary by operation.
+    members = [endpoint_init(plan), endpoint_path(op), endpoint_query(plan), endpoint_body(plan),
+               endpoint_timeout(plan), endpoint_decode(plan)]
+    out << members.compact.join("\n\n")
     out << '}'
     out.join("\n")
   end
@@ -1247,16 +1242,13 @@ class SwiftEmitter
 
   def endpoint_query(plan)
     query = plan.stored.select { |s| s.kind == :query }
+    return if query.empty?
+
+    lists, scalars = query.partition { |s| %i[array map routing].include?(s.type.kind) }
     out = ['    /// The query items, formatted without a locale.']
     out << '    package var query: [QueryItem] {'
-    if query.empty?
-      out << '        []'
-    else
-      scalars = query.reject { |s| %i[array map routing].include?(s.type.kind) }
-      lists = query.select { |s| %i[array map routing].include?(s.type.kind) }
-      out << "        #{scalar_items(scalars, lists.empty? ? '' : ' +')}"
-      lists.each_with_index { |s, i| out << list_items(s, i == lists.length - 1) }
-    end
+    out << "        #{scalar_items(scalars, lists.empty? ? '' : ' +')}"
+    lists.each_with_index { |s, i| out << list_items(s, i == lists.length - 1) }
     out << '    }'
     out.join("\n")
   end
@@ -1296,10 +1288,11 @@ class SwiftEmitter
 
   def endpoint_body(plan)
     body = plan.body
+    return if body.kind == :none
+
     out = ['    /// The request body.', '    package var body: RequestBody {']
     out <<
       case body.kind
-      when :none then '        .none'
       when :empty_object then '        .json(EncodedJSON(.object(JSONObject())))'
       when :file then '        .file(file)'
       else
@@ -1316,26 +1309,22 @@ class SwiftEmitter
   end
 
   def endpoint_timeout(plan)
-    op = plan.operation
-    out = ['    /// The first-byte and idle deadlines of the request.', '    package var timeout: TimeoutProfile {']
-    out << (plan.stored.any? { |s| s.kind == :profile } ? '        profile' : "        #{op.timeout}")
-    out << '    }'
-    out.join("\n")
+    timeout = plan.stored.any? { |s| s.kind == :profile } ? 'profile' : TIMEOUT_BY_OPERATION[plan.operation.id]
+    return unless timeout
+
+    "    /// The first-byte and idle deadlines of the request.\n    package var timeout: TimeoutProfile { #{timeout} }"
   end
 
   def endpoint_decode(plan)
-    response = plan.response
-    out = ['    /// Decodes the success response.']
-    out << '    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {'
-    out <<
-      case response.kind
-      when :empty then '        EmptyResponse()'
-      when :custom
-        response.decode ? "        #{response.decode}" : '        try ResponseDecoding.decode(Response.self, from: response)'
-      else '        try ResponseDecoding.decode(Response.self, from: response)'
-      end
-    out << '    }'
-    out.join("\n")
+    decode = plan.response.kind == :empty ? 'EmptyResponse()' : plan.response.decode
+    return unless decode
+
+    [
+      '    /// Decodes the success response.',
+      '    package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {',
+      "        #{decode}",
+      '    }'
+    ].join("\n")
   end
 end
 
