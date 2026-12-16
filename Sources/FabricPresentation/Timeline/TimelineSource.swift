@@ -627,26 +627,26 @@ nonisolated struct TimelineSnapshot {
         let unreadStart = held.shown
         switch anchor {
         case .liveEnd:
-            windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
+            windowRows = try snapshot.latestTimelineRows(in: main.sequence, limit: count).reversed()
         case .before(let cursor):
             switch (parameters.continuationOverlap, parameters.anchorRow) {
             case (let overlap?, _):
-                windowRows = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, Int64(overlap)))
+                windowRows = try snapshot.timelineRows(from: cursor, limit: Int64(overlap))
             case (nil, .excluded):
-                windowRows = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count)).reversed()
+                windowRows = try snapshot.timelineRows(before: cursor, limit: count).reversed()
             case (nil, .included):
-                let own = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, 1))
-                let before = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count - Int64(own.count))).reversed()
+                let own = try snapshot.timelineRows(from: cursor, limit: 1)
+                let before = try snapshot.timelineRows(before: cursor, limit: count - Int64(own.count)).reversed()
                 windowRows = Array(before) + own
             }
         case .after(let cursor):
             switch (parameters.continuationOverlap, parameters.anchorRow) {
             case (let overlap?, _):
-                let own = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, 1)).filter { $0.cursor == cursor }
-                let before = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, Int64(overlap - own.count)))
+                let own = try snapshot.timelineRows(from: cursor, limit: 1).filter { $0.cursor == cursor }
+                let before = try snapshot.timelineRows(before: cursor, limit: Int64(overlap - own.count))
                 windowRows = Array(before.reversed()) + own
-            case (nil, .excluded): windowRows = try snapshot.query(WindowRowsQuery.after, Parameters(cursor.sequence, cursor.order, count))
-            case (nil, .included): windowRows = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, count))
+            case (nil, .excluded): windowRows = try snapshot.timelineRows(after: cursor, limit: count)
+            case (nil, .included): windowRows = try snapshot.timelineRows(from: cursor, limit: count)
             }
         case .around(let event):
             let centre = try FocusResolution.centre(of: event, room: roomNid, in: snapshot)
@@ -664,12 +664,12 @@ nonisolated struct TimelineSnapshot {
                 // Keep the normal read-position window: asking for a second page immediately can move the anchor
                 // away from the New line before the reader scrolls.
                 let readableRows = max(count, Int64(TimelineRows.page.value))
-                windowRows = try fromFirstUnread(FocusPosition(sequence: main.sequence, order: landed), count: readableRows, in: snapshot)
+                windowRows = try fromFirstUnread(WindowCursor(sequence: main.sequence, order: landed), count: readableRows, in: snapshot)
             } else {
-                windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
+                windowRows = try snapshot.latestTimelineRows(in: main.sequence, limit: count).reversed()
             }
         case .threadBefore, .threadAfter:
-            windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
+            windowRows = try snapshot.latestTimelineRows(in: main.sequence, limit: count).reversed()
         }
         let pins = try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
         let marks = RowMarks(
@@ -740,7 +740,7 @@ nonisolated struct TimelineSnapshot {
             var empty = builder.historyPrefix(in: rows, drawingAtMost: 1).drawn == 0
             if empty, anchor == .readPosition, case .notAtLiveEnd = Self.liveEdge(of: windowRows, main: main) {
                 // An unread landing made up of hidden activity should still open on the newest visible messages.
-                windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
+                windowRows = try snapshot.latestTimelineRows(in: main.sequence, limit: count).reversed()
                 rows = try windowRows.map { row throws(StoreFailure) in try readRow(row, in: snapshot) }
                 examinedStart = windowRows.first?.cursor
                 empty = builder.historyPrefix(in: rows, drawingAtMost: 1).drawn == 0
@@ -755,7 +755,7 @@ nonisolated struct TimelineSnapshot {
         }
         let liveEdge = Self.liveEdge(of: windowRows, main: main)
         let storedBefore = try examinedStart.map { first throws(StoreFailure) in
-            try !snapshot.query(WindowRowsQuery.before, Parameters(first.sequence, first.order, 1)).isEmpty
+            try !snapshot.timelineRows(before: first, limit: 1).isEmpty
         } ?? false
         // Snapshots merged by earlier versions could leave a gap in front of the very first create
         // event. Interpret only that pair as the room start, keeping the cursor a repair would use.
@@ -775,12 +775,12 @@ nonisolated struct TimelineSnapshot {
             return page
         }
         let storedAfter = try windowRows.last.map { last throws(StoreFailure) in
-            try !snapshot.query(WindowRowsQuery.after, Parameters(last.cursor.sequence, last.cursor.order, 1)).isEmpty
+            try !snapshot.timelineRows(after: last.cursor, limit: 1).isEmpty
         } ?? false
         var newestBeyond: [SourceRow] = []
         if let after = parameters.unread?.arrivalsAfter(main, edge: liveEdge) {
             let shown = Set(windowRows.map(\.id))
-            let newest = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, Self.newestBeyondRows))
+            let newest = try snapshot.latestTimelineRows(in: main.sequence, limit: Self.newestBeyondRows)
             for row in newest.prefix(while: { $0.cursor.order > after }).reversed() where !shown.contains(row.id) {
                 let content = try content(of: row, room: parameters.room, names: &names, depth: depth, clear: clear, in: snapshot)
                 newestBeyond.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: content))
@@ -819,7 +819,6 @@ nonisolated struct TimelineSnapshot {
         toward edge: WindowEdge, from cursor: WindowCursor, budget: Int64, seekingVisible: Bool = false, builder: TimelineBuilder,
         readRow: (TimelineRow, borrowing ReadTransaction) throws(StoreFailure) -> SourceRow, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ([TimelineRow], [SourceRow], WindowCursor) {
-        let statement: WindowRowsQuery = edge == .older ? .before : .after
         var scanned = cursor
         var stored: [TimelineRow] = []
         var source: [SourceRow] = []
@@ -830,7 +829,9 @@ nonisolated struct TimelineSnapshot {
         while Int64(stored.count) < budget, remaining > 0, !Task.isCancelled {
             let page = Int64(TimelineRows.page.value)
             let limit = seeking ? page : min(budget - Int64(stored.count), page)
-            let batch = try snapshot.query(statement, Parameters(cursor.sequence, scanned.order, limit))
+            let batch = try edge == .older
+                ? snapshot.timelineRows(before: scanned, limit: limit)
+                : snapshot.timelineRows(after: scanned, limit: limit)
             guard let last = batch.last else { break }
             let rows = try batch.map { row throws(StoreFailure) in try readRow(row, snapshot) }
             let prefix = builder.historyPrefix(in: rows, drawingAtMost: remaining, inMembershipRun: &inMembershipRun)
@@ -1038,21 +1039,21 @@ nonisolated struct TimelineSnapshot {
     /// The rows around a placed event in any sequence of the room, `main` or an island (DC 7.5): half before it, the
     /// rest from it on, all of its sequence. The event is the one `FocusResolution` centres (an edit's original); an
     /// event not placed in the room reads no rows, and the model then asks DC to place it (`PaginationDemand.focus`).
-    private func around(_ focus: FocusPosition, count: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [TimelineRow] {
+    private func around(_ focus: WindowCursor, count: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [TimelineRow] {
         let older = count / 2
-        let before = try snapshot.query(WindowRowsQuery.before, Parameters(focus.sequence, focus.order, older)).reversed()
-        let fromFocus = try snapshot.query(WindowRowsQuery.from, Parameters(focus.sequence, focus.order, count - older))
+        let before = try snapshot.timelineRows(before: focus, limit: older).reversed()
+        let fromFocus = try snapshot.timelineRows(from: focus, limit: count - older)
         return Array(before) + fromFocus
     }
 
     /// The window a conversation with unread messages opens on: `readAbove` read rows before its first unread message,
     /// then that message and the rows after it, so the New line sits near the window's top and the unread messages fill
     /// the rest.
-    private func fromFirstUnread(_ position: FocusPosition, count: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    private func fromFirstUnread(_ position: WindowCursor, count: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> [TimelineRow]
     {
-        let upTo = try snapshot.query(WindowRowsQuery.before, Parameters(position.sequence, position.order, Self.readAbove)).reversed()
-        let from = try snapshot.query(WindowRowsQuery.from, Parameters(position.sequence, position.order, count - Int64(upTo.count)))
+        let upTo = try snapshot.timelineRows(before: position, limit: Self.readAbove).reversed()
+        let from = try snapshot.timelineRows(from: position, limit: count - Int64(upTo.count))
         return Array(upTo) + from
     }
 

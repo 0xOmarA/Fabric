@@ -2,45 +2,6 @@ internal import FabricCore
 internal import FabricStore
 internal import FabricSync
 
-/// The timeline window reads (DC 7.8 "one query per window") run inside presentation's own snapshot.
-///
-/// DC's `TimelineWindows` reads a window in a reader hop of its own; a timeline update must read the window and
-/// the edits, decryptions, reactions, thread summaries and sender names beside it in one hop (PERF-07), so
-/// presentation runs the same statements in its snapshot. Main-sequence rows decode through DC's `TimelineRow`, so
-/// the column layout, codes and corruption rules are DC's own; every statement is plan-checked by
-/// `StatementPlanTests` (lint L11). Like DC's, every window statement leaves out the events of senders in
-/// `ignored_user` at read time (DC 9.9 "Ignored users"), and the live end is the newest row a window may show.
-nonisolated enum LatestWindowRowsQuery: StoreQuery {
-    /// The newest rows of a sequence, newest first.
-    case rows
-
-    /// Sequence, limit.
-    typealias Bindings = Parameters<SequenceID, Int64>
-    /// One row.
-    typealias Row = TimelineRow
-
-    /// The SQL.
-    var sql: StaticString {
-        """
-        SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
-               er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
-        FROM timeline_item AS ti
-        LEFT JOIN event AS e ON e.event_nid = ti.event_nid
-        LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
-        LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
-        LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-        WHERE ti.sequence_id = ?1
-          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
-        ORDER BY ti.order_key DESC LIMIT ?2
-        """
-    }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every timeline update.
-    var heat: StatementHeat { .hot }
-}
-
 /// Confirmed and local edits that can turn an ordinary message into a gallery candidate.
 /// Stay within the current timeline range, with one primary-key probe per item in SQLite.
 nonisolated enum GalleryEditsQuery: StoreQuery {
@@ -60,71 +21,6 @@ nonisolated enum GalleryEditsQuery: StoreQuery {
     }
 
     var module: SchemaModuleID { .sync }
-    var heat: StatementHeat { .hot }
-}
-
-/// The rows of a main sequence next to a key.
-nonisolated enum WindowRowsQuery: StoreQuery {
-    /// The rows before a key, newest first.
-    case before
-    /// The rows after a key, oldest first.
-    case after
-    /// The rows from a key on (the key's own row first), oldest first.
-    case from
-
-    /// Sequence, key, limit.
-    typealias Bindings = Parameters<SequenceID, OrderKey, Int64>
-    /// One row.
-    typealias Row = TimelineRow
-
-    /// The SQL.
-    var sql: StaticString {
-        switch self {
-        case .before:
-            """
-            SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
-                   er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
-            FROM timeline_item AS ti
-            LEFT JOIN event AS e ON e.event_nid = ti.event_nid
-            LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
-            LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
-            LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key < ?2
-              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
-            ORDER BY ti.order_key DESC LIMIT ?3
-            """
-        case .after:
-            """
-            SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
-                   er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
-            FROM timeline_item AS ti
-            LEFT JOIN event AS e ON e.event_nid = ti.event_nid
-            LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
-            LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
-            LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key > ?2
-              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
-            ORDER BY ti.order_key LIMIT ?3
-            """
-        case .from:
-            """
-            SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
-                   er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
-            FROM timeline_item AS ti
-            LEFT JOIN event AS e ON e.event_nid = ti.event_nid
-            LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
-            LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
-            LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key >= ?2
-              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
-            ORDER BY ti.order_key LIMIT ?3
-            """
-        }
-    }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs at every timeline update.
     var heat: StatementHeat { .hot }
 }
 

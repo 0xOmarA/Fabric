@@ -35,11 +35,11 @@ nonisolated enum FocusResolution {
     }
 
     /// Where `event` is placed in a sequence of `room`.
-    private static func placement(of event: EventNid, room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FocusPosition? {
+    private static func placement(of event: EventNid, room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> WindowCursor? {
         guard let position = try snapshot.query(FocusPositionQuery.ofEventInRoom, Parameters(event.value, room.value)).first, let order = position.order else {
             return nil
         }
-        return FocusPosition(sequence: position.sequence, order: order)
+        return WindowCursor(sequence: position.sequence, order: order)
     }
 }
 
@@ -48,15 +48,7 @@ nonisolated struct FocusCentre: Sendable {
     /// The event: the one asked for, or the original it edits.
     let event: EventId
     /// Its slot.
-    let position: FocusPosition
-}
-
-/// A placed event's slot.
-nonisolated struct FocusPosition: Sendable {
-    /// The sequence.
-    let sequence: SequenceID
-    /// The key.
-    let order: OrderKey
+    let position: WindowCursor
 }
 
 /// The original an edit replaces, by the edit's cleartext `m.replace` relation (`event_relation.rel_type` 1), when the

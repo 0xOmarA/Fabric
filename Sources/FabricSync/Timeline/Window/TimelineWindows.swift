@@ -33,6 +33,30 @@ package struct TimelineWindows: Sendable {
     }
 }
 
+/// Raw window reads shared by the repository and presentation. Presentation reads related data on
+/// the same snapshot. Every query excludes ignored senders before applying its limit.
+extension ReadTransaction {
+    /// Newest first.
+    package func latestTimelineRows(in sequence: SequenceID, limit: Int64) throws(StoreFailure) -> [TimelineRow] {
+        try query(LatestWindowQuery.rows, Parameters(sequence, limit))
+    }
+
+    /// Rows strictly before the cursor, newest first.
+    package func timelineRows(before cursor: WindowCursor, limit: Int64) throws(StoreFailure) -> [TimelineRow] {
+        try query(CursorWindowQuery.before, Parameters(cursor.sequence, cursor.order, limit))
+    }
+
+    /// Rows strictly after the cursor, oldest first.
+    package func timelineRows(after cursor: WindowCursor, limit: Int64) throws(StoreFailure) -> [TimelineRow] {
+        try query(CursorWindowQuery.after, Parameters(cursor.sequence, cursor.order, limit))
+    }
+
+    /// The cursor's row, if present, and the rows after it, oldest first.
+    package func timelineRows(from cursor: WindowCursor, limit: Int64) throws(StoreFailure) -> [TimelineRow] {
+        try query(CursorWindowQuery.from, Parameters(cursor.sequence, cursor.order, limit))
+    }
+}
+
 /// Builds one window inside a snapshot.
 private struct WindowBuilder {
     /// The room.
@@ -52,17 +76,17 @@ private struct WindowBuilder {
             guard let main = try snapshot.query(MainSequenceQuery.ofRoom, roomNid).first?.sequence else {
                 return .window(TimelineWindow(items: [], liveEdge: .notAtLiveEnd, version: snapshot.version))
             }
-            rows = try snapshot.query(LatestWindowQuery.rows, Parameters(main, Int64(count.count))).reversed()
+            rows = try snapshot.latestTimelineRows(in: main, limit: Int64(count.count)).reversed()
         case .before(let cursor, let count):
             guard try holds(cursor.sequence, roomNid, snapshot) else {
                 return .window(TimelineWindow(items: [], liveEdge: .notAtLiveEnd, version: snapshot.version))
             }
-            rows = try snapshot.query(CursorWindowQuery.before, Parameters(cursor.sequence, cursor.order, Int64(count.count))).reversed()
+            rows = try snapshot.timelineRows(before: cursor, limit: Int64(count.count)).reversed()
         case .after(let cursor, let count):
             guard try holds(cursor.sequence, roomNid, snapshot) else {
                 return .window(TimelineWindow(items: [], liveEdge: .notAtLiveEnd, version: snapshot.version))
             }
-            rows = try snapshot.query(CursorWindowQuery.after, Parameters(cursor.sequence, cursor.order, Int64(count.count)))
+            rows = try snapshot.timelineRows(after: cursor, limit: Int64(count.count))
         case .around(let event, let count):
             guard case .interned(let reference) = try snapshot.lookup(event),
                 let focus = try snapshot.query(ItemPositionQuery.ofEvent, reference.nid.value).first, try holds(focus.sequence, roomNid, snapshot)
@@ -91,7 +115,7 @@ private struct WindowBuilder {
     {
         guard let newest = rows.last,
             let main = try snapshot.query(MainSequenceQuery.ofRoom, roomNid).first?.sequence, newest.cursor.sequence == main,
-            try snapshot.query(CursorWindowQuery.after, Parameters(main, newest.cursor.order, Int64(1))).isEmpty
+            try snapshot.timelineRows(after: newest.cursor, limit: 1).isEmpty
         else {
             return .notAtLiveEnd
         }
@@ -161,6 +185,8 @@ private enum CursorWindowQuery: StoreQuery {
     case before
     /// The rows after a key, oldest first.
     case after
+    /// The rows from a key on (the key's own row first), oldest first.
+    case from
 
     /// Sequence, key, limit.
     typealias Bindings = Parameters<SequenceID, OrderKey, Int64>
@@ -196,11 +222,25 @@ private enum CursorWindowQuery: StoreQuery {
               AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
             ORDER BY ti.order_key LIMIT ?3
             """
+        case .from:
+            """
+            SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
+                   er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
+            FROM timeline_item AS ti
+            LEFT JOIN event AS e ON e.event_nid = ti.event_nid
+            LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
+            LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
+            LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
+            WHERE ti.sequence_id = ?1 AND ti.order_key >= ?2
+              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+            ORDER BY ti.order_key LIMIT ?3
+            """
         }
     }
+
     /// `sync`.
     var module: SchemaModuleID { .sync }
-    /// Runs per scroll.
+    /// Runs at every timeline update.
     var heat: StatementHeat { .hot }
 }
 
