@@ -60,11 +60,6 @@ package struct SearchPage: Sendable {
     package let hits: [SearchHit]
     /// For each room searched, what the local index covers.
     package let coverage: [RoomId: SearchCoverage]
-    /// The rooms of the scope a server search would cover (`ServerSearchRooms.eligible`, read on the page's snapshot):
-    /// unencrypted rooms whose stored history does not reach the start. "Search older messages on the server" is
-    /// offered only when this holds a room (DC 14.9), from the same predicate as the `/search` filter, so the offer
-    /// and the filter cannot drift apart (CR-W6-15).
-    package let serverRooms: [RoomId]
     /// Whether more results exist.
     package let continuation: SearchContinuation
     /// The work the page took on its snapshot. Nothing decides on it; tests compare it across index sizes, because the

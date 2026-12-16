@@ -11,7 +11,7 @@
 /// let choice = HistoryFetchChoice(suiteValue: environment[HistoryFetchChoice.variable]) ?? .suiteDefault
 /// ```
 package enum HistoryFetchChoice: String, Sendable, Hashable, CaseIterable {
-    /// No fetch: history arrives only as it does without one (scrolling, links, notifications, server search).
+    /// No fetch: history arrives only as it does without one (scrolling, links, notifications).
     case off
     /// The fetch runs in the app's lease of each account.
     case on

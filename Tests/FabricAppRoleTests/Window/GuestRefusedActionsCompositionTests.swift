@@ -118,8 +118,6 @@ struct GuestRefusedAttempts {
     let open: OpenWindow
     /// The process's request sender: FabricNet's coordinator.
     let sender: any RequestSender
-    /// The guest's runtime of the current lease.
-    let owner: AccountRuntime
     /// A room the guest joined (`Room 0`), whose lane the text message takes.
     let room: RoomId
     /// A message in it.
@@ -135,12 +133,11 @@ struct GuestRefusedAttempts {
 
     /// The attempts of `open`'s guest, which this process owns.
     init(open: OpenWindow) async throws {
-        guard let process = open.composition.process, let owner = await process.runtime.coordinator.runtime(of: open.account.key) else {
+        guard let process = open.composition.process, await process.runtime.coordinator.runtime(of: open.account.key) != nil else {
             throw GuestRefusedAttemptError.notOwned
         }
         self.open = open
         sender = process.environment.network.sender
-        self.owner = owner
         room = open.rooms[0]
         event = try EventId("$m0-0:fabric.test")
         elsewhere = try RoomId("!elsewhere:fabric.test")
@@ -155,7 +152,7 @@ struct GuestRefusedAttempts {
     /// oracle the capabilities are compared with).
     static let needsFullAccount: Set<AccountAction> = [
         .sendAttachment, .report, .startDirectChat, .createRoom, .knock, .forget, .setRoomPhoto, .editRoomAddresses, .upgradeRoom, .tagRoom,
-        .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
+        .setRoomNotificationLevel, .ignoreUser, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
         .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses, .signOutEverywhere,
         .deactivate, .crossSigning, .recoveryAndBackup, .integrations, .receiptsAndTyping, .linkPreviews, .pushRules,
         .invitationPermissions, .chooseActivityLines,
@@ -278,19 +275,6 @@ struct GuestRefusedAttempts {
             return try edit(.pushRule(PushRuleTarget(kind: .room, rule: SharedDocumentKey.RuleID(room.rawValue)), .setEnabled(.disabled)))
         case .ignoreUser:
             return try edit(.ignoredUsers(.add(AppScene.alice)))
-        case .serverSearch:
-            let search = owner.serverSearch(sender: sender, time: open.scene.time.timeSource)
-            return .read {
-                do throws(ServerSearchFailure) {
-                    _ = try await search.search(ServerSearchRequest(term: UserText("hello"), rooms: [], batch: nil))
-                    return .other("the server search answered")
-                } catch {
-                    guard case .failed(let failureClass) = error else {
-                        return .other(String(describing: error))
-                    }
-                    return RefusedEnd(failureClass: failureClass)
-                }
-            }
         case .searchDirectory:
             return .read {
                 do throws(NetworkFailure) {

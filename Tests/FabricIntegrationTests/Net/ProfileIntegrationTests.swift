@@ -4,6 +4,7 @@ import FabricJSON
 import FabricNet
 import FabricRuntime
 import FabricSearch
+import FabricStore
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -28,7 +29,7 @@ struct ProfileIntegrationTests {
                     userId: bob.userID, keyName: "displayname", content: JSONObject(members: [JSONObject.Member(key: "displayname", value: "Bob Builder")])),
                 as: bob)
             let nobody = try UserId("@nobody-\(UInt32.random(in: 1...UInt32.max)):\(fixture.server.serverName)")
-            let store = try await LocalSearchStore.make(owner: fixture.alice.userID)
+            let store = try await HistoryParts.make(net: fixture)
             let server = ServerPeopleDirectory(account: fixture.account, user: fixture.alice.userID, sender: fixture.coordinator)
             let search = PeopleSearch(directory: DirectorySearch(readers: store.readers, damage: IgnoredDamage()), server: server)
             let read = ReadOptions(base: fixture.options())
@@ -39,7 +40,7 @@ struct ProfileIntegrationTests {
             let requestsAfterFirst = Self.profileRequests(of: "nobody", in: try await fixture.proxy.counters().requests)
             let unknownAgain = await server.profile(of: nobody)
             let requestsAfterSecond = Self.profileRequests(of: "nobody", in: try await fixture.proxy.counters().requests)
-            await store.close()
+            await store.writer.release()
 
             #expect(profile.value.displayname == "Bob Builder")
             #expect(people.people == [PersonResult(user: bob.userID, displayName: UserText("Bob Builder"), source: .profile)])

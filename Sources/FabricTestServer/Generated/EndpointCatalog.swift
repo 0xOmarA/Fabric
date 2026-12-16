@@ -120,7 +120,6 @@ package enum EndpointCatalog {
         GetRoomStateWithKey.self,
         GetRoomState.self,
         GetMembersByRoom.self,
-        Search.self,
         GetSpaceHierarchy.self,
         RedirectToSSO.self,
         RedirectToIdP.self,

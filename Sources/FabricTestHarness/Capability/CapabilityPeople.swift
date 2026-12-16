@@ -90,19 +90,6 @@ extension CapabilityServer {
         throw .timedOut(what: "\(user.rawValue)'s member event in \(room.rawValue) with the photo \(avatar)")
     }
 
-    /// The events tuwunel's own `POST /search` finds for `term` in the rooms of `reader`: what a user of another client
-    /// finds on the server.
-    package func searchMessages(for term: String, as reader: TestAccount) async throws(HarnessFailure) -> Set<EventId> {
-        let path = "/_matrix/client/v3/search"
-        let body: JSONValue = ["search_categories": ["room_events": ["search_term": .string(term)]]]
-        let root = try await tenant.request(RawAdminRequest(method: .post, path: path, body: body), as: reader).requiring(status: 200..<300, path: path)
-            .document().root
-        return try Self.decoded("the search answer") { () throws(JSONDecodingError) in
-            let results = try root.member("search_categories").member("room_events")["results"]?.elements() ?? []
-            return Set(try results.map { result throws(JSONDecodingError) in try result.member("result").decode(EventId.self, at: "event_id") })
-        }
-    }
-
     /// The people tuwunel's user directory lists for `term` to `reader` (`POST /user_directory/search`).
     package func directory(matching term: String, as reader: TestAccount) async throws(HarnessFailure) -> [CapabilityProfile] {
         let path = "/_matrix/client/v3/user_directory/search"

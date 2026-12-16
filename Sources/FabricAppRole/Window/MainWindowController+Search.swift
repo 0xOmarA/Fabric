@@ -137,7 +137,7 @@ final class WeakView {
 }
 
 extension MainWindowController {
-    /// Builds `session`'s search: the model over its message index and server search, the results card and its place,
+    /// Builds `session`'s search: the model over its message index, the results card and its place,
     /// and the field's sources and actions.
     ///
     /// The window's session is already the new account's when this runs, so the old account's results close without

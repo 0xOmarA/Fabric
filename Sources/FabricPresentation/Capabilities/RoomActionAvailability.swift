@@ -71,7 +71,7 @@ nonisolated extension AccountAction {
             .startDirectChat, .createRoom, .knock, .forget, .changeRoomSettings, .removeRoomPhoto, .setRoomNickname, .setRoomPhoto,
             .editRoomAddresses, .upgradeRoom,
             .markRead, .markUnread, .tagRoom, .setRoomNotificationLevel, .ignoreUser, .localSearch, .browseDirectory, .viewProfile, .jumpToEvent,
-            .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms, .jumpToDate, .setDisplayName,
+            .searchDirectory, .searchUsers, .browseSpace, .mutualRooms, .jumpToDate, .setDisplayName,
             .removeDisplayName, .listDevices, .renameDevice, .exportKeys, .importKeys, .showOnline, .verifyOtherDevice, .setProfilePhoto,
             .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses, .signOutEverywhere, .deactivate, .crossSigning,
             .recoveryAndBackup, .integrations, .localNotificationSettings, .localSettings, .receiptsAndTyping, .linkPreviews, .pushRules,

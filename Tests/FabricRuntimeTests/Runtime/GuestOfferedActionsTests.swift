@@ -274,7 +274,7 @@ struct OfferedActionFixture: Sendable {
         case .localSearch, .listDevices, .exportKeys, .importKeys, .verifyOtherDevice, .localNotificationSettings:
             throw OfferedActionError.performedInTheWindow(action)
         case .sendAttachment, .report, .startDirectChat, .createRoom, .knock, .forget, .setRoomPhoto, .editRoomAddresses, .upgradeRoom, .tagRoom,
-            .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
+            .setRoomNotificationLevel, .ignoreUser, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
             .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses, .signOutEverywhere,
             .deactivate, .crossSigning, .recoveryAndBackup, .integrations, .receiptsAndTyping, .linkPreviews, .pushRules,
             .invitationPermissions, .chooseActivityLines:

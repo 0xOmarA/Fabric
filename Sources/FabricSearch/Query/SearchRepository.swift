@@ -31,14 +31,13 @@ struct SearchRepository {
             }
         let plan = QueryPlanner(blind: blind).plan(query.text.searchCharacters, roomTokens: scopeRooms.map(blind.roomToken))
         let coverage = try Self.coverage(of: query.scope, in: snapshot)
-        let serverRooms = try ServerSearchRooms.eligible(in: query.scope, snapshot: snapshot)
         var hits: [SearchHit] = []
         var notices = NoticeVisibility()
         var batches = 0
         var examined = 0
         func finished(_ continuation: SearchContinuation, steps: Int64) -> SearchPage {
             SearchPage(
-                hits: hits, coverage: coverage, serverRooms: serverRooms, continuation: continuation,
+                hits: hits, coverage: coverage, continuation: continuation,
                 work: SearchPageWork(candidateBatches: batches, candidatesExamined: examined, statementSteps: steps))
         }
         let groups: [ResultGroup] =
@@ -172,7 +171,7 @@ private enum MainHistoryGapsQuery: StoreQuery, SyncStatement {
 
 /// Search candidates and ignored senders.
 enum SearchRepositorySQL {
-    /// Whether an event's sender is one the account ignores (local and server hits alike).
+    /// Whether an event's sender is one the account ignores.
     /// Once per query candidate.
     /// Binds the event.
     /// A row exists when the sender is ignored.

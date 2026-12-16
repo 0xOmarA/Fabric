@@ -54,7 +54,7 @@ package enum RateClass: String, Sendable, Hashable, CaseIterable {
     case fetch
     /// Device keys, claims, uploads, signatures, to-device, key backup (EI).
     case keys
-    /// Bootstrap chunks, back-fill, server search, pruning.
+    /// Bootstrap chunks, back-fill, pruning.
     case maintenance
     /// Media and preview downloads.
     case mediaDownload

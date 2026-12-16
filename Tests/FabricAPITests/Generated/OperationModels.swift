@@ -122,7 +122,6 @@ extension OperationID {
         case .getRoomStateWithKey: OperationModels(bodyKind: .none, request: nil, response: JSONValue.self)
         case .getRoomState: OperationModels(bodyKind: .none, request: nil, response: [ReceivedEvent].self)
         case .getMembersByRoom: OperationModels(bodyKind: .none, request: nil, response: GetMembersByRoomResponse.self)
-        case .search: OperationModels(bodyKind: .json, request: SearchRequest.self, response: SearchResponse.self)
         case .getSpaceHierarchy: OperationModels(bodyKind: .none, request: nil, response: GetSpaceHierarchyResponse.self)
         case .redirectToSSO: OperationModels(bodyKind: .none, request: nil, response: nil)
         case .redirectToIdP: OperationModels(bodyKind: .none, request: nil, response: nil)

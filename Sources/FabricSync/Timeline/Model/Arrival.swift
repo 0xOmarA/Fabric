@@ -18,7 +18,7 @@ package enum Arrival: Int64, PersistedCode, CaseIterable {
     case context = 5
     /// Fetched by ID (reply target, relation target, thread root).
     case fetchedById = 6
-    /// A server search result.
+    /// Older builds stored server search results with this code. Keep it readable.
     case serverSearch = 7
     /// A page of a `sync.notificationGapFill` intent (DC 7.4). Code 8, a repair fetch, is retired: repair no
     /// longer places events (DC 6.9).

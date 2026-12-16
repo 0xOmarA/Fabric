@@ -210,8 +210,6 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case viewProfile
     /// Jump to an event.
     case jumpToEvent
-    /// Server search.
-    case serverSearch
     /// Directory search terms.
     case searchDirectory
     /// The user directory.
@@ -297,7 +295,7 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
         case .removeDisplayName:
             .fromVersion(MatrixVersion(major: 1, minor: 16))
         case .sendAttachment, .report, .startDirectChat, .createRoom, .knock, .forget, .setRoomPhoto, .editRoomAddresses, .upgradeRoom, .tagRoom,
-            .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
+            .setRoomNotificationLevel, .ignoreUser, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
             .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses,
             .signOutEverywhere, .deactivate, .crossSigning, .recoveryAndBackup, .integrations, .receiptsAndTyping, .linkPreviews,
             .pushRules, .invitationPermissions, .chooseActivityLines:

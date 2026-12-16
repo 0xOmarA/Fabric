@@ -68,16 +68,6 @@ extension CapabilityApp {
         return search.page.cards.map(\.result)
     }
 
-    /// Asks the composed account's older-history service for one page in `room`.
-    func searchOlderMessages(for text: String, in room: RoomId) async throws -> ServerSearchPage {
-        let session = try session
-        guard case .offered = session.capabilities.availability(of: .serverSearch) else {
-            throw CapabilityFailure.rested("older-message search", report: "the account does not offer server search")
-        }
-        try await settle("the account's search lease") { await session.surface.owner.runtime() != nil }
-        return try await session.surface.serverSearch.search(ServerSearchRequest(term: UserText(text), rooms: [room], batch: nil))
-    }
-
     // MARK: Forms
 
     /// Runs the display pass of the form window the main window shows, if any: its constraint pass, in which the form

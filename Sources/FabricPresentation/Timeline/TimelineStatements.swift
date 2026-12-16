@@ -17,7 +17,7 @@ nonisolated enum TimelineSQL {
     )
 
     /// Where the event of an event-focused window sits (DC 7.5): its sequence and key in any sequence of the window's room,
-    /// `main` or an island (a `/context` answer, a permalink, a server search result), so a focused window serves from the
+    /// `main` or an island (a `/context` answer, a permalink), so a focused window serves from the
     /// store wherever the event is placed. An event of another room is not found, so a link naming the wrong room never
     /// shows that room's rows.
     /// Runs when a focused window reads.

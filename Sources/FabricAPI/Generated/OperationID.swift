@@ -230,8 +230,6 @@ package enum OperationID: String, Sendable, Hashable {
     case getRoomState
     /// `GET /_matrix/client/v3/rooms/{roomId}/members`.
     case getMembersByRoom
-    /// `POST /_matrix/client/v3/search`.
-    case search
     /// `GET /_matrix/client/v1/rooms/{roomId}/hierarchy`.
     case getSpaceHierarchy
     /// `GET /_matrix/client/v3/login/sso/redirect`.

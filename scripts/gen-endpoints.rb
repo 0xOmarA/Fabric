@@ -50,7 +50,7 @@ NON_IDEMPOTENT = %w[
 ].freeze
 
 # POSTs the spec defines as queries (no server-side effect).
-POST_QUERIES = %w[queryKeys search queryPublicRooms searchUserDirectory identity.lookupUsersV2].freeze
+POST_QUERIES = %w[queryKeys queryPublicRooms searchUserDirectory identity.lookupUsersV2].freeze
 
 # Rate class by spec file; operations of the other files are `fetch` when they only read (the POST queries
 # included) and `send` otherwise.
@@ -59,7 +59,7 @@ RATE_BY_FILE = {
   'message_pagination' => 'pagination', 'relations' => 'pagination', 'threads_list' => 'pagination',
   'event_context' => 'pagination', 'peeking_events' => 'pagination',
   'keys' => 'keys', 'cross_signing' => 'keys', 'key_backup' => 'keys', 'to_device' => 'keys',
-  'list_joined_rooms' => 'maintenance', 'search' => 'maintenance',
+  'list_joined_rooms' => 'maintenance',
   'login' => 'authentication', 'logout' => 'authentication', 'refresh' => 'authentication',
   'registration' => 'authentication', 'registration_tokens' => 'authentication',
   'versions' => 'authentication', 'wellknown' => 'authentication', 'whoami' => 'authentication',
@@ -417,7 +417,7 @@ OPERATIONS = %w[
   requestTokenToRegisterEmail requestTokenToRegisterMSISDN checkUsernameAvailability
   registrationTokenValidity getRelatingEvents reportRoom reportEvent reportUser getEventByTimestamp
   roomInitialSync sendMessage setRoomStateWithKey getRoomSummary upgradeRoom getOneRoomEvent
-  getRoomStateWithKey getRoomState getMembersByRoom search getSpaceHierarchy redirectToSSO redirectToIdP
+  getRoomStateWithKey getRoomState getMembersByRoom getSpaceHierarchy redirectToSSO redirectToIdP
   getWellknownSupport sync getRoomTags setRoomTag deleteRoomTag
   inviteBy3PID getThreadRoots
   sendToDevice setTyping searchUserDirectory getVersions getTurnServer getWellknown getTokenOwner

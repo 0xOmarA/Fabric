@@ -38,8 +38,6 @@ nonisolated package struct AccountSurface: Sendable {
     package let pagination: LeasePagination
     /// Fetches by ID (reply targets, thread roots) through the current lease.
     package let events: LeaseEventLoading
-    /// The server's reads through the current lease: a search page (DC 14.9) and the public rooms' reading (OWNER-5).
-    package let serverSearch: LeaseServerSearch
     /// The threads panel's server thread lists through the current lease.
     package let threads: LeaseThreads
     /// The Mentions list's older mentions from the server through the current lease.
@@ -171,8 +169,6 @@ nonisolated package struct AccountSurface: Sendable {
         let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
         let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let events = LeaseEventLoading(account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
-        let serverSearch = LeaseServerSearch(
-            account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let threads = LeaseThreads(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let mentions = LeaseOlderMentions(
             account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
@@ -205,7 +201,7 @@ nonisolated package struct AccountSurface: Sendable {
         let (echoes, inbox) = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
         return .opened(
             AccountSurface(
-                account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
+                account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events,
                 threads: threads, mentions: mentions, echoes: echoes, outgoing: echoes, uploads: process.uploads,
                 downloads: process.downloads,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,

@@ -27,7 +27,7 @@ struct HistoryFetchIntegrationTests {
         let (omittedReply, mainBackingOff) = scenario
         try await HistoryFixture.with(projecting: { user in
             HistoryFixture.projections(for: user) + [
-                SearchIndex(ownUser: user, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(LocalSearchStore.receiveLimit))
+                SearchIndex(ownUser: user, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 4_000_000_000_000)))
             ]
         }) { fixture in
             let room = try await fixture.sharedRoom(name: "Existing thread")
@@ -99,7 +99,7 @@ struct HistoryFetchIntegrationTests {
     private static func threadSearch(in room: RoomId, _ fixture: HistoryFixture) async throws -> SearchPage {
         let session = SearchSession(readers: fixture.readers, damage: IgnoredDamage())
         let query = SearchQuery(text: UserText("threadcoverageoldreply"), scope: .rooms(SearchRooms(single: room)), sequence: 1)
-        guard case .page(let page) = try await session.firstPage(query) else { throw SearchIntegrationError.superseded }
+        guard case .page(let page) = try await session.firstPage(query) else { throw HistoryFetchTestFailure.superseded }
         return page
     }
 
@@ -884,8 +884,12 @@ struct MainsPower: HistoryFetchPower {
     }
 }
 
-/// Why a test of the fetch failed to run.
+struct IgnoredDamage: SearchDamageSink {
+    func damaged(_ target: SearchRebuildTarget) async {}
+}
+
 private enum HistoryFetchTestFailure: Error {
+    case superseded
     /// The drain never returned within its bound.
     case neverFinished
 }

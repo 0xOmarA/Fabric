@@ -119,3 +119,38 @@ struct ServerNoticeSearchTests {
         await store.close()
     }
 }
+
+private extension SearchStore {
+    func setTags(_ tags: [String], of room: RoomId) async throws {
+        let members = tags.map { JSONObject.Member(key: JSONKey($0), value: .object(JSONObject())) }
+        let content = JSONValue.object(JSONObject(members: [.init(key: "tags", value: .object(JSONObject(members: members)))])).encoded()
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            try txn.execute(tagDocumentWrite, Parameters(roomNid, content), effect: .changes([.accountData: [.room(room)]]))
+        }
+    }
+}
+
+private extension TestEvent {
+    /// An `m.server_notice` message of `type` `m.server_notice.usage_limit_reached`.
+    static func notice(_ name: String, _ body: String, at timestamp: Int64) -> TestEvent {
+        TestEvent(id: TestIDs.event(name), type: "m.room.message", timestamp: timestamp, content: noticeContent(body))
+    }
+
+    /// The content of an `m.server_notice` message.
+    static func noticeContent(_ body: String) -> JSONValue {
+        [
+            "msgtype": "m.server_notice", "body": .string(body), "server_notice_type": "m.server_notice.usage_limit_reached",
+            "admin_contact": "mailto:admin@fabric.test", "limit_type": "monthly_active_user",
+        ]
+    }
+}
+
+private let tagDocumentWrite: some StoreStatement<Parameters<RoomNid, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit)
+    VALUES (2, ?1, 'm.tag', ?2, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = ?2,
+      updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+    """
+)

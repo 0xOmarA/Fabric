@@ -65,7 +65,7 @@ package enum PaginationPurpose: Sendable, Equatable {
     case unreadPrefetch
     /// Search coverage back-fill (app only).
     case searchBackfill
-    /// A focused view around an event (`/context`, permalinks, server search results).
+    /// A focused view around an event (`/context`, permalinks).
     case focus
     /// The events the server withheld from a room while the account ignored their sender, fetched after the unignore
     /// (DC `sync.unignoreRefetch`). PN presents none of them: they are old news by then.

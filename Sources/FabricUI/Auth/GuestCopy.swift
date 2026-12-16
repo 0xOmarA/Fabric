@@ -66,7 +66,6 @@ nonisolated package enum GuestCopy {
         case .tagRoom: "Guest accounts can't mark rooms as favourites or low priority."
         case .setRoomNotificationLevel: "Guest accounts can't change a room's notifications."
         case .ignoreUser: "Guest accounts can't block people."
-        case .serverSearch: "Guest accounts can search only the messages on this Mac."
         case .searchDirectory: "Guest accounts can't search the room directory."
         case .searchUsers: "Guest accounts can't search for people."
         case .browseSpace: "Guest accounts can't browse spaces."
