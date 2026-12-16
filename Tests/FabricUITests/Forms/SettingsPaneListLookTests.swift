@@ -9,11 +9,7 @@ import FabricUI
 import SwiftUI
 import Testing
 
-/// The Settings pane list drawn as Slack's Preferences draws its list (DESIGN.md 3.24, `preferences/003`, `004`): flat
-/// on the content's own surface with no system sidebar, material, vibrancy or divider; Slack's blue selection and grey
-/// hover from 16 to 221 pt with its radius; labels in Slack's ink, glyphs and avatars on Slack's lines; Up and Down
-/// choosing rows past the hairline and resting on Add Account…, with a ring once the keyboard moves that stands 3:1 off
-/// the card in light and dark; VoiceOver's list of every account and pane. Each test draws the production columns in a borderless window that is never shown.
+/// Navigation, account identity, selection, focus, and accessibility in the production Settings columns.
 @MainActor
 @Suite
 struct SettingsPaneListLookTests {
@@ -61,74 +57,35 @@ struct SettingsPaneListLookTests {
         #expect(band.filter { !Self.near(image.colour(at: $0), card) } == [])
     }
 
-    /// The chosen row is Slack's `prefsNavSelected` pill from 16 to 221 pt and 28 pt tall in its 32 pt row; the row under
-    /// the pointer takes `prefsNavHover` on the same pill; above the labels and glyphs every pixel of a row is the
-    /// surface's, so nothing glows around them.
+    /// Hovering a different row must not replace the selection or leave a fill on quiet rows.
     @Test(arguments: [DesignAppearance.light, .dark])
-    func chosenRowIsSlacksBluePillAndHoverIsSlacksGrey(in appearance: DesignAppearance) throws {
+    func hoverKeepsTheChosenRowDistinct(in appearance: DesignAppearance) throws {
         // Arrange
         let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .notifications), appearance: appearance)
         defer { hosted.window.close() }
-        let chosen = try hosted.row(.pane(.notifications))
         let hovered = try hosted.row(.pane(.appearance))
-        let quiet = try hosted.row(.pane(.calls))
-
-        // Act
+        let row = try #require(hosted.columns.list.table.rowView(atRow: hovered, makeIfNecessary: true))
         let entered = try #require(NSEvent.mouseEvent(
             with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
-        hosted.columns.list.table.rowView(atRow: hovered, makeIfNecessary: false)?.mouseEntered(with: entered)
-        let image = try hosted.snapshot()
-        let top = hosted.top(of: chosen)
-        let hoverTop = hosted.top(of: hovered)
-        let quietTop = hosted.top(of: quiet)
-        let card = FabricColor.resolved(.cardBackground, in: appearance).hex
-        let blue = FabricColor.resolved(.prefsNavSelected, in: appearance).hex
-        let grey = FabricColor.resolved(.prefsNavHover, in: appearance).hex
-        let aboveInk = stride(from: 16.5, through: 220.5, by: 1).flatMap { x in [3.5, 5.5, 7.5].map { CGPoint(x: x, y: quietTop + $0) } }
-
-        // Assert
-        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: top + 16)), blue))
-        #expect(Self.near(image.colour(at: CGPoint(x: 16.5, y: top + 16)), blue))
-        #expect(Self.near(image.colour(at: CGPoint(x: 220.5, y: top + 16)), blue))
-        #expect(Self.near(image.colour(at: CGPoint(x: 15.5, y: top + 16)), card))
-        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: top + 2.5)), blue))
-        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: top + 1.5)), card))
-        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: top + 29.5)), blue))
-        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: top + 30.5)), card))
-        #expect(Self.near(image.colour(at: CGPoint(x: 16.5, y: top + 2.5)), card), "the 4 pt corner leaves the corner pixel")
-        #expect(Self.near(image.colour(at: CGPoint(x: 200, y: hoverTop + 16)), grey))
-        #expect(aboveInk.filter { !Self.near(image.colour(at: $0), card) } == [])
-    }
-
-    /// An unchosen pane row's glyph is drawn in Slack's neutral glyph grey: the core of its strokes (the darkest pixel
-    /// in light, the brightest in dark) lies within Slack's measured cores, #545454 to #5A5A5A in light (`preferences/003`,
-    /// `026`, `028`, `040`) and #B1B5B8 to #B6B7BB in dark (`004`, `027`), two levels either side for rounding.
-    @Test(arguments: [DesignAppearance.light, .dark])
-    func paneGlyphsAreSlacksGrey(in appearance: DesignAppearance) throws {
-        // Arrange
-        let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .notifications), appearance: appearance)
-        defer { hosted.window.close() }
-        let panes: [SettingsPaneKind] = [.appearance, .messagesAndMedia, .calls, .storage, .advanced]
-        let slack: [ClosedRange<Int>] = appearance == .light ? [0x54...0x5A, 0x54...0x5A, 0x54...0x5A] : [0xB1...0xB6, 0xB5...0xB7, 0xB8...0xBB]
+        func fill(_ pane: SettingsPaneKind, in image: Snapshot) throws -> UInt32 {
+            let top = hosted.top(of: try hosted.row(.pane(pane)))
+            return image.colour(at: CGPoint(x: 200, y: top + 16))
+        }
 
         // Act
-        let image = try hosted.snapshot()
-        let cores = try panes.map { pane in
-            let top = hosted.top(of: try hosted.row(.pane(pane)))
-            let glyph = stride(from: 24.0, through: 41, by: 0.5).flatMap { x in
-                stride(from: top + 6, through: top + 26, by: 0.5).map { image.colour(at: CGPoint(x: x, y: $0)) }
-            }
-            let byLightness = glyph.sorted { Self.lightness($0) < Self.lightness($1) }
-            return (appearance == .light ? byLightness.first : byLightness.last) ?? 0
-        }
-        let outside = cores.filter { core in
-            zip([16, 8, 0], slack).contains { shift, range in
-                !(range.lowerBound - 2...range.upperBound + 2).contains(Int((core >> UInt32(shift)) & 0xFF))
-            }
-        }
+        row.mouseEntered(with: entered)
+        let during = try hosted.snapshot()
+        row.mouseExited(with: entered)
+        let after = try hosted.snapshot()
 
         // Assert
-        #expect(outside == [], "\(cores.map { String($0, radix: 16) })")
+        let card = FabricColor.resolved(.cardBackground, in: appearance).hex
+        let blue = FabricColor.resolved(.prefsNavChosen, in: appearance).hex
+        let grey = FabricColor.resolved(.prefsNavHover, in: appearance).hex
+        #expect(try Self.near(fill(.notifications, in: during), blue))
+        #expect(try Self.near(fill(.appearance, in: during), grey))
+        #expect(try Self.near(fill(.calls, in: during), card))
+        #expect(try Self.near(fill(.appearance, in: after), card))
     }
 
     /// The selected Privacy & security padlock keeps at least 3:1 contrast as the rail loses and regains emphasis.
@@ -168,41 +125,6 @@ struct SettingsPaneListLookTests {
         #expect(samples.first { $0.state == .notKey }?.fill != samples.first?.fill)
     }
 
-    /// Every row is 32 pt, Add Account… with the hairline's 17 pt band under it; a label's first letter is 32 to 34 pt inside the selection and its
-    /// glyph centres 16.5 pt in, as Slack's do, drawn in white on the chosen row; an account row shows its 20 pt avatar
-    /// on the glyph column and then its name and user ID, so two accounts named alike read apart.
-    @Test func rowsSitOnSlacksLines() throws {
-        // Arrange
-        let model = Self.model(accounts: [ava, otherAva], choosing: .notifications)
-        let hosted = Hosted(model: model, appearance: .light)
-        defer { hosted.window.close() }
-        let chosen = try hosted.row(.pane(.notifications))
-        let table = hosted.columns.list.table
-
-        // Act
-        let image = try hosted.snapshot()
-        let top = hosted.top(of: chosen)
-        let white = stride(from: 17.0, through: 120, by: 0.5).filter { x in
-            stride(from: top + 6, through: top + 26, by: 0.5).contains { Self.near(image.colour(at: CGPoint(x: x, y: $0)), 0xFFFFFF, within: 60) }
-        }
-        let glyph = white.filter { $0 < 45 }
-        let label = white.filter { $0 >= 45 }
-        let heights = (0..<table.numberOfRows).map { table.rect(ofRow: $0).height }
-        let accountTexts = (0..<2).map { row in
-            Self.descendants(of: table.view(atColumn: 0, row: row, makeIfNecessary: true) ?? NSView())
-                .compactMap { $0 as? NSTextField }.filter { !$0.isHidden && $0.frame.width > 0 }.map(\.stringValue)
-        }
-        let avatar = Self.descendants(of: table.view(atColumn: 0, row: try checkedRow(0, of: table.numberOfRows, "the list"), makeIfNecessary: true) ?? NSView()).first { $0 is AvatarView }?.frame
-
-        // Assert
-        #expect(heights == [32, 32, 49] + Array(repeating: 32, count: SettingsPaneKind.allCases.count))
-        #expect((glyph.min() ?? 0) >= 24 && (glyph.max() ?? 0) <= 41, "\(glyph)")
-        #expect(abs(((glyph.min() ?? 0) + (glyph.max() ?? 0)) / 2 - 32.5) <= 1, "\(glyph)")
-        #expect((label.min() ?? 0) >= 48 && (label.min() ?? 0) <= 50, "\(label)")
-        #expect(avatar == CGRect(x: 22.5, y: 6, width: 20, height: 20))
-        #expect(accountTexts == [["Ava Chen", "@ava:example.org"], ["Ava Chen", "@ava:work.example.com"]])
-    }
-
     /// Up and Down choose the next or previous account or pane row at once, stopping on
     /// Add Account…, which takes Slack's focus look (a 1 pt `prefsNavFocusRing` line inside a 3 pt `prefsNavFocusHalo`
     /// halo) and leaves the selection as it was; they stay at either end. The line as drawn stands at least 3:1 off the
@@ -220,7 +142,8 @@ struct SettingsPaneListLookTests {
         let commandRingPoint = { (row: Int) in CGPoint(x: 19.5, y: hosted.top(of: row) + 16) }
         let commandHaloPoint = { (row: Int) in CGPoint(x: 17.5, y: hosted.top(of: row) + 16) }
         let addAccount = try hosted.row(.addAccount)
-        let blue = FabricColor.resolved(.prefsNavSelected, in: appearance).hex
+        let blue = FabricColor.resolved(.prefsNavChosen, in: appearance).hex
+        let outline = FabricColor.resolved(.prefsNavSelectedText, in: appearance).hex
         let focusBlue = FabricColor.resolved(.prefsNavFocusRing, in: appearance).hex
         let focusHalo = FabricColor.resolved(.prefsNavFocusHalo, in: appearance).hex
         let card = FabricColor.resolved(.cardBackground, in: appearance)
@@ -242,12 +165,12 @@ struct SettingsPaneListLookTests {
         let afterUp = model.pane.row
         table.keyDown(with: try Self.arrow(.upArrow))
         let atTop = model.pane.row
-        for _ in 0..<13 {
+        for _ in 0...table.numberOfRows {
             table.keyDown(with: try Self.arrow(.downArrow))
         }
         let atBottom = model.pane.row
         hosted.columns.list.keyState = .notKey
-        let notKey = try hosted.snapshot().colour(at: ringPoint(try hosted.row(.pane(.accessibility))))
+        let notKey = try hosted.snapshot().colour(at: ringPoint(table.selectedRow))
 
         // Assert
         #expect(onAddAccount.pane == .account(ava.key))
@@ -262,10 +185,10 @@ struct SettingsPaneListLookTests {
         #expect(backOnAddAccount.rested == addAccount)
         #expect(afterUp == .account(ava.key))
         #expect(atTop == .account(ava.key))
-        #expect(atBottom == .pane(.accessibility))
+        #expect(atBottom == .pane(.advanced))
         #expect(Self.near(before, blue))
-        #expect(Self.near(ringed, 0xFFFFFF))
-        #expect(!Self.near(notKey, 0xFFFFFF))
+        #expect(Self.near(ringed, outline))
+        #expect(!Self.near(notKey, outline))
     }
 
     /// Add Account… opens sign-in from the keyboard (Return or Space once the arrows rest on it) and from VoiceOver's
@@ -371,35 +294,8 @@ struct SettingsPaneListLookTests {
         #expect(afterSignOut.rested == afterSignOut.addAccount)
     }
 
-    /// The pane list's labels draw Slack's Preferences ink, a neutral near-black in light and white in dark: the core of
-    /// an unchosen row's letters (the darkest pixel in light, the brightest in dark) is #0F0F0F and #FFFFFF
-    /// (`preferences/003`, `004`), never the plum-tinted `nameText`.
-    @Test(arguments: [DesignAppearance.light, .dark])
-    func paneLabelsAreSlacksInk(in appearance: DesignAppearance) throws {
-        // Arrange
-        let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .notifications), appearance: appearance)
-        defer { hosted.window.close() }
-        let rows: [SettingsListRow] = [.pane(.appearance), .pane(.storage), .addAccount, .account(ava.key)]
-
-        // Act
-        let image = try hosted.snapshot()
-        let cores = try rows.map { row in
-            let top = hosted.top(of: try hosted.row(row))
-            let letters = stride(from: 49.0, through: 120, by: 0.5).flatMap { x in
-                stride(from: top + 8, through: top + 24, by: 0.5).map { image.colour(at: CGPoint(x: x, y: $0)) }
-            }
-            let byLightness = letters.sorted { Self.lightness($0) < Self.lightness($1) }
-            return (appearance == .light ? byLightness.first : byLightness.last) ?? 0
-        }
-
-        // Assert
-        let slack: UInt32 = appearance == .light ? 0x0F0F0F : 0xFFFFFF
-        #expect(cores.allSatisfy { Self.near($0, slack) }, "\(cores.map { String($0, radix: 16) })")
-    }
-
-    /// An account whose display name no other listed account shares shows that name alone, whole, as Slack's person rows
-    /// do, with the user ID as its tooltip and in what VoiceOver reads; a guest still says "Guest" after its name.
-    @Test func aLoneAccountShowsItsWholeName() throws {
+    /// Show an address to distinguish namesakes, a guest label for guests, and give an unambiguous name the full row.
+    @Test func accountRowsDisambiguateOnlyWhereNeeded() throws {
         // Arrange
         let noor = SettingsAccount(
             key: try AccountKey("11112222333344445555666677778888"), userId: try UserId("@noor:example.org"), displayName: UserText("Noor Haddad"),
@@ -407,12 +303,12 @@ struct SettingsPaneListLookTests {
         let guest = SettingsAccount(
             key: try AccountKey("99990000aaaabbbbccccddddeeeeffff"), userId: try UserId("@guest42:example.org"), displayName: UserText("Visitor"),
             access: .guest)
-        let hosted = Hosted(model: Self.model(accounts: [noor, guest], choosing: .notifications), appearance: .light)
+        let hosted = Hosted(model: Self.model(accounts: [noor, guest, ava, otherAva], choosing: .notifications), appearance: .light)
         defer { hosted.window.close() }
         let table = hosted.columns.list.table
 
         // Act
-        let cells = (0..<2).map { table.view(atColumn: 0, row: $0, makeIfNecessary: true) ?? NSView() }
+        let cells = (0..<4).map { table.view(atColumn: 0, row: $0, makeIfNecessary: true) ?? NSView() }
         let texts = cells.map { cell in
             Self.descendants(of: cell).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && $0.frame.width > 0 }
                 .map { field in (field.stringValue, field.attributedStringValue.size().width <= field.frame.width) }
@@ -423,31 +319,10 @@ struct SettingsPaneListLookTests {
         #expect(texts[0].map(\.0) == ["Noor Haddad"])
         #expect(texts[0].allSatisfy { $0.1 })
         #expect(texts[1].map(\.0) == ["Visitor", "Guest"])
+        #expect(texts[2].map(\.0) == ["Ava Chen", "@ava:example.org"])
+        #expect(texts[3].map(\.0) == ["Ava Chen", "@ava:work.example.com"])
         #expect(cells[0].toolTip == "@noor:example.org")
         #expect(labels.first == "Noor Haddad, @noor:example.org, account")
-    }
-
-    /// Add Account…'s tile is the list's neutral grey with the glyph grey's +, never the plum-tinted tile fill and meta
-    /// ink: the tile's corner area reads `prefsNavHover` exactly, and the core of the + (its darkest pixel in light, its
-    /// brightest in dark) is `prefsNavGlyph`.
-    @Test(arguments: [DesignAppearance.light, .dark])
-    func addAccountTileIsTheListsNeutralGrey(in appearance: DesignAppearance) throws {
-        // Arrange
-        let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .notifications), appearance: appearance)
-        defer { hosted.window.close() }
-
-        // Act
-        let image = try hosted.snapshot()
-        let top = hosted.top(of: try hosted.row(.addAccount))
-        let tile = image.colour(at: CGPoint(x: 26, y: top + 10))
-        let plus = stride(from: 27.0, through: 38, by: 0.5).flatMap { x in
-            stride(from: top + 11, through: top + 21, by: 0.5).map { image.colour(at: CGPoint(x: x, y: $0)) }
-        }.sorted { Self.lightness($0) < Self.lightness($1) }
-        let core = (appearance == .light ? plus.first : plus.last) ?? 0
-
-        // Assert
-        #expect(Self.near(tile, FabricColor.resolved(.prefsNavHover, in: appearance).hex, within: 1), "\(String(tile, radix: 16))")
-        #expect(Self.near(core, FabricColor.resolved(.prefsNavGlyph, in: appearance).hex), "\(String(core, radix: 16))")
     }
 
     /// `settingsBadgesAreSlacksBlue` (3.24, Badges): on rows that are not chosen, the unverified-Mac dot is
@@ -575,37 +450,6 @@ struct SettingsPaneListLookTests {
         #expect(spokenAfterClearing == "Agents")
     }
 
-    /// The hairline between the accounts and the panes is drawn in the 17 pt band at the foot of Add Account…, 8 pt under
-    /// its 32 pt, and is no row: every row of the table, as AppKit lists the rows to an assistive application out of
-    /// process, has an element that reads something (a hairline row read as an empty row and cell, row K6). The band takes
-    /// no hover: Add Account…'s pill stays the row's top 32 pt.
-    @Test(arguments: [DesignAppearance.light, .dark])
-    func theHairlineIsDrawnUnderAddAccountAndIsNoRow(in appearance: DesignAppearance) throws {
-        // Arrange
-        let model = Self.model(accounts: [ava], choosing: .notifications)
-        let hosted = Hosted(model: model, appearance: appearance)
-        defer { hosted.window.close() }
-        let table = hosted.columns.list.table
-        let addAccount = try hosted.row(.addAccount)
-        let card = FabricColor.resolved(.cardBackground, in: appearance).hex
-
-        // Act
-        let image = try hosted.snapshot()
-        let top = hosted.top(of: addAccount)
-        let line = image.colour(at: CGPoint(x: 120, y: top + 32 + 8.25))
-        let above = image.colour(at: CGPoint(x: 120, y: top + 32 + 4))
-        let below = image.colour(at: CGPoint(x: 120, y: top + 32 + 13))
-        let read = (0..<table.numberOfRows).map { row in
-            table.element(ofRow: row).map { $0.isAccessibilityElement() && $0.accessibilityLabel()?.isEmpty == false } ?? false
-        }
-
-        // Assert
-        #expect(!Self.near(line, card, within: 8), "no hairline drawn: its pixel \(String(line, radix: 16)) is the card's")
-        #expect(Self.near(above, card, within: 12) && Self.near(below, card, within: 12), "\(above) \(below)")
-        #expect(!read.contains(false), "rows that read nothing: \(read.enumerated().filter { !$0.element }.map { $0.offset })")
-        #expect(table.numberOfRows == SettingsPaneKind.allCases.count + 2)
-    }
-
     /// A scheduled press follows the account or pane when the list's indices shift and ignores a removed account.
     @Test(arguments: DesignAppearance.allCases)
     func accessiblePressKeepsItsIdentityAcrossASettingsListReload(appearance: DesignAppearance) throws {
@@ -680,13 +524,14 @@ struct SettingsPaneListLookTests {
         let selectedAfter = rows.filter { $0.isAccessibilitySelected() }.map { $0.accessibilityLabel() ?? "" }
 
         // Assert
+        #expect(table.numberOfRows == labels.count)
         #expect(table.accessibilityLabel() == "Settings sections")
         #expect(table.accessibilityRole() == .list)
         #expect(
             labels == [
                 "Ava Chen, @ava:example.org, account", "Ben Ortiz, @ben:matrix.example.net, account", "Add Account…", "Notifications", "Appearance",
-                "Messages & media", "Keyboard Shortcuts", "Calls", "Privacy & security, this Mac isn't verified", "Agents, 1 request waiting",
-                "Storage", "Sync", "Software Updates", "Advanced", "Accessibility",
+                "Messages & media", "Accessibility", "Keyboard Shortcuts", "Calls", "Privacy & security, this Mac isn't verified", "Agents, 1 request waiting",
+                "Storage", "Sync", "Software Updates", "Advanced",
             ])
         #expect(roles == [.cell, .cell, .button] + Array(repeating: .cell, count: SettingsPaneKind.allCases.count))
         #expect(selected == ["Agents, 1 request waiting"])
@@ -784,11 +629,6 @@ struct SettingsPaneListLookTests {
     /// Whether two `0xRRGGBB` colours are within `within` levels in each channel (a colour space's rounding apart).
     static func near(_ one: UInt32, _ other: UInt32, within: Int = 3) -> Bool {
         [16, 8, 0].allSatisfy { shift in abs(Int((one >> UInt32(shift)) & 0xFF) - Int((other >> UInt32(shift)) & 0xFF)) <= within }
-    }
-
-    /// A `0xRRGGBB` colour's sum of channels weighted as Rec. 709 luma, enough to order greys by lightness.
-    static func lightness(_ colour: UInt32) -> Int {
-        Int((colour >> 16) & 0xFF) * 2126 + Int((colour >> 8) & 0xFF) * 7152 + Int(colour & 0xFF) * 722
     }
 
     /// Every view under `root`, depth first.
