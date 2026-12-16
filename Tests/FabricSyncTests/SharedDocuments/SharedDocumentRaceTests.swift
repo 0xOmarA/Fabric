@@ -124,16 +124,13 @@ struct SharedDocumentRaceTests {
 
 /// One document of BB-A27: what the server holds first, Fabric's edit, the other device's change on top of what
 /// landed, and the document both make.
-enum LostWriteCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum LostWriteCase: String, CaseIterable, Sendable, RawValueTestArgument {
     /// `m.direct`, which no device wrote before.
     case direct
     /// The room's power levels.
     case powerLevels
     /// The room's server ACL, which the room has none of yet.
     case serverACL
-
-    /// The case's name in the test report.
-    var testDescription: String { rawValue }
 
     /// The document's request path, as the memory server keys it.
     var path: String {

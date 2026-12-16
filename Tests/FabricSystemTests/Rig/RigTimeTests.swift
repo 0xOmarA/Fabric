@@ -560,7 +560,7 @@ struct RigTimeTests {
 }
 
 /// A stimulus a test gives a rig that the rig sees without a declaration.
-enum RigStimulus: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum RigStimulus: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The app launched while the member owns its account, so the member yields it to the app.
     case launch
     /// A control line to the member (`status`).
@@ -616,11 +616,6 @@ enum RigStimulus: String, Sendable, CaseIterable, CustomTestStringConvertible {
             _ = try await peer.sync()
         }
     }
-
-    /// The case, as the test list shows it.
-    var testDescription: String {
-        rawValue
-    }
 }
 
 /// Why a `RigStimulus` could not be given.
@@ -662,7 +657,7 @@ struct RigOrderCase: Sendable, CustomTestStringConvertible {
 }
 
 /// Work done with no stimulus, standing for what a wait the rig does not track sets off.
-enum StrayWork: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum StrayWork: String, Sendable, CaseIterable, RawValueTestArgument {
     /// A write in the member's crash world (every commit passes a store boundary): a boundary no production path reaches.
     case write
     /// A write to a file under the rig root from a task outside every crash scope, which the member's world, live and
@@ -700,11 +695,6 @@ enum StrayWork: String, Sendable, CaseIterable, CustomTestStringConvertible {
             rig.serverTime.activity.root("rig.stray.server") {}
             await rig.serverTime.activity.quiescent()
         }
-    }
-
-    /// The case, as the test list shows it.
-    var testDescription: String {
-        rawValue
     }
 }
 

@@ -105,14 +105,11 @@ struct EncryptionTurnedOnHereTests {
 }
 
 /// Whether the server already holds the change while its echo is held.
-enum ServerHolds: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum ServerHolds: String, CaseIterable, Sendable, RawValueTestArgument {
     /// Its state reads answer the change (the read-back with the content, the encryption read with the event).
     case theChange
     /// Its state reads answer 404: the change has not reached it yet.
     case nothingYet
-
-    /// The name in a test's arguments.
-    var testDescription: String { rawValue }
 
     /// Scripts `server`'s state reads.
     func script(_ server: ScriptedSendServer) {
@@ -136,7 +133,7 @@ enum ServerHolds: String, CaseIterable, Sendable, CustomTestStringConvertible {
 }
 
 /// One kind sent at once after Turn On.
-enum TurnedOnKind: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum TurnedOnKind: String, CaseIterable, Sendable, RawValueTestArgument {
     /// A text message.
     case text
     /// A reply.
@@ -160,9 +157,6 @@ enum TurnedOnKind: String, CaseIterable, Sendable, CustomTestStringConvertible {
 
     /// The event the relations point at.
     static let target = try! EventId("$target:example.org")
-
-    /// The name in a test's arguments.
-    var testDescription: String { rawValue }
 
     /// The files it stages, with their plaintexts.
     func staged(into staging: URL) throws -> (file: StagedUpload?, thumbnail: StagedUpload?, plaintexts: [[UInt8]]) {

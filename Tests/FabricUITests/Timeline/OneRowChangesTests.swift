@@ -16,15 +16,13 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct OneRowChangesTests {
     /// What arrives about the message, as the server sends it.
-    enum Change: String, CaseIterable, CustomTestStringConvertible {
+    enum Change: String, CaseIterable, RawValueTestArgument {
         /// An edit of its text.
         case edit
         /// A reaction to it.
         case reaction
         /// Its removal.
         case deletion
-
-        var testDescription: String { rawValue }
 
         /// The event that makes the change to `target`.
         func event(on target: EventId, in room: RoomId) -> ListsMessage {

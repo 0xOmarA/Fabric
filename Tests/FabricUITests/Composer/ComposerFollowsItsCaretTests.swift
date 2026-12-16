@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestScratchTesting
 import FabricUI
 import Testing
 
@@ -32,7 +33,7 @@ struct ComposerFollowsItsCaretTests {
     }
 
     /// One change that moves the caret.
-    enum Case: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Case: String, CaseIterable, Sendable, RawValueTestArgument {
         /// Shift-Return in plain text.
         case newLine
         /// Shift-Return after a bulleted item.
@@ -54,8 +55,6 @@ struct ComposerFollowsItsCaretTests {
         /// The right arrow from the start, the box scrolled to its end. (Page Up and Page Down move no caret in the box:
         /// they scroll the conversation, `ComposerKeyRules`.)
         case arrowKey
-
-        var testDescription: String { rawValue }
     }
 
     /// The caret's line is inside the box's visible part in the frame of the change.

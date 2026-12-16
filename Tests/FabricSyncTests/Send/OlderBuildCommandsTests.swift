@@ -121,7 +121,7 @@ struct OlderBuildCommandsTests {
 }
 
 /// Who wrote a queued command, for the importer of this build.
-enum OlderWriter: String, Sendable, CustomTestStringConvertible {
+enum OlderWriter: String, Sendable, RawValueTestArgument {
     /// A build before inbox version 2: no stamp.
     case noStamp
     /// Another build: its own stamp.
@@ -129,9 +129,6 @@ enum OlderWriter: String, Sendable, CustomTestStringConvertible {
     /// A newer build, a second ago, with every clock (the person opened an older copy after a newer one): its stamp is
     /// another build's, whatever its time says.
     case newerBuild
-
-    /// The name in the test's arguments.
-    var testDescription: String { rawValue }
 
     /// The stamp that writer leaves.
     func stamp(_ harness: SendHarness) -> InboxStamp? {

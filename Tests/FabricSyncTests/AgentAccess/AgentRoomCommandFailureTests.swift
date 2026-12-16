@@ -384,12 +384,9 @@ struct AgentRoomCommandFailureTests {
 }
 
 /// Who made the refused change.
-enum FailingOrigin: String, Sendable, CustomTestStringConvertible {
+enum FailingOrigin: String, Sendable, RawValueTestArgument {
     /// An agent-access client.
     case agent
     /// The user, in the window.
     case user
-
-    /// The case's name.
-    var testDescription: String { rawValue }
 }

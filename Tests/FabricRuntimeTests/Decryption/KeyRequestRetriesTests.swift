@@ -175,7 +175,7 @@ struct KeyRequestRetriesTests {
     }
 
     /// How a test's request settled.
-    enum Settled: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    enum Settled: String, Sendable, CaseIterable, RawValueTestArgument {
         /// Sent and unanswered.
         case sent
         /// Could not be sent (offline until its retries ran out).
@@ -191,9 +191,6 @@ struct KeyRequestRetriesTests {
             case .pendingWithoutIntent: 1
             }
         }
-
-        /// The case's name in the test report.
-        var testDescription: String { rawValue }
     }
 }
 

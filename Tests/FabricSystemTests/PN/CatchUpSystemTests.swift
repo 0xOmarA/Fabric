@@ -302,16 +302,11 @@ struct CatchUpRigTests {
 }
 
 /// How the server reports the messages' ages in PN-S5.
-enum OutageAges: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum OutageAges: String, Sendable, CaseIterable, RawValueTestArgument {
     /// As a real server computes them, from its clock.
     case reported
     /// Left out, as a minimal server may.
     case omitted
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The server's shaping.
     var script: AgeScript {
@@ -331,16 +326,11 @@ enum OutageAges: String, Sendable, CaseIterable, CustomTestStringConvertible {
 }
 
 /// How the room of PN-S52 is joined.
-enum RigJoinPath: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum RigJoinPath: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The account's other device joins at the server.
     case otherDevice
     /// Accept on the invite notification: Fabric's own join command.
     case ownCommand
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// Joins `room` and settles the rig.
     func join(_ room: RoomId, invite: CenterAdd, in catchUp: CatchUpRig) async throws {

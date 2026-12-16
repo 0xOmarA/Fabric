@@ -17,7 +17,7 @@ struct MarkedUnreadListTests {
     static let room = try! RoomId("!marked:example.org")
 
     /// What a room holds besides the flag, and the badge it reads with the flag set and after the flag is cleared.
-    enum Unread: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Unread: String, CaseIterable, Sendable, RawValueTestArgument {
         /// Nothing unread.
         case nothing
         /// A notice, which counts but does not notify (`.m.rule.suppress_notices`).
@@ -26,9 +26,6 @@ struct MarkedUnreadListTests {
         case notifying
         /// A message mentioning the account, which highlights.
         case highlight
-
-        /// The case's name.
-        var testDescription: String { rawValue }
 
         /// The message placed, when any.
         func message(in room: RoomId) -> TestMessage? {

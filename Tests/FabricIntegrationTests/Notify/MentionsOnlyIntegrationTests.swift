@@ -41,7 +41,7 @@ struct MentionsOnlyIntegrationTests {
     }
 
     /// Where "mentions and keywords only" is set.
-    enum MentionsOnlyScope: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    enum MentionsOnlyScope: String, Sendable, CaseIterable, RawValueTestArgument {
         /// The group-rooms setting: `.m.rule.message` and `.m.rule.encrypted` disabled.
         case groupRooms
         /// Each room's own rule without actions, as Element writes a room set to mentions and keywords.
@@ -53,11 +53,6 @@ struct MentionsOnlyIntegrationTests {
             case .groupRooms: NotificationSettingsEditor.edits(for: .groupRooms(.mentionsAndKeywordsOnly), rules: rules)
             case .roomRule: rooms.flatMap { NotificationSettingsEditor.edits(for: .room($0, .mentionsAndKeywords), rules: rules) }
             }
-        }
-
-        /// The name in test results.
-        var testDescription: String {
-            rawValue
         }
     }
 

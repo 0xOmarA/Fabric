@@ -621,7 +621,7 @@ struct MarkerCommandTests {
 }
 
 /// The receipt scopes whose `thread_id` the wire test checks, with the body each must send.
-enum WireThreadCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum WireThreadCase: String, CaseIterable, Sendable, RawValueTestArgument {
     /// No thread: no `thread_id` key.
     case unthreaded
     /// The main timeline: `thread_id` is `main`.
@@ -646,7 +646,4 @@ enum WireThreadCase: String, CaseIterable, Sendable, CustomTestStringConvertible
         case .thread: #"{"thread_id":"$root"}"#
         }
     }
-
-    /// The case's name in test output.
-    var testDescription: String { rawValue }
 }

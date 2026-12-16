@@ -113,7 +113,7 @@ struct QuitOutcome: Codable, Equatable, Sendable, CustomStringConvertible {
 }
 
 /// The states a quit meets, each with the sheet it has and the route it takes.
-enum QuitScenario: String, CaseIterable, Sendable, Codable, CustomTestStringConvertible {
+enum QuitScenario: String, CaseIterable, Sendable, Codable, RawValueTestArgument {
     /// No sheet: ⌘Q reaches the delegate.
     case noSheet
     /// A reassigned Quit key reaches the native termination delegate.
@@ -134,8 +134,6 @@ enum QuitScenario: String, CaseIterable, Sendable, Codable, CustomTestStringConv
     case logOutWithAForm
     /// The Dock's Quit or a script's: a quit Apple event with a form open asks over it; Quit then reaches the delegate.
     case quitEventWithAForm
-
-    var testDescription: String { rawValue }
 
     /// The outcome the fixed app gives.
     var expected: QuitOutcome {

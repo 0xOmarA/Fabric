@@ -1,5 +1,5 @@
+import FabricTestScratchTesting
 import Foundation
-import Testing
 
 /// Which code performs the probe roles' platform calls (the suite's copy of the probe's `ProbeBackend`; the probe is
 /// an executable, so the names are mirrored instead of imported).
@@ -8,7 +8,7 @@ import Testing
 /// FabricPlatform's production adapters, W10.1's acceptance, which must reproduce what the direct calls recorded.
 /// `ScratchBundle.assemble` writes the raw value to `<results>/probe-backend` before any role starts, and every launch
 /// record names the backend that role runs.
-enum ProbeBackend: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum ProbeBackend: String, CaseIterable, Sendable, RawValueTestArgument {
     /// `UNUserNotificationCenter`, `SMAppService`, `NSRunningApplication`, `NSWorkspace` and
     /// `DistributedNotificationCenter` called directly.
     case platformCalls = "platform-calls"
@@ -18,9 +18,6 @@ enum ProbeBackend: String, CaseIterable, Sendable, CustomTestStringConvertible {
 
     /// The file in the results folder that names the backend.
     static let fileName = "probe-backend"
-
-    /// The raw value, as the test report names each case.
-    var testDescription: String { rawValue }
 
     /// The fact file name of `check` under this backend: the check's own name for the direct calls, so the wave-0
     /// facts keep their names, and the name with the backend appended for the adapters.

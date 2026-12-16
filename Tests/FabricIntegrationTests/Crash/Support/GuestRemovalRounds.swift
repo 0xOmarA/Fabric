@@ -6,12 +6,12 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestDoubles
+import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation
-import Testing
 
 /// The words the guest-removal rounds compare: outcomes and stages as the tests name them.
 enum RemovalWords {
@@ -196,7 +196,7 @@ private struct InterruptedReading: Sendable {
 }
 
 /// Where a killed upgrade onto another device stops before the guest's removal from a held launch.
-enum HalfUpgradeRemoval: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum HalfUpgradeRemoval: String, CaseIterable, Sendable, RawValueTestArgument {
     /// Killed after the new device's creation transaction: the removal finishes the new device.
     case finishing
     /// Killed after the new device's binding: the removal undoes it and removes the guest.
@@ -257,11 +257,6 @@ enum HalfUpgradeRemoval: String, CaseIterable, Sendable, CustomTestStringConvert
         case .undoing: []
         case .unreadable: ["new active"]
         }
-    }
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
     }
 }
 
@@ -462,7 +457,7 @@ private struct OldSessionReading: Sendable {
 }
 
 /// How a guest's token is rejected while its upgrade's exchange is held (EI 1.10 step 5, 1.36).
-enum HeldTokenRejection: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum HeldTokenRejection: String, CaseIterable, Sendable, RawValueTestArgument {
     /// The server performs an in-place upgrade, refuses the old token from the stage answer on, and holds the answer.
     case revokedBeforeAnswer
     /// The guest's next `/sync` is answered once with a soft logout; the held registration is then refused before any
@@ -494,11 +489,6 @@ enum HeldTokenRejection: String, CaseIterable, Sendable, CustomTestStringConvert
         case .softLogoutOnce: "active guest"
         case .revokedForGood: "retired(deviceRevoked(hardLogout)) guest"
         }
-    }
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
     }
 }
 

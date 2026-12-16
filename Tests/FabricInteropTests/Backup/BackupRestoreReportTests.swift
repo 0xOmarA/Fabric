@@ -119,14 +119,11 @@ struct BackupRestoreReportTests {
 }
 
 /// Which devices created the backed-up sessions.
-enum RestoreCreators: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum RestoreCreators: String, Sendable, CaseIterable, RawValueTestArgument {
     /// This device, which the store lists: every copy is stored.
     case listedDevice
     /// A new device per session that the store does not list: every copy is held for its first message.
     case unlistedDevices
-
-    /// The argument's name in test output.
-    var testDescription: String { rawValue }
 }
 
 /// A main-actor task that wakes every 4 ms and records how late each wake was.

@@ -3,10 +3,10 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
-import Testing
+import FabricTestScratchTesting
 
 /// The rotation triggers of EI 1.19, each fired between a send's `prepareShares` and its `encrypt`.
-enum RotationTriggerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum RotationTriggerCase: String, CaseIterable, Sendable, RawValueTestArgument {
     /// Another send's encryption reaches the room's one-message limit.
     case messageLimit
     /// Eight days pass on the homeserver clock, with nothing else touching the room.
@@ -23,9 +23,6 @@ enum RotationTriggerCase: String, CaseIterable, Sendable, CustomTestStringConver
     case newlyExcludedByPolicy
     /// The history visibility becomes `joined`.
     case historyVisibilityChanged
-
-    /// The case's name in test reports.
-    var testDescription: String { rawValue }
 
     /// The room's encryption parameters for the case.
     var parameters: RoomEncryptionParameters {

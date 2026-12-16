@@ -202,7 +202,7 @@ import Testing
 }
 
 /// A state a process is in when its lifeline closes, for `lifelineClosedInEachStateOfAProcessEndsItAndEverythingItStarted`.
-enum LifelineState: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum LifelineState: String, CaseIterable, Sendable, RawValueTestArgument {
     /// The wrapper started its reader and waits at its exec gate; the program never ran.
     case wrapperBeforeExec
     /// The program runs and waits on a pipe before it installs a handler that would ignore `SIGTERM`.
@@ -216,9 +216,6 @@ enum LifelineState: String, CaseIterable, Sendable, CustomTestStringConvertible 
     case stoppedProgram
     /// A peer on its command pipe, whose lifeline is the end of its input.
     case commandsPeer
-
-    /// The test case's name.
-    var testDescription: String { rawValue }
 
     /// How the process ends.
     var expectedExit: ProcessExit {

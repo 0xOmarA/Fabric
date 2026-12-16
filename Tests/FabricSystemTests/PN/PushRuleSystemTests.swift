@@ -194,17 +194,12 @@ struct PushRuleSystemTests {
 }
 
 /// Which deprecated default rules a run of PN-S25 serves.
-enum RuleDefaults: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum RuleDefaults: String, Sendable, CaseIterable, RawValueTestArgument {
     /// `.m.rule.contains_display_name`, `.m.rule.roomnotif` and `.m.rule.contains_user_name` served enabled, as a
     /// server that predates their removal from the spec serves them (tuwunel serves none of them).
     case legacy
     /// The spec's current defaults: those three served disabled.
     case spec
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 }
 
 /// The kinds of message PN-S25 sends.

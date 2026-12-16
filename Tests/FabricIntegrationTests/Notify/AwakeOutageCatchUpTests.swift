@@ -78,16 +78,11 @@ struct AwakeOutageCatchUpTests {
 }
 
 /// Whether the server reports `unsigned.age`.
-enum ReportedAges: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum ReportedAges: String, Sendable, CaseIterable, RawValueTestArgument {
     /// Every event carries its age.
     case reported
     /// No event carries one, as a minimal server may send them.
     case omitted
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The age an event carries when it waited `waited`.
     func age(_ waited: Duration) -> Duration? {

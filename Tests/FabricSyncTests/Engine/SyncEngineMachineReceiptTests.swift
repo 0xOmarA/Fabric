@@ -81,18 +81,13 @@ struct SyncEngineMachineReceiptTests {
 }
 
 /// The receipts of `receiptOfAnotherBootOrAheadLeavesTheWindowUnobserved`.
-enum StaleReceipt: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum StaleReceipt: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The stored receipt is of another boot session.
     case anotherBoot
     /// The stored receipt lies an hour ahead of the next one.
     case ahead
     /// The token's response stored no receipt.
     case unstamped
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The clock of the instance that stores the token.
     func first(of local: LocalEngine) -> MachineClock {

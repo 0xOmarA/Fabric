@@ -134,7 +134,7 @@ struct HandoverNotificationSystemTests {
 }
 
 /// The crash points of a delivery, in the order the owner reaches them (DC 20.3, PN 1.8.3, EI 1.4).
-enum DeliveryPoint: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum DeliveryPoint: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The batch is parsed; nothing of it is stored.
     case afterParse = "sync.afterParse"
     /// The batch's to-device events are decrypted with the stored Olm session, before the batch commits.
@@ -153,11 +153,6 @@ enum DeliveryPoint: String, Sendable, CaseIterable, CustomTestStringConvertible 
     case centerAfterAdd = "center.afterAdd"
     /// The add is in the center and not yet recorded in the ledger.
     case afterAddBeforeRecord = "notify.afterAddBeforeRecord"
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// Whether the owner reaches the point in a reconciler pass, which its coalescing delay starts only once its clock
     /// moves, rather than in the batch the delivery's `/sync` answer brings.

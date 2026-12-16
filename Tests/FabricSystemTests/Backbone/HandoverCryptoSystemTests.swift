@@ -63,7 +63,7 @@ struct HandoverCryptoSystemTests {
 }
 
 /// What the server does with an owner's first `POST /keys/upload`.
-enum FirstKeyUpload: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum FirstKeyUpload: String, Sendable, CaseIterable, RawValueTestArgument {
     /// It answers it.
     case answered
     /// The listener answers it 500 without forwarding it, once; the owner's retry reaches the server.
@@ -71,10 +71,6 @@ enum FirstKeyUpload: String, Sendable, CaseIterable, CustomTestStringConvertible
 
     /// The path of a key upload.
     static let path = "/_matrix/client/v3/keys/upload"
-
-    var testDescription: String {
-        rawValue
-    }
 
     /// Arms the failure, if any, at `listener` before the owner signs in.
     func arm(at listener: FaultProxy) async throws {

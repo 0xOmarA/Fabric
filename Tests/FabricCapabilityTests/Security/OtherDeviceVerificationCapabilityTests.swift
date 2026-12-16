@@ -20,7 +20,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct OtherDeviceVerificationCapabilityTests {
     /// How the other client goes on.
-    enum Way: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Way: String, CaseIterable, Sendable, RawValueTestArgument {
         /// The Mac asks; the other client answers ready and starts SAS itself; the Mac accepts without a click.
         case otherClientStarts
         /// The Mac asks; the other client answers ready offering to show a QR code and waits; the user picks Compare
@@ -34,9 +34,6 @@ struct OtherDeviceVerificationCapabilityTests {
         case bothStartAtOnce
         /// The other client asks first (a "verify this new login" prompt); the user accepts and the other client starts.
         case otherClientAsksFirst
-
-        /// The case's name in results.
-        var testDescription: String { rawValue }
     }
 
     /// The methods a client offers that can show and scan a QR code and compare emoji.
@@ -293,15 +290,12 @@ struct OtherDeviceVerificationCapabilityTests {
     }
 
     /// The order of two SAS starts made at once.
-    enum StartOrder: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum StartOrder: String, CaseIterable, Sendable, RawValueTestArgument {
         /// The Mac's start reaches the other client before the other client starts.
         case macStartFirst
         /// The other client's start reaches the Mac while the Mac's own start is held at the proxy, before any of it
         /// left the Mac.
         case otherStartFirst
-
-        /// The case's name in results.
-        var testDescription: String { rawValue }
     }
 
     /// Both devices start SAS, in each order forced: both starts go out, so the spec's tie rule decides, the start of

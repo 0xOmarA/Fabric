@@ -19,7 +19,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct ConversationTabsKeepTheHeaderCompositionTests {
     /// The window around the conversation while the tabs are chosen.
-    enum Layout: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Layout: String, CaseIterable, Sendable, RawValueTestArgument {
         /// A room at 1200 x 800 pt.
         case room
         /// The smallest window, where the tab labels fold to their symbols.
@@ -33,8 +33,6 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         case direct
         /// A room in the dark appearance.
         case dark
-
-        var testDescription: String { rawValue }
 
         /// A window showing the first room in this layout.
         @MainActor

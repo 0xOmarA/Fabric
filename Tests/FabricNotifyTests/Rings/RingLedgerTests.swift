@@ -177,18 +177,13 @@ struct RingLedgerTests {
 
 /// The invite ages of PN-S16's sender skews (C106): the invite was 12 s old when its response was sent, and a sender
 /// whose clock runs slow adds 70 s to that, one whose clock runs fast takes 300 s off it.
-enum InviteSkew: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum InviteSkew: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The age as it is.
     case unskewed
     /// 70 s too old.
     case slowSender
     /// 300 s too young.
     case fastSender
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// `unsigned.age` in milliseconds.
     var inviteAge: Int64 {

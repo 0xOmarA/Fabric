@@ -210,14 +210,11 @@ struct ReadToolsCompositionTests {
 
     /// How a read's history-fill wait ends: the server answers the held fill, or the read's 4 seconds pass with the
     /// fill still held.
-    enum FillWaitEnd: String, Sendable, CustomTestStringConvertible {
+    enum FillWaitEnd: String, Sendable, RawValueTestArgument {
         /// The server answers the fill with m1, m2 and the start of the room.
         case fillAnswered
         /// The injected clock passes the read's 4-second wait; the fill stays held.
         case waitRanOut
-
-        /// The case's name.
-        var testDescription: String { rawValue }
     }
 
     /// Calls `read_messages` for the latest page of `!room` as request `id` in a tracked task, settles the host, notes

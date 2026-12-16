@@ -179,16 +179,11 @@ extension CrashRunEnd {
 }
 
 /// Where PN-S7's owner dies around the gap fill.
-enum GapKill: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum GapKill: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The fill's intent read its assignment; no page was requested.
     case beforeFill
     /// The fill's page was being committed.
     case midFill
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The `halt` rule that kills the owner there; the page's commit is the incarnation's first store commit.
     var rule: CrashScopeRule {

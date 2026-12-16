@@ -19,17 +19,13 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct EditOpensCapabilityTests {
     /// How the editor is opened.
-    enum Route: String, CaseIterable, CustomTestStringConvertible {
+    enum Route: String, CaseIterable, RawValueTestArgument {
         /// Conversation › Edit Last Message in the menu bar.
         case menuBar
         /// Edit message in the menu card the More actions button of the bar over the hovered message opens (C51, C65).
         case moreActions
         /// Edit message in the context menu a right-click on the message opens.
         case rightClick
-
-        var testDescription: String {
-            rawValue
-        }
     }
 
     /// Alice opens the editor of her message by `route`: its view is in the window, shown, inside the message's row,

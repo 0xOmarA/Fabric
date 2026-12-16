@@ -45,7 +45,7 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
     }
 
     /// In which order the server's answer to the send and the event through sync arrive.
-    enum Order: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Order: String, CaseIterable, Sendable, RawValueTestArgument {
         /// The answer, then the event: a quick server.
         case answerFirst
         /// The event through sync while the answer is still on its way.
@@ -59,8 +59,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
         var linked: Bool {
             self == .answerFirst || self == .eventFirst
         }
-
-        var testDescription: String { rawValue }
     }
 
     /// The frames of the list while a change lands, against the rows on screen before it.
@@ -293,13 +291,11 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
     }
 
     /// Where an older page lands against what shows.
-    enum PagePlace: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum PagePlace: String, CaseIterable, Sendable, RawValueTestArgument {
         /// Far above the screen: the conversation's live part is three screens and more, the list at its end.
         case above
         /// Above a conversation shorter than its pane.
         case short
-
-        var testDescription: String { rawValue }
     }
 
     /// A page of older messages lands above what shows: in every frame until it shows, the rows on screen stay where

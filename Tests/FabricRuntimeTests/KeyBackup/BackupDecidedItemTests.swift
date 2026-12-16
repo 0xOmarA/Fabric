@@ -108,14 +108,11 @@ struct BackupDecidedItemTests {
 }
 
 /// A backup state in which nothing turns backup on.
-enum UndecidedBackup: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum UndecidedBackup: String, Sendable, CaseIterable, RawValueTestArgument {
     /// `m.key_backup.enabled: true`, an untrusted version, no key held.
     case enabledWithoutKey
     /// The key that opens the untrusted version is held, but `m.key_backup` was never set.
     case keyWithoutPreference
     /// `m.key_backup.enabled: true`, but the version was never read.
     case neverRead
-
-    /// The case name.
-    var testDescription: String { rawValue }
 }

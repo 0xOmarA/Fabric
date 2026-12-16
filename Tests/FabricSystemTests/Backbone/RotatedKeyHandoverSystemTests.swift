@@ -71,7 +71,7 @@ struct RotatedKeyHandoverSystemTests {
 }
 
 /// When Bob's rotated room key reaches Alice's device, relative to the agent's yield to an app.
-enum KeyArrival: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum KeyArrival: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The agent applied the batch and stored the key before the app was launched.
     case beforeTheYield
     /// The agent was parked in the batch carrying the key (just parsed) when the yield was asked for; it finishes the
@@ -82,9 +82,4 @@ enum KeyArrival: String, Sendable, CaseIterable, CustomTestStringConvertible {
     case inARequestCancelledByTheYield
     /// The key arrived after the app owned, in the first batch its held `/sync` was let go with.
     case inTheNextOwnersFirstBatch
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 }

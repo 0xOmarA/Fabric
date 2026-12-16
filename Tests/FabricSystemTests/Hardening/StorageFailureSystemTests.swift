@@ -40,18 +40,13 @@ struct StorageFailureSystemTests {
 }
 
 /// The failures of a store or its key that the owner meets before it can use them.
-enum StoreFailureCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum StoreFailureCase: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The closed store's header and second page flipped.
     case corrupt
     /// The store's sync module declares a minimum writer build above this build.
     case schemaTooNew
     /// The shared keychain locked for the agent.
     case keyUnavailable
-
-    /// The case's name.
-    var testDescription: String {
-        rawValue
-    }
 
     /// What the agent's health reports: the state, then the problem it names.
     var health: [String] {

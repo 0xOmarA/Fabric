@@ -154,7 +154,7 @@ struct CallRoomFactsCompositionTests {
 }
 
 /// A two-member room's power levels and whether they let the user place a call.
-enum PlacingRoom: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum PlacingRoom: String, Sendable, CaseIterable, RawValueTestArgument {
     /// No power levels: the room version's defaults let every member send events.
     case defaults
     /// `m.call.invite` above the user's level in an unencrypted room.
@@ -187,7 +187,4 @@ enum PlacingRoom: String, Sendable, CaseIterable, CustomTestStringConvertible {
     private static func levels(_ entry: String) -> SceneState {
         SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100},"events":{\#(entry)}}"#)
     }
-
-    /// The case's name in the test report.
-    var testDescription: String { rawValue }
 }

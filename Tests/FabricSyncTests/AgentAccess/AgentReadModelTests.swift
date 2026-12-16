@@ -339,14 +339,11 @@ private struct RoomFactsReading: Equatable {
 }
 
 /// A defect of the binding row the account's own facts read.
-enum BindingDefect: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum BindingDefect: String, CaseIterable, Sendable, RawValueTestArgument {
     /// `user_nid` names no `user_ref` row.
     case danglingUser
     /// `device_id` is empty, which no device ID is.
     case emptyDevice
-
-    /// The case's name.
-    var testDescription: String { rawValue }
 
     /// The column the corrupt row names.
     var column: String {

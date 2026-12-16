@@ -1,7 +1,7 @@
 import Darwin
+import FabricTestScratchTesting
 import Foundation
 import Synchronization
-import Testing
 
 @testable import FabricTestHarness
 
@@ -215,7 +215,7 @@ struct NamedPipe: Sendable {
 }
 
 /// Where a start of `TuwunelInstance` is stopped by `StartGate`.
-enum StartStop: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum StartStop: String, CaseIterable, Sendable, RawValueTestArgument {
     /// Once the slot is taken.
     case slotTaken
     /// Once the database is cloned.
@@ -226,9 +226,6 @@ enum StartStop: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case listening
     /// Once the server answered `/versions`.
     case answered
-
-    /// The test case's name.
-    var testDescription: String { rawValue }
 
     /// Whether the start already launched the server process when it reaches this stop.
     var serverRuns: Bool {

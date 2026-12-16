@@ -496,7 +496,7 @@ struct WaitingSendBoundTests {
 
 /// One act a person makes in a room that waits for the network: what it is, how the test submits it and what the
 /// server received of it.
-enum HeldAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum HeldAct: String, CaseIterable, Sendable, RawValueTestArgument {
     /// A message.
     case message
     /// A reaction to the own message `target`.
@@ -508,9 +508,6 @@ enum HeldAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
 
     /// The own message the reaction, edit and deletion act on.
     static let target = try! EventId("$mine:example.org")
-
-    /// The name in the test's arguments.
-    var testDescription: String { rawValue }
 
     /// A harness whose room holds `target`.
     static func harness(projections: SendProjections = .relations) async throws -> SendHarness {
@@ -667,14 +664,11 @@ enum BoundSinceProbe {
 }
 
 /// When the connection came back for a message waiting offline, and what the wall clock did then.
-enum ConnectionCase: String, Sendable, CustomTestStringConvertible {
+enum ConnectionCase: String, Sendable, RawValueTestArgument {
     /// The path returns at 59 minutes 58 seconds of the message's wait, the wall clock set a day forward then.
     case upAt59ClockADayOn
     /// The same, the wall clock set a day back.
     case upAt59ClockADayBack
     /// No path for 61 minutes.
     case offlineTo61
-
-    /// The name in the test's arguments.
-    var testDescription: String { rawValue }
 }

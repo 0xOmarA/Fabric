@@ -175,17 +175,12 @@ struct CallSystemTests {
 }
 
 /// The sender skews of C106 on a live invite in the rig: `unsigned.age` as the server scripts it.
-enum RigSenderSkew: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum RigSenderSkew: String, Sendable, CaseIterable, RawValueTestArgument {
     /// A sender whose clock runs slow: the age reads 70 s, over the response's 15 s window, which cuts it to the window,
     /// and the 10 s bound cuts that.
     case slow
     /// A sender whose clock runs fast: the age reads −300 s, clamped at zero.
     case fast
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The scripted `unsigned.age`.
     var age: Duration {
@@ -214,16 +209,11 @@ enum RigSenderSkew: String, Sendable, CaseIterable, CustomTestStringConvertible 
 }
 
 /// The ways PN-S18's smoke ends a ring at once.
-enum RigRingEnding: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum RigRingEnding: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The account's other device answers.
     case answeredElsewhere
     /// The caller hangs up.
     case callerHangsUp
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The missed calls' sounds the ending leaves.
     var missedCallSounds: [NotificationSound] {

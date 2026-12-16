@@ -18,7 +18,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct ThreadPanelKeepsWhatWasClickedTests {
     /// Where the root stands when its thread is opened, and by what.
-    enum Opening: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Opening: String, CaseIterable, Sendable, RawValueTestArgument {
         /// A click on the replies line of the root at the foot of the view (the conversation at its newest message).
         case repliesLineAtTheFoot
         /// A click on the replies line of the root at the top of the view.
@@ -27,8 +27,6 @@ struct ThreadPanelKeepsWhatWasClickedTests {
         case hoverBar
         /// The keyboard, the root scrolled out of view above.
         case keyboardOutOfView
-
-        var testDescription: String { rawValue }
     }
 
     /// The replies line, or the message's top, stays where it was in the first frame the panel shows, and closing the

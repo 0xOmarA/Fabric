@@ -184,16 +184,13 @@ import Testing
 }
 
 /// How a peer ends before its next command, for `commandToAPeerThatIsEndingFailsWithItsExit`.
-enum EndingPeer: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum EndingPeer: String, CaseIterable, Sendable, RawValueTestArgument {
     /// `SIGKILL` sent right before the command, its exit not awaited.
     case killedJustBefore
     /// `SIGKILL` sent and the exit awaited before the command.
     case killedAndReaped
     /// The peer's input closed before the command; it exits at the end of its input.
     case inputClosed
-
-    /// The test case's name.
-    var testDescription: String { rawValue }
 
     /// Ends `process` this way.
     func end(_ process: ManagedProcess) async {

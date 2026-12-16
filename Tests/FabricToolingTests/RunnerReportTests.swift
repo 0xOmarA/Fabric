@@ -539,16 +539,13 @@ struct RunnerEventStreamTests {
 }
 
 /// A stream the stand-in `swift test` writes for a run that must fail, and the report line that names why.
-enum StreamCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum StreamCase: String, CaseIterable, Sendable, RawValueTestArgument {
     /// The recorded Beta bundle with an issue recorded for its test.
     case failedTest
     /// No stream at all, as SwiftPM leaves after a crash.
     case noStream
     /// A stream with nothing in it.
     case emptyStream
-
-    /// The case's name.
-    var testDescription: String { rawValue }
 
     /// The start of the runner's report line that names the failure.
     var reason: String {
@@ -576,14 +573,11 @@ enum StreamCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
 }
 
 /// Where an issue that belongs to no test is recorded, and how the report names it.
-enum LooseIssue: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum LooseIssue: String, CaseIterable, Sendable, RawValueTestArgument {
     /// An issue event that carries no test ID.
     case withoutATestID
     /// An issue event that carries the ID of the suite `RecorderBetaTests.SharedNameTests`.
     case againstASuite
-
-    /// The case's name.
-    var testDescription: String { rawValue }
 
     /// The test ID the issue event carries, if any.
     var testID: String? {
@@ -604,14 +598,11 @@ enum LooseIssue: String, CaseIterable, Sendable, CustomTestStringConvertible {
 
 /// The order in which a classes file lists a module's row and its suite's row, so a test of the longest-prefix
 /// rule fails under a first-match rule (module row first) and under a last-match rule (suite row first).
-enum ClassRowOrder: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum ClassRowOrder: String, CaseIterable, Sendable, RawValueTestArgument {
     /// The `RecorderBetaTests unit` row comes before the `RecorderBetaTests.SharedNameTests calls` row.
     case moduleRowFirst
     /// The `RecorderBetaTests.SharedNameTests calls` row comes before the `RecorderBetaTests unit` row.
     case suiteRowFirst
-
-    /// The case's name.
-    var testDescription: String { rawValue }
 
     /// The classes file: the `unit` (ceiling 10 s) and `calls` (ceiling 60 s) classes, then the module's and the
     /// suite's rows in this order.

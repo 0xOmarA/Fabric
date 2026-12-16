@@ -60,7 +60,7 @@ struct ByteLessYieldSystemTests {
 }
 
 /// What the server holds of the agent's `/sync` when the app is launched.
-enum HeldSync: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum HeldSync: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The long poll in flight, as the server holds it.
     case longPoll
     /// The same while the agent's clock moved `agentAdvance` on: past the long poll's timeout and its first-byte
@@ -69,9 +69,4 @@ enum HeldSync: String, Sendable, CaseIterable, CustomTestStringConvertible {
 
     /// How far the agent's clock moves in `pastItsDeadlines`: beyond the 30 s timeout plus the 15 s first-byte margin.
     static let agentAdvance = Duration.seconds(90)
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 }

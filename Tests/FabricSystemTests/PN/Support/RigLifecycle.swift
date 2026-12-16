@@ -5,13 +5,14 @@ import FabricJSON
 import FabricNotify
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratchTesting
 import FabricTestServer
 import Foundation
 import Testing
 
 /// The logouts of PN-S41 on the in-process rig, each run from an agent member that owns the account, with the three
 /// notifications of bob's messages posted.
-enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum LogoutCase: String, Sendable, CaseIterable, RawValueTestArgument {
     /// A logout and its wipe, with no network until the wipe is done.
     case wipe
     /// The same logout, its agent's crash world halted between the notifications' removal and the directory's deletion
@@ -19,11 +20,6 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
     case wipeKilledBeforeDeletion
     /// A soft logout that keeps everything.
     case softLoggedOut
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The account's notifications delivered at the end.
     var expectedDelivered: Int {
@@ -337,18 +333,13 @@ extension [CenterNotification] {
 }
 
 /// Where PN-S57's responses are delivered.
-enum ResponsePlace: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum ResponsePlace: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The UI role.
     case uiRole
     /// The headless role while the UI runs.
     case headlessWithUI
     /// The headless role alone.
     case headlessAlone
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The event an activation produces at the receiver: in-process navigation or a relayed launch.
     var activationEvent: String {

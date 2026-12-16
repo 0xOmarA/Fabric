@@ -18,25 +18,21 @@ struct UnreadDeletedMessageTests {
     static let root = try! EventId("$mine")
 
     /// When the deletion reached the Mac.
-    enum Arrival: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Arrival: String, CaseIterable, Sendable, RawValueTestArgument {
         /// In the batch that brought the message, after it.
         case sameBatchAfter
         /// In the batch that brought the message, before it.
         case sameBatchBefore
         /// In the next sync.
         case laterSync
-
-        var testDescription: String { rawValue }
     }
 
     /// Where the deleted message is.
-    enum Place: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Place: String, CaseIterable, Sendable, RawValueTestArgument {
         /// In the conversation.
         case conversation
         /// A reply in the thread of the account's own message, which it follows.
         case followedThread
-
-        var testDescription: String { rawValue }
     }
 
     /// Alice's message mentioning the account, in `place`.

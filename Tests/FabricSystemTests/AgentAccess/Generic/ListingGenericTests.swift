@@ -93,7 +93,7 @@ struct ListingGenericTests {
 }
 
 /// What narrows a Read and Send client's listing below its scope (AA-G1's legs, W12.7i).
-enum ListingCondition: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum ListingCondition: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The grant consents to reading and conversing only, as an older release whose catalog offered no other class
     /// left it: membership, profile, room settings and the step classes are withheld.
     case narrowerConsent
@@ -143,11 +143,6 @@ enum ListingCondition: String, Sendable, CaseIterable, CustomTestStringConvertib
                 .rewrite([.set(path: "capabilities/m.profile_fields", value: ["enabled": false])]))
             try await kit.quitApp()
         }
-    }
-
-    /// The condition as a test case names it.
-    var testDescription: String {
-        rawValue
     }
 }
 

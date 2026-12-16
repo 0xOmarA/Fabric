@@ -88,7 +88,7 @@ struct AgentFileDamageTests {
 }
 
 /// How the test damages `agent.sqlite` while no agent runs (PN 1.10.2).
-enum AgentFileDamage: String, Sendable, CustomTestStringConvertible {
+enum AgentFileDamage: String, Sendable, RawValueTestArgument {
     /// Bytes of the file and of its write-ahead log flipped: the header and second page of each, as a torn write leaves
     /// them.
     case torn
@@ -97,11 +97,6 @@ enum AgentFileDamage: String, Sendable, CustomTestStringConvertible {
 
     /// The files of `agent.sqlite`.
     static let names = ["agent.sqlite", "agent.sqlite-wal", "agent.sqlite-shm"]
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// How the next agent opens the file: a torn file is renamed aside and recreated, a rolled-back one opens.
     var expectedOpening: AgentFileOpening {

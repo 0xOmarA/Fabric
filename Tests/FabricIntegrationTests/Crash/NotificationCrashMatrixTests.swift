@@ -50,16 +50,11 @@ struct NotificationCrashMatrixTests {
 }
 
 /// The part of PN-S4's history one matrix kills; the other part is its seed or its recovery.
-enum PipelinePhase: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum PipelinePhase: String, Sendable, CaseIterable, RawValueTestArgument {
     /// Response A in two segments and the regular pass that presents it and withdraws the earlier message.
     case firstResponse
     /// Response B in one segment and the yielding owner's last pass, by an owner that took over after the first.
     case secondResponse
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The segments the phase's response is applied in, under the owner's budget of two rooms per segment.
     var segments: Int {

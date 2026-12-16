@@ -153,7 +153,7 @@ struct AlertSystemTests {
 }
 
 /// The verification requests of PN-S49.
-enum VerificationCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum VerificationCase: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The requesting device cancels.
     case cancelled
     /// The request expires on the homeserver clock.
@@ -162,11 +162,6 @@ enum VerificationCase: String, Sendable, CaseIterable, CustomTestStringConvertib
     case inRoom
     /// An in-room request whose `origin_server_ts` is ten minutes ahead of the homeserver clock.
     case inRoomFromTheFuture
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// How far ahead of the homeserver clock `inRoomFromTheFuture`'s request is stamped.
     static let futureShift = Duration.seconds(600)

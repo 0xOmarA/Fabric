@@ -187,7 +187,7 @@ struct RingAdd: Sendable, Equatable {
 }
 
 /// The ways a ring ends in PN-S18, and the two sender skews of C106 on a lifetime ring.
-enum RingEnding: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum RingEnding: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The user's other device answers.
     case answeredElsewhere
     /// The caller hangs up.
@@ -207,11 +207,6 @@ enum RingEnding: String, Sendable, CaseIterable, CustomTestStringConvertible {
     case hangupAtReAlert
     /// The user closes the ring banner; the caller hangs up 55 s later.
     case bannerClosed
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The invite bob sends.
     private var invite: RingInvite {
@@ -324,18 +319,13 @@ enum RingEnding: String, Sendable, CaseIterable, CustomTestStringConvertible {
 }
 
 /// The invites of PN-S17 that must not ring.
-enum EndedInvite: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum EndedInvite: String, Sendable, CaseIterable, RawValueTestArgument {
     /// An invite and its hangup in one live response (they came together after an outage).
     case hungUpInTheSameResponse
     /// An invite 130 s old, past its 60 s lifetime, in a catch-up response.
     case expiredOnArrival
     /// A catch-up invite without `unsigned.age`.
     case catchUpWithoutAge
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The events of the response.
     var events: [PosterEvent] {

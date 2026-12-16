@@ -92,7 +92,7 @@ struct FirstMessageDeviceListSystemTests {
 }
 
 /// What the app's first `POST /keys/query` after the chat's creation meets at its listener.
-enum DeviceQueryAnswer: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum DeviceQueryAnswer: String, Sendable, CaseIterable, RawValueTestArgument {
     /// Answered after 5 s, within the send's 10 s wait for device lists.
     case withinTheWait
     /// Answered after 20 s, past the send's wait.
@@ -102,10 +102,6 @@ enum DeviceQueryAnswer: String, Sendable, CaseIterable, CustomTestStringConverti
 
     /// The path of a device query.
     static let path = "/_matrix/client/v3/keys/query"
-
-    var testDescription: String {
-        rawValue
-    }
 
     /// How far the rig's clocks move after the send: past the hold, or through the back-off of the query's retry.
     var pause: Duration {

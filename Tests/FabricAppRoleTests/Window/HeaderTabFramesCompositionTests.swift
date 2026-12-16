@@ -17,12 +17,10 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct HeaderTabFramesCompositionTests {
     /// A tab walked, with what it lists.
-    enum Walked: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Walked: String, CaseIterable, Sendable, RawValueTestArgument {
         case threads
         case pins
         case files
-
-        var testDescription: String { rawValue }
 
         /// The tab's label.
         var label: String {

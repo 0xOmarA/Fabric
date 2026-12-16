@@ -705,7 +705,7 @@ struct CallShellCompositionTests {
 }
 
 /// A two-member room whose power levels refuse the user `m.call.answer`.
-enum AnswerRefusingRoom: String, Sendable, CustomTestStringConvertible {
+enum AnswerRefusingRoom: String, Sendable, RawValueTestArgument {
     /// Only `m.call.answer` is above the user's level: a call could still be placed.
     case answerOnly
     /// `m.call.answer` and `m.call.invite` are above the user's level.
@@ -728,7 +728,4 @@ enum AnswerRefusingRoom: String, Sendable, CustomTestStringConvertible {
         case .answerAndInvite: .hidden
         }
     }
-
-    /// The case's name in the test report.
-    var testDescription: String { rawValue }
 }

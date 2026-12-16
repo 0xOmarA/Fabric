@@ -56,7 +56,7 @@ struct RefusedRefreshTokenTests {
 }
 
 /// How a server refuses a refresh token.
-enum RefusalAnswer: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum RefusalAnswer: String, CaseIterable, Sendable, RawValueTestArgument {
     /// tuwunel: 401 `M_UNKNOWN_TOKEN` with `soft_logout: true`.
     case unknownTokenSoft
     /// Synapse: 403 `M_FORBIDDEN`, no `soft_logout`; `whoami` still accepts the access token.
@@ -77,7 +77,4 @@ enum RefusalAnswer: String, CaseIterable, Sendable, CustomTestStringConvertible 
             sender.script(.getTokenOwner, .value(GetTokenOwnerResponse(userId: try UserId("@alice:example.org"))))
         }
     }
-
-    /// The case name, so a failing case says which it was.
-    var testDescription: String { rawValue }
 }

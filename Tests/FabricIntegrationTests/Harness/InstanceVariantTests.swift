@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -147,7 +148,7 @@ struct InstanceVariantTests {
 }
 
 /// The optional fields of a server configuration, one case of `serverStartsUnderEveryOptionalVariantField` each.
-enum OptionalField: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum OptionalField: String, CaseIterable, Sendable, RawValueTestArgument {
     /// Short-lived access and refresh tokens.
     case shortLivedTokens
     /// A TURN server.
@@ -164,9 +165,6 @@ enum OptionalField: String, CaseIterable, Sendable, CustomTestStringConvertible 
     case nativeOAuth
     /// Another server name without an admin room.
     case otherNameWithoutAdminRoom
-
-    /// The test case's name.
-    var testDescription: String { rawValue }
 
     /// The configuration that sets the field.
     var configuration: ServerConfiguration {

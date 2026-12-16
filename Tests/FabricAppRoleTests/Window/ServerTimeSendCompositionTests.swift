@@ -50,7 +50,7 @@ struct ServerTimeSendCompositionTests {
     nonisolated static let day = Duration.seconds(86_400)
 
     /// What a proxy does to the `Date` of every answer, and the case's name.
-    enum Header: String, CaseIterable, CustomTestStringConvertible, Sendable {
+    enum Header: String, CaseIterable, RawValueTestArgument, Sendable {
         /// No `Date` at all.
         case missing
         /// A proxy's `Date` in front of the server's, joined into one value.
@@ -63,8 +63,6 @@ struct ServerTimeSendCompositionTests {
         case dayBehind
         /// A first answer an hour ahead, every later one on time: the clock goes backwards between machines.
         case backwards
-
-        var testDescription: String { rawValue }
 
         /// The shapings of the first answer (the key upload) and of every later one.
         var shapings: (first: [ResponseShaping], later: [ResponseShaping]) {

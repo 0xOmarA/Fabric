@@ -168,7 +168,7 @@ struct DestructionFreeRecoveryTests {
 }
 
 /// The faults of C30 and C59.
-enum RecoveryFault: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum RecoveryFault: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The refresh token was revoked: the token endpoint answers `invalid_grant`.
     case invalidGrant
     /// The device's access token was logged out: `M_UNKNOWN_TOKEN` with `soft_logout: false`.
@@ -179,9 +179,6 @@ enum RecoveryFault: String, Sendable, CaseIterable, CustomTestStringConvertible 
     case keychainUnavailable
     /// The server answers every request with 500.
     case allServerErrors
-
-    /// The case name.
-    var testDescription: String { rawValue }
 
     /// What the fault's run must show besides the unchanged bytes.
     var expectedEvidence: RecoveryEvidence {

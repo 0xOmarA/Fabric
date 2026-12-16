@@ -176,7 +176,7 @@ struct FixtureModerateToolTests {
 }
 
 /// One allowed moderation value: who it targets in a scratch room and the membership it leads to.
-enum ModerationRun: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum ModerationRun: String, CaseIterable, Sendable, RawValueTestArgument {
     /// Invite carol, who was never in the room.
     case invite
     /// Remove bob.
@@ -234,15 +234,10 @@ enum ModerationRun: String, CaseIterable, Sendable, CustomTestStringConvertible 
         case .ban: "ban"
         }
     }
-
-    /// The case's name in the test report.
-    var testDescription: String {
-        rawValue
-    }
 }
 
 /// A moderation value whose state already holds for bob in a scratch room, with the membership that holds.
-enum HeldModeration: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum HeldModeration: String, CaseIterable, Sendable, RawValueTestArgument {
     /// Invite bob, who is joined.
     case inviteOfJoined
     /// Unban bob, who is joined.
@@ -280,11 +275,6 @@ enum HeldModeration: String, CaseIterable, Sendable, CustomTestStringConvertible
         case .kickOfLeft: try await kit.leaveAtServer(kit.world.bob, room: room)
         case .kickOfBanned, .banOfBanned: try await kit.banAtServer(bob, in: room)
         }
-    }
-
-    /// The case's name in the test report.
-    var testDescription: String {
-        rawValue
     }
 }
 

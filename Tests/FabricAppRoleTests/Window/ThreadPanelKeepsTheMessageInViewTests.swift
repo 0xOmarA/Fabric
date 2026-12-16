@@ -31,13 +31,11 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         "Sharing a few field notes from our launch research before the review, the strongest signal is keeping the first week simple and visible for everyone who joins, and the second is a short written summary."
 
     /// Where the thread's message is when its opener is pressed.
-    enum Place: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Place: String, CaseIterable, Sendable, RawValueTestArgument {
         /// In the middle of the screen, under rows that rewrap, the list scrolled back from its end.
         case middle
         /// Near the end, the list at its end.
         case atEnd
-
-        var testDescription: String { rawValue }
     }
 
     /// Launches over two rooms, the first holding thirty long messages from Alice and Bob in turn (every second with

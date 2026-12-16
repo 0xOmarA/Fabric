@@ -4,9 +4,9 @@ import FabricCore
 import FabricJSON
 import FabricNet
 import FabricTestDoubles
+import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestTime
-import Testing
 
 /// An agent and an app on one `HostRig` root sharing Alice's account, and Bob, an `InProcessPeer` who shares an
 /// encrypted direct chat and a plain room with her (BB 3.4, 3.5; PN 1.3; EI 1.2): the handover cases' fixture
@@ -279,23 +279,18 @@ struct HostPair: Sendable {
 }
 
 /// How a case hands the account over while its owner is parked at a crash point.
-enum HandoverKind: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum HandoverKind: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The agent owns and an app's launch asks it to yield (BB 3.4).
     case yield
     /// The app owns and quits on `SIGTERM`, yielding to the agent standing by (BB 3.5).
     case quit
     /// The app owns and dies at the point: the point fails and the agent standing by takes over (BB 3.5, DC 20.3).
     case failAndAbandon
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 }
 
 /// How an owner starts the handover whose last reconciler pass a case cuts (PN 1.3.2: every yield but a logout's or a
 /// fenced writer's runs one).
-enum LastPassHandover: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum LastPassHandover: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The agent owns and yields to an app launched on the root (BB 3.4).
     case agentYielding
     /// The app owns and quits on `SIGTERM`, yielding to the agent standing by (BB 3.5).
@@ -310,11 +305,6 @@ enum LastPassHandover: String, Sendable, CaseIterable, CustomTestStringConvertib
         case .agentYielding: .yield
         case .appQuitting: .quit
         }
-    }
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
     }
 }
 

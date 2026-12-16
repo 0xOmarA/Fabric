@@ -86,15 +86,11 @@ struct FirstDirectMessage: Sendable {
 }
 
 /// When carol joins the new direct chat, relative to its first message.
-enum CarolJoins: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum CarolJoins: String, Sendable, CaseIterable, RawValueTestArgument {
     /// She is still invited when the app sends.
     case afterTheSend
     /// She joined before the app sends.
     case beforeTheSend
-
-    var testDescription: String {
-        rawValue
-    }
 }
 
 /// A nio peer on the rig's tenant, talking to the server directly.

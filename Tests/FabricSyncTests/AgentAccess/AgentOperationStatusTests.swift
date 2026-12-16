@@ -290,7 +290,7 @@ struct AgentSide {
 }
 
 /// One registered room kind's run through its statuses, read by the agent.
-enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum NonOwnerCase: String, CaseIterable, Sendable, RawValueTestArgument {
     /// A message the server accepts.
     case sendSucceeds
     /// A message the server refuses with 403.
@@ -326,9 +326,6 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case fillHistorySucceeds
     /// A history fill that gave up: its intent is handed back and removed, and its kept end reads the shared reason.
     case fillHistoryGaveUp
-
-    /// The case's name.
-    var testDescription: String { rawValue }
 
     /// The history fill both fill cases submit.
     static let fill = FillHistoryCommand(room: SendHarness.room, before: try! GapID(1), limit: try! HistoryFillLimit(30))
@@ -491,7 +488,7 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
 }
 
 /// A targeted membership value, the membership it leads to and another one.
-enum TargetedCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum TargetedCase: String, CaseIterable, Sendable, RawValueTestArgument {
     /// An invite.
     case invite
     /// A kick.
@@ -500,9 +497,6 @@ enum TargetedCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case ban
     /// An unban.
     case unban
-
-    /// The case's name.
-    var testDescription: String { rawValue }
 
     /// The value.
     var action: MembershipAction {
@@ -540,7 +534,7 @@ enum TargetedCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
 }
 
 /// Every value of each registered kind, driven to its success.
-enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum RegisteredValue: String, CaseIterable, Sendable, RawValueTestArgument {
     /// `MembershipCommand.join`.
     case join
     /// `MembershipCommand.leave`.
@@ -573,9 +567,6 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
     case withdraw
     /// A history fill (`sync.fillHistory`) of a gap the store no longer holds.
     case fillHistory
-
-    /// The case's name.
-    var testDescription: String { rawValue }
 
     /// The membership value, for the membership cases.
     private var membership: MembershipCommand? {
@@ -791,12 +782,9 @@ struct LiteralSuccess: KindSuccess {
 }
 
 /// How the server answers a read marker's publication.
-enum MarkerOutcome: String, Sendable, CustomTestStringConvertible {
+enum MarkerOutcome: String, Sendable, RawValueTestArgument {
     /// It takes it.
     case published
     /// It refuses it with 403.
     case refused
-
-    /// The case's name.
-    var testDescription: String { rawValue }
 }

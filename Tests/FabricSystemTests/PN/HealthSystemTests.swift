@@ -244,18 +244,13 @@ enum RigCrashLoop {
 }
 
 /// The permission states of PN-S13.
-enum PermissionCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum PermissionCase: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The user denied it.
     case denied
     /// Never decided, user away.
     case notDetermined
     /// Authorized, but the presenter fails for an hour.
     case presenterFailure
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// Two days of awake time, which the user's away state of `notDetermined` lasts.
     static let twoDays = Duration.seconds(172_800)

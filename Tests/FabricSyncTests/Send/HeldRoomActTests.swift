@@ -188,7 +188,7 @@ struct HeldRoomActTests {
 }
 
 /// One room act the person makes offline, and what the server received of it.
-enum RoomAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum RoomAct: String, CaseIterable, Sendable, RawValueTestArgument {
     /// An invitation.
     case invite
     /// A topic change.
@@ -198,9 +198,6 @@ enum RoomAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
 
     /// The person invited.
     static let invitee = try! UserId("@ava:example.org")
-
-    /// The name in the test's arguments.
-    var testDescription: String { rawValue }
 
     /// The act as its conversation lists it.
     var expected: HeldActKind {

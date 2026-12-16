@@ -318,7 +318,7 @@ struct ReadElsewhereSystemTests {
 
 /// Which role posts and which withdraws in PN-S10 on the rig (PN 1.8.5: a handover transfers nothing; the new owner's
 /// reconciler starts from the same rows and the same delivered list).
-enum RigOwnershipLayout: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum RigOwnershipLayout: String, Sendable, CaseIterable, RawValueTestArgument {
     /// Only an app member runs.
     case appOnly
     /// Only an agent member runs.
@@ -327,11 +327,6 @@ enum RigOwnershipLayout: String, Sendable, CaseIterable, CustomTestStringConvert
     case agentPostsAppWithdraws
     /// The app posts with an agent standing by; the app quits, the agent owns and withdraws.
     case appPostsAgentWithdraws
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The presenter label expected on the withdrawals.
     var withdrawingRole: String {

@@ -1015,16 +1015,11 @@ private final class StimulusJournal: Sendable {
 }
 
 /// What ends a dead caller's parked request after the server closed its connections.
-enum LaterEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum LaterEnd: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The test answers it.
     case answer
     /// The dead caller's task is cancelled and withdraws it.
     case withdrawal
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 
     /// What the dead caller's task is given: a refusal either way, never the answer.
     var deadReply: ServerReply {

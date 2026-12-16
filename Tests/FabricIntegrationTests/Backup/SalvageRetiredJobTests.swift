@@ -121,7 +121,7 @@ struct SalvageRetiredJobTests {
 }
 
 /// One case of the pin copy: the source's pins and what the new store already pins.
-enum PinCase: String, Sendable, CustomTestStringConvertible {
+enum PinCase: String, Sendable, RawValueTestArgument {
     /// A source this Mac created, a new store pinning nothing for Bob.
     case copiedIntoNoPin
     /// A source retired `copiedFromAnotherMac`, a new store pinning nothing for Bob.
@@ -144,11 +144,6 @@ enum PinCase: String, Sendable, CustomTestStringConvertible {
         case .notCopiedIntoNoPin: nil
         case .copiedOverAnotherKey: "\(SalvageJobRig.otherKey.map(String.init).joined(separator: ",")) verified"
         }
-    }
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
     }
 }
 

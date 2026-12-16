@@ -206,7 +206,7 @@ struct ClearSendGuardKindsTests {
 
 /// One thing the send path carries, built as the app builds it (`ComposerContent`, the sticker and location builders,
 /// `AttachmentContent`; the reaction as `RoomActions` builds it).
-enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum Carried: String, CaseIterable, Sendable, RawValueTestArgument {
     /// A text message.
     case text
     /// An emote (`/me`).
@@ -310,9 +310,6 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
             .customEmojiInThread, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest: []
         }
     }
-
-    /// The name in a test's arguments.
-    var testDescription: String { rawValue }
 
     /// The files it stages, if any.
     func staged(into staging: URL) throws -> StagedFiles {
@@ -535,16 +532,13 @@ extension TransferPart {
 }
 
 /// What the store says, at the moment the bytes would leave, about a room confirmed unencrypted when they were made.
-enum Refusal: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum Refusal: String, CaseIterable, Sendable, RawValueTestArgument {
     /// The room's `m.room.encryption` arrived in a complete snapshot.
     case encryptionSeen
     /// The room became expected encrypted (an invitation that showed encryption).
     case expectedEncrypted
     /// The store cannot be read.
     case storeUnreadable
-
-    /// The name in a test's arguments.
-    var testDescription: String { rawValue }
 
     /// The harness's storage: an unreadable store needs a world of its own.
     var storage: HarnessStorage {

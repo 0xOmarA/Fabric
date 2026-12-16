@@ -147,16 +147,13 @@ struct BoundOnOneClockTests {
 }
 
 /// A restart of the Mac with a message waiting.
-enum RestartCase: String, Sendable, CustomTestStringConvertible {
+enum RestartCase: String, Sendable, RawValueTestArgument {
     /// Off for a day.
     case dayOff
     /// Started again at once, the wall clock set a year forward.
     case clockAYearOn
     /// Started again at once, the wall clock set a day back.
     case clockADayBack
-
-    /// The name in the test's arguments.
-    var testDescription: String { rawValue }
 
     /// How far the wall clock moved from the shutdown to this boot's reading two minutes after it started.
     var wallMoved: Duration {

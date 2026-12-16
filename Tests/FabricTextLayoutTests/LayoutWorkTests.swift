@@ -1,4 +1,5 @@
 import FabricRichText
+import FabricTestScratchTesting
 import Testing
 
 @testable import FabricTextLayout
@@ -56,7 +57,7 @@ struct LayoutWorkTests {
 }
 
 /// The messages of ES-B8's two scenarios.
-enum TypicalMessage: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum TypicalMessage: String, CaseIterable, Sendable, RawValueTestArgument {
     /// `layout.measure`: a pill, styles, two links, inline code and a line break.
     case text
     /// `layout.measure.maths`: a sentence with two inline formulas.
@@ -84,10 +85,5 @@ enum TypicalMessage: String, CaseIterable, Sendable, CustomTestStringConvertible
         case .text: 0
         case .maths: 2
         }
-    }
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
     }
 }

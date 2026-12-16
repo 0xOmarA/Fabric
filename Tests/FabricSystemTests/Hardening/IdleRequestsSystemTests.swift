@@ -84,7 +84,7 @@ struct IdleRequestsSystemTests {
 }
 
 /// What the server does with a long poll after one it answered empty at its timeout.
-enum IdleFace: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum IdleFace: String, CaseIterable, Sendable, RawValueTestArgument {
     /// It holds it until its timeout too, as the spec describes a long poll.
     case answersAtTimeout
     /// It answers it at once with a presence-only body and the same `next_batch`, as tuwunel re-sends presence after a
@@ -93,11 +93,6 @@ enum IdleFace: String, CaseIterable, Sendable, CustomTestStringConvertible {
 
     /// The request log's name of the quirk's answers.
     static let quirkRoute = "quirk.presenceAfterTimeout"
-
-    /// The case as the test list shows it.
-    var testDescription: String {
-        rawValue
-    }
 
     /// The owner's armed timers at the end of the window, each as `label on clock in distance` (in any order: timers
     /// due at one instant wake in registration order, which the window does not fix): backbone 9.1's idle wakeups of

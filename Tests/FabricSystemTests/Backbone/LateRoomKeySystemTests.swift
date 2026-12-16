@@ -96,7 +96,7 @@ struct LateRoomKeySystemTests {
 }
 
 /// The order in which the owner receives bob's first message and its room key.
-enum KeyOrder: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum KeyOrder: String, CaseIterable, Sendable, RawValueTestArgument {
     /// The key in one sync answer, applied before bob sends the message, which comes in a later one.
     case keyThenMessage
     /// The message in one sync answer, placed undecryptable, its key in a later one.
@@ -125,10 +125,6 @@ enum KeyOrder: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// How long the rig's clocks move before the rules are set, in the orders that put both in one answer: the long poll
     /// open then ends this much before the end of the 30 s advance, and the owner's next request comes that much early.
     static let earlyLongPollEnd = Duration.seconds(10)
-
-    var testDescription: String {
-        rawValue
-    }
 
     /// Whether the owner placed the message before its key arrived.
     var waits: Bool {

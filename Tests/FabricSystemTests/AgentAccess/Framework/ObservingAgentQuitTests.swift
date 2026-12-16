@@ -47,7 +47,7 @@ struct ObservingAgentQuitTests {
 }
 
 /// How the agent host of `ObservingAgentQuitTests` is started: serving agent access over the production catalog, or bare.
-enum AgentHostServing: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum AgentHostServing: String, Sendable, CaseIterable, RawValueTestArgument {
     /// `--agent-access on` on a port the system picks.
     case agentAccess
     /// No agent access.
@@ -59,10 +59,5 @@ enum AgentHostServing: String, Sendable, CaseIterable, CustomTestStringConvertib
         case .agentAccess: ["--agent-access", "on", "--access-port", "any", "--presenter-authorization", "authorized"]
         case .bare: ["--presenter-authorization", "authorized"]
         }
-    }
-
-    /// The case as a test's argument reads.
-    var testDescription: String {
-        rawValue
     }
 }

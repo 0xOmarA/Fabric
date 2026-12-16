@@ -108,7 +108,7 @@ enum JoinChunk: Sendable {
 }
 
 /// The orders the commits of the alias join can land in.
-enum JoinOrder: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum JoinOrder: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The forwarded join's batch comes first, limited with a gap before the own join; then the retried join's answer
     /// and its join-to-join event, then the second click's.
     case batchFirstWithGap
@@ -134,9 +134,6 @@ enum JoinOrder: String, Sendable, CaseIterable, CustomTestStringConvertible {
     case skeletonThenUnmentionedChunk
     /// The skeleton holds the room, the chunk holds its state only, then the join-to-join events arrive.
     case skeletonThenChunkThenRejoins
-
-    /// The case's name in the test report.
-    var testDescription: String { rawValue }
 
     /// The skeleton's `rooms.join` members: the room when the forwarded join landed before the engine's first request.
     var skeleton: [String] {

@@ -13,15 +13,13 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct HeaderTabGapsCompositionTests {
     /// A window and its pins.
-    enum Case: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Case: String, CaseIterable, Sendable, RawValueTestArgument {
         /// Nothing pinned, at 1200 x 800.
         case noPin
         /// One pinned message, at 1200 x 800: Pins shows "1".
         case onePin
         /// One pinned message at the smallest window.
         case smallest
-
-        var testDescription: String { rawValue }
     }
 
     /// The gaps between the shown tabs of `header`, leading to trailing, in points.

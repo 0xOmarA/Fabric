@@ -76,7 +76,7 @@ struct ProfileEditRegistrationTests {
 }
 
 /// One value of the profile edit.
-enum ProfileEditValue: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum ProfileEditValue: String, CaseIterable, Sendable, RawValueTestArgument {
     /// The display name set.
     case setDisplayName
     /// The display name removed.
@@ -85,9 +85,6 @@ enum ProfileEditValue: String, CaseIterable, Sendable, CustomTestStringConvertib
     case setField
     /// Another field removed.
     case removeField
-
-    /// The case's name.
-    var testDescription: String { rawValue }
 
     /// The command.
     var command: AccountOperationCommand<ProfileEditOperation> {

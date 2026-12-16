@@ -453,7 +453,7 @@ struct ProactiveTokenRefreshCapabilityTests {
 }
 
 /// How the listener's answers carry the homeserver's `Date`.
-enum DateShape: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum DateShape: String, CaseIterable, Sendable, RawValueTestArgument {
     /// Once, from the listener's virtual clock.
     case single
     /// Twice, joined by a comma: an intermediary's before the server's.
@@ -469,13 +469,10 @@ enum DateShape: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .absent: [.noDate]
         }
     }
-
-    /// The case name, so a failing case says which it was.
-    var testDescription: String { rawValue }
 }
 
 /// How a server refuses a refresh token.
-enum RefreshRefusal: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum RefreshRefusal: String, CaseIterable, Sendable, RawValueTestArgument {
     /// tuwunel: 401 `M_UNKNOWN_TOKEN` with `soft_logout: true`.
     case unknownTokenSoft
     /// Synapse: 403 `M_FORBIDDEN` without `soft_logout`.
@@ -490,7 +487,4 @@ enum RefreshRefusal: String, CaseIterable, Sendable, CustomTestStringConvertible
             ReplacementResponse(status: 403, body: .json(["errcode": "M_FORBIDDEN", "error": "refresh token expired"]))
         }
     }
-
-    /// The case name, so a failing case says which it was.
-    var testDescription: String { rawValue }
 }

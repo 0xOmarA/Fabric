@@ -959,7 +959,7 @@ private struct RemovalEnd: Sendable {
 }
 
 /// One point of a member account's creation and whether the next launch finishes or undoes it (EI 1.9).
-enum CreationKillPoint: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum CreationKillPoint: String, CaseIterable, Sendable, RawValueTestArgument {
     /// After the row (`creating(creatingKey)`).
     case afterRow
     /// After the sealing key.
@@ -1020,11 +1020,6 @@ enum CreationKillPoint: String, CaseIterable, Sendable, CustomTestStringConverti
             return []
         }
         return [created]
-    }
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
     }
 }
 
@@ -1181,7 +1176,7 @@ private struct RetiredGuestEnd: Sendable {
 }
 
 /// How a test makes a store unreadable without removing it.
-enum StoreDamage: String, CaseIterable, Sendable, CustomTestStringConvertible {
+enum StoreDamage: String, CaseIterable, Sendable, RawValueTestArgument {
     /// `store.sqlite` with no permission at all.
     case storeFileWithoutPermission
     /// The account directory without its search permission.
@@ -1209,11 +1204,6 @@ enum StoreDamage: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .storeFileWithoutPermission: 0o600
         case .directoryWithoutSearch: 0o700
         }
-    }
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
     }
 }
 

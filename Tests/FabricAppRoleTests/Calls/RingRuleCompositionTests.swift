@@ -22,7 +22,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct RingRuleCompositionTests {
     /// A state of the ringing call's account and room.
-    enum State: String, CaseIterable, CustomTestStringConvertible {
+    enum State: String, CaseIterable, RawValueTestArgument {
         /// The account can send, is online, and the room lets the user answer.
         case answerable
         /// The account is offline.
@@ -35,8 +35,6 @@ struct RingRuleCompositionTests {
         case suspended
         /// The server ended the sign-in (`soft_logout`): the account must sign in again.
         case signedOut
-
-        var testDescription: String { rawValue }
 
         /// Join's and Not Now's enabled states the rule gives, nil for a button not drawn: what the menu items must read.
         var expected: (answer: Bool?, decline: Bool?) {

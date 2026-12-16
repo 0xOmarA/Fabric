@@ -1,5 +1,6 @@
 import FabricCore
 import FabricTestHarness
+import FabricTestScratchTesting
 import Synchronization
 import Testing
 
@@ -81,16 +82,11 @@ struct RigSettleTests {
 }
 
 /// What a scripted participant does to the one it hands work to, during its own first settle.
-enum ScriptedHandOff: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum ScriptedHandOff: String, Sendable, CaseIterable, RawValueTestArgument {
     /// A task of the other one ran and ended: its quiescence count moved.
     case ranAfterItsCheck
     /// A task of the other one is busy until the other one's next settle.
     case busyAfterItsCheck
-
-    /// The case, as the test list shows it.
-    var testDescription: String {
-        rawValue
-    }
 }
 
 /// What a scripted participant's first settle does to its own state.

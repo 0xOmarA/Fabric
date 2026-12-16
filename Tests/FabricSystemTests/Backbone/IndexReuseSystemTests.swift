@@ -73,7 +73,7 @@ struct IndexReuseSystemTests {
 }
 
 /// The crash points of an encrypted send, in the order the owner reaches them (EI 1.4, 1.19; DC 12.4).
-enum SendPoint: String, Sendable, CaseIterable, CustomTestStringConvertible {
+enum SendPoint: String, Sendable, CaseIterable, RawValueTestArgument {
     /// The room key's Olm message to Bob's device is encrypted and the Olm session's successor not yet committed.
     case afterOlmSuccessorBeforeCommit = "e2ee.afterOlmSuccessorBeforeCommit"
     /// The share is committed and its to-device `PUT` not yet sent.
@@ -84,11 +84,6 @@ enum SendPoint: String, Sendable, CaseIterable, CustomTestStringConvertible {
     case afterFreezeBeforePut = "send.afterFreezeBeforePut"
     /// The room event's `PUT` was answered and is not yet recorded.
     case afterPutBeforeRecord = "send.afterPutBeforeRecord"
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
 }
 
 extension PeerMessage {

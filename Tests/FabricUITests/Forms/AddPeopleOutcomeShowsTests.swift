@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricSearch
 import FabricStrings
+import FabricTestScratchTesting
 import FabricTestTime
 import FabricTestViews
 import QuartzCore
@@ -18,13 +19,11 @@ import Testing
 @Suite
 struct AddPeopleOutcomeShowsTests {
     /// What the directory answers.
-    enum Answer: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    enum Answer: String, CaseIterable, Sendable, RawValueTestArgument {
         /// Nobody matches.
         case nobody
         /// The directory refuses the lookup.
         case failed
-
-        var testDescription: String { rawValue }
     }
 
     /// The outcome's line (and Try Again after a failure) lies inside the visible part of the sheet's body.
