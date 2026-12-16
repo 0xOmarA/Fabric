@@ -20,9 +20,10 @@ from __future__ import annotations
 import secrets
 import shutil
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 import kit
+import nio_peers
 import notify
 import rows_b8 as b8
 import rows_d1_d2 as d
@@ -174,7 +175,7 @@ def menu_says(t: Row, app: kit.App, text: str, words: str, room: str) -> bool:
 def d14(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    host = d3.NioHost(t)
+    host = nio_peers.NioHost(t)
     oracle = d7.Oracle(t)
     table = d3.nio_emoji_table()
     phone = host.open(alice, "alice's phone")

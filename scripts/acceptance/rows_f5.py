@@ -680,7 +680,7 @@ def writes(t: Row, app: kit.App, client: Recorded, journal: Journal, server: kit
 
 @row("F5", "Every action is in the activity log; no message text in logs", unlocked=True)
 def f5(t: Row) -> None:
-    import rows_d1_d2  # the nio peer helper (NioHost), loaded by the runner already
+    import nio_peers
 
     if mcp_client is None:
         raise kit.SetupError("scripts/acceptance/mcp_client.py (branch rows-f1-f2) is not here; F5 needs its SDK client")
@@ -689,7 +689,7 @@ def f5(t: Row) -> None:
              ("bob", "bobsecret", "plain", "secret", "queued", "agent", "readonly")}
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    nio = rows_d1_d2.NioHost(t).open(bob)
+    nio = nio_peers.open_peer(t, bob)
     nio.call("ext_ei_verify_identity", password=bob.password)
     plain_name, secret_name = f"F5 Plain {tag}", f"F5 Secret {tag}"
     plain_room = bob.create_room(plain_name, invite=[alice.user_id])

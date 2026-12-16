@@ -14,45 +14,11 @@ from typing import Any, Callable, Dict, List, Optional
 
 import kit
 import nio_peers
+from nio_peers import NioPeer
 import matrix
 from rows_b40 import drawn_rows
 import steps
 from kit import Fail, Row, row
-
-
-PEERS = kit.REPO / "Tests" / "Peers"
-NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync", Path(__file__).resolve().parent / "nio_d6"]
-
-
-class NioHost(nio_peers.NioHost):
-    """The row's nio peer host (`nio_peers`), every device with the extensions this row loads."""
-
-    def __init__(self, t: Row):
-        super().__init__(t, NIO_EXTENSIONS)
-
-
-
-
-NioPeer = nio_peers.NioPeer
-
-
-
-
-def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
-    """`sender`'s non-state events in `room` as the server holds them, read with `user`'s token, oldest first."""
-    found: List[Dict[str, Any]] = []
-    token = None
-    for _ in range(10):
-        path = f"/_matrix/client/v3/rooms/{matrix.quote(room)}/messages?dir=b&limit=100"
-        answer = user.call("GET", path + (f"&from={matrix.quote(token)}" if token else ""))
-        chunk = answer.get("chunk", [])
-        found += [e for e in chunk if e.get("sender") == sender and "state_key" not in e]
-        token = answer.get("end")
-        if not chunk or not token:
-            break
-    return list(reversed(found))
-
-
 
 
 # MARK: What the server publishes
@@ -312,7 +278,7 @@ def verify_by_emoji(t: Row, app: kit.App, bob: NioPeer, identity: Dict[str, Any]
 def d6(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    host = NioHost(t)
+    host = nio_peers.NioHost(t, (*nio_peers.DEFAULT_EXTENSIONS, Path(__file__).resolve().parent / "nio_d6"))
     signed = host.open(bob, device_name="bob's signed laptop")
     identity = signed.call("ext_ei_verify_identity", password=bob.password)
     t.note(f"bob's nio device {signed.device_id} published his cross-signing identity (master {identity['master'][:8]}…) "
@@ -380,7 +346,7 @@ def d6(t: Row) -> None:
     bob.invite(room, other.user_id)
     other.join(room)
     original = t.wait("the signed laptop's encrypted fixture on the server",
-                      lambda: next((event for event in events_of(bob, room, bob.user_id)
+                      lambda: next((event for event in bob.events_from(room, bob.user_id)
                                     if event["event_id"] == signed_call["event_id"]
                                     and event["type"] == "m.room.encrypted"), None), 30)
     refused_before = len(refused_rows(app, SENDER_MISMATCH))
@@ -394,7 +360,7 @@ def d6(t: Row) -> None:
              "the second test member's row never displays the signed laptop's plaintext")
 
     # Bob resets his identity; the next send must be held and the new identity not trusted.
-    before = {ev["event_id"] for ev in events_of(bob, room, alice.user_id)}
+    before = {ev["event_id"] for ev in bob.events_from(room, alice.user_id)}
     reset = signed.call("ext_ei_verify_identity", password=bob.password)
     t.check(f"ed25519:{reset['master']}" == cross_signing_key(published(alice, bob.user_id), "master", bob.user_id)
             and reset["master"] != identity["master"],
@@ -413,7 +379,7 @@ def d6(t: Row) -> None:
     warning = t.wait("the Mac's outgoing message to say the identity changed",
                      lambda: [row for row in message_rows(app, risky) if "identity changed" in row.lower()], 60)
     t.note(f"the outgoing message is held with the identity change explanation: {warning[0]}")
-    leaked = not stays_absent(t, lambda: bool({ev["event_id"] for ev in events_of(bob, room, alice.user_id)} - before), 10)
+    leaked = not stays_absent(t, lambda: bool({ev["event_id"] for ev in bob.events_from(room, alice.user_id)} - before), 10)
     signed.sync()
     decrypted = [m for m in signed.messages(room) if m.get("body") == risky]
     e.expect(not leaked and not decrypted,

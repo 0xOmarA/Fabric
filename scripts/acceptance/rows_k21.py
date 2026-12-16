@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 import matrix
-import rows_d3 as d3
+import nio_peers
 import rows_d7 as d7
 import rows_first_run
 import steps
@@ -285,7 +285,7 @@ def k21(t: Row) -> None:
     # The account's own phone publishes its identity, secret storage and a backup (as D14), so this Mac is unverified
     # and the window shows its banner along the foot, as on the owner's account and in critic A's walk: with that banner
     # AppKit lays the sidebar's foot over the list (without it, it stacked the list above the foot in this row's runs).
-    phone = d3.NioHost(t).open(user, "the account's phone")
+    phone = nio_peers.open_peer(t, user, device_name="the account's phone")
     identity = phone.call("ext_ei_verify_identity", password=user.password)
     built = d7.Oracle(t).call("build", base=server.url, user_id=user.user_id, token=user.token, password=user.password,
                               seeds=identity["seeds"], sessions=[])

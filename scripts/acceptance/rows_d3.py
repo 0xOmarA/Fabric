@@ -7,47 +7,23 @@ verification messages themselves are sent by nio: in the direct chat (`m.referen
 Megolm) or to-device, whichever transport the app uses. The emoji names are nio's own table (`nio.crypto.Sas.emoji`).
 The signatures are read from the server (`POST /keys/query`) and judged by vodozemac (Tests/Peers/EI/vodo_oracle.py).
 Nothing here shares code with Fabric.
-
-The peer helper (`NioHost`, `NioPeer`) is the D1 helper's (rows_d1_d2.py), copied as the brief asks.
 """
 
 from __future__ import annotations
 
 import base64
 import json
-import os
 import re
 import secrets
 import subprocess
-import threading
-import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import nio_peers
+from nio_peers import NioPeer
 import matrix
 import steps
 from kit import Fail, Row, row
-
-# MARK: matrix-nio peers (copied from rows_d1_d2.py)
-
-PEERS = kit.REPO / "Tests" / "Peers"
-NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync"]
-NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
-
-
-class NioHost(nio_peers.NioHost):
-    """The row's nio peer host (`nio_peers`), every device with the extensions this row loads."""
-
-    def __init__(self, t: Row):
-        super().__init__(t, NIO_EXTENSIONS)
-
-
-
-
-NioPeer = nio_peers.NioPeer
-
-
 
 
 # MARK: Independent oracles
@@ -58,7 +34,7 @@ class Oracle:
 
     def __init__(self, t: Row):
         self.log_path = t.folder / "vodo-oracle.stderr.log"
-        self.process = subprocess.Popen([str(NIO_PYTHON), "-I", str(PEERS / "EI" / "vodo_oracle.py")],
+        self.process = subprocess.Popen([str(nio_peers.NIO_PYTHON), "-I", str(nio_peers.EI / "vodo_oracle.py")],
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=open(self.log_path, "w"), text=True, cwd=str(t.folder),
                                         start_new_session=True)
@@ -90,7 +66,7 @@ class Oracle:
 
 def nio_emoji_table() -> List[Tuple[str, str]]:
     """matrix-nio's SAS emoji table (index -> (emoji, English name)): the third-party oracle the sheet is read against."""
-    out = kit.run([str(NIO_PYTHON), "-I", "-c", "import json, nio; print(json.dumps(nio.crypto.Sas.emoji))"],
+    out = kit.run([str(nio_peers.NIO_PYTHON), "-I", "-c", "import json, nio; print(json.dumps(nio.crypto.Sas.emoji))"],
                   timeout=60).stdout
     table = [tuple(pair) for pair in json.loads(out)]
     if len(table) != 64:
@@ -246,23 +222,11 @@ def plain(emoji: str) -> str:
 # MARK: The app's side: direct chats, Details' Verify row, the person's profile
 
 
-def inviter_name(user: matrix.User) -> str:
-    """The name a direct-chat invitation from `user` is listed under: since invitation-says-who (ce2fd95a4) such an
-    invitation is named after its inviter, the other party, whatever room name its state carries (hostile-input A6), by
-    the inviter's display name (tuwunel gives a new account one with a suffix, "bob 💕"), else their localpart. Once
-    accepted, the chat is named by its room name again."""
-    try:
-        profile = user.call("GET", f"/_matrix/client/v3/profile/{matrix.quote(user.user_id)}/displayname")
-    except matrix.MatrixError:
-        return user.localpart
-    return profile.get("displayname") or user.localpart
-
-
 def accept_direct_chat(t: Row, app: kit.App, me: matrix.User, peer: NioPeer, name: str) -> str:
     """`peer` creates an encrypted direct chat `name` with `me`; the window lists the invitation under the inviter's
-    name (`inviter_name`), accepts it and opens it, named `name` once joined."""
+    name, accepts it and opens it, named `name` once joined."""
     room = peer.call("create_room", name=name, invite=[me.user_id], is_direct=True, encrypted=True)["room_id"]
-    inviter = inviter_name(peer.user)
+    inviter = peer.user.display_name()
     t.wait(f"the invitation to “{name}” in the conversation list, named after its inviter “{inviter}”",
            lambda: app.find(role="AXCell", label=inviter), 90)
     app.select(f"role=AXCell;label={inviter}")
@@ -297,7 +261,6 @@ def verify_row(app: kit.App) -> Optional[Dict[str, Any]]:
     sheet = {n["path"] for n in sheet_nodes(app)}
     return next((n for n in app.tree() if n["role"] == "AXButton" and n["path"] not in sheet
                  and any(l.startswith("Verify ") and l.endswith("…") for l in labels_of(n))), None)
-
 
 
 # What Accessibility may answer to a press whose action replaced the pressed element at once (rows_d5.AMBIGUOUS_PRESS).
@@ -479,7 +442,7 @@ METHODS = ["m.sas.v1", "m.qr_code.show.v1", "m.qr_code.scan.v1", "m.reciprocate.
 class Person:
     """One other person: a nio device with a published cross-signing identity, and their direct chat with the app."""
 
-    def __init__(self, t: Row, host: NioHost, server: kit.Server, localpart: str):
+    def __init__(self, t: Row, host: nio_peers.NioHost, server: kit.Server, localpart: str):
         self.user = server.register(localpart)
         self.peer = host.open(self.user, device_name=f"{localpart}'s phone")
         self.identity = self.peer.call("ext_ei_verify_identity", password=self.user.password, timeout=90)
@@ -674,7 +637,7 @@ def look_at_qr(t: Row, app: kit.App, report: List[str]) -> None:
 
 def steps_events_of(viewer: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
     """`sender`'s non-state events in `room` as the server holds them, newest 100."""
-    chunk = viewer.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/messages?dir=b&limit=100").get("chunk", [])
+    chunk = viewer.messages(room, limit=100)
     return [e for e in chunk if e.get("sender") == sender and "state_key" not in e]
 
 
@@ -699,7 +662,7 @@ def d3(t: Row) -> None:
     oracle = Oracle(t)
     server = t.server()
     alice = server.register("alice")
-    host = NioHost(t)
+    host = nio_peers.NioHost(t)
     bob, carol, dave = (Person(t, host, server, name) for name in ("bob", "carol", "dave"))
     t.note("bob, carol and dave are matrix-nio devices, each with a cross-signing identity published by the EI "
            "driver (master, self-signing, user-signing; the device signed)")
@@ -821,7 +784,7 @@ def remote_cancel(t: Row) -> None:
     table = nio_emoji_table()
     server = t.server()
     alice = server.register("alice")
-    host = NioHost(t)
+    host = nio_peers.NioHost(t)
     bob = Person(t, host, server, "bob")
     full = ("Robin Gardener of the Orchard and the Conservatory, Northwestern District, "
             "Mountain Research Group and Regional Botanical Collections")

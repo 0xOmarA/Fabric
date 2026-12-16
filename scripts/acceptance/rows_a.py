@@ -375,7 +375,7 @@ def a15(t: Row) -> None:
     the app's own log confirms. Closing the verification sheet cancels its request at the other device (the flow of
     verify-other-device), so the other device, a matrix-nio peer with the verification rows' driver, must get the
     request's m.key.verification.cancel after the Quit."""
-    from rows_d4 import NioHost
+    import nio_peers
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch()
@@ -386,7 +386,7 @@ def a15(t: Row) -> None:
     t.check(termination < 2, f"with the first-run page “{page}” open, Quit Fabric by its menu ended the app "
                              f"{took:.1f} s after the press (its own log: terminate: to Termination complete in "
                              f"{termination:.2f} s)")
-    host = NioHost(t)
+    host = nio_peers.NioHost(t, (nio_peers.EI,))
     phone = host.open(bob, "bob's phone")
     phone.call("ext_ei_verify_identity", password=bob.password)
     t.new_root()

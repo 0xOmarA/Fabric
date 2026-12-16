@@ -8,66 +8,15 @@ secrets) and Tests/Peers/sync (held and released room keys, forwarded keys) load
 from __future__ import annotations
 
 import json
-import os
 import secrets
-import subprocess
-import threading
-import time
-from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, List
 
 import kit
 import nio_peers
+from nio_peers import NioPeer
 import matrix
 import steps
 from kit import Fail, Row, row
-
-# MARK: matrix-nio peers
-
-PEERS = kit.REPO / "Tests" / "Peers"
-NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync"]
-NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
-
-
-class NioHost(nio_peers.NioHost):
-    """The row's nio peer host (`nio_peers`), every device with the extensions this row loads."""
-
-    def __init__(self, t: Row):
-        super().__init__(t, NIO_EXTENSIONS)
-
-
-
-
-NioPeer = nio_peers.NioPeer
-
-
-
-
-def inviter_name(user: matrix.User) -> str:
-    """The name a direct-chat invitation from `user` is listed under: since invitation-says-who (ce2fd95a4) such an
-    invitation is named after its inviter, the other party, whatever room name its state carries (hostile-input A6), by
-    the inviter's display name (tuwunel gives a new account one with a suffix, "bob 💕"), else their localpart. Once
-    accepted, the chat is named by its room name again."""
-    try:
-        profile = user.call("GET", f"/_matrix/client/v3/profile/{matrix.quote(user.user_id)}/displayname")
-    except matrix.MatrixError:
-        return user.localpart
-    return profile.get("displayname") or user.localpart
-
-
-def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
-    """`sender`'s non-state events in `room` as the server holds them, read with `user`'s token, oldest first."""
-    found: List[Dict[str, Any]] = []
-    token = None
-    for _ in range(10):
-        path = f"/_matrix/client/v3/rooms/{matrix.quote(room)}/messages?dir=b&limit=100"
-        answer = user.call("GET", path + (f"&from={matrix.quote(token)}" if token else ""))
-        chunk = answer.get("chunk", [])
-        found += [e for e in chunk if e.get("sender") == sender and "state_key" not in e]
-        token = answer.get("end")
-        if not chunk or not token:
-            break
-    return list(reversed(found))
 
 
 # MARK: Window
@@ -102,7 +51,7 @@ def send(app: kit.App, text: str) -> None:
 def what_was_sent(t: Row, app: kit.App, nio: NioPeer, reader: matrix.User, room: str, sender: str, text: str) -> str:
     """The evidence when a peer did not read a message: what the server holds from `sender`, what nio could not
     decrypt, the to-device keys nio received, and the window's line under the message."""
-    held = events_of(reader, room, sender)
+    held = reader.events_from(room, sender)
     with nio.host.lock:
         mine = [e for e in nio.host.events if e.get("peer") == nio.name]
     undecryptable = [e["data"].get("event_id") for e in mine if e["event"] == "undecryptable"]
@@ -120,7 +69,7 @@ def what_was_sent(t: Row, app: kit.App, nio: NioPeer, reader: matrix.User, room:
 def d1(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    nio = NioHost(t).open(bob)
+    nio = nio_peers.open_peer(t, bob)
     # Fabric's default sharing policy (owner decision 15, the spec's SHOULD) gives room keys only to cross-signed
     # devices; nio cannot cross-sign, so the EI driver publishes bob's identity and signs his nio device.
     master = nio.call("ext_ei_verify_identity", password=bob.password)["master"]
@@ -132,7 +81,7 @@ def d1(t: Row) -> None:
 
     name = f"Secret chat {secrets.token_hex(2)}"
     room = nio.call("create_room", name=name, invite=[alice.user_id], is_direct=True, encrypted=True)["room_id"]
-    inviter = inviter_name(bob)
+    inviter = bob.display_name()
     t.wait(f"the invitation to “{name}” in the conversation list, named after its inviter “{inviter}”",
            lambda: app.find(role="AXCell", label=inviter), 60)
     app.select(f"role=AXCell;label={inviter}")
@@ -150,7 +99,7 @@ def d1(t: Row) -> None:
         got = nio.wait_message(t, room, lambda m: m.get("body") == text, "bob's nio to decrypt the Mac's message")
     except Fail as failure:
         raise Fail(f"{failure}; {what_was_sent(t, app, nio, bob, room, alice.user_id, text)}") from None
-    held = next((e for e in events_of(bob, room, alice.user_id) if e.get("event_id") == got.get("event_id")), {})
+    held = next((e for e in bob.events_from(room, alice.user_id) if e.get("event_id") == got.get("event_id")), {})
     t.check(got.get("decrypted") and got.get("sender") == alice.user_id and held.get("type") == "m.room.encrypted"
             and held.get("content", {}).get("algorithm") == "m.megolm.v1.aes-sha2" and text not in json.dumps(held),
             f"Mac -> nio: the server holds {got.get('event_id')} as m.room.encrypted (megolm) with no trace of the text, "
@@ -158,7 +107,7 @@ def d1(t: Row) -> None:
 
     reply = f"from nio {secrets.token_hex(4)}"
     sent = nio.call("send_text", room=room, body=reply)["event_id"]
-    kind = next((e.get("type") for e in events_of(alice, room, bob.user_id) if e.get("event_id") == sent), None)
+    kind = next((e.get("type") for e in alice.events_from(room, bob.user_id) if e.get("event_id") == sent), None)
     took = steps.wait_transcript_shows(t, app, name, reply, timeout=60)
     t.check(kind == "m.room.encrypted", f"nio -> Mac: bob's {sent} is m.room.encrypted on the server and the "
                                         f"conversation's transcript shows its text “{reply}” ({took:.1f} s)")
@@ -171,7 +120,7 @@ def d1(t: Row) -> None:
 def d2(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    host = NioHost(t)
+    host = nio_peers.NioHost(t)
     phone, bobs = host.open(alice, device_name="alice's phone"), host.open(bob)
     name = f"Ongoing {secrets.token_hex(2)}"
     room = bobs.call("create_room", name=name, invite=[alice.user_id], encrypted=True)["room_id"]

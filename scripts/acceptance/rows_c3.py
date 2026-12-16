@@ -6,8 +6,7 @@ nio's `decrypt_attachment` over the bytes the server serves, the app's data root
 ciphertext) and its private temporary folder `TMPDIR/Fabric/<pid>/`, the one place the app writes decrypted bytes
 (TemporaryPlaintextArea), where the file Quick Look shows must equal the original.
 
-The nio peer helper (`NioHost`, `NioPeer`, `events_of`) is copied from rows_d1_d2.py (row D1's helper), with the media
-extension Tests/Peers/media added so the peer uploads with nio's own `encrypt_attachment`.
+The shared peer loads Tests/Peers/media to encrypt uploads with nio.
 """
 
 from __future__ import annotations
@@ -15,58 +14,21 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import os
 import secrets
 import struct
 import subprocess
-import threading
-import time
 import urllib.request
 import zlib
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import kit
 import nio_peers
+from nio_peers import NioPeer
 import matrix
 import rows_c2 as c2
 import steps
 from kit import Fail, Row, row
-
-# MARK: matrix-nio peers (copied from rows_d1_d2.py, media extension added)
-
-PEERS = kit.REPO / "Tests" / "Peers"
-NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync", PEERS / "media"]
-NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
-
-
-class NioHost(nio_peers.NioHost):
-    """The row's nio peer host (`nio_peers`), every device with the extensions this row loads."""
-
-    def __init__(self, t: Row):
-        super().__init__(t, NIO_EXTENSIONS)
-
-
-
-
-NioPeer = nio_peers.NioPeer
-
-
-
-
-def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
-    """`sender`'s non-state events in `room` as the server holds them, read with `user`'s token, oldest first."""
-    found: List[Dict[str, Any]] = []
-    token = None
-    for _ in range(10):
-        path = f"/_matrix/client/v3/rooms/{matrix.quote(room)}/messages?dir=b&limit=100"
-        answer = user.call("GET", path + (f"&from={matrix.quote(token)}" if token else ""))
-        chunk = answer.get("chunk", [])
-        found += [e for e in chunk if e.get("sender") == sender and "state_key" not in e]
-        token = answer.get("end")
-        if not chunk or not token:
-            break
-    return list(reversed(found))
 
 
 # MARK: Media, judged outside the app
@@ -573,7 +535,7 @@ def nio_decrypt(ciphertext: bytes, encrypted_file: Dict[str, Any]) -> bytes:
     hash of an `EncryptedFile`; Fail with nio's reason when it refuses."""
     spec = {"ciphertext": base64.b64encode(ciphertext).decode(), "key": encrypted_file.get("key", {}),
             "hashes": encrypted_file.get("hashes", {}), "iv": encrypted_file.get("iv", "")}
-    result = subprocess.run([str(NIO_PYTHON), "-I", "-c", DECRYPT], input=json.dumps(spec) + "\n", capture_output=True,
+    result = subprocess.run([str(nio_peers.NIO_PYTHON), "-I", "-c", DECRYPT], input=json.dumps(spec) + "\n", capture_output=True,
                             text=True, timeout=60)
     try:
         answer = json.loads(result.stdout.strip().splitlines()[-1])
@@ -782,7 +744,7 @@ def after_send_as_file(t: Row, app: kit.App, nio: NioPeer, bob: matrix.User, ali
     it could not decrypt, the window's own row and the app's error and fault log entries (searched here, never in the
     log predicate)."""
     held = [(e.get("event_id"), e.get("type"), e.get("content", {}).get("session_id"), e.get("content", {}).get("device_id"))
-            for e in events_of(bob, room, alice.user_id)]
+            for e in bob.events_from(room, alice.user_id)]
     nio.sync()
     with nio.host.lock:
         undecryptable = [(e["data"].get("event_id"), e["data"].get("source", {}).get("content", {}).get("session_id"))
@@ -844,7 +806,7 @@ def check_sent(t: Row, app: kit.App, nio: NioPeer, bob: matrix.User, alice: matr
         return None
     content = got.get("source", {}).get("content", {})
     msgtype = content.get("msgtype")
-    event = next((e for e in events_of(bob, room, alice.user_id) if e.get("event_id") == got.get("event_id")), {})
+    event = next((e for e in bob.events_from(room, alice.user_id) if e.get("event_id") == got.get("event_id")), {})
     found = [f"{msgtype} {got.get('event_id')} “{body}”"]
     if event.get("type") != "m.room.encrypted" or body in json.dumps(event):
         problems.append(f"Mac -> nio: the server holds “{body}” as {event.get('type')}, not only ciphertext")
@@ -1040,7 +1002,7 @@ def kind_outcome(t: Row, app: kit.App, nio: NioPeer, alice: matrix.User, room: s
 def c3(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    nio = NioHost(t).open(bob)
+    nio = nio_peers.open_peer(t, bob, (*nio_peers.DEFAULT_EXTENSIONS, nio_peers.MEDIA))
     # Fabric shares room keys only with devices their owner signed (row D6): bob's nio publishes a cross-signing
     # identity and signs its own device before the Mac signs in, with the EI driver (Tests/Peers/EI).
     identity = nio.call("ext_ei_verify_identity", password=bob.password)
@@ -1105,7 +1067,7 @@ def c3(t: Row) -> None:
                     "info": {"mimetype": "text/plain", "size": peer_file.stat().st_size}}
     sent_picture = nio.call("send_event", room=room, type="m.room.message", content=picture_content)["event_id"]
     sent_file = nio.call("send_event", room=room, type="m.room.message", content=file_content)["event_id"]
-    held = {e["event_id"]: e for e in events_of(alice, room, bob.user_id)}
+    held = {e["event_id"]: e for e in alice.events_from(room, bob.user_id)}
     t.check(all(held.get(e, {}).get("type") == "m.room.encrypted" for e in (sent_picture, sent_file)),
             f"nio -> Mac: the server holds nio's picture {sent_picture} and file {sent_file} as m.room.encrypted")
     ciphertexts = {path: download(alice, uploads[path]["url"]) for path in uploads}

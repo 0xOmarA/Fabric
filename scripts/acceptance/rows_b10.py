@@ -5,8 +5,7 @@ open the existing chat and create nothing. A direct chat starts as a draft: choo
 nothing and invites nobody, even with text typed in the draft, and the first message sent creates the one chat, invites
 the person and reaches the server encrypted.
 
-The nio peer helper (`NioHost`, `NioPeer`) is a trimmed copy of the one in rows_d1_d2.py: it runs
-Tests/Peers/nio/peer_host.py in the tools' Python environment with the EI and sync extensions. Bob and carol publish
+The shared peer loads the EI and sync extensions. Bob and carol publish
 a cross-signing identity and sign their nio device (the EI driver's `ext_ei_verify_identity`), as a person with
 verification set up has; dave does not. Fabric's default sharing choice is every device of every member
 (SharingPolicy.accountDefault = .allDevices since 2026-11-19, 01ad71ae75), so dave's unsigned device gets the key too and
@@ -16,33 +15,23 @@ reads the message, with no `m.room_key.withheld`.
 from __future__ import annotations
 
 import json
-import os
 import secrets
-import subprocess
-import threading
 import time
 from typing import Any, Dict, List, Optional, Set
 
 import kit
 import nio_peers
+from nio_peers import NioPeer
 import matrix
 import steps
 from kit import Fail, Row, row
 
-# MARK: matrix-nio peers
 
-PEERS = kit.REPO / "Tests" / "Peers"
-NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync"]
-NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 MEGOLM = "m.megolm.v1.aes-sha2"
-# Why a form may not open: the File items reach the window's menu router only through the key or main window, which an
-# app the runner launched in the background does not have (.build/acceptance-defects/b10.md, 1).
+
 
 class NioHost(nio_peers.NioHost):
-    """The row's nio peer host (`nio_peers`), every device with the extensions this row loads."""
-
-    def __init__(self, t: Row):
-        super().__init__(t, NIO_EXTENSIONS)
+    """The shared peer host with optional identity setup on each device."""
 
     def open(self, user: matrix.User, device_name: str = "nio peer", cross_signed: bool = True) -> "NioPeer":
         """A device of `user` (`nio_peers.NioHost.open`); with `cross_signed`, `user` publishes a cross-signing
@@ -53,23 +42,7 @@ class NioHost(nio_peers.NioHost):
         return peer
 
 
-
-
-NioPeer = nio_peers.NioPeer
-
-
-
-
 # MARK: The server's view
-
-
-def display_name(user: matrix.User) -> str:
-    """`user`'s display name as the server holds it (their localpart when they have none)."""
-    try:
-        profile = user.call("GET", f"/_matrix/client/v3/profile/{matrix.quote(user.user_id)}/displayname")
-    except matrix.MatrixError:
-        return user.localpart
-    return profile.get("displayname") or user.localpart
 
 
 def joined_rooms(user: matrix.User) -> Set[str]:
@@ -352,7 +325,7 @@ def b10(t: Row) -> None:
                                         f"({got['event_id']}), from {got['read_from']}")
     # A direct chat is named by the person's display name as the server holds it ("carol 💕": tuwunel gives a new
     # account's name a suffix), and the conversation header names it so; "carol" alone is only part of that name.
-    carol_name = display_name(carol)
+    carol_name = carol.display_name()
     words = open_conversation(t, app, carol_name)
     t.check("not encrypted" not in words, f"the window says of the direct chat: “{words}” (no “not encrypted”)")
     both_ways(t, app, alice, dm, carol_name, [carols], encrypted=True)
@@ -446,7 +419,7 @@ def confirmed_dm_from_space(t: Row) -> None:
     app.press("role=AXButton;exact=Create and Send")
 
     room = new_room(t, alice, before, "the confirmed direct message")
-    name = display_name(carol)
+    name = carol.display_name()
     steps.wait_open(t, app, name, 25)
     steps.wait_listed(t, app, name, 20)
     steps.wait_transcript_shows(t, app, name, text, 20)
@@ -457,7 +430,7 @@ def confirmed_dm_from_space(t: Row) -> None:
     t.new_root()
     recipient = t.launch(agent=False)
     steps.sign_in(t, recipient, server, carol)
-    sender = display_name(alice)
+    sender = alice.display_name()
     steps.wait_listed(t, recipient, sender, 25)
     recipient.select(f"role=AXCell;label={sender}")
     recipient.wait_for("Alice's invitation in Carol's window", 15, role="AXButton", exact="Accept")

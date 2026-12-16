@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional
 import kit
 import rows_d5 as d5
 import steps
-from kit import Fail, Row, row
+from kit import Row, row
 
 HISTORY_LINE = "Your key backup may have the keys for messages from before you signed in on this Mac."
 RESTORE = "Restore from Recovery Key…"
@@ -116,7 +116,7 @@ def r7(t: Row) -> None:
     box = t.wait("the Back up message keys checkbox", lambda: d5.node_titled(app, "Back up message keys", "AXCheckBox"), 60)
     if str(box.get("value")) in ("0", ""):
         app.press(f"path={box['path']}")
-    sessions = {e["content"]["session_id"] for e in d5.events_of(alice, room, bob.user_id) if e.get("type") == "m.room.encrypted"}
+    sessions = {e["content"]["session_id"] for e in alice.events_from(room, bob.user_id) if e.get("type") == "m.room.encrypted"}
 
     def backed_up() -> bool:
         try:

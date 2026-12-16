@@ -28,6 +28,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 import kit
+import nio_peers
 import matrix
 import rows_d3 as d3
 import rows_d4 as d4
@@ -49,7 +50,7 @@ BACKUP = "m.megolm_backup.v1"
 REQUEST_WINDOW_MS = (10 * 60 * 1000, 5 * 60 * 1000)
 
 
-def to_device(peer: d3.NioPeer, kind: str, sender: str, device: str) -> List[Dict[str, Any]]:
+def to_device(peer: nio_peers.NioPeer, kind: str, sender: str, device: str) -> List[Dict[str, Any]]:
     """The to-device messages of `kind` from `sender`'s `device` the phone's syncs delivered so far."""
     found = []
     for _, event in peer.events():
@@ -61,7 +62,7 @@ def to_device(peer: d3.NioPeer, kind: str, sender: str, device: str) -> List[Dic
     return found
 
 
-def requests_from(peer: d3.NioPeer, user: matrix.User, mac: str) -> List[Dict[str, Any]]:
+def requests_from(peer: nio_peers.NioPeer, user: matrix.User, mac: str) -> List[Dict[str, Any]]:
     peer.sync()
     return to_device(peer, REQUEST, user.user_id, mac)
 
@@ -70,7 +71,7 @@ def requests_from(peer: d3.NioPeer, user: matrix.User, mac: str) -> List[Dict[st
 REQUEST_QUIET_S = 15
 
 
-def settled_requests(peer: d3.NioPeer, user: matrix.User, mac: str) -> int:
+def settled_requests(peer: nio_peers.NioPeer, user: matrix.User, mac: str) -> int:
     """How many verification requests from the Mac the phone holds once it has synced for REQUEST_QUIET_S seconds."""
     quiet = time.monotonic()
     while time.monotonic() - quiet < REQUEST_QUIET_S:
@@ -111,7 +112,7 @@ def placement(app: kit.App) -> Dict[str, Any]:
     }
 
 
-def answer_secrets(t: Row, phone: d3.NioPeer, alice: matrix.User, mac: str) -> List[str]:
+def answer_secrets(t: Row, phone: nio_peers.NioPeer, alice: matrix.User, mac: str) -> List[str]:
     """Waits for the Mac's four secret requests at the phone and answers the three cross-signing ones, as the owner's
     Element did; returns the names the Mac asked for."""
     asked = t.wait("the Mac's m.secret.request to the phone for each secret",
@@ -125,7 +126,7 @@ def answer_secrets(t: Row, phone: d3.NioPeer, alice: matrix.User, mac: str) -> L
     return names
 
 
-def requests_of(phone: d3.NioPeer, alice: matrix.User, mac: str) -> List[Dict[str, Any]]:
+def requests_of(phone: nio_peers.NioPeer, alice: matrix.User, mac: str) -> List[Dict[str, Any]]:
     phone.sync()
     return to_device(phone, "m.secret.request", alice.user_id, mac)
 
@@ -142,7 +143,7 @@ def waiting_shown(app: kit.App) -> Optional[List[str]]:
 def d9(t: Row) -> None:
     server = t.server()
     alice = server.register("alice")
-    host = d3.NioHost(t)
+    host = nio_peers.NioHost(t)
     oracle = d7.Oracle(t)
     table = d3.nio_emoji_table()
 

@@ -35,7 +35,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import kit
 import nio_peers
@@ -43,10 +43,7 @@ import matrix
 import steps
 from kit import Fail, Row, row
 
-PEERS = kit.REPO / "Tests" / "Peers"
-EI = PEERS / "EI"
-NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync"]
-NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
+
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 RECOVERY_KEY = re.compile(rf"^[{BASE58}]{{4}}( [{BASE58}]{{1,4}}){{8,}}$")
 UNREADABLE = steps.UNREADABLE_WORDS
@@ -68,12 +65,12 @@ class JsonTool:
     row: it adds itself to the row's watches, which `Row.clean` stops."""
 
     def __init__(self, t: Row, script: Path):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
+        if not nio_peers.NIO_PYTHON.exists():
+            raise kit.SetupError(f"the tools' Python environment is missing ({nio_peers.NIO_PYTHON}); link .tools first")
         self.name = script.stem
         self.log_path = t.folder / f"{self.name}.stderr.log"
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-        self.process = subprocess.Popen([str(NIO_PYTHON), "-I", str(script)], stdin=subprocess.PIPE,
+        self.process = subprocess.Popen([str(nio_peers.NIO_PYTHON), "-I", str(script)], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
                                         cwd=str(t.folder), start_new_session=True)
         self.lines: "queue.Queue[str]" = queue.Queue()
@@ -116,7 +113,7 @@ class JsonTool:
                 self.process.kill()
 
 
-# MARK: matrix-nio peers (copied from the D1 helper's rows_d1_d2.py, as the scout's note asks)
+# MARK: matrix-nio peers
 
 
 # A nio extension written into the row's folder and loaded by Tests/Peers/nio/peer_host.py: nio's own key export of
@@ -139,29 +136,7 @@ class NioHost(nio_peers.NioHost):
         own = t.folder / "nio-d5"
         own.mkdir(exist_ok=True)
         (own / "ext_d5_keys.py").write_text(NIO_KEYS)
-        super().__init__(t, NIO_EXTENSIONS + [own])
-
-
-
-
-NioPeer = nio_peers.NioPeer
-
-
-
-
-def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
-    """`sender`'s non-state events in `room` as the server holds them, read with `user`'s token, oldest first."""
-    found: List[Dict[str, Any]] = []
-    token = None
-    for _ in range(10):
-        path = f"/_matrix/client/v3/rooms/{matrix.quote(room)}/messages?dir=b&limit=100"
-        answer = user.call("GET", path + (f"&from={matrix.quote(token)}" if token else ""))
-        chunk = answer.get("chunk", [])
-        found += [e for e in chunk if e.get("sender") == sender and "state_key" not in e]
-        token = answer.get("end")
-        if not chunk or not token:
-            break
-    return list(reversed(found))
+        super().__init__(t, (*nio_peers.DEFAULT_EXTENSIONS, own))
 
 
 # MARK: The window
@@ -356,7 +331,7 @@ def megolm_messages(user: matrix.User, room: str, sender: str) -> List[Dict[str,
     """`sender`'s encrypted events in `room` as nio_e2ee.py's messages file wants them."""
     return [{"room_id": room, "sender_key": e["content"]["sender_key"], "session_id": e["content"]["session_id"],
              "ciphertext": e["content"]["ciphertext"]}
-            for e in events_of(user, room, sender) if e.get("type") == "m.room.encrypted"]
+            for e in user.events_from(room, sender) if e.get("type") == "m.room.encrypted"]
 
 
 def unreadable_rows(app: kit.App) -> List[Dict[str, Any]]:
@@ -452,8 +427,10 @@ def d5_steps(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     host = NioHost(t)
     bobs = host.open(bob, device_name="bob's nio")
-    checker, ssss, vodo = JsonTool(t, EI / "checker.py"), JsonTool(t, EI / "ssss_driver.py"), JsonTool(t, EI / "vodo_oracle.py")
-    nio_files = JsonTool(t, EI / "nio_e2ee.py")
+    checker = JsonTool(t, nio_peers.EI / "checker.py")
+    ssss = JsonTool(t, nio_peers.EI / "ssss_driver.py")
+    vodo = JsonTool(t, nio_peers.EI / "vodo_oracle.py")
+    nio_files = JsonTool(t, nio_peers.EI / "nio_e2ee.py")
     passphrase = "pass-" + secrets.token_hex(6)
     import_passphrase = "nio-" + secrets.token_hex(6)
     texts: List[str] = []
@@ -552,7 +529,7 @@ def d5_steps(t: Row) -> None:
     second = f"after backup {secrets.token_hex(4)}"
     texts.append(second)
     second_id = bobs.call("send_text", room=room, body=second)["event_id"]
-    sent = {e["event_id"]: e for e in events_of(alice, room, bob.user_id) if e["event_id"] in (first_id, second_id)}
+    sent = {e["event_id"]: e for e in alice.events_from(room, bob.user_id) if e["event_id"] in (first_id, second_id)}
     t.check(len(sent) == 2 and all(e.get("type") == "m.room.encrypted" for e in sent.values()),
             "the server holds both of bob's messages as m.room.encrypted")
     wanted = {e["content"]["session_id"] for e in sent.values()}
@@ -644,7 +621,7 @@ def d5_steps(t: Row) -> None:
     third = f"only in the import {secrets.token_hex(4)}"
     texts.append(third)
     third_id = bobs.call("send_text", room=room2, body=third)["event_id"]
-    session2 = next(e["content"]["session_id"] for e in events_of(alice, room2, bob.user_id) if e["event_id"] == third_id)
+    session2 = next(e["content"]["session_id"] for e in alice.events_from(room2, bob.user_id) if e["event_id"] == third_id)
     t.check(session2 not in backup_sessions(alice, backup["version"]).get(room2, {}),
             f"the backup holds no key of “{other}”: only alice's first Mac, which is not running, was sent it")
     nio_export = t.folder / "made-by-nio.txt"

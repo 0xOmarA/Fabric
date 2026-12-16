@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import http.client
 import json
-import os
 import secrets
 import socket
 import subprocess
@@ -291,11 +290,8 @@ class Proxy:
         return data
 
 
-# MARK: matrix-nio peers (copied from scripts/acceptance/rows_d1_d2.py, the D1 helper's)
+# MARK: matrix-nio peers
 
-PEERS = kit.REPO / "Tests" / "Peers"
-NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync"]
-NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 
 # Written into the row's folder and loaded onto every peer: decrypts given raw events with the peer's own sessions.
 D8_EXTENSION = '''
@@ -345,9 +341,7 @@ class NioHost(nio_peers.NioHost):
         extension = t.folder / "nio_d8"
         extension.mkdir(exist_ok=True)
         (extension / "ext_d8.py").write_text(D8_EXTENSION)
-        super().__init__(t, NIO_EXTENSIONS + [extension], peer_class=NioPeer)
-
-
+        super().__init__(t, (*nio_peers.DEFAULT_EXTENSIONS, extension), peer_class=NioPeer)
 
 
 class NioPeer(nio_peers.NioPeer):
@@ -363,8 +357,6 @@ class NioPeer(nio_peers.NioPeer):
             got = self.decrypt(room, [event])[event["event_id"]]
             return got if got.get("decrypted") else None
         return t.wait(what, opened, timeout, interval=1.0)
-
-
 
 
 # MARK: The server's view
@@ -1187,7 +1179,7 @@ def decrypt_attachment(media: bytes, file: Dict[str, Any]) -> bytes:
               "d=json.load(sys.stdin);"
               "sys.stdout.buffer.write(a.decrypt_attachment(bytes.fromhex(d['c']), d['k'], d['h'], d['iv']))")
     payload = json.dumps({"c": media.hex(), "k": file["key"]["k"], "h": file["hashes"]["sha256"], "iv": file["iv"]})
-    result = subprocess.run([str(NIO_PYTHON), "-I", "-c", script], input=payload.encode(), capture_output=True,
+    result = subprocess.run([str(nio_peers.NIO_PYTHON), "-I", "-c", script], input=payload.encode(), capture_output=True,
                             timeout=60)
     if result.returncode != 0:
         raise Fail(f"nio's decrypt_attachment refused the upload: {result.stderr.decode()[-300:]}")

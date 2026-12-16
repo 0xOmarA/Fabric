@@ -49,7 +49,7 @@ import kit
 import matrix
 import steps
 from kit import Fail, Row, row
-from rows_d1_d2 import NioHost, NioPeer
+from nio_peers import NioHost, NioPeer
 
 BREAK = os.environ.get("F4_BREAK", "")
 # More messages than one sync of the account carries (SyncFilterLimits.liveCount is 20), so the next sync after the

@@ -56,6 +56,14 @@ class User:
     def whoami(self) -> Dict[str, Any]:
         return self.call("GET", "/_matrix/client/v3/account/whoami")
 
+    def display_name(self) -> str:
+        """The name shown on an invitation, falling back to the localpart without a profile."""
+        try:
+            profile = self.call("GET", f"/_matrix/client/v3/profile/{quote(self.user_id)}/displayname")
+        except MatrixError:
+            return self.localpart
+        return profile.get("displayname") or self.localpart
+
     def devices(self) -> List[Dict[str, Any]]:
         return self.call("GET", "/_matrix/client/v3/devices").get("devices", [])
 
@@ -82,12 +90,14 @@ class User:
         """The room's newest `limit` events, newest first."""
         return self.call("GET", f"/_matrix/client/v3/rooms/{quote(room)}/messages?dir=b&limit={limit}").get("chunk", [])
 
-    def history(self, room: str, page: int = 100, most: int = 5000) -> List[Dict[str, Any]]:
+    def history(self, room: str, page: int = 100, most: int = 5000, *, pages: Optional[int] = None) -> List[Dict[str, Any]]:
         """Every event of the room the server serves this user, oldest first, paged back to the room's beginning (its
-        m.room.create) or `most` events; the last page reached is the one without an `end` token."""
+        m.room.create) or the requested event or page limit."""
         events: List[Dict[str, Any]] = []
         token = ""
-        while len(events) < most:
+        while len(events) < most and pages != 0:
+            if pages is not None:
+                pages -= 1
             answer = self.call("GET", f"/_matrix/client/v3/rooms/{quote(room)}/messages?dir=b&limit={page}"
                                       + (f"&from={quote(token)}" if token else ""))
             chunk = answer.get("chunk", [])
@@ -96,6 +106,10 @@ class User:
             if not chunk or not token:
                 break
         return list(reversed(events))
+
+    def events_from(self, room: str, sender: str) -> List[Dict[str, Any]]:
+        """The sender's non-state events in up to ten pages, oldest first."""
+        return [e for e in self.history(room, pages=10) if e.get("sender") == sender and "state_key" not in e]
 
     def text_absent(self, room: str, text: str, sender: str = "") -> Tuple[bool, str]:
         """Whether no event of the room holds `text` (from `sender` when given), with why: a read that did not reach

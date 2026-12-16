@@ -33,7 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import kit
 import matrix
 import rows_c2 as c2
-import rows_d3 as d3
+import nio_peers
 import rows_h as h
 import steps
 from kit import Fail, Row, row
@@ -742,7 +742,7 @@ def k6(t: Row) -> None:
     # Alice's phone (a matrix-nio device) publishes the account's cross-signing identity and signs itself, as the owner's
     # account is set up, so this Mac can be verified by it: the app offers Verify this Mac on the first-run page (skipped)
     # and Verify This Mac… in Settings, which the verification sheet's surface presses.
-    phone = d3.NioHost(t).open(alice, "alice's phone")
+    phone = nio_peers.open_peer(t, alice, device_name="alice's phone")
     phone.call("ext_ei_verify_identity", password=alice.password)
     t.note(f"outside the app: alice's phone {phone.device_id} published a cross-signing identity and signed itself")
     ctx = Context(t, t.launch(agent=False), server, alice, bob)

@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import nio_peers
+from nio_peers import NioPeer
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -32,20 +33,6 @@ class Oracle(nio_peers.JsonProcess):
 
     def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
         return self.request({"cmd": command, "args": args}, timeout)
-
-
-class NioHost(nio_peers.NioHost):
-    """The row's nio peer host (`nio_peers`), every device with the EI extensions."""
-
-    def __init__(self, t: Row):
-        super().__init__(t, (nio_peers.EI,))
-
-
-
-
-NioPeer = nio_peers.NioPeer
-
-
 
 
 # The spec's SAS emoji table (client-server API, "SAS method: emoji"), index -> (emoji, name): written from the spec,
@@ -375,7 +362,7 @@ def d4(t: Row) -> None:
     t.note("Settings > Privacy & security says “This Mac is verified.”")
 
     # 2. An own second device: alice's nio phone starts a SAS with the Mac; she answers it in the app.
-    host = NioHost(t)
+    host = nio_peers.NioHost(t, (nio_peers.EI,))
     phone = host.open(alice, "alice's phone")
     phone_key = phone.call("ext_ei_verify_device_key")["key"]
     before = identity(oracle, alice, alice.user_id, [phone.device_id])
