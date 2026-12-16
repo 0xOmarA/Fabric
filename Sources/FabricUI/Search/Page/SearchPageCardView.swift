@@ -8,6 +8,7 @@ internal import FabricStrings
 internal import FabricRichText
 internal import FabricSearch
 internal import FabricSync
+internal import FabricTextLayout
 
 /// A message result of the results page: the component library's one result card (`SearchResultCardView`), filled
 /// with the result's conversation line and its message drawn by the conversation's own row (`TimelineRowView`), the

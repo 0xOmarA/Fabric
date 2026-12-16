@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// Supplies account pictures, localization, and application design roles to the viewer component.
 @MainActor

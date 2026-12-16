@@ -2,6 +2,7 @@ internal import AppKit
 package import Foundation
 package import FabricCore
 internal import FabricComponents
+internal import FabricTextLayout
 
 /// Describes one administration section. The Settings tab owns its native hierarchy and fitting constraints.
 @MainActor

@@ -482,7 +482,7 @@ struct ExampleMessage: View {
 
     /// Resolves the same role and selected scale the preview presents.
     private func text(_ string: String, role: TextRole) -> MessageExampleText {
-        let colour: PaintRole = if case .role(let paint) = role.colour { paint } else { .fixed(.bodyText) }
+        let colour = PaintRole.fixed(role.transcriptBodyInk)
         return MessageExampleText(
             string, font: Font(FabricFont.font(role, scale: scale)), ink: Color(nsColor: FabricColor.color(colour, contrast: contrast)))
     }

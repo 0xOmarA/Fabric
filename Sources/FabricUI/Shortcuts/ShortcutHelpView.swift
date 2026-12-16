@@ -2,6 +2,7 @@ internal import FabricComponents
 internal import FabricStrings
 internal import AppKit
 package import Combine
+internal import FabricTextLayout
 package import SwiftUI
 
 /// What the shortcuts panel's search field holds, shared between the field and the list.

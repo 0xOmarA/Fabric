@@ -4,6 +4,7 @@ package import FabricPresentation
 internal import FabricCore
 internal import FabricStrings
 internal import FabricSync
+internal import FabricTextLayout
 
 /// What the composer's upload pill says (DESIGN.md 3.11.8, Slack's `composer/020`): while any own upload of the card is
 /// running, "Uploading design.pdf" or "Uploading 3 files" with the combined share of bytes sent, and "Finishing…" in

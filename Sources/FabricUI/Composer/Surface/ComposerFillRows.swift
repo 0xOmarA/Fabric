@@ -2,6 +2,7 @@ package import AppKit
 package import FabricComponents
 internal import FabricCore
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The reply row (DESIGN.md 3.11.8): a context band at the top of the message box with `arrowshape.turn.up.left`,
 /// "Replying to Ava Chen" (the name bold) over a one-line quote, and a 24 pt ✕ cell labelled "Cancel Reply". Slack has no

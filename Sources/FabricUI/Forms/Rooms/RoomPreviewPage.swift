@@ -7,6 +7,7 @@ package import FabricPresentation
 internal import FabricStrings
 internal import FabricWork
 package import FabricSync
+internal import FabricTextLayout
 
 /// The room preview (DESIGN.md 3.15.3, 3.15.8) of a room the account has not joined, over `RoomPreviewModel`: the
 /// space browser's 78 pt header (the room's name and the close button, its topic under them), the join sheet's room

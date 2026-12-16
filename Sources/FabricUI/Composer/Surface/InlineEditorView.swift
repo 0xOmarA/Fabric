@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// Slack's edit in place (DESIGN.md C61, `message-actions/033`, `messages/049`): a message box in the edited row, its
 /// edge on the text column, running to the column's end as Slack's does. Top to bottom inside the box: the message box's own

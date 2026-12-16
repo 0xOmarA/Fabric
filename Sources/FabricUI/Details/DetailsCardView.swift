@@ -4,6 +4,7 @@ internal import FabricCore
 internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// A read-only label for the details, optionally selectable, truncating at its tail on one line.
 @MainActor

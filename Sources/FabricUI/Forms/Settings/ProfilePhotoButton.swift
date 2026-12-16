@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricTextLayout
 
 /// The account form supplies translations, colour and actions to the library's editable portrait.
 package final class ProfilePhotoButton: ProfilePictureEditorView {

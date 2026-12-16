@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The floating jumps of the transcript, the labels of C62's jump pills (W14.5 places them).
 nonisolated package enum FloatingJump: Sendable, Hashable {

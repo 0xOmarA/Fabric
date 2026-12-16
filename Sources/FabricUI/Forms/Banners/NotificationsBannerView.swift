@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricTextLayout
 
 /// Supplies the kit's foot band with Fabric's existing controls, typography and display options.
 /// The host keeps the resolved account fact for its actions and dismissal policy.

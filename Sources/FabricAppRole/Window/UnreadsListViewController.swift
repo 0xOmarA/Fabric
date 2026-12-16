@@ -5,6 +5,7 @@ package import FabricPresentation
 internal import FabricStrings
 internal import FabricRichText
 internal import FabricSync
+internal import FabricTextLayout
 internal import FabricUI
 
 /// The Unreads view in the list pane (Slack's All unreads, shortcut census rows 042 to 046): every conversation with

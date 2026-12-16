@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricTextLayout
 
 /// The measured C64 link action for Clear Filters, the sort and Show more.
 package final class SearchPageLink: SearchResultLinkButton {

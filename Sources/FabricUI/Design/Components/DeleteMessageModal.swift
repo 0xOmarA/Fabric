@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The sender and excerpt of a message shown in a report or delete confirmation (C68).
 nonisolated package struct MessagePreview: Sendable, Equatable {

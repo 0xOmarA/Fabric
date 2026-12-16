@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricTextLayout
 
 /// The details checkbox's existing entry point for AppKit target/action and row layout.
 package final class DetailsCheckbox: FabricChoiceMark {

@@ -2,6 +2,7 @@ internal import AppKit
 package import FabricComponents
 internal import FabricPlatform
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The message action strip with the app's design and window policies.
 extension TimelineHoverBar {

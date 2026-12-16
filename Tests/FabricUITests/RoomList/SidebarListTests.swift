@@ -11,6 +11,7 @@ import FabricRuntime
 import FabricStrings
 import FabricSync
 import FabricTestTime
+import FabricTextLayout
 import FabricUI
 import Foundation
 import Testing

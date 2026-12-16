@@ -56,10 +56,9 @@ package final class SidebarHintRowView: NSTableRowView {
     /// lines high; mirrored in a right-to-left language.
     package var textRect: NSRect {
         let x = SidebarRowMetrics.hintX
-        let lines: CGFloat = if case .atMost(let count) = TextRole.listHint.style.lines { CGFloat(count) } else { 1 }
         let frame = NSRect(
             x: x, y: SidebarRowMetrics.hintTop, width: max(bounds.width - x - SidebarRowMetrics.hintTrailing, 0),
-            height: lines * (TextRole.listHint.style.lineHeight(at: .standard) ?? 0))
+            height: 2 * (TextRole.listHint.style.lineHeight() ?? 0))
         return LayoutMirror(self)(frame)
     }
 

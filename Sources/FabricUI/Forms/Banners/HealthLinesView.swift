@@ -2,6 +2,7 @@ package import AppKit
 package import FabricComponents
 package import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The footer lines of the list pane [C36] (DESIGN.md 3.20.2): tier-1 and tier-2 facts at the foot of the pane, read
 /// as its last rows. A pinned line (one that needs the person now, then a running sync's share) always shows whole, first;

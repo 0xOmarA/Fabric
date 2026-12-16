@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// A supported conversation command shared by the row's swipe strip and context menu (DESIGN.md 3.4.5).
 @MainActor

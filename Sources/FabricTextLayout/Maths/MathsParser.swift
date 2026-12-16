@@ -340,8 +340,8 @@ struct MathsParser: Sendable {
         case "overline", "underline":
             return .atom(MathsAtom(kind: .ordinary, nucleus: .line(name == "overline" ? .over : .under, try argument(context: context))))
         case "text", "textrm", "textnormal", "textup", "mbox", "textsf", "texttt", "textit", "textbf", "emph":
-            let weight: FontWeight = name == "textbf" ? .bold : .regular
-            let slant: FontSlant = name == "textit" || name == "emph" ? .italic : .upright
+            let weight: LatoWeight = name == "textbf" ? .bold : .regular
+            let slant: LatoSlant = name == "textit" || name == "emph" ? .italic : .upright
             return .atom(MathsAtom(kind: .ordinary, nucleus: .symbol(MathsGlyphText(try rawArgument(), weight: weight, slant: slant))))
         case "operatorname", "operatorname*":
             let operatorName = try rawArgument()

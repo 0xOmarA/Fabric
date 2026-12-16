@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricCore
 internal import FabricRuntime
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// One chip of the people token field (DESIGN.md 3.17.1): a person found by Matrix ID, or text that finds no one.
 nonisolated package struct PersonToken: Sendable, Equatable {

@@ -7,6 +7,7 @@ internal import FabricProtocol
 internal import FabricStore
 internal import FabricStrings
 package import FabricSync
+internal import FabricTextLayout
 
 /// One navigation row of the list pane ([C34 Sidebar row], DESIGN.md 3.4.4): reused, manually framed, one
 /// accessibility element reading "name, counts, state, preview".

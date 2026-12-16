@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricComponents
+internal import FabricTextLayout
 
 /// A heading over a section of the Files tab's All view, with See all at the trailing side, as Slack's.
 final class FilesSectionHeader: FlippedProgrammaticView, NSCollectionViewElement {

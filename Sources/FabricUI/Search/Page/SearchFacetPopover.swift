@@ -4,6 +4,7 @@ internal import FabricCore
 package import FabricPresentation
 package import FabricSearch
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The From and In popovers of the results page (DESIGN.md 3.6.8.3, S13; Slack's `search/036` and `search/038`,
 /// measured 2026-11-17 at about 0.36 pixels a point, then Fabric's 0.9): 270 pt wide under the chip, a 32 pt search

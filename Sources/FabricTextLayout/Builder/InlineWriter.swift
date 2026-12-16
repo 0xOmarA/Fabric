@@ -245,12 +245,12 @@ extension TextAttributes {
     }
 
     /// The same attributes with weight `weight`.
-    func weight(_ weight: FontWeight) -> TextAttributes {
+    func weight(_ weight: LatoWeight) -> TextAttributes {
         with(font: FontKey(family: font.family, weight: weight, slant: font.slant, size: font.size))
     }
 
     /// The same attributes with slant `slant`.
-    func slant(_ slant: FontSlant) -> TextAttributes {
+    func slant(_ slant: LatoSlant) -> TextAttributes {
         with(font: FontKey(family: font.family, weight: font.weight, slant: slant, size: font.size))
     }
 

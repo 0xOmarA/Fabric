@@ -118,7 +118,7 @@ struct DocumentWriter {
     }
 
     /// The inherited slant of ordinary text, including headings inside an action.
-    private var bodySlant: FontSlant { metrics.sheet.body?.italic == true ? .italic : .upright }
+    private var bodySlant: LatoSlant { metrics.sheet.body?.italic == true ? .italic : .upright }
 
     /// Writes blocks spaced as Slack spaces them (`gap(after:empties:before:)`). The edited mark uses the same positions
     /// as the original message.
@@ -311,7 +311,7 @@ struct DocumentWriter {
                 if position > 0 {
                     output.append("\t", bodyAttributes)
                 }
-                let weight: FontWeight =
+                let weight: LatoWeight =
                     switch cell.role {
                     case .header: .bold
                     case .data: .regular

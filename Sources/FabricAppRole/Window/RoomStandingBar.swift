@@ -5,6 +5,7 @@ package import FabricSync
 internal import FabricStrings
 package import FabricUI
 package import FabricCore
+internal import FabricTextLayout
 
 /// The bar that takes the composer's place when the account cannot send in the shown room ([C60], ES 1.4.7): an invite
 /// with Decline, Block… (where it names its inviter and the account may ignore people) and Accept, an Accept the server

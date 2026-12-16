@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The unread mentions capsule with the app's design roles.
 extension UnreadMentionsCapsule {

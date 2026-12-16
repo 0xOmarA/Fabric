@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricCore
 internal import CoreImage
 internal import FabricPresentation
+internal import FabricTextLayout
 package import FabricVoIP
 internal import QuartzCore
 

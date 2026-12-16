@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+package import FabricTextLayout
 internal import QuartzCore
 
 /// Binds a call command and the optional device menu to the kit's rendered control.
@@ -121,7 +122,7 @@ package final class CallFlatButton: CallControlButton {
         /// The words' size and weight.
         package let size: CGFloat
         /// The words' weight.
-        package let weight: FontWeight
+        package let weight: LatoWeight
 
         /// Slack's red Leave of radius `radius`, its word in 15 pt Bold white.
         package static func leave(radius: CGFloat, fill: ColourRole = .callLeave) -> Look {

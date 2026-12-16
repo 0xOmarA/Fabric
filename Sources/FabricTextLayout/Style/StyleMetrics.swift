@@ -34,7 +34,7 @@ struct StyleMetrics {
     }
 
     /// Slack's heading weights: black for big and medium, bold for small and below.
-    func headingWeight(_ level: HeadingLevel) -> FontWeight {
+    func headingWeight(_ level: HeadingLevel) -> LatoWeight {
         switch level {
         case .one, .two: .black
         case .three, .four, .five, .six: .bold

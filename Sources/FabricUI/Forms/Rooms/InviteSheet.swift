@@ -3,6 +3,7 @@ internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// What Add People's title names (DESIGN.md 3.17.3): the room's name with its join-rule glyph, or a space's name with
 /// none.

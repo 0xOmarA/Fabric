@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricStrings
 package import FabricComponents
+internal import FabricTextLayout
 
 /// The parsed range and meaning of one visible search modifier.
 package typealias SearchFieldToken = FabricComponents.SearchFieldToken

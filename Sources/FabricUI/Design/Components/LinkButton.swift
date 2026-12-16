@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricTextLayout
 
 /// Adapts the native C41 link to Fabric's palette, window Keyboard Navigation and reach-tested pointer tracking.
 package final class ContentLinkButton: KeyStopButton, PointerHoverable {

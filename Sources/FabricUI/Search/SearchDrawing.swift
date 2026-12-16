@@ -2,6 +2,7 @@ internal import AppKit
 package import FabricComponents
 internal import FabricPresentation
 internal import FabricSearch
+internal import FabricTextLayout
 
 /// Text marked where it matches (3.6.3): matched words on `searchMatchFill` behind `searchMatchText`, Semibold, or in
 /// `bold` alone as Slack's ⌘K flyout marks them; what is marked is what matched (`SearchMarks`), never a fragment inside

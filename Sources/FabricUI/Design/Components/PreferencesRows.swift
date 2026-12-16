@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricTextLayout
 package import SwiftUI
 
 /// The display options' contrast the rows draw Fabric's own colours in.

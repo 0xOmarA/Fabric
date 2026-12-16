@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// Everyone who reacted to a message (owner report R3 of 2026-11-17; DESIGN.md C66's popover list, used by C49): a title
 /// row, then one group per reaction in the pills' order, each a 28 pt header row (the emoji and its name in 12.5 pt

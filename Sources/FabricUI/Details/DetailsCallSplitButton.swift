@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The profile panel's call split button (DESIGN.md 3.13.3, the Person kind): one outlined profile button, 30 pt, radius 8,
 /// `cardBackground` with a 1 pt `controlEdge`, holding the call segment and, while a call can be placed, the chevron

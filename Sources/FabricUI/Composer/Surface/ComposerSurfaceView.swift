@@ -6,6 +6,7 @@ package import FabricCore
 package import FabricPresentation
 package import FabricSync
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The composer at the foot of a card (DESIGN.md 3.11, [C55], [C56]): Slack's message box, a rounded rectangle (radius 12)
 /// with a 1 pt edge, in line with the messages' avatars and 20 pt above the card's bottom, with the strip under it (the

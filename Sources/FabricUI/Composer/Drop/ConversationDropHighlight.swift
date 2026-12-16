@@ -3,6 +3,7 @@ package import FabricComponents
 internal import FabricAccount
 internal import FabricCore
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// Slack's drop highlight over a conversation card while files are dragged over it: the card dims under `modalScrim`, a
 /// 2 pt dashed edge 8 pt inside the card (radius 12) marks the target, in `accent` where the drop is taken and in

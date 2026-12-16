@@ -2,6 +2,7 @@ package import AppKit
 package import FabricPresentation
 internal import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The message menu (DESIGN.md C65, Slack's message menu): the row's actions in groups in Slack's order and Slack's
 /// sentence case, each with Slack's glyph where Slack draws one and Slack's single-key shortcut, "Delete message…" last

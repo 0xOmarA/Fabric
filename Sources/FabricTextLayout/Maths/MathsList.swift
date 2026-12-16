@@ -101,12 +101,12 @@ struct MathsGlyphText: Hashable, Sendable {
     /// The code points.
     let text: String
     /// Regular or bold.
-    let weight: FontWeight
+    let weight: LatoWeight
     /// Upright or italic.
-    let slant: FontSlant
+    let slant: LatoSlant
 
     /// `text` in the regular upright face.
-    init(_ text: String, weight: FontWeight = .regular, slant: FontSlant = .upright) {
+    init(_ text: String, weight: LatoWeight = .regular, slant: LatoSlant = .upright) {
         self.text = text
         self.weight = weight
         self.slant = slant

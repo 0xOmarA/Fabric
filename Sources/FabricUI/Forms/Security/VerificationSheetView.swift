@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricComponents
 internal import FabricE2EE
 internal import FabricPresentation
+internal import FabricTextLayout
 internal import Foundation
 internal import SwiftUI
 

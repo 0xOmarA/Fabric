@@ -1,5 +1,6 @@
 internal import AppKit
 package import FabricComponents
+internal import FabricTextLayout
 internal import QuartzCore
 
 /// The type sizes of the call surfaces (DESIGN.md 3.25.2 to 3.25.6).

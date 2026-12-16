@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// What the Set Policy Server sheet found for the name typed (DESIGN 3.18.8).
 nonisolated package enum PolicyServerCheck: Sendable, Equatable {

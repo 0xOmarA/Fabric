@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// One row at the top of the conversation list for something held for want of a connection (DESIGN 3.12.3).
 nonisolated package enum HeldListRow: Sendable, Equatable {

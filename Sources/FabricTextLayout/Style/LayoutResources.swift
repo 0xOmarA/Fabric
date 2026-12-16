@@ -71,13 +71,7 @@ enum LayoutResources {
         let size = CGFloat(key.size)
         switch key.family {
         case .text:
-            let weight: LatoWeight = switch key.weight {
-            case .regular: .regular
-            case .semibold: .semibold
-            case .bold: .bold
-            case .black: .black
-            }
-            return Typeface.latoFont(weight: weight, slant: key.slant == .italic ? .italic : .upright, size: size)
+            return Typeface.latoFont(weight: key.weight, slant: key.slant, size: size)
         case .monospace:
             return Typeface.monospacedFont(size: size)
         case .emoji:
@@ -236,9 +230,9 @@ struct FontKey: Hashable {
     /// The typeface family.
     let family: FontFamily
     /// The weight of the requested face.
-    let weight: FontWeight
+    let weight: LatoWeight
     /// Upright or italic.
-    let slant: FontSlant
+    let slant: LatoSlant
     /// Size in points.
     let size: Double
 }
@@ -251,24 +245,4 @@ enum FontFamily: Hashable {
     case monospace
     /// Apple Color Emoji, for emoji-only messages and emoji among words.
     case emoji
-}
-
-/// Font weight.
-enum FontWeight: Hashable {
-    /// Regular.
-    case regular
-    /// Search matches.
-    case semibold
-    /// Bold, for `b`, `strong`, small headings and table headers.
-    case bold
-    /// Black, for Slack's big and medium headings.
-    case black
-}
-
-/// Font slant.
-enum FontSlant: Hashable {
-    /// Upright.
-    case upright
-    /// Italic, for `i`, `em` and table captions.
-    case italic
 }

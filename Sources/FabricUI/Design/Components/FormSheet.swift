@@ -1,5 +1,6 @@
 internal import AppKit
 package import FabricComponents
+internal import FabricTextLayout
 package import SwiftUI
 
 /// Supplies the app's dialog typography, palette and existing close control to the shared sheet shell.

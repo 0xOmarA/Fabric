@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// A button a content state, banner or notice offers: its title and what it does.
 @MainActor

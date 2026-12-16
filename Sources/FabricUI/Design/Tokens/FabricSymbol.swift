@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricTextLayout
 
 /// How a symbol is drawn (DESIGN.md 2.8's rendering rules).
 nonisolated package enum SymbolRendering: Sendable, Hashable, CaseIterable {
@@ -17,12 +18,12 @@ nonisolated package struct SymbolUse: Sendable, Hashable {
     /// The point size.
     package let pointSize: CGFloat
     /// The weight, matched to the text beside it.
-    package let weight: FontWeight
+    package let weight: LatoWeight
     /// The rendering.
     package let rendering: SymbolRendering
 
     /// A use; template unless stated.
-    package init(_ name: SymbolName, _ pointSize: CGFloat, _ weight: FontWeight = .regular, rendering: SymbolRendering = .template) {
+    package init(_ name: SymbolName, _ pointSize: CGFloat, _ weight: LatoWeight = .regular, rendering: SymbolRendering = .template) {
         self.name = name
         self.pointSize = pointSize
         self.weight = weight

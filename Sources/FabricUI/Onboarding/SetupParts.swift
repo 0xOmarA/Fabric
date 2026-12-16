@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricMedia
+internal import FabricTextLayout
 
 /// The setup window's type (DESIGN 3.22.2, 3.23), measured on Slack's sign-in page (`states/002`, 2x): `setupTitle` and
 /// `setupBody`, the kicker, the fields' 18 pt text, the 15 pt links and lines, and the attributed strings built from them

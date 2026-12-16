@@ -17,10 +17,13 @@ extension TimelineItem {
 }
 
 extension TextRole {
-    /// The fixed palette role of a transcript body, resolved by the text view when it draws.
+    /// The transcript's ink, also used by the text size preview.
     nonisolated var transcriptBodyInk: ColourRole {
-        if case .role(.fixed(let ink)) = colour { return ink }
-        return .bodyText
+        switch self {
+        case .messageNotice, .messageTime: .metaText
+        case .senderName: .nameText
+        default: .bodyText
+        }
     }
 }
 
@@ -54,7 +57,7 @@ extension StyleSheet {
         guard role != .messageBody else { return self }
         let body = role.style
         let scale = CGFloat(textSize.points) / TextRole.messageBody.style.pointSize
-        let height: Double? = if case .exact(let height) = body.lineHeight { Double(TextScaling.roundedToHalf(height * scale)) } else { nil }
+        let height = body.lineHeight.map { Double(TextScaling.roundedToHalf($0 * scale)) }
         return withBody(BodyTypography(pointSize: Double(TextScaling.roundedToHalf(body.pointSize * scale)), lineHeight: height, italic: body.slant == .italic))
     }
 

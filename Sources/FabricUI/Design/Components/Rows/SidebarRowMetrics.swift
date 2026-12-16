@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricComponents
+internal import FabricTextLayout
 
 /// The shipped sidebar row metrics in DESIGN.md §3.4.4, §3.5.5 and C34.
 nonisolated enum SidebarRowMetrics {

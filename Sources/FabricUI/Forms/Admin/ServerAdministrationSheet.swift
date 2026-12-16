@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// What one switch of the Server Administration sheet shows.
 nonisolated package enum ServerAdministrationSwitch: Sendable, Equatable {

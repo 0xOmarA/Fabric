@@ -2,6 +2,7 @@ package import AppKit
 package import FabricComponents
 package import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 package import Foundation
 
 /// The policy supplies localized copy to the shared reaction and tip card.

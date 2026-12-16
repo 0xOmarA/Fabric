@@ -4,6 +4,7 @@ package import FabricComponents
 internal import FabricPresentation
 package import FabricPlatform
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The rail's three views of the list (DESIGN.md 3.3.4, 3.5.1).
 nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {

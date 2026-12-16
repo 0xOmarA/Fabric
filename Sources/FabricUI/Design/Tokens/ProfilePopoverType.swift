@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricTextLayout
 
 /// The name, user ID and identity glyphs in the §3.13.3 profile popover.
 @MainActor

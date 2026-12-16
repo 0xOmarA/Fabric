@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 internal import FabricPresentation
+internal import FabricTextLayout
 
 /// A link atop the Home list to one of the account's pages (DESIGN.md 3.4.3), Slack's Threads, Drafts & sent and
 /// Directories over its divider (the reference Slack, 2026-12-05): a compact row's 28 pt line with Slack's 16 pt icon

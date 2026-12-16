@@ -1,4 +1,5 @@
 import AppKit
+import FabricTextLayout
 import Testing
 
 @testable import FabricUI

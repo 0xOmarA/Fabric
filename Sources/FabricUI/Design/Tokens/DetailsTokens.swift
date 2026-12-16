@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricComponents
+internal import FabricTextLayout
 
 /// The details' geometry (DESIGN.md 3.13.2, 3.13.3, 3.13.5), one place for every number the sheet, the panel and their
 /// cards lay out by. The numbers are Slack's, measured on its channel details modal (`channel-header/039` at 2x,

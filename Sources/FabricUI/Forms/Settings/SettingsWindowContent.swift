@@ -4,6 +4,7 @@ package import AppKit
 package import FabricPresentation
 package import SwiftUI
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The display options' contrast the Settings window's SwiftUI draws with, following every change of the source (C-355:
 /// no view of the window was told it, so each pane drew its standard inks under Increase Contrast, and Appearance never

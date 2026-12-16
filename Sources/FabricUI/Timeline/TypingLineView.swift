@@ -4,6 +4,7 @@ package import FabricPresentation
 internal import FabricStrings
 internal import FabricSync
 internal import FabricCore
+internal import FabricTextLayout
 
 /// The words of the typing line (DESIGN C59, 3.10): "Ben Ortiz is typing…", "Ava Chen and Ben Ortiz are typing…",
 /// "Several people are typing…" for three or more, and nothing while nobody else types. The account's own typing is

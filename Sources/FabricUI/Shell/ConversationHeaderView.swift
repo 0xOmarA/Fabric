@@ -2,6 +2,7 @@ package import AppKit
 package import FabricComponents
 internal import FabricStrings
 internal import FabricCore
+internal import FabricTextLayout
 
 /// What the conversation header shows (DESIGN.md C35, 3.7): the title row's parts and the tab row.
 nonisolated package struct ConversationHeaderContent: Sendable, Hashable {

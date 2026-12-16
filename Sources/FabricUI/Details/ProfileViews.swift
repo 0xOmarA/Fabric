@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricPlatform
 internal import FabricCore
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// A profile's scrolling body (DESIGN.md 3.13.3), shared by the profile panel and the person page pushed inside the
 /// details sheet, as Slack's profile pane: the square photo with Upload Photo on the user's own, the name with Edit, the

@@ -7,6 +7,7 @@ package import FabricPresentation
 package import FabricProtocol
 internal import FabricRichText
 internal import FabricRuntime
+internal import FabricTextLayout
 
 /// The glyph a join rule wears (DESIGN.md 2.8): `number` for a public room (and for a chunk without a rule, which the
 /// spec reads as public), `lock` for every other rule.

@@ -8,6 +8,7 @@ internal import FabricRuntime
 package import FabricStore
 internal import FabricStrings
 internal import FabricSync
+internal import FabricTextLayout
 package import FabricUI
 internal import Observation
 

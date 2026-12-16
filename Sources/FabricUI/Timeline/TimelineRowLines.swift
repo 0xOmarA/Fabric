@@ -9,6 +9,7 @@ package import FabricPresentation
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
+internal import FabricTextLayout
 
 /// What a transcript row draws besides its message text and media (DESIGN C40, C45, C46, 3.12): its short texts, its
 /// marks, the avatar of a run's first row and where the media sits, framed with `TimelineRowMetrics` so they line up

@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// Connects the transient form confirmation to the window's pointer reach and clock.
 package final class ToastView: AppKitToastView, PointerHoverable {

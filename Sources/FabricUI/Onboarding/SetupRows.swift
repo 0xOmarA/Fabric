@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricComponents
 internal import FabricPresentation
+internal import FabricTextLayout
 
 /// Builds the column's rows for one page: a view per part, each at the size and in the colour its part says.
 struct SetupRowBuilder {

@@ -6,6 +6,7 @@ package import FabricPresentation
 package import FabricRuntime
 package import FabricRichText
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The conversation header's Files tab (DESIGN.md 3.13.8, 3.26.4): the conversation's gallery inside the card, in place
 /// of the message list. A 44 pt top row holds the "Photos & Videos | Documents" switch, for Photos & Videos the filter

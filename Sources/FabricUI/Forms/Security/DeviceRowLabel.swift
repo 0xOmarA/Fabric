@@ -4,6 +4,7 @@ internal import FabricCore
 package import Foundation
 package import SwiftUI
 internal import AppKit
+internal import FabricTextLayout
 
 /// One row of the devices list (DESIGN.md 3.14.13): the device's glyph, its name, "This Mac" or when it was last seen,
 /// and whether its owner cross-signed it.

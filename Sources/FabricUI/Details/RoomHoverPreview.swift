@@ -1,6 +1,7 @@
 internal import AppKit
 package import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// A compact room preview over a transcript link, using only details the account already has.
 package final class RoomHoverPreviewController: ProgrammaticViewController {

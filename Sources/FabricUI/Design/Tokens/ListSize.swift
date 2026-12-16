@@ -32,7 +32,7 @@ nonisolated package enum ListSize: Int, Sendable, Hashable, CaseIterable {
     package var roomGlyph: CGFloat { value(small: 13, medium: 14.5, large: 16.5) }
     package var trailingGlyph: CGFloat { value(small: 12, medium: 14, large: 16) }
 
-    private func value(small: CGFloat, medium: CGFloat, large: CGFloat) -> CGFloat {
+    func value(small: CGFloat, medium: CGFloat, large: CGFloat) -> CGFloat {
         switch self {
         case .small: small
         case .medium: medium

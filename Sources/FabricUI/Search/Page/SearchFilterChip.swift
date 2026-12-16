@@ -2,6 +2,7 @@ package import FabricSearch
 package import AppKit
 package import FabricComponents
 package import FabricPresentation
+internal import FabricTextLayout
 
 /// What a chip of the filter row is (S13).
 nonisolated package enum SearchChipRole: Sendable, Hashable {

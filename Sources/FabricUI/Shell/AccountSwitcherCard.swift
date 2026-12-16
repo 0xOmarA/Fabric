@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricComponents
+internal import FabricTextLayout
 
 /// One signed-in account as Slack's workspace switcher lists it: its tile, its name over its server, and the keys that
 /// switch to it, if any.

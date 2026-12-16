@@ -1,60 +1,36 @@
 package import AppKit
-internal import FabricTextLayout
+package import FabricTextLayout
 
-/// A role's size, weight, design, slant, scaling, line limit, line height and kern (DESIGN.md 2.2).
 nonisolated package struct TextStyle: Sendable, Hashable {
-    /// The size at the default text size and the medium sidebar size.
     package let pointSize: CGFloat
-    /// The weight.
-    package let weight: FontWeight
-    /// The typeface design.
+    package let weight: LatoWeight
     package let design: FontDesign
-    /// Upright or italic.
-    package let slant: FontSlant
-    /// What the size follows: nothing, `TranscriptScale` ("× s" yes) or `ListSize` ("list").
+    package let slant: LatoSlant
     package let scaling: TextScaling
-    /// How many lines the role may take.
-    package let lines: LineLimit
-    /// The paragraph's exact line height, or the font's own.
-    package let lineHeight: LineHeight
-    /// The kern: Lato is set at its own tracking, as Slack sets it, so no role sets one now.
-    package let kern: TextKern
+    package let lineHeight: CGFloat?
 
-    /// A style; most roles are the standard design, upright, fixed, unlimited, natural line height and system kern.
-    package init(
-        _ pointSize: CGFloat, _ weight: FontWeight, design: FontDesign = .standard, slant: FontSlant = .upright,
-        scaling: TextScaling = .fixed, lines: LineLimit = .unlimited, lineHeight: LineHeight = .natural, kern: TextKern = .system
+    init(
+        _ pointSize: CGFloat, _ weight: LatoWeight, design: FontDesign = .standard,
+        slant: LatoSlant = .upright, scaling: TextScaling = .fixed, lineHeight: CGFloat? = nil
     ) {
         self.pointSize = pointSize
         self.weight = weight
         self.design = design
         self.slant = slant
         self.scaling = scaling
-        self.lines = lines
         self.lineHeight = lineHeight
-        self.kern = kern
     }
 
-    /// The size at `scale` and `list`: "× s" roles multiply by the scale's factor and round to 0.5 pt; "list" roles
-    /// take their small or large value; fixed roles ignore both.
     package func pointSize(at scale: TranscriptScale = .standard, list: ListSize = .medium) -> CGFloat {
         scaling.size(pointSize, scale: scale, list: list)
     }
 
-    /// The exact line height at `scale`, multiplied by the factor and rounded to 0.5 pt for "× s" roles; nil for the
-    /// font's own line height.
     package func lineHeight(at scale: TranscriptScale = .standard) -> CGFloat? {
-        guard case .exact(let height) = lineHeight else {
-            return nil
-        }
-        guard case .transcript = scaling else {
-            return height
-        }
-        return TextScaling.roundedToHalf(height * scale.factor)
+        guard let lineHeight, scaling == .transcript else { return lineHeight }
+        return TextScaling.roundedToHalf(lineHeight * scale.factor)
     }
 }
 
-/// What a text role's size follows (2.2's "× s" column).
 nonisolated package enum TextScaling: Sendable, Hashable {
     /// The same at every text and sidebar size.
     case fixed
@@ -69,11 +45,7 @@ nonisolated package enum TextScaling: Sendable, Hashable {
         case .fixed: medium
         case .transcript: Self.roundedToHalf(medium * scale.factor)
         case .list(let small, let large):
-            switch list {
-            case .small: small
-            case .medium: medium
-            case .large: large
-            }
+            list.value(small: small, medium: medium, large: large)
         }
     }
 
@@ -88,35 +60,8 @@ nonisolated package enum TextScaling: Sendable, Hashable {
     }
 }
 
-/// The weights Fabric uses (2.2: Lato's Regular to Black, nothing lighter).
-nonisolated package enum FontWeight: String, Sendable, Hashable, CaseIterable {
-    /// Regular: body and secondary text.
-    case regular
-    /// Medium: only `mentionOther`, `headerTabCount` and the typed search query.
-    case medium
-    /// Semibold: tabs, counts.
-    case semibold
-    /// Bold: section headers, the date pill, card titles.
-    case bold
-    /// Heavy: only `introTitle` and the rail's tile initials.
-    case heavy
-    /// Black: Slack's sender names, the conversation and workspace titles and unread rows.
-    case black
-
-    /// The AppKit weight.
-    package var appKit: NSFont.Weight {
-        switch self {
-        case .regular: .regular
-        case .medium: .medium
-        case .semibold: .semibold
-        case .bold: .bold
-        case .heavy: .heavy
-        case .black: .black
-        }
-    }
-
-    /// Lato's weight.
-    var lato: LatoWeight {
+extension LatoWeight {
+    nonisolated var appKit: NSFont.Weight {
         switch self {
         case .regular: .regular
         case .medium: .medium
@@ -128,61 +73,10 @@ nonisolated package enum FontWeight: String, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// The typeface designs Fabric uses (principle 19): Lato, Slack's face, for text and Roboto Mono, Slack's code face, for
-/// code.
-nonisolated package enum FontDesign: Sendable, Hashable, CaseIterable {
-    /// Lato.
+nonisolated package enum FontDesign: Sendable, Hashable {
     case standard
-    /// Roboto Mono: code, View Source, the recovery key.
     case monospaced
-    /// Lato with tabular digits: times and counts, so columns align and changing digits never jump.
     case monospacedDigits
-    /// Lato with tabular digits: the verification numbers (SF Pro Rounded until Fabric took Slack's face).
-    case rounded
-}
-
-/// Upright or italic; italic only for emotes, decryption placeholders and formatting the sender wrote (2.2).
-nonisolated package enum FontSlant: Sendable, Hashable, CaseIterable {
-    /// Upright.
-    case upright
-    /// Italic: Lato Italic, or Lato Bold Italic from bold up.
-    case italic
-}
-
-/// How many lines a role may wrap to; past it the text truncates at the tail with the full text in the tooltip.
-nonisolated package enum LineLimit: Sendable, Hashable {
-    /// As many as the text needs.
-    case unlimited
-    /// At most this many.
-    case atMost(Int)
-}
-
-/// A role's line height (2.2: exact where the table gives one, else the font's default).
-nonisolated package enum LineHeight: Sendable, Hashable {
-    /// The font's own line height.
-    case natural
-    /// The paragraph's minimum and maximum line height, in points at the default text size.
-    case exact(CGFloat)
-}
-
-/// A role's kern (2.2: none since Fabric took Lato; the case stays for a role that needs one).
-nonisolated package enum TextKern: Sendable, Hashable {
-    /// The system's tracking for the size.
-    case system
-    /// This many points between characters.
-    case points(CGFloat)
-}
-
-/// The colour a role's text takes, from 2.2's colour column.
-nonisolated package enum TextColour: Sendable, Hashable {
-    /// A colour role.
-    case role(PaintRole)
-    /// Text on Liquid Glass: the system label colours (2.9.7 rule 7).
-    case glass
-    /// The system draws the text in its own colour (the in-call item).
-    case system
-    /// Emoji keep their own colours.
-    case inherent
 }
 
 /// The fonts of the text roles (DESIGN.md 2.2), as `NSFont`s in Lato and Roboto Mono only (`Typeface`, `fontsAreLatoOrMonaco`).
@@ -231,7 +125,7 @@ nonisolated package enum FabricFont {
         return font(size: style.pointSize(at: scale, list: list), weight: style.weight, design: style.design, slant: style.slant)
     }
 
-    /// The text attributes of `role`: its font, its exact line height and its kern, for attributed strings.
+    /// The text attributes of `role`: its font and exact line height for attributed strings.
     package static func attributes(_ role: TextRole, scale: TranscriptScale = .standard, list: ListSize = .medium) -> [NSAttributedString.Key: Any] {
         let style = role.style
         var attributes: [NSAttributedString.Key: Any] = [.font: font(role, scale: scale, list: list)]
@@ -240,9 +134,6 @@ nonisolated package enum FabricFont {
             paragraph.minimumLineHeight = height
             paragraph.maximumLineHeight = height
             attributes[.paragraphStyle] = paragraph
-        }
-        if case .points(let kern) = style.kern {
-            attributes[.kern] = kern
         }
         return attributes
     }
@@ -269,12 +160,12 @@ nonisolated package enum FabricFont {
     package static var prefsSecret: NSFont { NSFont.systemFont(ofSize: 13) }
 
     /// Lato (or Roboto Mono for `.monospaced`) of a size, weight, design and slant. Roboto Mono has one weight and no italic.
-    package static func font(size: CGFloat, weight: FontWeight, design: FontDesign, slant: FontSlant = .upright) -> NSFont {
+    package static func font(size: CGFloat, weight: LatoWeight, design: FontDesign, slant: LatoSlant = .upright) -> NSFont {
         let font: CTFont =
             switch design {
-            case .standard: Typeface.font(weight: weight.lato, slant: slant == .italic ? .italic : .upright, size: size)
+            case .standard: Typeface.font(weight: weight, slant: slant, size: size)
             case .monospaced: Typeface.monospaced(size: size)
-            case .monospacedDigits, .rounded: Typeface.tabularDigits(weight: weight.lato, size: size)
+            case .monospacedDigits: Typeface.tabularDigits(weight: weight, size: size)
             }
         return font as NSFont
     }

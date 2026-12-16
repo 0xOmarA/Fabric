@@ -97,10 +97,10 @@ struct DesignTokenTests {
     /// Every role's font is Lato in the role's own weight (Roboto Mono for code), at the role's size, with italic only
     /// where 2.2 allows it (principle 19): a role that falls back to SF Pro, or to another Lato weight, fails.
     @Test @MainActor func fontsAreLatoOrMonaco() {
-        let faces: [FontWeight: String] = [
+        let faces: [LatoWeight: String] = [
             .regular: "Lato-Regular", .medium: "Lato-Medium", .semibold: "Lato-Semibold", .bold: "Lato-Bold", .heavy: "Lato-Heavy", .black: "Lato-Black",
         ]
-        let italics: [FontWeight: String] = [.regular: "Lato-Italic", .bold: "Lato-BoldItalic"]
+        let italics: [LatoWeight: String] = [.regular: "Lato-Italic", .bold: "Lato-BoldItalic"]
 
         let fonts = TextRole.allCases.map { (role: $0, font: FabricFont.font($0)) }
 

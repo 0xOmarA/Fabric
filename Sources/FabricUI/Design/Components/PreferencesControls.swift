@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricCore
+internal import FabricTextLayout
 package import SwiftUI
 
 /// The placement of a choice's label in Preferences (C69).

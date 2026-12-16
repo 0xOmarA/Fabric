@@ -2,6 +2,7 @@ package import AppKit
 package import FabricComponents
 package import FabricSync
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The poll the composer's poll editor is writing (DESIGN.md C44, "Poll editor"): its choices, whether results show while
 /// it is open, and whether a vote may choose several answers. The question is the composer's own text.

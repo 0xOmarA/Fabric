@@ -3,6 +3,7 @@ package import FabricCore
 package import FabricComponents
 internal import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The space browser (DESIGN.md 3.16.3): a page titled "Conversations in Fabric Design" with the space's topic in the
 /// header's second row, the space's children as directory rows under a collapsible group named after the space, and a

@@ -3,6 +3,7 @@ package import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// Slack's emoji picker, opened by the message box's and the edit's Emoji, and for a reaction by the control it came from
 /// (`Placement.reaction`), as a card drawn in the window, one at a time in each window: a strip of tabs

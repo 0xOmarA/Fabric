@@ -1,6 +1,7 @@
 package import FabricComponents
 package import AppKit
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// What an attachment chip shows (DESIGN.md 3.11.8, Slack's `composer/009`, `020` and `059`): a file's coloured
 /// file-type tile, its name and its type ("PDF", "File"), or an image's or a video's thumbnail, a video's with its

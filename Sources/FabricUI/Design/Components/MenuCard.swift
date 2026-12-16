@@ -4,6 +4,7 @@ package import FabricComponents
 internal import FabricPlatform
 internal import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// Slack's own menu card (DESIGN.md C65, `message-actions/015`, `018`, `026`), drawn in the window over its content as
 /// Slack draws its menus, for an `NSMenu` built as any other menu is (its items' titles, symbols, key equivalents,

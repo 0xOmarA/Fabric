@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// Maps conversation facts and commands to the details sheet's fixed header (DESIGN.md 3.13.2): the 61 pt title row (the kind's glyph or avatar, the name in
 /// 22 pt Bold, the "Not encrypted" badge, the close button), the 28 pt pills row of a group (favourite and

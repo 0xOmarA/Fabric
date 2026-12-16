@@ -5,6 +5,7 @@ package import FabricPresentation
 internal import FabricCore
 internal import FabricStrings
 package import FabricSync
+internal import FabricTextLayout
 
 /// A rich reply's context in its name row (DESIGN.md C52, Slack's "replied to"): `arrowshape.turn.up.left` at 11 pt and
 /// "replied to Ava Chen" in 12.5 pt `metaText`, the name in Semibold body ink. It is part of the reply's button that

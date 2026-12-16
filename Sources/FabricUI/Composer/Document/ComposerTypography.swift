@@ -90,12 +90,12 @@ package struct ComposerTypography {
     /// same definitions the transcript reads: a code block's `CodeType` size, inline code the inline code role's size
     /// beside this body, scaled with a heading as the transcript scales it.
     func font(for format: InlineFormat, in block: ComposerBlock?) -> NSFont {
-        let weight: FontWeight = switch block {
+        let weight: LatoWeight = switch block {
         case .heading(.one), .heading(.two): .black
         case .heading: .bold
         default: format.styles.contains(.bold) ? .bold : .regular
         }
-        let slant: FontSlant = format.styles.contains(.italic) ? .italic : .upright
+        let slant: LatoSlant = format.styles.contains(.italic) ? .italic : .upright
         switch block {
         case .codeBlock:
             return FabricFont.font(size: CodeType.blockPointSize(besideBody: pointSize), weight: weight, design: .monospaced, slant: slant)

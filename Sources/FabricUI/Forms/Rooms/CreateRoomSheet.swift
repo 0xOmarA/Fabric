@@ -4,6 +4,7 @@ internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricSync
+internal import FabricTextLayout
 
 /// Where New Group or Room was opened, and for whom (DESIGN.md 3.17.2): the space in the list's scope, if any, whether
 /// the account is a guest, and the account's server, which a public room's address and the people search name.

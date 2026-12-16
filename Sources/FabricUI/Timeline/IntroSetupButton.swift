@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricComponents
 internal import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The foreword and the measured row use exactly the same breakpoints, including in a split conversation.
 nonisolated struct IntroSetupCard: Equatable {

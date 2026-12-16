@@ -5,6 +5,7 @@ package import FabricPresentation
 package import FabricRuntime
 internal import FabricSearch
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// Where the keyboard is in the new suggestions panel: nowhere, on a quick-filter chip, or on a selectable row.
 nonisolated package enum SearchPanelSelection: Sendable, Hashable {

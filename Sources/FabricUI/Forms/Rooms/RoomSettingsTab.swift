@@ -6,6 +6,7 @@ internal import FabricStrings
 internal import FabricAccount
 internal import FabricRuntime
 package import FabricSync
+package import FabricTextLayout
 package import Foundation
 
 /// One row of a Settings tab card (DESIGN.md 3.13.2's row forms, as 3.18.1 uses them), drawn as the About tab draws
@@ -313,7 +314,7 @@ package final class LinkButton: NSButton, PointerHoverable, RoomSettingsRowActio
     package var onLook: (ButtonFaceState) -> Void = { _ in }
 
     /// A link reading `title`.
-    package init(title: String, size: CGFloat = LinkButtonPresentation.settingsEditSize, weight: FontWeight = .bold, ink: ColourRole = .link) {
+    package init(title: String, size: CGFloat = LinkButtonPresentation.settingsEditSize, weight: LatoWeight = .bold, ink: ColourRole = .link) {
         presentation = LinkButtonPresentation(
             font: FabricFont.font(size: size, weight: weight, design: .standard),
             showsUnderlineAtRest: false, role: .roomSettings, ink: { FabricColor.color(ink) }

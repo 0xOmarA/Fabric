@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricTextLayout
 
 /// Slack's small outlined button under the sidebar's empty find ("Search …", `c-button--outline c-button--small`,
 /// measured on the reference Slack, 2026-12-05): 28 pt tall with 4 pt corners and 12 pt of padding inside its 1 pt

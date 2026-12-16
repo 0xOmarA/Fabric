@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricTextLayout
 
 /// A group direct conversation's leading glyph on a compact row, Slack's group DM mark (shell/020): the first other
 /// member's 11 pt avatar at the top leading corner of the 16 pt slot, and over its bottom trailing corner a 10 pt rounded

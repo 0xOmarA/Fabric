@@ -5,6 +5,7 @@ internal import FabricPresentation
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
+internal import FabricTextLayout
 internal import FabricUI
 
 /// Slack's History card: the title bar's clock after Forward opens a card of the conversations the window showed, the

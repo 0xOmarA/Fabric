@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// A month calendar as wide as the sheet gives it (N28L-33: the system's clock-and-calendar picker is a fixed 139 × 148
 /// pt, left in a 480 pt sheet with 11 pt days): Slack's month, its title centred between previous year and month and

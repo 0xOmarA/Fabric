@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+package import FabricTextLayout
 
 /// The transcript canvas with the app's text and symbol roles.
 package typealias RowTextView = TranscriptInkView<RowLine, RowMark>
@@ -201,7 +202,7 @@ nonisolated package struct RowMark: TranscriptInkMark {
         /// The local photo shown while its upload is in progress.
         case upload(CGImage, radius: CGFloat)
         /// A symbol drawn as a template in `colour`, centred in the frame.
-        case symbol(SymbolName, size: CGFloat, weight: FontWeight, colour: ColourRole)
+        case symbol(SymbolName, size: CGFloat, weight: LatoWeight, colour: ColourRole)
         /// One of Slack's glyphs `width` wide in `colour`, centred in the frame: a call row's outlined headphones.
         case slackGlyph(SlackGlyph, width: CGFloat, colour: ColourRole)
         /// A ring inside the frame, its stroke `width` wide in `colour` (an away presence mark, C29).

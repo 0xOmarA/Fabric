@@ -6,6 +6,7 @@ package import FabricPresentation
 internal import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
+internal import FabricTextLayout
 package import FabricUI
 
 /// The Directories page (DESIGN.md 3.4.3), Slack's Directories view: People's grid of cards and Rooms' card of rows.

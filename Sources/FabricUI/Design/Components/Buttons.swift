@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricTextLayout
 
 /// The buttons Fabric draws in sheets, cards and other content (DESIGN.md C67), on borderless `NSButton`s with the
 /// system font. Glass buttons are only where 2.9.2 puts glass; these are content and never glass.

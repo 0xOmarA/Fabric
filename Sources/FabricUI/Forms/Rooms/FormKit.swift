@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+package import FabricTextLayout
 
 /// The pieces the room forms of DESIGN.md 3.15 to 3.18 share, in AppKit: Slack's modal anatomy (a 22 pt Bold title, the
 /// close ×, the controls, the step at the footer's leading end and the buttons at its trailing end), its 36 pt bordered
@@ -85,7 +86,7 @@ package enum FormKit {
     /// An SF Symbol of `name` at `size` in `ink`, as an image view sized to the symbol. A form's symbol sits beside the
     /// words that say what it shows (a switch's title, a field, a name), so VoiceOver never reads it: it would read the
     /// symbol's built-in words ("lock", "Checkmark in a shield"), which DESIGN.md 3.32.3 keeps out.
-    package static func symbol(_ name: SymbolName, size: CGFloat, weight: FontWeight = .regular, ink: ColourRole) -> NSImageView {
+    package static func symbol(_ name: SymbolName, size: CGFloat, weight: LatoWeight = .regular, ink: ColourRole) -> NSImageView {
         let view = NSImageView()
         view.hideFromVoiceOver()
         view.image = FabricSymbol.image(SymbolUse(name, size, weight))

@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricPresentation
+internal import FabricTextLayout
 
 /// The row a list mark is drawn on (C29): marks keep their list colours on the pane and the hover pill; on the
 /// selected row every mark in a list colour takes the selected pair, and while the window is not key the receded

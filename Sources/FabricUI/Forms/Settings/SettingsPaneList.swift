@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricAccount
 package import FabricCore
 package import FabricPresentation
+internal import FabricTextLayout
 internal import SwiftUI
 
 /// A row of the Settings pane list (DESIGN.md 3.24): the account rows, a notice for each account signed out of this Mac

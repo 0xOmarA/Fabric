@@ -5,6 +5,7 @@ internal import FabricSync
 internal import FabricStrings
 package import AppKit
 internal import FabricComponents
+internal import FabricTextLayout
 
 /// What a poll's card shows and offers (DESIGN.md C44; MSC3381): the question, "Choose one" or "Choose up to 3", the
 /// answers as 32 pt rows 4 pt apart, each with its mark, its words and, while results show, its first three voters' 16 pt

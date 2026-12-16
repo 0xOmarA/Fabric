@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricStrings
+internal import FabricTextLayout
 
 /// The top-down native host used by the composer's existing adapters.
 package typealias ComposerFlippedView = FlippedContainerView

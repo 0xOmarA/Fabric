@@ -8,6 +8,7 @@ package import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
+internal import FabricTextLayout
 internal import SwiftUI
 
 /// The list pane's Home list (ES 1.8.4; DESIGN.md 3.4): the list header [C32], then the conversations in Slack's
