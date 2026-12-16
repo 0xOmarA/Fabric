@@ -13,9 +13,8 @@ import Testing
 /// tuwunel takes registrations with a token, so its answer to `POST /register` with `{}` is a 401 listing the token
 /// stage: registration is open. The proxy plays the closed and the unavailable server.
 ///
-/// Every wait is on the sheet's own state changes or the proxy's parked requests (docs/TESTING.md 2, "Waiting"); the
-/// sheet measures the probe's 5 s on a manual clock that never moves, so the page waits for the probe's real answer
-/// however slowly tuwunel gives it.
+/// The methods page is visible while registration is still being checked. Wait for the sheet’s initial work
+/// to settle so the assertions see the answer. The manual clock stays still, keeping any retry parked.
 @Suite
 @MainActor
 struct RegistrationProbeIntegrationTests {
@@ -26,7 +25,7 @@ struct RegistrationProbeIntegrationTests {
     private static func open(_ env: LoginEnvironment) async -> SignInModel {
         let model = SignInModel(backend: env.flows, accounts: RefusingCompletion(), deviceName: nil, time: ManualTimeSource().timeSource)
         model.submitServer(env.homeserver.baseText)
-        _ = await untilState(of: model) { if case .discovering = $0 { false } else { true } }
+        await model.settled()
         return model
     }
 
@@ -53,11 +52,11 @@ struct RegistrationProbeIntegrationTests {
             _ = try await env.proxy.awaitParked(.exactly(1))
             let whileHeld = try await env.proxy.log(since: mark)
             _ = try await env.proxy.release(name: "login")
-            _ = await untilState(of: model) { if case .discovering = $0 { false } else { true } }
+            await model.settled()
             let first = model.state
             model.chooseAnotherServer()
             model.submitServer(env.homeserver.baseText)
-            _ = await untilState(of: model) { if case .discovering = $0 { false } else { true } }
+            await model.settled()
             let log = try await env.proxy.finishedLog(since: mark)
 
             // Assert
