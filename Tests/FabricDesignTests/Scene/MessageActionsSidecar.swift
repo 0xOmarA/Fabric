@@ -2,44 +2,26 @@ import AppKit
 import FabricComponents
 import FabricTestHarness
 import FabricUI
+import Testing
 
 /// What the message-action renders' sidecars record of the hover bar, the open thread root's bar and the delete modal's
 /// buttons (DESIGN.md C40, C51, C68), for the render tests' checks: each reads the sidecar's views, never the picture.
 enum MessageActionsSidecar {
-    /// The shown hover bar's view (`fabric.part.hover-bar`), if the render shows one.
-    static func hoverBar(in sidecar: RenderSidecar) -> SidecarView? {
-        sidecar.views.first { $0.part == .hoverBar && $0.visibility == .shown }
-    }
-
-    /// The shown hover bar's cells, leading to trailing.
-    static func hoverCells(in sidecar: RenderSidecar) -> [SidecarView] {
-        guard let bar = hoverBar(in: sidecar) else {
-            return []
+    /// The solid floating bar and its cells as drawn, with or without the account's one-click reactions.
+    @MainActor
+    static func expectHoverBar(in sidecar: RenderSidecar, emoji: [String]) throws {
+        let bars = sidecar.views.filter { $0.part == .hoverBar && $0.visibility == .shown }
+        let bar = try #require(bars.first, "\(sidecar.render)")
+        let children = sidecar.views.filter { view in
+            view.visibility == .shown && sidecar.ancestors(of: view).contains { $0.id == bar.id }
         }
-        return sidecar.views.filter { view in
-            view.part == .hoverCell && view.visibility == .shown && sidecar.ancestors(of: view).contains { $0.id == bar.id }
-        }.sorted { $0.frame.x < $1.frame.x }
-    }
-
-    /// The emoji the hover bar's cells draw, leading to trailing: the cells whose title is text.
-    static func hoverEmoji(in sidecar: RenderSidecar) -> [String] {
-        hoverCells(in: sidecar).compactMap { $0.textRuns.first?.text }
-    }
-
-    /// The glass shapes under the shown hover bar.
-    static func hoverGlass(in sidecar: RenderSidecar) -> [SidecarView] {
-        guard let bar = hoverBar(in: sidecar) else {
-            return []
-        }
-        return sidecar.views.filter { view in
-            view.glass.isShape && view.visibility == .shown && sidecar.ancestors(of: view).contains { $0.id == bar.id }
-        }
-    }
-
-    /// The GlassAudit findings about the hover bar's glass.
-    static func hoverGlassFindings(in sidecar: RenderSidecar) -> [DesignFinding] {
-        let glass = Set(hoverGlass(in: sidecar).map(\.id))
-        return GlassAudit.findings(in: sidecar).filter { $0.view.map(glass.contains) == true }
+        let cells = children.filter { $0.part == .hoverCell }.sorted { $0.frame.x < $1.frame.x }
+        let separator = emoji.isEmpty ? 0 : TimelineHoverBar.separatorSpace * 2 + 1
+        let width = TimelineHoverBar.inset * 2 + CGFloat(cells.count) * TimelineHoverBar.cellSide + separator
+        #expect(bars.count == 1 && bar.region == .floatingControls, "\(sidecar.render)")
+        #expect(!bar.glass.isShape && !children.contains { $0.glass.isShape }, "\(sidecar.render)")
+        #expect(cells.count == emoji.count + 5 && bar.frame.width == Double(width), "\(sidecar.render)")
+        #expect(cells.compactMap { $0.textRuns.first?.text } == emoji, "\(sidecar.render)")
     }
 
     /// The shown bars of open thread roots (`TimelineRowView.threadRootBarIdentifier`), each with the row view it is

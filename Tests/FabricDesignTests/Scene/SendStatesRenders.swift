@@ -45,9 +45,8 @@ struct SendStatesRenders {
     /// Slack's emoji picker from the hover bar's Add Reaction (C50) and Slack's "Delete message" modal for Noor's message
     /// (C68) are rendered as the app shows them, each drawn in the window: the picker's Frequently Used is what the app
     /// offered from the hover bar's Add Reaction (the scene's prompts record the app's offer, and the picker shows it as
-    /// the app's prompts do), the account's stored recent emoji then Slack's defaults, and starts with the bar's three
-    /// emoji; the modal's Cancel and Delete are Lato Bold 15 and no run of the modal is in another face;
-    /// GlassAudit reports nothing of the hover bar's glass under either menu.
+    /// the app's prompts do). The account's recent emoji precede the defaults in the picker. The default hover bar
+    /// shows only the five actions. The modal's Cancel and Delete are Lato Bold 15.
     /// The failure line carries the server's refusal after its separator in one run (C-401).
     @Test func sendStatesRenderTheConversationTheThreadAndTheMenus() async throws {
         // Arrange
@@ -161,7 +160,6 @@ struct SendStatesRenders {
                 ActionsRenders.row(of: sent, in: window.timeline)?.setHovering(true)
             }
             try await scene.settle("the hover bar over the message") { !window.timeline.hoverBar.isHidden }
-            let barEmoji = window.timeline.hoverBar.cells.compactMap { cell -> String? in if case .emoji(let key) = cell { key } else { nil } }
             let stored = try await session.surface.readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot).recent }.value
             let asked = scene.prompts.reactionChoices.count
             await scene.operate("scene.addReaction") {
@@ -206,7 +204,7 @@ struct SendStatesRenders {
             _ = try DesignAudits.write(outputs, surface: "s8-send-states", context: .other, into: folder)
             return SendStatesRun(
                 outputs: outputs, lines: lines, menus: menus, menuUsedUp: menuUsedUp,
-                reactions: OfferedReactions(stored: stored, bar: barEmoji, offered: offered, frequentlyUsed: frequentlyUsed))
+                reactions: OfferedReactions(stored: stored, offered: offered, frequentlyUsed: frequentlyUsed))
         }
 
         // Assert
@@ -219,11 +217,9 @@ struct SendStatesRenders {
         }
         let reactions = run.value.reactions
         #expect(reactions.offered == RecentReactions.list(of: reactions.stored), "\(reactions)")
-        #expect(reactions.frequentlyUsed == reactions.offered, "\(reactions)")
-        #expect(reactions.bar.count == 3 && Array(reactions.offered.prefix(3)) == reactions.bar, "\(reactions)")
-        for output in run.value.outputs where ["menu-own", "menu-others", "menu-own-keyboard"].contains(output.sidecar.render.state) {
-            #expect(MessageActionsSidecar.hoverGlass(in: output.sidecar).count == 1, "\(output.sidecar.render)")
-            #expect(MessageActionsSidecar.hoverGlassFindings(in: output.sidecar).isEmpty, "\(MessageActionsSidecar.hoverGlassFindings(in: output.sidecar))")
+        #expect(reactions.frequentlyUsed.map(ReactionKey.outgoing) == reactions.offered)
+        for output in run.value.outputs where output.sidecar.render.state.hasPrefix("menu-") {
+            try MessageActionsSidecar.expectHoverBar(in: output.sidecar, emoji: [])
         }
         let modals = run.value.outputs.filter { $0.sidecar.render.state == "delete-modal" }
         #expect(modals.count == RenderSet.a.appearances.count)
@@ -437,23 +433,16 @@ struct SendStatesRun {
     let menus: [MenuRun]
     /// The owning menu highlighted a row without opening the inline editor.
     let menuUsedUp: Bool
-    /// The reactions the hover bar and the picker offered.
+    /// The reactions read from storage, offered to the picker and shown there.
     let reactions: OfferedReactions
 }
 
 /// The reactions a scene's hover bar and emoji picker offered (DESIGN.md C50, C51).
-struct OfferedReactions: CustomStringConvertible {
+struct OfferedReactions {
     /// The account's `m.recent_emoji` as the store held it, most recent first.
     let stored: [String]
-    /// The hover bar's emoji, leading to trailing.
-    let bar: [String]
     /// What the app offered the picker from the bar's Add Reaction.
     let offered: [String]
     /// The picker's Frequently Used section.
     let frequentlyUsed: [String]
-
-    /// The four lists, for a failure's message.
-    var description: String {
-        "stored \(stored), bar \(bar), offered \(offered), frequently used \(frequentlyUsed)"
-    }
 }

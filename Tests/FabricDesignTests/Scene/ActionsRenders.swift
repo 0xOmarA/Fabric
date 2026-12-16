@@ -81,7 +81,7 @@ struct ActionsRenders {
     /// open, light and dark: the pills, the replies bar and the hover bar's cells are drawn where the renders show them,
     /// and the thread card's timeline shows the root and its four replies. The hover bar's sidecar shows the first three
     /// of the account's stored `m.recent_emoji` (not Slack's defaults), a separator's room after them, then Add Reaction,
-    /// Reply in Thread, Forward, Reply and More, and its glass in a glass host (GlassAudit reports nothing of it); the
+    /// Reply in Thread, Forward, Reply and More on a solid floating bar. The
     /// thread card's sidecar shows the open root's 3 pt bar at its row's leading edge in `threadRootBar`.
     @Test func actionsRenderReactionsRepliesHoverBarAndThreadCard() async throws {
         // Arrange
@@ -96,6 +96,7 @@ struct ActionsRenders {
             let reacted = try #require(Self.reactedMessage(in: manifest))
             await scene.show(room, at: .around(root), in: session)
             let window = try #require(scene.composition.window)
+            window.recentReactions.oneClick = true
             let stored = try await session.surface.readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot).recent }.value
             var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {
@@ -207,37 +208,19 @@ struct ActionsRenders {
         #expect(run.value.threadRows >= 5)
         let stored = run.value.storedRecentEmoji
         #expect(stored.count >= 3, "row 11 stores \(stored)")
-        let oneClick = Array(RecentReactions.list(of: stored).prefix(3))
-        #expect(oneClick == Array(stored.prefix(3)).map(ReactionKey.outgoing), "\(oneClick)")
+        let oneClick = stored.prefix(3).map(ReactionKey.outgoing)
         for output in run.value.outputs {
             let sidecar = output.sidecar
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             let parts = Set(sidecar.views.filter { $0.visibility == .shown }.compactMap(\.part))
             #expect(parts.contains(.repliesBar) || sidecar.render.state != "reactions-and-replies", "\(sidecar.render)")
             if sidecar.render.state == "hover-bar" {
-                #expect(parts.contains(.hoverBar), "\(sidecar.render)")
-                // One-click reactions are off until Settings turns them on, as Slack ships them.
-                Self.expectHoverBar(in: sidecar, emoji: [])
+                try MessageActionsSidecar.expectHoverBar(in: sidecar, emoji: oneClick)
             }
             if sidecar.render.state == "thread-card" {
                 Self.expectThreadRootBar(in: sidecar)
             }
         }
-    }
-
-    /// The hover bar of `sidecar` (C51): `emoji` first, then Slack's five action cells, the separator's 9 pt after the
-    /// emoji, and one glass shape that names the `floating-controls` host, of which GlassAudit reports nothing.
-    static func expectHoverBar(in sidecar: RenderSidecar, emoji: [String]) {
-        let cells = MessageActionsSidecar.hoverCells(in: sidecar)
-        let bar = MessageActionsSidecar.hoverBar(in: sidecar)
-        let glass = MessageActionsSidecar.hoverGlass(in: sidecar)
-        #expect(MessageActionsSidecar.hoverEmoji(in: sidecar) == emoji, "\(sidecar.render)")
-        #expect(cells.count == emoji.count + 5, "\(sidecar.render)")
-        let separator = emoji.isEmpty ? 0 : TimelineHoverBar.separatorSpace * 2 + 1
-        #expect(bar?.frame.width == Double(TimelineHoverBar.inset * 2 + CGFloat(cells.count) * TimelineHoverBar.cellSide + separator), "\(sidecar.render)")
-        #expect(glass.count == 1, "\(sidecar.render)")
-        #expect(glass.allSatisfy { sidecar.nearestRegion(of: $0)?.region == .floatingControls }, "\(sidecar.render)")
-        #expect(MessageActionsSidecar.hoverGlassFindings(in: sidecar).isEmpty, "\(MessageActionsSidecar.hoverGlassFindings(in: sidecar))")
     }
 
     /// The open thread root of `sidecar` (C40, G19): one 3 pt bar the row's height at its row's leading edge, in
