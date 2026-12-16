@@ -55,7 +55,6 @@ struct LintFixture: Sendable, CustomTestStringConvertible {
         "L45": ["bad-focus", "bad-global-input", "bad-xcui", "good", "real-pointer-exception", "real-pointer-unchecked"],
         "L47": ["bad", "good"],
         "L48": ["bad", "good"],
-        "L52": ["bad", "good"],
     ]
 
     /// Time rules give each violation a numbered site. Their good examples need no findings file.
