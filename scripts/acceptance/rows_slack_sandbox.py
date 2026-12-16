@@ -290,7 +290,7 @@ def perform(req, app, users, rooms):
     return {}
 
 
-@kit.row('SLACK1', 'Persistent seeded visual comparison sandbox')
+@kit.row('SLACK1', 'Persistent seeded visual comparison sandbox', manual=True)
 def slack_sandbox(t):
     folder = state_folder(t.instance.number)
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)

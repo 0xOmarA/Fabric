@@ -39,7 +39,7 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                   after 600 s without input at the Mac. Without it no row does: a step that needs the front reads
                   "NOT RUN: the copy may not come forward on this Mac" and counts as not run. Only the lead passes it,
                   when the owner said the Mac is free: a copy in front takes the person's menu bar and keystrokes
-  --list          list the automated rows and exit
+  --list          list all rows, including manual fixtures that require --only, and exit
   --server S      the homeserver every row's `t.server()` starts: "tuwunel" (the default) or "synapse" (Synapse from
                   .tools/synapse, scripts/install-synapse.sh, on the instance's ports, cloned from the machine's
                   template). A run on Synapse is never recorded: records are reserved for the tuwunel outside driver
@@ -141,6 +141,12 @@ def load_rows() -> None:
 def order(row_id: str) -> tuple:
     match = re.match(r"([A-Z]+)(\d+)", row_id)
     return (match.group(1), int(match.group(2))) if match else (row_id, 0)
+
+
+def selected_rows(only: List[str]) -> List[str]:
+    if only:
+        return [row.upper() for row in only]
+    return sorted((key for key, spec in kit.ROWS.items() if not spec.manual), key=order)
 
 
 def record(results: Dict[str, str]) -> None:
@@ -534,9 +540,11 @@ def main(argv: List[str]) -> int:
     if args.list:
         for row_id in sorted(kit.ROWS, key=order):
             spec = kit.ROWS[row_id]
+            calls = in_app_calls(spec)
             flags = (("[notifications] " if spec.notifications else "") + ("[needs an unlocked screen] " if spec.unlocked else "")
                      + ("[display frames] " if spec.frames == "display" else "") + ("[needs pixels] " if spec.pixels else "")
-                     + (f"[in-app steps: {in_app_calls(spec)}] " if in_app_calls(spec) else "")
+                     + (f"[in-app steps: {calls}] " if calls else "")
+                     + ("[manual, --only] " if spec.manual else "")
                      + ("[debug builds only] " if spec.debug_only else ""))
             print(f"{row_id:5} {flags}{spec.title}")
         return 0
@@ -544,7 +552,7 @@ def main(argv: List[str]) -> int:
         return prepare_identity(args)
     if args.request_notification_permission or args.check_notification_permission:
         return permission_command(args, ask=args.request_notification_permission)
-    selected = [r.upper() for r in args.only] or sorted(kit.ROWS, key=order)
+    selected = selected_rows(args.only)
     unknown = [r for r in selected if r not in kit.ROWS]
     if unknown:
         print(f"not automated yet: {', '.join(unknown)} (scripts/acceptance.sh --list)", file=sys.stderr)

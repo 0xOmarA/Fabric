@@ -41,6 +41,7 @@ import socket as unix_sockets
 import subprocess
 import threading
 import time
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -3768,31 +3769,30 @@ class LeakScan:
 FAULT_INJECTION = "fault injection (FABRIC_CRASH_POINTS), which only a debug build compiles in"
 
 
+@dataclass(eq=False)
 class RowSpec:
-    def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
-                 frames: str = "timer", pixels: bool = False, measures: bool = False, debug_only: str = ""):
-        self.frames = frames
-        self.debug_only = debug_only
-        self.pixels = pixels
-        self.measures = measures or row_id in MEASUREMENT_ROWS
-        self.id = row_id
-        self.title = title
-        self.body = body
-        self.notifications = notifications
-        self.unlocked = unlocked
+    id: str
+    title: str
+    body: Callable[[Row], None]
+    notifications: bool
+    unlocked: bool
+    frames: str = "timer"
+    pixels: bool = False
+    measures: bool = False
+    debug_only: str = ""
+    manual: bool = False
 
 
 ROWS: Dict[str, RowSpec] = {}
-# Rows that measure the app (timings, wake-ups), counted as `row(..., measures=True)` until their own files say so. An
-# in-app request sets the application's AXEnhancedUserInterface, as VoiceOver does, which changes how the app behaves,
-# so such a row never makes one (`App.ax`), never runs on the in-app driver and is never compared (run.py).
-MEASUREMENT_ROWS = ("I1", "I4", "I5")
 
 
 def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
-        frames: str = "timer", pixels: bool = False,
-        measures: bool = False, debug_only: str = "") -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
-    """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
+        frames: str = "timer", pixels: bool = False, measures: bool = False,
+        debug_only: str = "", manual: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+    """Declares a row. Its body raises `Fail` with the evidence when the app does not do it.
+    `manual`: interactive fixtures wait for input and only run when explicitly selected with --only.
+    `measures`: timing and wake-up measurements require the outside driver. An in-app request sets
+    AXEnhancedUserInterface and changes the behaviour being measured.
     `notifications`: it needs real notification permission (the notification test identity, one run at a time).
     `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
     driving any window through Accessibility from outside (a locked session gives an outside process no windows); the
@@ -3813,7 +3813,7 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
             raise SetupError(f"row {row_id} is declared {where}. If one of them is not yours, it is {STALE_HINT}")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures, debug_only)
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures, debug_only, manual)
         return body
 
     return register

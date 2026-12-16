@@ -1,13 +1,11 @@
-"""The table's expected results and a run's surprises (`expected.py`, `expected.txt`): the file names every row the
-runner has, with a result it knows; a run prints only the rows whose result differs, a pass where a failure is expected
-included.
+"""The table's expected results and a run's surprises (`expected.py`, `expected.txt`): a run lists only the differences,
+including a pass where a failure is expected. Registration is checked in test_rowcheck.py.
 
 Run: /usr/bin/python3 -B -m unittest discover -s scripts/acceptance -p test_expected.py
 """
 
 from __future__ import annotations
 
-import re
 import sys
 import tempfile
 import unittest
@@ -19,21 +17,7 @@ sys.path.insert(0, str(HERE))
 import expected  # noqa: E402
 
 
-def declared() -> set:
-    ids = set()
-    for path in HERE.glob("rows_*.py"):
-        ids.update(re.findall(r'@(?:kit\.)?row\("([A-Z][0-9A-Z]*)"', path.read_text()))
-    return ids
-
-
 class FileTests(unittest.TestCase):
-    def test_the_file_names_every_row_the_runner_has_with_a_known_result(self) -> None:
-        named = expected.load()
-        self.assertEqual(sorted(declared() - set(named)), [], "rows the expected results do not name")
-        # A row written on a branch of its own may be named before it lands, saying so ("on branch …").
-        stray = [row for row in set(named) - declared() if named[row][1] != "pending registration"]
-        self.assertEqual(sorted(stray), [], "names in the expected results that are no row and name no branch")
-
     def test_an_unknown_result_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "expected.txt"

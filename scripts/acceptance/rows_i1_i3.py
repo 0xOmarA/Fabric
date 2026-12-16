@@ -449,7 +449,7 @@ class FirstSync:
 
 
 @row("I1", "Nothing is requested before the first frame; launch time on a large account", unlocked=True,
-     frames="display")
+     frames="display", measures=True)
 def i1(t: Row) -> None:
     """Five launches of a signed-in, synced large account behind a counting proxy: no connection and no request may
     reach the proxy before the app's first frame (gating, a count); the launch time is reported against ES-B1."""

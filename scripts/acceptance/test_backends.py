@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import pathlib
+import subprocess
 import unittest
+from unittest import mock
 
 import backends
+import kit
 
 
 def node(path: str, role: str, title: str = "", **fields: object) -> dict:
@@ -90,9 +95,6 @@ class ComparisonChecks(unittest.TestCase):
 
 class MeasurementChecks(unittest.TestCase):
     def test_a_measuring_row_makes_no_in_app_request(self) -> None:
-        import pathlib
-        from unittest import mock
-        import kit
         row = mock.Mock(driver=backends.IN_APP, comparison=None, in_app_steps=[], measures=True, id="I4")
         app = kit.App(row, 4242, socket=pathlib.Path("/private/tmp/fabric-acceptance/7/I4/root/driver/socket"))
         with mock.patch.object(kit, "run") as ran:
@@ -103,9 +105,6 @@ class MeasurementChecks(unittest.TestCase):
         ran.assert_not_called()
 
     def test_a_tree_read_that_outlasts_its_bound_is_a_failed_read(self) -> None:
-        import subprocess
-        from unittest import mock
-        import kit
         row = mock.Mock(driver=backends.OUTSIDE, comparison=None, driver_check=None, in_app_steps=[], measures=False, id="K21")
         app = kit.App(row, 4242)
         late = subprocess.TimeoutExpired(["axdrive", "tree", "4242", "60"], 60)
@@ -116,10 +115,6 @@ class MeasurementChecks(unittest.TestCase):
         self.assertIn("no answer within 60 s", str(failed.exception))
 
     def test_a_wait_reads_again_after_a_read_that_outlasted_its_bound(self) -> None:
-        import json
-        import subprocess
-        from unittest import mock
-        import kit
         row = mock.Mock(driver=backends.OUTSIDE, comparison=None, driver_check=None, in_app_steps=[], measures=False, id="K21")
         app = kit.App(row, 4242)
         cell = node("0/1", "AXCell", "General")
@@ -130,12 +125,6 @@ class MeasurementChecks(unittest.TestCase):
             found = kit.Row.wait(waiter, "a row listed", lambda: [n for n in app.tree() if n["role"] == "AXCell"], 5, interval=0)
         self.assertEqual(found, [cell])
         self.assertEqual(drive.call_count, 2)
-
-    def test_the_three_measurements_are_marked(self) -> None:
-        import kit
-        spec = kit.RowSpec("I5", "Idle wakeups", lambda t: None, notifications=False, unlocked=True)
-        other = kit.RowSpec("B3", "Send text", lambda t: None, notifications=False, unlocked=True)
-        self.assertEqual((spec.measures, other.measures), (True, False))
 
 
 if __name__ == "__main__":

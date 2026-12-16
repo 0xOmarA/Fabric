@@ -328,7 +328,7 @@ def echo_while_held(t: Row, app: Any, proxy: HoldingProxy, hold: Hold, text: str
     return sampler
 
 
-@row("I4", "Send echo", unlocked=True)
+@row("I4", "Send echo", unlocked=True, measures=True)
 def i4(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -616,7 +616,7 @@ def judge_requests(t: Row, who: str, requests: Dict[str, Any], failures: List[st
 
 
 # The display path, as shipped: a test copy's timer frames would replace the frame scheduler whose idle cost this measures.
-@row("I5", "Idle wakeups of app and agent", unlocked=True, frames="display")
+@row("I5", "Idle wakeups of app and agent", unlocked=True, frames="display", measures=True)
 def i5(t: Row) -> None:
     seconds = float(os.environ.get("FABRIC_I5_WINDOW", "180"))
     server = t.server()

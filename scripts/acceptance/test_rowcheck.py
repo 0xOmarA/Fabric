@@ -18,7 +18,10 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import expected  # noqa: E402
+import kit  # noqa: E402
 import rowcheck  # noqa: E402
+import run  # noqa: E402
 
 
 def found(source: str) -> list:
@@ -82,11 +85,6 @@ class StaleFiles(unittest.TestCase):
     deletes a file) and leaves alone one develop never had or has again."""
 
     def stale(self, deleted: str, present: str, names: list) -> list:
-        import subprocess
-        from unittest import mock
-        import kit
-        import run
-
         def git(command, **_: object):
             out = deleted if "log" in command else present
             return subprocess.CompletedProcess(command, 0, out, "")
@@ -102,29 +100,38 @@ class StaleFiles(unittest.TestCase):
                                     ["rows_f.py", "rows_new.py"]), [])
 
     def test_a_duplicate_row_names_both_files_and_the_fix(self) -> None:
-        import kit
         first, second = (lambda t: None), (lambda t: None)
         first.__module__, second.__module__ = "rows_b", "rows_f"
-        saved = dict(kit.ROWS)
-        try:
-            kit.ROWS.clear()
+        with mock.patch.dict(kit.ROWS, clear=True):
             kit.row("Z1", "one")(first)
             with self.assertRaises(kit.SetupError) as raised:
                 kit.row("Z1", "the same")(second)
-        finally:
-            kit.ROWS.clear()
-            kit.ROWS.update(saved)
         self.assertIn("rows_b.py and rows_f.py", str(raised.exception))
         self.assertIn("git checkout --no-overlay develop -- scripts/acceptance", str(raised.exception))
 
 
-class RowsFiles(unittest.TestCase):
-    def test_every_rows_file_keeps_the_rule(self) -> None:
-        files = sorted(HERE.glob("rows_*.py"))
-        self.assertTrue(files)
-        broken = [line for path in files for line in rowcheck.check_file(path)]
-        self.assertEqual(broken, [])
+class RegisteredRows(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        # This checks the rules in every rows file before importing and registering any of them.
+        run.load_rows()
 
+    def test_interactive_sandbox_only_runs_by_request(self) -> None:
+        self.assertEqual(set(kit.ROWS) - set(run.selected_rows([])), {"SLACK1"})
+        self.assertEqual(run.selected_rows(["slack1", "B3"]), ["SLACK1", "B3"])
+
+    def test_the_file_names_every_row_the_runner_has_with_a_known_result(self) -> None:
+        named = expected.load()
+        automated = set(run.selected_rows([]))
+        self.assertEqual(automated - named.keys(), set(), "missing expected results")
+        pending = {row for row, (_, note) in named.items() if note == "pending registration"}
+        self.assertEqual(named.keys() - automated - pending, set(), "results without an automated row")
+
+    def test_the_three_measurements_are_marked(self) -> None:
+        self.assertEqual({key for key, spec in kit.ROWS.items() if spec.measures}, {"I1", "I4", "I5"})
+
+    def test_l1_is_the_row_that_declares_fault_injection(self) -> None:
+        self.assertEqual([key for key, spec in kit.ROWS.items() if spec.debug_only], ["L1"])
 
 
 class ControlNames(unittest.TestCase):
@@ -194,8 +201,6 @@ class DebugOnlyRows(unittest.TestCase):
         self.assertIn("named outside a row", found[0])
 
     def test_a_debug_only_row_is_not_applicable_on_a_release_copy_and_starts_nothing(self) -> None:
-        import kit
-        import run
         spec = kit.RowSpec("L9", "crash", lambda t: None, False, True, debug_only=kit.FAULT_INJECTION)
         plain = kit.RowSpec("L8", "plain", lambda t: None, False, True)
         printed = io.StringIO()
@@ -210,16 +215,10 @@ class DebugOnlyRows(unittest.TestCase):
         self.assertIn("N/A L9: it needs fault injection", printed.getvalue())
 
     def test_the_summary_counts_not_applicable_apart(self) -> None:
-        import run
         line = run.summary({"A8": "pass", "L1": run.NOT_APPLICABLE + "it needs fault injection", "K7": "fail",
                             "A14": "skipped: the Mac was used"})
         self.assertEqual(line, "1 passed, 1 failed: K7, 1 skipped while locked: A14, 1 not applicable to this build: L1")
 
-    def test_l1_is_the_row_that_declares_fault_injection(self) -> None:
-        import kit
-        import run
-        run.load_rows()
-        self.assertEqual(sorted(r for r, spec in kit.ROWS.items() if spec.debug_only), ["L1"])
 
 class StoredTranscriptPaths(unittest.TestCase):
     """The seventh rule: an act on a transcript element by a path read before the act is found, in the forms the rows
