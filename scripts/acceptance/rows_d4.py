@@ -13,9 +13,6 @@ from __future__ import annotations
 
 import base64
 import json
-import os
-import subprocess
-import threading
 import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -26,83 +23,12 @@ import matrix
 import steps
 from kit import Fail, Row, row
 
-PEERS = kit.REPO / "Tests" / "Peers"
-EI = PEERS / "EI"
-PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 
-# MARK: Independent processes (JSON lines over stdin/stdout, stopped with the row)
-
-
-class Lines:
-    """A JSON-lines child process in the tools' Python environment: answers by id, events kept in arrival order. It
-    adds itself to the row's watches, so `Row.clean` stops it. Every request is bounded."""
-
-    def __init__(self, t: Row, argv: List[str], name: str):
-        if not PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({PYTHON}); link .tools first")
-        self.name = name
-        self.log_path = t.folder / f"{name}.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(PYTHON), *argv], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=open(self.log_path, "w"), text=True, env=env, cwd=str(t.folder),
-                                        start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        message["id"] = identifier
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"{self.name} {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"{self.name} {message.get('cmd')} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
-
-
-class Oracle(Lines):
+class Oracle(nio_peers.JsonProcess):
     """vodozemac's primitives (Tests/Peers/EI/vodo_oracle.py)."""
 
     def __init__(self, t: Row):
-        super().__init__(t, [str(EI / "vodo_oracle.py")], "vodo-oracle")
+        super().__init__(t, [str(nio_peers.EI / "vodo_oracle.py")], "vodo-oracle")
 
     def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
         return self.request({"cmd": command, "args": args}, timeout)
