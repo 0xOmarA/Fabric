@@ -6,12 +6,6 @@ package import FabricRuntime
 internal import FabricWork
 
 extension AccessCatalog {
-    /// The production catalog's entries (agent access 5.8), which the agent's composition builds its catalog from and
-    /// the test host extends with the fixtures'.
-    package static var productionEntries: [AccessCatalogEntry] {
-        ProductionCatalogIndex.entries
-    }
-
     /// The catalog summary the agent publishes at start (agent access 4.3): per tool its name, title, every class it
     /// may act in (its own, its plans' and each raising rule's, so the sheet's sentence names a raised class), whether
     /// it takes files and whether it is a command tool, in listing order; with the SHA-256 of the descriptors'

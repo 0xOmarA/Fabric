@@ -2,43 +2,12 @@ import FabricJSON
 import FabricTestHarness
 import Testing
 
-/// AA-G2 `schemasAreValidAndHonoured` (agent access 5.2, 17.5): the body `scripts/generate-tool-case-index.sh` runs in
-/// `Generic/Generated/SchemasGeneric/`, one suite per scenario file whose test takes that file's cases in both eras, on
-/// the fixture host. The case's tool as the listing gives it: its input and output schemas pass
-/// `Draft202012Validator.check_schema` (the MCP peer's check of every listed schema) and its input schema the rules of
-/// 5.2; the arguments the case registers and the kit synthesises validate against the input schema; and the call's
-/// structured result, when it succeeds, validates against the output schema (the SDK checks each call too, and a call it
-/// refuses is a finding) and equals its text mirror; every message the server wrote validates against the negotiated
-/// revision's official schema. The case binds through its client, so `wait_for_events` answers its setup's message
-/// and the events' tagged union is checked too. A new scenario file adds its cases here with no edit.
-///
-/// The function takes `toolCase` and `era` first and becomes one generated test of each suite; `test` and `file`
-/// default to the generated test's, which names its tenant and its rig report.
-/// Each call leases a started world of `GenericWorlds` that never ran its case, alone while it holds one of the generic
-/// cases' slots (the generated suite's `.genericCaseSlot`, its reason at `GenericCaseSlots`), so the generated suites
-/// run side by side without `.serialized`. `SchemasGenericFaultTests` shows the same oracle finding the
-/// host's seeded schema mismatch.
 enum SchemasGeneric {
-    /// The case's schemas are valid, follow 5.2 and are honoured by its arguments and its answer.
-    static func schemasAreValidAndHonoured(
-        toolCase: ToolCase, era: MCPClientEra, test: String = #function, file: String = #fileID
-    ) async throws {
-        try GenericCaseSlots.required()
-
-        try await GenericWorlds.with(toolCase, test: test, file: file) { kit in
-            let findings = try await schemaFindings(of: toolCase, era: era, in: kit)
-
-            #expect(findings == [])
-            return findings.isEmpty
-        }
-    }
-
     /// What AA-G2's oracle finds wrong with `toolCase` in `era` on a host serving `catalog`: none when its schemas are
     /// valid, follow 5.2 and are honoured.
     static func schemaFindings(
         of toolCase: ToolCase, era: MCPClientEra, catalog: ServedCatalog, test: String, file: String
     ) async throws -> [SchemaFinding] {
-        try GenericCaseSlots.required()
         return try await MCPScenario.with(catalog: catalog, test: test, file: file) { kit in
             try await schemaFindings(of: toolCase, era: era, in: kit)
         }

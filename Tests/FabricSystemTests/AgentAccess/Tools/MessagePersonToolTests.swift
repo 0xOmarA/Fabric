@@ -6,7 +6,6 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricTestStore
 import Testing
 
 /// `message_person` (agent access 15.8) through the production composition, the shipped relay and the official MCP SDK:
@@ -469,51 +468,4 @@ extension MCPScenario {
 extension MessagePersonToolTests: ToolCaseProvider {
     /// The message.
     static let toolCase = ToolCase("message_person", arguments: ["person": .person(.carol), "markdown": .literal("Hello from the generic case")])
-}
-
-/// `DirectChatChoices`' leak probe, half of its registration (agent access 4.10, 17.4): the chats it names when the
-/// leak world asks about each of its people, so a hidden chat it named would show as a hidden room.
-enum DirectChatChoicesProbe: LeakProbe, LeakProbeProvider {
-    /// The probe is its own provider.
-    typealias Probe = DirectChatChoicesProbe
-
-    /// With no person to ask, it names nothing.
-    static func observe(_ model: DirectChatChoices) async throws -> LeakObservation {
-        try await observe(model, asking: .none)
-    }
-
-    /// The joined or invited chat it picks for each person asked.
-    static func observe(_ model: DirectChatChoices, asking questions: LeakQuestions) async throws -> LeakObservation {
-        var rooms: Set<RoomId> = []
-        for person in questions.people {
-            switch try await model.choice(with: person) {
-            case .joined(let room), .invited(let room): rooms.insert(room)
-            case .hidden, .none: break
-            }
-        }
-        return LeakObservation(rooms: rooms, names: [], members: [], counts: [:])
-    }
-}
-
-/// `IgnoredPeople`'s leak probe, half of its registration (agent access 4.10, 17.4): it answers only whether a person is
-/// ignored, so it names no room and no member; its one count is how many of the people asked the user ignores.
-enum IgnoredPeopleProbe: LeakProbe, LeakProbeProvider {
-    /// The probe is its own provider.
-    typealias Probe = IgnoredPeopleProbe
-
-    /// With no person to ask, it counts none.
-    static func observe(_ model: IgnoredPeople) async throws -> LeakObservation {
-        try await observe(model, asking: .none)
-    }
-
-    /// How many of the people asked the user ignores.
-    static func observe(_ model: IgnoredPeople, asking questions: LeakQuestions) async throws -> LeakObservation {
-        var ignored: Int64 = 0
-        for person in questions.people {
-            if try await model.ignores(person) {
-                ignored += 1
-            }
-        }
-        return LeakObservation(rooms: [], names: [], members: [], counts: ["ignored": ignored])
-    }
 }

@@ -4,14 +4,45 @@ import FabricTestHarness
 import Foundation
 import Testing
 
-/// The generic tests' cases (agent access 17.5): every `ToolCase` the scenario files register, read through the
-/// generated `ToolCaseIndex`, so a new scenario file adds its cases to every generic test with no test edit. The
-/// generated suites of `Generic/Generated/` take them one provider at a time (`<Provider>.toolCases`), which together
-/// are these (`GenericKitTests.generatedSuitesCoverEveryCaseOfEveryBody`).
 enum GenericCases {
-    /// Every registered case, in the index's order and each provider's own.
+    static let providers: [any ToolCaseProvider.Type] = [
+        CancelOperationToolTests.self,
+        FixtureCommandToolTests.self,
+        FixtureConfirmToolTests.self,
+        FixtureDevicePreferenceToolTests.self,
+        FixtureFailToolTests.self,
+        FixtureGatedToolTests.self,
+        FixtureLongToolTests.self,
+        FixtureMisclassedToolTests.self,
+        FixtureModerateToolTests.self,
+        FixtureNumbersToolTests.self,
+        FixturePostStepToolTests.self,
+        FixtureRaiseToolTests.self,
+        FixtureRoomGatedToolTests.self,
+        FixtureStepToolTests.self,
+        FixtureTallyToolTests.self,
+        FixtureUploadToolTests.self,
+        FixtureWhoamiToolTests.self,
+        GetConversationToolTests.self,
+        GetMessageToolTests.self,
+        GetMyProfileToolTests.self,
+        GetOperationToolTests.self,
+        JoinConversationToolTests.self,
+        ListAccountsToolTests.self,
+        ListConversationsToolTests.self,
+        MessagePersonToolTests.self,
+        ReadMessagesToolTests.self,
+        RenameConversationToolTests.self,
+        RespondToInviteToolTests.self,
+        SearchPeopleToolTests.self,
+        SearchPublicRoomsToolTests.self,
+        SendMessageToolTests.self,
+        SetDisplayNameToolTests.self,
+        WaitForEventsToolTests.self,
+    ]
+
     static var all: [ToolCase] {
-        ToolCaseIndex.providers.flatMap { $0.toolCases }
+        providers.flatMap { $0.toolCases }
     }
 }
 

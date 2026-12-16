@@ -8,7 +8,7 @@ import Testing
 /// AA-G17's legs beside its generic body (agent access 4.9, 17.5): the hostile identifiers of 4.9 under every server face
 /// (docs/TESTING.md rule 7), and the seeded fault that shows `UntrustedTextOracle` catches untrusted text in an error.
 /// Each test builds its own `ProcessRig`, scratch scope and `ServerFarm` tenant, and holds one of the generic cases'
-/// slots while it runs, as the generated suites' cases do.
+/// slots while it runs.
 @Suite(.scratchDirectory, .genericCaseSlot)
 struct UntrustedTextGenericTests {
     /// Hostile identifiers reach the app's sync through its listener, after the face's profiles (the poll parked before
@@ -24,7 +24,6 @@ struct UntrustedTextGenericTests {
     /// world's markers only inside `UntrustedText` fields or labelled identifier fields, under every face.
     @Test(.tags(.serverQuirks), arguments: ServerFace.allCases, [MCPClientEra.modern, .legacy])
     func hostileIdentifiersStayInLabelledFields(face: ServerFace, era: MCPClientEra) async throws {
-        try GenericCaseSlots.required()
         try await MCPScenario.with(catalog: .withFixtures, world: [.untrustedMarkers]) { kit in
             let hostile = HostileIdentifiers.fresh()
             let plain = kit.world.plainRoom
@@ -56,11 +55,10 @@ struct UntrustedTextGenericTests {
     /// The seeded fault `untrusted-text-in-error` (`HostSeededFault.untrustedTextInError`, on the agent host only, the one
     /// that serves the tools): `fixture_whoami` answers the display name it read from the server in its error's text and
     /// gate fact. Called with no setup it reads alice's own display name, a marker of the world; as the registered case
-    /// (`FixtureWhoamiToolTests.toolCase`, the one the generated suite runs) it reads the name its setup gave her, which
+    /// (`FixtureWhoamiToolTests.toolCase`, the same case as the catalog test) it reads the name its setup gave her, which
     /// carries the setup marker. AA-G17's oracle finds each in the error's text and in its `fact`, and nowhere else; the
     /// generic case of `fixture_whoami` on the unfaulted host is green.
     @Test func untrustedTextInAnErrorIsFound() async throws {
-        try GenericCaseSlots.required()
         try await MCPScenario.with(catalog: .withFixturesSeeding(.untrustedTextInError), world: [.untrustedMarkers]) { kit in
             let client = try await kit.client(.readAndSend, era: .modern, asks: .nothing)
             let unset = ToolCase("fixture_whoami", arguments: ["from_server": .literal(true)])

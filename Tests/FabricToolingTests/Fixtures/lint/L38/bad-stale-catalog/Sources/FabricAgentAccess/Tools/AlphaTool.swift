@@ -1,2 +1,0 @@
-enum AlphaTool: QueryTool {
-}

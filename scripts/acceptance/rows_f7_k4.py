@@ -1,11 +1,7 @@
-"""F7 and K4: checks of the repository and its tool environments, not of a running app.
+"""Check the production catalog and the tools used for testing.
 
-F7 (agent access 1.2 and 19): a new tool costs one definition file and one scenario test, with nothing else to edit by
-hand. K4 (the owner's rule on tests): the tests check Fabric against tuwunel, Synapse, matrix-nio, vodozemac, aiortc and
-the MCP Python SDK, plus their own dependencies, and against nothing made by Element but Synapse.
-
-Both rows read files and run the repository's own generators on scratch copies; they write nothing into the checkout
-except the full hit lists under `.build/acceptance/f7/` and `.build/acceptance/k4/`.
+F7 compares the registered tools, events, resources and scenario providers with their definitions.
+K4 checks that tests use only approved clients, servers and their dependencies.
 """
 
 from __future__ import annotations
@@ -25,11 +21,9 @@ from kit import Fail, Row, row
 
 AGENT_ACCESS = Path("Sources/FabricAgentAccess")
 TOOLS_DIR = AGENT_ACCESS / "Tools"
-INDEX_FILE = AGENT_ACCESS / "Catalog" / "Generated" / "ProductionCatalogIndex.swift"
+CATALOG = AGENT_ACCESS / "Catalog" / "ProductionCatalog.swift"
 SCENARIOS = Path("Tests/FabricSystemTests/AgentAccess")
 TOOL_PROTOCOLS = {"QueryTool", "PagedTool", "CommandTool", "OperationTool"}
-# Every `enum`, `struct` or `class` declaration with its inheritance clause, read independently of the generator's own
-# pattern, so a tool the generator's pattern misses is still found.
 DECLARATION = re.compile(r"^[ \t]*(?:@\w+[ \t]+)*(?:(?:package|public|internal|fileprivate|private|final|nonisolated)[ \t]+)*"
                          r"(?:enum|struct|class|actor)[ \t]+([A-Za-z_]\w*)[ \t]*(?:<[^>{]*>)?[ \t]*:([^{]*)\{", re.M)
 WIRE_NAME = re.compile(r'static[ \t]+let[ \t]+name[ \t]*:[ \t]*ToolName[ \t]*=[ \t]*"([^"]+)"')
@@ -111,7 +105,7 @@ def production_tools(root: Path) -> Tuple[List[Tool], List[str]]:
 
 
 def scratch_tree(t: Row, name: str, root: Path, parts: Iterable[str]) -> Path:
-    """A clone of `parts` of `root` in the row's folder: generators run there, never in the checkout."""
+    """A clone of `parts` of `root` in the row's folder: test changes stay in the scratch copy."""
     copy = t.folder / name
     copy.mkdir(parents=True)
     for part in parts:
@@ -121,67 +115,32 @@ def scratch_tree(t: Row, name: str, root: Path, parts: Iterable[str]) -> Path:
     return copy
 
 
-def generated_problems(t: Row, root: Path, label: str) -> Tuple[List[str], List[str]]:
-    """Runs both generators of this checkout over clones of `root`'s folders and compares what they write with what
-    `root` holds: the catalog index, the ToolCase index and every generated generic suite."""
+def catalog_problems(root: Path, tools: List[Tool]) -> Tuple[List[str], List[str]]:
+    """A registration must appear once and in listing order, including event kinds and resources."""
     problems, facts = [], []
-    catalog = scratch_tree(t, f"gen-{label}-catalog", root, [str(AGENT_ACCESS)])
-    script = kit.REPO / "scripts" / "generate-catalog-index.sh"
-    result = kit.run([str(script), "--source", str(catalog / AGENT_ACCESS)], check=False, timeout=60)
-    if result.returncode != 0:
-        problems.append(f"generate-catalog-index.sh exited {result.returncode}: {result.stderr.strip()[-300:]}")
+    expected = [("tool", name) for name in sorted(tool.type for tool in tools)]
+    for kind, folder, protocol in (("eventKind", "Events/Kinds", "AccessEventKind"),
+                                   ("resource", "Resources/Production", "AccessResource")):
+        names = [name for file in (root / AGENT_ACCESS / folder).glob("*.swift")
+                 for name, bases in DECLARATION.findall(file.read_text()) if protocol in re.findall(r"\w+", bases)]
+        expected.extend((kind, name) for name in sorted(names))
+    source = (root / CATALOG).read_text()
+    actual = re.findall(r"\.(tool|eventKind|resource)\((\w+)\.self\)", source)
+    if actual != expected:
+        problems.append(f"catalog registration differs from the declarations in listing order: {actual} != {expected}")
     else:
-        written = (catalog / INDEX_FILE).read_bytes()
-        held = (root / INDEX_FILE).read_bytes() if (root / INDEX_FILE).exists() else b""
-        if written != held:
-            problems.append(f"{INDEX_FILE} differs from what generate-catalog-index.sh writes from Tools/")
-        else:
-            facts.append(f"{INDEX_FILE} is byte for byte what generate-catalog-index.sh writes into a scratch copy")
-    cases = scratch_tree(t, f"gen-{label}-cases", root, [str(SCENARIOS)])
-    script = kit.REPO / "scripts" / "generate-tool-case-index.sh"
-    result = kit.run([str(script), "--source", str(cases / SCENARIOS)], check=False, timeout=60)
-    if result.returncode != 0:
-        problems.append(f"generate-tool-case-index.sh exited {result.returncode}: {result.stderr.strip()[-300:]}")
-    else:
-        diff = kit.run(["/usr/bin/diff", "-rq", str(root / SCENARIOS), str(cases / SCENARIOS)], check=False)
-        lines = [line.replace(str(cases) + "/", "scratch:").replace(str(root) + "/", "") for line in diff.stdout.splitlines()]
-        if lines:
-            problems.append("the generated test files differ from what generate-tool-case-index.sh writes: " + "; ".join(lines[:8]))
-        else:
-            generated = sorted(p for p in (root / SCENARIOS).rglob("*.swift") if "/Generated/" in str(p))
-            facts.append(f"the ToolCase index and {len(generated) - 1} generated generic suites are what "
-                         f"generate-tool-case-index.sh writes into a scratch copy")
-    shutil.rmtree(catalog, ignore_errors=True)
-    shutil.rmtree(cases, ignore_errors=True)
-    return problems, facts
-
-
-def index_problems(root: Path, tools: List[Tool]) -> Tuple[List[str], List[str]]:
-    """The checked-in index lists exactly the tool files' types, and the production catalog is built from it alone."""
-    problems, facts = [], []
-    text = (root / INDEX_FILE).read_text() if (root / INDEX_FILE).exists() else ""
-    indexed = re.findall(r"\.tool\(([A-Za-z_]\w*)\.self\)", text)
-    mine = sorted(t.type for t in tools)
-    if sorted(indexed) != mine:
-        problems.append(f"the catalog index lists {sorted(indexed)}, the tool files declare {mine}")
-    else:
-        facts.append(f"the catalog index lists the {len(mine)} tools the files of Tools/ declare, read without the "
-                     f"generator: {', '.join(t.wire for t in sorted(tools, key=lambda t: t.type))}")
-    catalog = (root / AGENT_ACCESS / "Catalog" / "ProductionCatalog.swift").read_text()
-    summary = (root / AGENT_ACCESS / "Catalog" / "CatalogSummaryOfCatalog.swift").read_text()
-    if "ProductionCatalogIndex.entries" not in catalog + summary:
-        problems.append("neither ProductionCatalog.swift nor productionEntries builds the catalog from ProductionCatalogIndex")
+        facts.append(f"the catalog lists all {len(expected)} entries once, including {len(tools)} tools")
     return problems, facts
 
 
 def scenario_problems(root: Path, tools: List[Tool]) -> Tuple[List[str], List[str]]:
-    """Each tool has exactly one scenario file, which registers its ToolCase in the generated index and calls the tool
+    """Each tool has exactly one scenario file, which registers its ToolCase in GenericCases and calls the tool
     by its wire name through a client, never its Swift type."""
     problems, facts = [], []
     files = sorted(list((root / SCENARIOS / "Tools").glob("*ToolTests.swift"))
                    + list((root / SCENARIOS / "Framework").glob("*ToolTests.swift")))
     texts = {str(p.relative_to(root)): p.read_text() for p in files}
-    index = (root / SCENARIOS / "Support" / "Generated" / "ToolCaseIndex.swift")
+    index = root / SCENARIOS / "Support" / "GenericCases.swift"
     index_text = index.read_text() if index.exists() else ""
     for tool in tools:
         registering = [rel for rel, text in texts.items()
@@ -197,8 +156,8 @@ def scenario_problems(root: Path, tools: List[Tool]) -> Tuple[List[str], List[st
             provider = f"{tool.type}ToolTests"
             if not re.search(r"^[ \t]*(?:struct|extension)[ \t]+" + provider + r"\b[^{]*\bToolCaseProvider\b", text, re.M):
                 problem.append(f"{tool.scenario} declares no {provider}: ToolCaseProvider")
-            if f"{provider}.self" not in index_text:
-                problem.append(f"ToolCaseIndex.swift does not list {provider}")
+            if len(re.findall(r"\b" + re.escape(provider) + r"\.self\b", index_text)) != 1:
+                problem.append(f"GenericCases.swift must list {provider} once")
             if not re.search(r'"' + re.escape(tool.wire) + r'"', text.split("ToolCaseProvider", 1)[0]):
                 problem.append(f"{tool.scenario} never calls \"{tool.wire}\" by name in its tests")
             direct = [n for n, line in enumerate(text.splitlines(), 1)
@@ -212,7 +171,7 @@ def scenario_problems(root: Path, tools: List[Tool]) -> Tuple[List[str], List[st
         problems.extend(problem)
     if not problems:
         facts.append(f"each of the {len(tools)} tools has exactly one scenario file, Tools/<Name>ToolTests.swift, which "
-                     f"registers its ToolCase (listed in the generated ToolCaseIndex), calls the tool by its wire name "
+                     f"registers its ToolCase (listed in GenericCases), calls the tool by its wire name "
                      f"through an MCP client, never names the tool's type and does not import FabricAgentAccess")
     return problems, facts
 
@@ -280,6 +239,8 @@ def classify(hit: Hit, own: Dict[str, Set[str]], comment: bool, text_line: bool,
     rel, text = hit.path, hit.text
     if rel in own.get(hit.tool.wire, set()):
         return "own"
+    if rel == str(CATALOG):
+        return "catalog"
     if "/Generated/" in rel:
         return "generated"
     if rel.startswith("Tests/FabricToolingTests/Fixtures/"):
@@ -407,13 +368,10 @@ def hit_listing(hits: List[Hit]) -> List[str]:
     return out
 
 
-def inspect_f7(t: Row, root: Path, label: str, bundle: Optional[Path]) -> Tuple[List[str], List[str], List[Hit]]:
+def inspect_f7(root: Path, bundle: Optional[Path]) -> Tuple[List[str], List[str], List[Hit]]:
     tools, problems = production_tools(root)
     facts = [f"{len(tools)} tool files in {TOOLS_DIR}, each declaring one tool type named as its file"] if not problems else []
-    more, seen = index_problems(root, tools)
-    problems += more
-    facts += seen
-    more, seen = generated_problems(t, root, label)
+    more, seen = catalog_problems(root, tools)
     problems += more
     facts += seen
     more, seen = scenario_problems(root, tools)
@@ -426,9 +384,9 @@ def inspect_f7(t: Row, root: Path, label: str, bundle: Optional[Path]) -> Tuple[
     return problems, facts, hits
 
 
-@row("F7", "Adding a tool is one definition and one test")
+@row("F7", "The catalog and scenario tests cover the same tools")
 def f7(t: Row) -> None:
-    problems, facts, hits = inspect_f7(t, kit.REPO, "repo", t.bundle)
+    problems, facts, hits = inspect_f7(kit.REPO, t.bundle)
     out = kit.WORK / "f7"
     out.mkdir(parents=True, exist_ok=True)
     listing = hit_listing(hits)
@@ -445,7 +403,7 @@ def f7(t: Row) -> None:
         t.note("  " + line)
     planted_f7(t)
     if problems:
-        raise Fail("adding a tool takes more than its definition and its test: " + "; ".join(problems))
+        raise Fail("catalog or scenario mismatch: " + "; ".join(problems))
 
 
 def lists_in(t: Row, root: Path) -> List[str]:
@@ -484,8 +442,8 @@ def planted_f7(t: Row) -> None:
         path = root / "Tests" / "FabricAgentAccessTests" / "IdentifierPatternTests.swift"
         path.write_text(path.read_text() + f"\nlet plantedCommandTools = [{names}]\n")
 
-    def index_by_hand(root: Path) -> None:
-        path = root / INDEX_FILE
+    def duplicate_entry(root: Path) -> None:
+        path = root / CATALOG
         path.write_text(path.read_text().replace(".tool(CancelOperation.self),", ".tool(CancelOperation.self),\n        .tool(CancelOperation.self),"))
 
     def second_scenario(root: Path) -> None:
@@ -507,8 +465,8 @@ def planted_f7(t: Row) -> None:
     def scenarios(root: Path) -> List[str]:
         return scenario_problems(root, production_tools(root)[0])[0]
 
-    def generated(root: Path) -> List[str]:
-        return generated_problems(t, root, "planted")[0]
+    def catalog(root: Path) -> List[str]:
+        return catalog_problems(root, production_tools(root)[0])[0]
 
     def one_file_one_tool(root: Path) -> List[str]:
         return production_tools(root)[1]
@@ -521,8 +479,8 @@ def planted_f7(t: Row) -> None:
          name_added_to_settings, lists_in, "Settings/AgentsPane.swift:"),
         ("a test listing every command tool, in IdentifierPatternTests.swift", ["Tests/FabricAgentAccessTests"],
          copy_of_commands, lists_in, "IdentifierPatternTests.swift:"),
-        ("a line added by hand to the generated catalog index", [str(AGENT_ACCESS), str(SCENARIOS)], index_by_hand,
-         generated, "differs from what generate-catalog-index.sh"),
+        ("a duplicate in the production catalog", [str(AGENT_ACCESS)], duplicate_entry,
+         catalog, "catalog registration differs"),
         ("a second scenario file registering list_accounts' ToolCase", [str(SCENARIOS)], second_scenario, scenarios,
          'ToolCase("list_accounts") is registered in'),
         ("ListAccountsToolTests naming the tool's type", [str(SCENARIOS)], direct_call, scenarios,

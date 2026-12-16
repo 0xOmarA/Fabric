@@ -2,13 +2,8 @@ import FabricTestHarness
 import FabricTestScratchTesting
 import Testing
 
-/// 17.5's seeded fault for AA-G4: each generic body, run unchanged on
-/// a case its fault reaches with every host of the scenario running that fault (`HostSeededFault`), fails through its
-/// own oracle, so the generic test is shown to catch the mistake it claims to. Only the body's expectations count as
-/// the known failure: a thrown error or a crash of the scenario still fails the test, and a body that passes under its
-/// fault fails it too ("known issue was not recorded"). Without the fault the same body and case pass in the generated
-/// suites. The tests each build their own `ProcessRig`, scratch scope and `ServerFarm` tenant, as the generated suites
-/// do, and hold a generic case slot while they run (`.genericCaseSlot`, its reason at `GenericCaseSlots`).
+/// Exercise the same check against a deliberately incorrect response. Only the expected
+/// assertion may fail. A setup error, a crash or a passing check is a test failure.
 @Suite(.scratchDirectory, .genericCaseSlot)
 struct SeededFaultGenericTests {
     /// AA-G4 `annotationsTellTheTruth` fails when `fixture_step`, which asks in Fabric and adds a message on each call,
@@ -17,7 +12,7 @@ struct SeededFaultGenericTests {
         let fault = HostSeededFault.wrongAnnotation
 
         try await Self.failsThroughItsOracle(under: fault) {
-            try await AnnotationsGeneric.annotationsTellTheTruth(toolCase: FixtureStepToolTests.toolCase, era: .modern)
+            try await CatalogScenarioTests.annotationsTellTheTruth(toolCase: FixtureStepToolTests.toolCase, era: .modern)
         }
     }
 

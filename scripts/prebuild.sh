@@ -4,9 +4,8 @@
 #
 # Usage: scripts/prebuild.sh [--scratch-path DIR] [--with-bundle]
 #
-# It refuses a working tree that differs from HEAD, since the record names HEAD's tree. It runs the generators
-# scripts/test.sh runs before its build, and refuses when they change a file (the checked-in indexes are stale; the
-# lint's L38 names them). It removes any earlier record before it starts, so a build or an assembly that fails or is
+# It refuses a working tree that differs from HEAD, since the record names HEAD's tree.
+# It removes any earlier record before it starts, so a build or an assembly that fails or is
 # stopped leaves no record, and writes it only when the requested work succeeded and the tree is the one it started
 # from.
 set -uo pipefail
@@ -44,13 +43,6 @@ FOLDER="$(prebuilt_folder "$SCRATCH_PATH")"
 rm -rf "$FOLDER" || fail "cannot remove the earlier record $FOLDER"
 
 tree="$(prebuilt_tree)" || fail "nothing built: $tree"
-
-# The generators scripts/test.sh runs before every build; a change they make means the checked-in indexes are stale.
-for generator in generate-catalog-index.sh generate-tool-case-index.sh; do
-    [[ -f "$SCRIPT_DIR/$generator" ]] || continue
-    /bin/bash "$SCRIPT_DIR/$generator" || fail "scripts/$generator failed"
-done
-after="$(prebuilt_tree)" || fail "nothing built: the generators changed the tree: $after"
 
 fabric_debug_swift_flags "$SWIFTPM_CACHE" "$SCRATCH_PATH"
 (cd "$REPO_ROOT" && swift build --build-tests "${FABRIC_DEBUG_SWIFT_FLAGS[@]}") || fail "swift build --build-tests failed"

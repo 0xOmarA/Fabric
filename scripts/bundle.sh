@@ -446,9 +446,6 @@ SWIFT_FLAGS=(-c "$CONFIGURATION" --cache-path "$SWIFTPM_CACHE")
 PRODUCT=Fabric
 [[ "$SUITE" == platform ]] && PRODUCT=FabricPlatformProbe
 if [[ $SKIP_BUILD -eq 0 ]]; then
-    # The production catalog's index follows the tool files before the app is built (agent access 5.8), so the bundle
-    # serves exactly the tools whose files it holds; lint L38 compares the checked-in index.
-    /bin/bash "$SCRIPT_DIR/generate-catalog-index.sh" || fail "scripts/generate-catalog-index.sh failed"
     (cd "$REPO_ROOT" && env "${BUILD_ENV[@]}" swift build "${SWIFT_FLAGS[@]}" --product "$PRODUCT" >&2) || fail "swift build --product $PRODUCT failed"
     (cd "$REPO_ROOT" && env "${BUILD_ENV[@]}" swift build "${SWIFT_FLAGS[@]}" --product FabricMCPBridge >&2) || fail "swift build --product FabricMCPBridge failed"
 fi

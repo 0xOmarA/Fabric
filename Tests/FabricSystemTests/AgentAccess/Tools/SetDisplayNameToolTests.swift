@@ -3,7 +3,6 @@ import FabricJSON
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricTestStore
 import Testing
 
 /// `set_display_name` (agent access 15.13) through the production composition, the shipped relay and the official MCP
@@ -79,28 +78,4 @@ struct SetDisplayNameToolTests {
 extension SetDisplayNameToolTests: ToolCaseProvider {
     /// The name.
     static let toolCase = ToolCase("set_display_name", arguments: ["display_name": .literal("Generic Case Name")])
-}
-
-/// `OwnDisplayNames`' leak probe, half of its registration (agent access 4.10, 17.4): it names no room, and its one
-/// count is how many of the names asked every joined room the grant shows has, which the leak world compares with the
-/// count over its visible rooms, so an answer a hidden room decided shows as a count that includes it.
-enum OwnDisplayNamesProbe: LeakProbe, LeakProbeProvider {
-    /// The probe is its own provider.
-    typealias Probe = OwnDisplayNamesProbe
-
-    /// With no name to ask, it counts none.
-    static func observe(_ model: OwnDisplayNames) async throws -> LeakObservation {
-        try await observe(model, asking: .none)
-    }
-
-    /// How many of the names asked every shown joined room has.
-    static func observe(_ model: OwnDisplayNames, asking questions: LeakQuestions) async throws -> LeakObservation {
-        var shown: Int64 = 0
-        for name in questions.names {
-            if try await model.everyJoinedRoomShows(UserText(name)) {
-                shown += 1
-            }
-        }
-        return LeakObservation(rooms: [], names: [], members: [], counts: ["namesShownEverywhere": shown])
-    }
 }

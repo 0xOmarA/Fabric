@@ -25,11 +25,6 @@ import Testing
 /// tools of the other classes are not listed; under a server that manages the profile (`m.profile_fields` disabled, the
 /// `.serverRewrite` falsifier of `AccountActionWitness`), the tools gated on setting the profile are not listed. Room
 /// gates count as holding when listing (5.6), so only an account gate can withhold a tool here.
-///
-/// One suite over era and scope, not generated per scenario file: the listing is one answer over the whole catalog. Each
-/// case builds its own `ProcessRig`, scratch scope (`.scratchDirectory`) and `ServerFarm` tenant (`MCPScenario.with`),
-/// so the cases run side by side, without `.serialized`; each holds one of the generic cases' slots while it runs
-/// (`.genericCaseSlot`, its reason at `GenericCaseSlots`).
 @Suite(.scratchDirectory, .genericCaseSlot)
 struct ListingGenericTests {
     /// The listing of each era and scope equals the catalog's tools of that scope, in catalog order, with each tool's
@@ -37,7 +32,6 @@ struct ListingGenericTests {
     @Test(arguments: [MCPClientEra.modern, .legacy], [GrantScope.read, .readAndSend])
     func listingMatchesTheCatalog(era: MCPClientEra, scope: GrantScope) async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            try GenericCaseSlots.required()
             let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
             let admitted = catalog.descriptors.filter { $0.baseScope <= scope.accessScope }
             let client = try await kit.client(scope, era: era, asks: .nothing)
@@ -67,7 +61,6 @@ struct ListingGenericTests {
     @Test(arguments: [MCPClientEra.modern, .legacy], ListingCondition.allCases)
     func listingFollowsTheGrantsConsentAndTheAccountsGates(era: MCPClientEra, condition: ListingCondition) async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
-            try GenericCaseSlots.required()
             let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
             let scoped = catalog.descriptors.filter { $0.baseScope <= .readAndSend }
             let client = try await kit.client(.readAndSend, era: era, consented: condition.consented, asks: .nothing)

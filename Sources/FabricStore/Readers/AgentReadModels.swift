@@ -1,10 +1,7 @@
 package import FabricCore
 
-/// An account-wide read model agent access may vend (agent access 6.0, 4.10; CR-W12-53 (6)): room lists, searches,
-/// counts and the account's own facts. An explicit list: the package that adds the first tool needing a model declares
-/// the conformance beside the model, applying the scope's room filter inside its query, and that tool's scenario file
-/// declares its leak probe; the two are the model's registration. A model is built from the account's readers and the
-/// grant's room filter, never a writer, so it can only read.
+/// An account-wide read model receives read-only access. Apply the grant's room filter
+/// inside the query so hidden rooms cannot affect the result, including counts.
 package protocol AgentReadable: Sendable {
     /// The model over `scope`'s readers, showing only the rooms `scope.rooms` lets the grant see.
     init(scope: AccountReadScope)

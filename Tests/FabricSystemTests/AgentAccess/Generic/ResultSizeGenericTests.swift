@@ -11,7 +11,7 @@ import Testing
 
 /// AA-G15's leg over `LargeAccount` (agent access 7.1, 17.5): the seeded account of 3,000 rooms, 200 of them encrypted
 /// with 300 members, on a tuwunel of the rig's own (`OwnedServerProcessRig`, since the farm shares no prebuilt
-/// account). The test holds one of the generic cases' slots while it runs, as the generated suites' cases do.
+/// account). The test holds one of the generic cases' slots while it runs.
 @Suite(.scratchDirectory, .genericCaseSlot)
 struct ResultSizeGenericTests {
     /// The agent host serves the fixture catalog and owns the large account; a client approved through an app host
@@ -22,7 +22,6 @@ struct ResultSizeGenericTests {
     /// one page.
     @Test(arguments: [MCPClientEra.modern, .legacy])
     func largeAccountResultsStayUnderTheBudget(era: MCPClientEra) async throws {
-        try GenericCaseSlots.required()
         let large = try await LargeAccount.prepare(suite: "system")
         try await OwnedServerProcessRig.with(variant: large.variant) { rig in
             let client = try await LargeAccountAccess.approvedClient(on: rig, account: large.manifest.main, era: era)

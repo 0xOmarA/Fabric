@@ -8,8 +8,7 @@
 #   scripts/typecheck-tests.sh --scratch-path .build/b --changed
 #   scripts/typecheck-tests.sh --scratch-path .build/b --only FabricStoreTests,FabricSyncTests
 #
-# First it brings the build folder's libraries up to date the way scripts/test.sh does (the two agent-access index
-# generators, then `swift build`, which builds every library and program of the package and none of the tests), and
+# First it brings the build folder's libraries up to date the way scripts/test.sh does (`swift build`, which builds every library and program of the package and none of the tests), and
 # builds one small test target that reaches every C module of the package (chosen from the package description), so
 # the folder's newest build description holds a test target's compile task planned from the current Package.swift.
 # It also builds each test target that imports a program target (FabricBenchTests, FabricTestDriverTests): a program's
@@ -44,7 +43,7 @@
 # the same round (a full compile checks everything this pass would) and names each with that reason. See
 # scripts/lib/typecheck-tests.py.
 #
-# --no-build runs no SwiftPM build and no generator: the folder's modules and newest build description are used as
+# --no-build runs no SwiftPM build: the folder's modules and newest build description are used as
 # they are. --sources TARGET=FOLDER checks every Swift file under FOLDER as the sources of TARGET (with --no-build and
 # no other target unless --only names more); FabricToolingTests' TypecheckToolTests plants breaks that way in a copy
 # of a test target, since the outer `swift test` holds the build folder's lock and a child may run no SwiftPM there.
@@ -101,11 +100,6 @@ trap 'rm -rf "$RUN_TMP"' EXIT
 
 DESCRIBE=()
 if [[ ${#SOURCES[@]} -eq 0 || -n "$ONLY" ]]; then
-    if [[ $BUILD -eq 1 ]]; then
-        for generator in generate-catalog-index.sh generate-tool-case-index.sh; do
-            /bin/bash "$SCRIPT_DIR/$generator" || fail "scripts/$generator failed"
-        done
-    fi
     swift package --scratch-path "$SCRATCH_PATH" describe --type json >"$RUN_TMP/package.json" 2>"$RUN_TMP/describe.log" \
         || { cat "$RUN_TMP/describe.log" >&2; fail "swift package describe failed"; }
     DESCRIBE=(--describe "$RUN_TMP/package.json")
@@ -153,7 +147,7 @@ PY
     for target in "${probes[@]:1}" "${probes[0]}"; do
         swift build "${SWIFT_FLAGS[@]}" --target "$target" || fail "swift build --target $target failed"
     done
-    echo "typecheck-tests: generators and libraries up to date in $SECONDS s"
+    echo "typecheck-tests: libraries up to date in $SECONDS s"
 fi
 
 ARGS=(--scratch-path "$SCRATCH_PATH" --slots "$SLOTS" --working-directory "$REPO_ROOT")

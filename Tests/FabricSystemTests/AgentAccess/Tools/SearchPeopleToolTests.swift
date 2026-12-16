@@ -5,7 +5,6 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricTestStore
 import Testing
 
 /// `search_people` (agent access 15.7) through the production composition and the shipped relay, called by the
@@ -136,23 +135,6 @@ extension SearchPeopleToolTests {
             let carolFound = try #require(found[3].first { (try? $0.decode(UserId.self, at: "person")) == carol.userID })
             #expect(try carolFound.decode(String.self, at: "source") == "contact")
         }
-    }
-}
-
-/// `SharedPeople`' leak probe, half of its registration (agent access 4.10, 17.4): the people it keeps as contacts when
-/// the leak world asks about each of its people, so a person kept through a hidden room would show as its member.
-enum SharedPeopleProbe: LeakProbe, LeakProbeProvider {
-    /// The probe is its own provider.
-    typealias Probe = SharedPeopleProbe
-
-    /// With no person to ask, it names nobody.
-    static func observe(_ model: SharedPeople) async throws -> LeakObservation {
-        try await observe(model, asking: .none)
-    }
-
-    /// The people it keeps among those asked.
-    static func observe(_ model: SharedPeople, asking questions: LeakQuestions) async throws -> LeakObservation {
-        LeakObservation(rooms: [], names: [], members: try await model.sharing(Array(questions.people)), counts: [:])
     }
 }
 

@@ -1,7 +1,6 @@
 # L31 Scenarios (BB 1.7; agent access 17.4, 20.1 as AA-L1; CR-W12-110): every tool of the production catalog has its
 # scenario file. For each `enum` or `struct` in Sources/FabricAgentAccess/Tools/*.swift that conforms to QueryTool,
-# PagedTool, CommandTool or OperationTool (the declarations scripts/generate-catalog-index.sh lists, so every one is
-# in the catalog, L38), `Tests/FabricSystemTests/AgentAccess/Tools/<Type>ToolTests.swift` exists, names the tool's
+# PagedTool, CommandTool or OperationTool, `Tests/FabricSystemTests/AgentAccess/Tools/<Type>ToolTests.swift` exists, names the tool's
 # wire name (its `static let name: ToolName = "..."`) in a string literal, which is how a test calls it, and registers
 # its `ToolCase` (`extension <Type>ToolTests: ToolCaseProvider` or `struct <Type>ToolTests: ToolCaseProvider`), the
 # only test data the generic tests need from it. A tool's wire name is the one declared directly in its own body or in
@@ -13,7 +12,7 @@ package Lint::Rule::L31;
 use strict;
 use warnings;
 
-# A tool declaration at the start of a line, as the catalog generator matches it.
+# A tool declaration at the start of a line.
 my $TOOL = qr/^\s*(?:package |public |internal )?(?:enum|struct)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:(?:[^{]*[\s,])?\s*(?:QueryTool|PagedTool|CommandTool|OperationTool)(?:[\s,{].*)?$/a;
 # The wire name's declaration.
 my $NAME = qr/static\s+(?:let|var)\s+name\s*:\s*ToolName\s*=\s*"([a-z][a-z0-9_]*)"/a;
