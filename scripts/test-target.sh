@@ -94,16 +94,8 @@ if [[ $BUILD_ONLY -eq 0 ]]; then
     done
 fi
 
-# The executables a test target's tests start, `<Target>:<Executable>[ <Executable>...]`, as scripts/test.sh's table of
-# the same name: FabricHost (through `HostExecutable` and FABRIC_HOST_BIN), the app beside it, and the programs a test
-# finds beside its own test bundle (the bridge; the app the platform checks' role dispatch checks start, which run
-# without the platform suite's opt-in). `swift build --target` builds none of them, so each is built with its target,
-# and a test never runs a program older than the code it checks or fails for one this folder never built;
-# FabricToolingTests' TestTargetProductsTests checks both tables against the targets' sources.
-RUNTIME_EXECUTABLES=(
-    "FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost" "FabricMCPRelayTests:FabricMCPBridge"
-    "FabricPlatformChecks:Fabric"
-)
+# shellcheck source=lib/swift-flags.sh
+source "$SCRIPT_DIR/lib/swift-flags.sh" || fail "cannot read scripts/lib/swift-flags.sh"
 
 cd "$REPO_ROOT" || fail "cannot enter $REPO_ROOT"
 # The folder of the products: SwiftPM points `<build folder>/<configuration>` at it on every build. The link is taken
@@ -113,23 +105,22 @@ cd "$REPO_ROOT" || fail "cannot enter $REPO_ROOT"
 BUILD_FOLDER="${SCRATCH[1]:-.build}"
 [[ "$BUILD_FOLDER" == /* ]] || BUILD_FOLDER="$REPO_ROOT/$BUILD_FOLDER"
 LINK="$BUILD_FOLDER/${CONFIGURATION[1]:-debug}"
+SWIFT_FLAGS=(${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"})
 last_build_start=0
 for target in "${TARGETS[@]}"; do
     last_build_start="$(date +%s)"
-    swift build --target "$target" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --target $target failed"
-    for entry in "${RUNTIME_EXECUTABLES[@]}"; do
-        [[ "${entry%%:*}" == "$target" ]] || continue
-        for product in ${entry#*:}; do
-            last_build_start="$(date +%s)"
-            swift build --product "$product" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --product $product failed"
-        done
+    swift build --target "$target" ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} || fail "swift build --target $target failed"
+    fabric_runtime_products "$target"
+    for product in ${FABRIC_RUNTIME_PRODUCTS[@]+"${FABRIC_RUNTIME_PRODUCTS[@]}"}; do
+        last_build_start="$(date +%s)"
+        swift build --product "$product" ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} || fail "swift build --product $product failed"
     done
 done
 [[ $BUILD_ONLY -eq 0 ]] || exit 0
 if [[ -L "$LINK" && "$(stat -f %m "$LINK")" -ge "$last_build_start" ]] && BIN_PATH="$(cd -P "$LINK" 2>/dev/null && pwd -P)"; then
     :
 else
-    BIN_PATH="$(swift build ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
+    BIN_PATH="$(swift build ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
 fi
 
 HELPER="${FABRIC_TESTING_HELPER:-$(dirname "$(xcrun --find swift)")/../libexec/swift/pm/swiftpm-testing-helper}"

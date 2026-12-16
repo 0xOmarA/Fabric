@@ -117,11 +117,8 @@ struct RunnerStopTests {
         let products = try TestScratch.newFolder(named: "products")
         let bundle = products.appending(path: "PlantedTests.xctest/Contents/MacOS", directoryHint: .isDirectory)
         try files.createDirectory(at: bundle, withIntermediateDirectories: true)
-        try files.createDirectory(at: root.appending(path: "scripts/lib", directoryHint: .isDirectory), withIntermediateDirectories: true)
+        try PlantedPackage.copyRunner(to: root)
         try files.createDirectory(at: root.appending(path: "Tests/PlantedTests", directoryHint: .isDirectory), withIntermediateDirectories: true)
-        for name in ["test-target.sh", "lib/stall-stop.py", "lib/run-ended.py"] {
-            try files.copyItem(at: Tooling.script(name), to: root.appending(path: "scripts/\(name)"))
-        }
         let executables = [
             (tools.appending(path: "swift"), Self.swift), (tools.appending(path: "xcrun"), Self.xcrun),
             (tools.appending(path: "helper"), Self.helper), (bundle.appending(path: "PlantedTests"), "#!/bin/sh\n"),

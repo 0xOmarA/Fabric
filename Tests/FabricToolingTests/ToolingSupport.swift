@@ -10,6 +10,8 @@ struct ProcessResult: Sendable {
     let standardOutput: String
     /// Everything the process wrote to standard error.
     let standardError: String
+
+    var output: String { standardOutput + standardError }
 }
 
 /// Failures of the helpers in this file.

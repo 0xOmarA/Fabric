@@ -97,7 +97,7 @@
 #
 # What a run builds (`plan_build`): a run of one suite whose calls launch their own test processes (unit, integration,
 # interop, calls, system, ui, locale and design, when `direct_apply` holds) builds only the test targets it will launch,
-# one `swift build --target <Target>` each, and the executables their tests start (RUNTIME_EXECUTABLES), so a run of
+# one `swift build --target <Target>` each, and the executables their tests start (fabric_runtime_products), so a run of
 # one suite never compiles the other suites' targets and a bundle missing from the build folder stops only a run that
 # launches it. A caller's --filter that names targets (`user_targets`: `FabricSyncTests`, `^FabricSyncTests\.Foo`)
 # narrows `unit`, and any other such suite, to those targets' bundles, so it builds and launches only them. `all`,
@@ -443,7 +443,7 @@ COST_SERIAL=(--no-parallel)
 # nothing is announced, not hidden. SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED makes each parameterized case's events
 # carry the case's ID, so the report pairs cases that run in parallel (the stream's format is pinned by the recorded
 # fixtures in Tests/FabricToolingTests/Fixtures/events). The unit suite's run is one call per bundle instead, when
-# `unit_bundles_apply` says so (see the header). With --print-calls it only prints the call's label and its selection
+# `direct_apply` says so (see the header). With --print-calls it only prints the call's label and its selection
 # arguments, tab-separated, and runs nothing (see the header).
 swift_test() {
     local label="$1" suite="$1" serial=(); shift
@@ -469,7 +469,7 @@ swift_test() {
         printf '\n'
         return 0
     fi
-    if [[ "$suite" == unit ]] && unit_bundles_apply; then
+    if [[ "$suite" == unit ]] && direct_apply; then
         unit_bundles_run "$label"
         return
     fi
@@ -627,13 +627,6 @@ design_suite() {
     fi
 }
 
-# unit_bundles_apply: whether this `unit` call runs one test process per bundle (see `unit` in the header): not at
-# width 1, not with --coverage, not in `cost` (it measures a test's own duration, so bundles one after another), and
-# only when `helper_arguments` can spell every extra argument for the testing helper.
-unit_bundles_apply() {
-    direct_apply
-}
-
 # helper_arguments: sets HELPER_ARGUMENTS to the extra arguments (EXTRA, the caller's filters taken out) as
 # swiftpm-testing-helper takes them, or returns 1 when one of them has no spelling here. `swift test` checks its own
 # options and translates some for the helper, while the helper ignores an argument it does not know: given `swift
@@ -758,7 +751,7 @@ testing_helper_setup() {
 # unit_bundles_run LABEL: the unit suite as one test process per bundle (see `unit` in the header), through
 # `bundle_pool_run` at FABRIC_UNIT_BUNDLE_WIDTH, each bundle's call `run_call LABEL-<Bundle>` of the helper with the
 # suite's selection (NARROWED, set by `swift_test`) and the extra arguments in the helper's spelling (HELPER_ARGUMENTS,
-# set by `unit_bundles_apply`). Fails when a bundle failed or never started, or none was found.
+# set by `direct_apply`). Fails when a bundle failed or never started, or none was found.
 unit_bundles_run() {
     local label="$1" bundle
     unit_bundles || return 1
@@ -891,7 +884,7 @@ bundle_pool_run() {
 }
 
 # direct_suite SUITE: whether SUITE's calls launch their own test processes when `direct_apply` holds (see the header;
-# `unit` has `unit_bundles_apply`, the opt-in suites stay `swift test` calls).
+# `unit` launches its own bundles separately, the opt-in suites stay `swift test` calls).
 direct_suite() {
     case "$1" in
         integration | interop | calls | system | ui | locale-* | design | design-* | unit-inventory | ui-inventory) return 0 ;;
@@ -1068,23 +1061,23 @@ direct_entries() {
 
 # plan_call SUITE LABEL ARGS...: what one call of a planned run (PLAN, see `plan_build`) needs built: the bundles of a
 # call that launches its own test processes (`direct_entries`; `unit_targets` for unit) and the executables their tests
-# start (RUNTIME_EXECUTABLES), added to PLANNED_TARGETS; a `swift test` call needs every bundle (PLAN_FULL).
+# start (fabric_runtime_products), added to PLANNED_TARGETS; a `swift test` call needs every bundle (PLAN_FULL).
 plan_call() {
-    local suite="$1" label="$2" target entry; shift 2
-    if [[ "$suite" == unit ]] && unit_bundles_apply; then
+    local suite="$1" label="$2" target targets=(); shift 2
+    if [[ "$suite" == unit ]] && direct_apply; then
         unit_targets || return 1
-        PLANNED_TARGETS+=(${UNIT_TARGETS[@]+"${UNIT_TARGETS[@]}"})
+        targets=(${UNIT_TARGETS[@]+"${UNIT_TARGETS[@]}"})
     elif direct_suite "$suite" && direct_apply; then
         direct_entries "$label" "$(suite_word "$suite")" "$@"
-        PLANNED_TARGETS+=(${ENTRY_BUNDLES[@]+"${ENTRY_BUNDLES[@]}"})
+        targets=(${ENTRY_BUNDLES[@]+"${ENTRY_BUNDLES[@]}"})
     else
         PLAN_FULL=1
         return 0
     fi
-    for target in ${PLANNED_TARGETS[@]+"${PLANNED_TARGETS[@]}"}; do
-        for entry in "${RUNTIME_EXECUTABLES[@]}"; do
-            [[ "${entry%%:*}" == "$target" ]] && PLANNED_TARGETS+=(${entry#*:})
-        done
+    PLANNED_TARGETS+=(${targets[@]+"${targets[@]}"})
+    for target in ${targets[@]+"${targets[@]}"}; do
+        fabric_runtime_products "$target"
+        PLANNED_TARGETS+=(${FABRIC_RUNTIME_PRODUCTS[@]+"${FABRIC_RUNTIME_PRODUCTS[@]}"})
     done
     return 0
 }
@@ -1161,15 +1154,6 @@ UNIT_SKIPS=(
 NON_UNIT_BUNDLES=(
     FabricIntegrationTests FabricCapabilityTests FabricInteropTests FabricSystemTests FabricUITests FabricAppRoleTests FabricDesignTests
     FabricPlatformChecks
-)
-# The executables a test target's tests start, `<Target>:<Executable>[ <Executable>...]` (FabricHost through
-# `HostExecutable` and FABRIC_HOST_BIN, the app from beside it, the bridge the relay tests find beside their bundle, the
-# app the platform checks start from the build's products): a planned build (`plan_build`) builds them with the
-# target, which does not depend on them. scripts/test-target.sh keeps the same table; FabricToolingTests checks both
-# against the targets' sources.
-RUNTIME_EXECUTABLES=(
-    "FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost" "FabricMCPRelayTests:FabricMCPBridge"
-    "FabricPlatformChecks:Fabric"
 )
 # Set while `plan_build` walks a suite: `swift_test` collects targets instead of running anything.
 PLAN=0

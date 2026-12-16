@@ -27,3 +27,15 @@ fabric_debug_swift_flags() {
     [[ -n "$2" ]] && FABRIC_DEBUG_SWIFT_FLAGS+=(--scratch-path "$2")
     return 0
 }
+
+# Executables each test target starts from the build folder. SwiftPM's --target does not
+# build these for us. Both the suite planner and the single-target runner use this list.
+fabric_runtime_products() {
+    case "$1" in
+        FabricSystemTests) FABRIC_RUNTIME_PRODUCTS=(FabricHost Fabric) ;;
+        FabricInteropTests | FabricCapabilityTests) FABRIC_RUNTIME_PRODUCTS=(FabricHost) ;;
+        FabricMCPRelayTests) FABRIC_RUNTIME_PRODUCTS=(FabricMCPBridge) ;;
+        FabricPlatformChecks) FABRIC_RUNTIME_PRODUCTS=(Fabric) ;;
+        *) FABRIC_RUNTIME_PRODUCTS=() ;;
+    esac
+}

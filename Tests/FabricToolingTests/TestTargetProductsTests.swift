@@ -1,10 +1,11 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// `swift build --target <TestTarget>` builds no executable, so a test that starts one from the build products would
-/// fail in a folder that never built it, or pass on whatever binary an earlier build left there. Both runners build
-/// those executables with their target from a table named `RUNTIME_EXECUTABLES` (`scripts/test.sh`'s planned build and
-/// `scripts/test-target.sh`); this keeps both tables complete.
+/// fail in a folder that never built it, or pass on whatever binary an earlier build left there. Both runners use
+/// the same product list. Check the single-target runner's actual build commands against the test sources.
+@Suite(.scratchDirectory)
 struct TestTargetProductsTests {
     /// The executables each test target's sources start: FabricHost wherever they use `HostExecutable` or
     /// `FABRIC_HOST_BIN`, and every product they find beside their own test bundle or another product
@@ -34,46 +35,29 @@ struct TestTargetProductsTests {
         return started.filter { !$0.value.isEmpty }
     }
 
-    /// The `RUNTIME_EXECUTABLES` table of `script`, by target.
-    static func table(of script: String) throws -> [String: Set<String>] {
-        let text = try String(contentsOf: Tooling.script(script), encoding: .utf8)
-        let table = try #require(text.firstMatch(of: #/\nRUNTIME_EXECUTABLES=\(([^)]*)\)/#)?.output.1, "\(script) has no RUNTIME_EXECUTABLES")
-        return Dictionary(uniqueKeysWithValues: table.matches(of: #/\x{22}([A-Za-z]+):([A-Za-z ]+)\x{22}/#).map {
-            (String($0.output.1), Set($0.output.2.split(separator: " ").map(String.init)))
-        })
-    }
-
-    /// Each executable a target's tests start is in both runners' tables for that target, the bridge of the relay
-    /// tests, FabricHost of the capability tests, the app the system tests start beside the host and the app the
-    /// platform checks start among them (their role dispatch checks run without the platform suite's opt-in, so a run
-    /// of that target alone starts whatever app the build folder holds).
-    @Test(arguments: ["test.sh", "test-target.sh"])
-    func everyStartedExecutableIsBuiltWithItsTarget(script: String) throws {
+    @Test func everyStartedExecutableIsBuiltWithItsTarget() async throws {
         // Arrange
         let started = try Self.started()
+        let repository = try await RunnerStandIns.make()
 
         // Act
-        let listed = try Self.table(of: script)
-        let missing = started.flatMap { target, programs in programs.subtracting(listed[target] ?? []).map { "\(target):\($0)" } }
+        let result = try await Tooling.run(
+            Tooling.script("test-target.sh"), arguments: started.keys.sorted() + ["--build-only"],
+            environment: repository.environment)
+        let builds = try repository.lines(of: repository.swiftLog)
 
         // Assert
+        #expect(result.status == 0, "\(result.standardError)")
         #expect(started["FabricMCPRelayTests"]?.contains("FabricMCPBridge") == true)
         #expect(started["FabricCapabilityTests"]?.contains("FabricHost") == true)
         #expect(started["FabricSystemTests"]?.contains("Fabric") == true)
         #expect(started["FabricPlatformChecks"]?.contains("Fabric") == true)
-        #expect(missing.sorted() == [], "\(script) does not build \(missing.sorted())")
-    }
-
-    /// The two runners' tables are the same, so a target's programs never differ between a suite run and a run of
-    /// that target alone.
-    @Test func bothRunnersShareOneTable() throws {
-        // Arrange
-        let suite = try Self.table(of: "test.sh")
-
-        // Act
-        let target = try Self.table(of: "test-target.sh")
-
-        // Assert
-        #expect(suite == target)
+        for (target, programs) in started {
+            let index = try #require(builds.firstIndex(of: "build --target \(target)"))
+            let products = builds.dropFirst(index + 1).prefix { $0.hasPrefix("build --product ") }
+            for program in programs {
+                #expect(products.contains("build --product \(program)"), "\(target) needs \(program), got \(products)")
+            }
+        }
     }
 }

@@ -12,20 +12,6 @@ import Testing
 /// ``RunnerEndedTests``).
 @Suite(.scratchDirectory)
 struct RunnerEmptyFilterTests {
-    /// The planted package's manifest.
-    static let manifest = """
-        // swift-tools-version: 6.0
-        import PackageDescription
-
-        let package = Package(
-            name: "PlantedTwo", platforms: [.macOS(.v15)],
-            targets: [
-                .testTarget(name: "AlphaTests", path: "Tests/AlphaTests"),
-                .testTarget(name: "BetaTests", path: "Tests/BetaTests"),
-            ])
-
-        """
-
     /// The first target's tests: one that passes, one that ends its process with status 69 after it started.
     static let alpha = """
         import Foundation
@@ -54,20 +40,12 @@ struct RunnerEmptyFilterTests {
     /// One filter over both targets: matched in one, in none, and by a test that exits 69.
     @Test func aTargetTheFilterLeavesEmptyFailsOnlyWhenNoTargetRanATest() async throws {
         // Arrange
-        let root = try Self.plantedPackage()
-        let script = root.appending(path: "scripts/test-target.sh").path(percentEncoded: false)
-        let scratch = root.appending(path: ".build", directoryHint: .isDirectory).path(percentEncoded: false)
-        func run(_ filter: String) async throws -> (status: Int32, output: String) {
-            let result = try await Tooling.run(
-                URL(filePath: "/bin/bash"), arguments: [script, "AlphaTests", "BetaTests", "--scratch-path", scratch, "--", "--filter", filter],
-                currentDirectory: root)
-            return (result.status, result.standardOutput + result.standardError)
-        }
+        let package = try PlantedPackage([("AlphaTests", Self.alpha), ("BetaTests", Self.beta)])
 
         // Act
-        let inOne = try await run("alphaPasses")
-        let inNone = try await run("noTestHasThisName")
-        let exitsAfterStarting = try await run("exitsWithNoTestsStatus")
+        let inOne = try await package.run("alphaPasses")
+        let inNone = try await package.run("noTestHasThisName")
+        let exitsAfterStarting = try await package.run("exitsWithNoTestsStatus")
 
         // Assert
         #expect(inOne.status == 0, "\(inOne.output)")
@@ -80,22 +58,5 @@ struct RunnerEmptyFilterTests {
             exitsAfterStarting.output.contains("test-target.sh: AlphaTests: the test process exited 69 (no test selected), but 1 tests started: ")
                 && exitsAfterStarting.output.contains("exitsWithNoTestsStatus()"), "\(exitsAfterStarting.output)")
         #expect(exitsAfterStarting.output.contains("test-target.sh: failed: AlphaTests"), "\(exitsAfterStarting.output)")
-    }
-
-    /// A folder holding the planted package and copies of the runner script and its checkers, in the test's scratch scope.
-    static func plantedPackage() throws -> URL {
-        let root = try Tooling.makeScratchDirectory().appending(path: "planted-two", directoryHint: .isDirectory)
-        let files = FileManager.default
-        try files.createDirectory(at: root.appending(path: "scripts/lib", directoryHint: .isDirectory), withIntermediateDirectories: true)
-        for target in ["AlphaTests", "BetaTests"] {
-            try files.createDirectory(at: root.appending(path: "Tests/\(target)", directoryHint: .isDirectory), withIntermediateDirectories: true)
-        }
-        try files.copyItem(at: Tooling.script("test-target.sh"), to: root.appending(path: "scripts/test-target.sh"))
-        try files.copyItem(at: Tooling.script("lib/run-ended.py"), to: root.appending(path: "scripts/lib/run-ended.py"))
-        try files.copyItem(at: Tooling.script("lib/stall-stop.py"), to: root.appending(path: "scripts/lib/stall-stop.py"))
-        try manifest.write(to: root.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
-        try alpha.write(to: root.appending(path: "Tests/AlphaTests/Alpha.swift"), atomically: true, encoding: .utf8)
-        try beta.write(to: root.appending(path: "Tests/BetaTests/Beta.swift"), atomically: true, encoding: .utf8)
-        return root
     }
 }

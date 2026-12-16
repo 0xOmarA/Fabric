@@ -65,34 +65,4 @@ struct RunnerBuildScopeTests {
         #expect(result.status == 0, "\(result.standardError)")
         #expect(builds.map { $0.components(separatedBy: " ").prefix(2).joined(separator: " ") } == ["build --build-tests"])
     }
-
-    /// Every test target whose tests find FabricHost (`HostExecutable`, FABRIC_HOST_BIN) lists it among the executables
-    /// the runner builds with it, and the system tests, which also start the app beside it, list the app.
-    @Test func everyTargetThatStartsTheHostListsItInTheRunner() throws {
-        // Arrange
-        let tests = Tooling.repositoryRoot.appending(path: "Tests", directoryHint: .isDirectory)
-        let targets = try FileManager.default.contentsOfDirectory(atPath: tests.path(percentEncoded: false))
-            .filter { $0.hasPrefix("Fabric") && $0.hasSuffix("Tests") && $0 != "FabricToolingTests" }
-
-        // Act
-        let starting = try targets.filter { target in
-            let folder = tests.appending(path: target, directoryHint: .isDirectory)
-            let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?
-                .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
-            return try files.contains { file in
-                let text = try String(contentsOf: file, encoding: .utf8)
-                return text.contains("HostExecutable") || text.contains("FABRIC_HOST_BIN")
-            }
-        }
-        let runner = try String(contentsOf: Tooling.script("test.sh"), encoding: .utf8)
-        let table = try #require(runner.firstMatch(of: #/\nRUNTIME_EXECUTABLES=\(([^)]*)\)/#)?.output.1)
-        let listed = Dictionary(uniqueKeysWithValues: table.matches(of: #/\x{22}([A-Za-z]+):([A-Za-z ]+)\x{22}/#).map {
-            (String($0.output.1), Set($0.output.2.split(separator: " ").map(String.init)))
-        })
-
-        // Assert
-        #expect(!starting.isEmpty)
-        #expect(starting.filter { listed[$0]?.contains("FabricHost") != true }.sorted() == [])
-        #expect(listed["FabricSystemTests"]?.contains("Fabric") == true)
-    }
 }

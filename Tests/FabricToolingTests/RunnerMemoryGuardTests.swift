@@ -14,17 +14,6 @@ import Testing
 /// scratch folder with copies of the script and its checkers, built and run there (as ``RunnerEndedTests``).
 @Suite(.scratchDirectory)
 struct RunnerMemoryGuardTests {
-    /// The planted package's manifest.
-    static let manifest = """
-        // swift-tools-version: 6.0
-        import PackageDescription
-
-        let package = Package(
-            name: "PlantedMemory", platforms: [.macOS(.v15)],
-            targets: [.testTarget(name: "GrowingTests", path: "Tests/GrowingTests")])
-
-        """
-
     /// One test that grows until it is ended (or reaches 2 GB), one that holds 64 MB and passes, one that waits to be
     /// ended and records the TERM it gets.
     static let tests = """
@@ -76,19 +65,11 @@ struct RunnerMemoryGuardTests {
     /// The growing test is ended by the guard and named with the footprint; the small one passes under the same limit.
     @Test func aTestProcessPastTheMemoryLimitIsEndedAndNamed() async throws {
         // Arrange
-        let root = try Self.plantedPackage()
-        let script = root.appending(path: "scripts/test-target.sh").path(percentEncoded: false)
-        let scratch = root.appending(path: ".build", directoryHint: .isDirectory).path(percentEncoded: false)
-        func run(_ filter: String) async throws -> (status: Int32, output: String) {
-            let result = try await Tooling.run(
-                URL(filePath: "/bin/bash"), arguments: [script, "GrowingTests", "--scratch-path", scratch, "--", "--filter", filter],
-                environment: ["FABRIC_TEST_MEMORY_LIMIT_GB": "0.5"], currentDirectory: root)
-            return (result.status, result.standardOutput + result.standardError)
-        }
+        let package = try PlantedPackage([("GrowingTests", Self.tests)])
 
         // Act
-        let growing = try await run("allocatesUntilEnded")
-        let small = try await run("holdsALittle")
+        let growing = try await package.run("allocatesUntilEnded", environment: ["FABRIC_TEST_MEMORY_LIMIT_GB": "0.5"])
+        let small = try await package.run("holdsALittle", environment: ["FABRIC_TEST_MEMORY_LIMIT_GB": "0.5"])
 
         // Assert
         #expect(growing.status == 1, "\(growing.output)")
@@ -119,16 +100,14 @@ struct RunnerMemoryGuardTests {
     /// process (a session of its own): the stopper passes the TERM on, so the test process is signalled and ends.
     @Test func aCancelOfTheJobEndsTheTestProcess() async throws {
         // Arrange
-        let root = try Self.plantedPackage()
+        let package = try PlantedPackage([("GrowingTests", Self.tests)])
         let markers = try Tooling.makeScratchDirectory()
-        let script = root.appending(path: "scripts/test-target.sh").path(percentEncoded: false)
-        let scratch = root.appending(path: ".build", directoryHint: .isDirectory).path(percentEncoded: false)
 
         // Act
         let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
-            arguments: ["-I", "-c", Self.cancelDriver, script, "GrowingTests", "--scratch-path", scratch, "--", "--filter", "waitsToBeEnded"],
-            environment: ["PLANTED_MARKERS": markers.path(percentEncoded: false)], currentDirectory: root)
+            arguments: ["-I", "-c", Self.cancelDriver] + package.arguments + ["waitsToBeEnded"],
+            environment: ["PLANTED_MARKERS": markers.path(percentEncoded: false)], currentDirectory: package.root)
         let pidFile = markers.appending(path: "pid").path(percentEncoded: false)
         let testProcess = Int32((try? String(contentsOfFile: pidFile, encoding: .utf8)) ?? "") ?? 0
 
@@ -136,19 +115,5 @@ struct RunnerMemoryGuardTests {
         #expect(result.standardOutput.contains("ready") && !result.standardOutput.contains("never ready"), "\(result.standardOutput)")
         #expect(FileManager.default.fileExists(atPath: markers.appending(path: "signalled").path(percentEncoded: false)), "the test process was not signalled")
         #expect(testProcess > 0 && kill(testProcess, 0) != 0, "the test process \(testProcess) outlived the cancel")
-    }
-
-    /// A folder holding the planted package and copies of the runner script and its checkers, in the test's scratch scope.
-    static func plantedPackage() throws -> URL {
-        let root = try Tooling.makeScratchDirectory().appending(path: "planted-memory", directoryHint: .isDirectory)
-        let files = FileManager.default
-        try files.createDirectory(at: root.appending(path: "scripts/lib", directoryHint: .isDirectory), withIntermediateDirectories: true)
-        try files.createDirectory(at: root.appending(path: "Tests/GrowingTests", directoryHint: .isDirectory), withIntermediateDirectories: true)
-        try files.copyItem(at: Tooling.script("test-target.sh"), to: root.appending(path: "scripts/test-target.sh"))
-        try files.copyItem(at: Tooling.script("lib/run-ended.py"), to: root.appending(path: "scripts/lib/run-ended.py"))
-        try files.copyItem(at: Tooling.script("lib/stall-stop.py"), to: root.appending(path: "scripts/lib/stall-stop.py"))
-        try manifest.write(to: root.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
-        try tests.write(to: root.appending(path: "Tests/GrowingTests/Growing.swift"), atomically: true, encoding: .utf8)
-        return root
     }
 }

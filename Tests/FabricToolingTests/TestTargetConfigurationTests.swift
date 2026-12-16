@@ -8,21 +8,26 @@ import Testing
 /// anything builds.
 @Suite(.scratchDirectory)
 struct TestTargetConfigurationTests {
-    /// Every `swift build` command line of the script passes the configuration, so a release run never builds a
-    /// target in release and runs a debug bundle, or the reverse.
-    @Test func everyBuildOfTheScriptTakesTheConfiguration() throws {
+    /// The stand-in compiler leaves no symlink or bundle. The runner must query the release bin path
+    /// after building both the test target and its host, then stop before running any test.
+    @Test func everyBuildOfTheScriptTakesTheConfiguration() async throws {
         // Arrange
-        let text = try String(contentsOf: Tooling.script("test-target.sh"), encoding: .utf8)
+        let repository = try await RunnerStandIns.make()
+        let scratch = repository.scratch.appending(path: "release build").path(percentEncoded: false)
 
         // Act
-        let builds = text.split(separator: "\n").filter { line in
-            let code = line.trimmingCharacters(in: .whitespaces)
-            return !code.hasPrefix("#") && code.contains("swift build ")
-        }
+        let result = try await Tooling.run(
+            Tooling.script("test-target.sh"),
+            arguments: ["FabricInteropTests", "--scratch-path", scratch, "--configuration", "release"],
+            environment: repository.environment)
+        let builds = try repository.lines(of: repository.swiftLog)
 
         // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("no test bundle"))
         #expect(builds.count == 3)
-        #expect(builds.allSatisfy { $0.contains(#"${CONFIGURATION[@]+"${CONFIGURATION[@]}"}"#) })
+        #expect(builds.allSatisfy { $0.contains("--configuration release") && $0.contains("--scratch-path \(scratch)") })
+        #expect(builds.contains { $0.contains("--show-bin-path") })
     }
 
     /// A configuration other than debug or release, or none after the option, is a usage error that names the

@@ -20,17 +20,6 @@ import Testing
 /// folder is involved). The event-loop test asks for no Dock icon and opens no window.
 @Suite(.scratchDirectory)
 struct RunnerEndedTests {
-    /// The planted package's manifest.
-    static let manifest = """
-        // swift-tools-version: 6.0
-        import PackageDescription
-
-        let package = Package(
-            name: "Planted", platforms: [.macOS(.v15)],
-            targets: [.testTarget(name: "PlantedTests", path: "Tests/PlantedTests")])
-
-        """
-
     /// The planted tests.
     static let tests = """
         import AppKit
@@ -80,23 +69,19 @@ struct RunnerEndedTests {
     /// only the stop is asserted for it; the exit cases and the parked one are named).
     @Test func aProcessThatEndsBeforeItsRunFailsTheRunByName() async throws {
         // Arrange
-        let root = try Self.plantedPackage()
-        let script = root.appending(path: "scripts/test-target.sh").path(percentEncoded: false)
-        let scratch = root.appending(path: ".build", directoryHint: .isDirectory).path(percentEncoded: false)
+        let package = try PlantedPackage([("PlantedTests", Self.tests)])
 
         // Act
         var results: [String: ProcessResult] = [:]
         for test in ["endsTheProcessInItsMiddle", "runsTheEventLoopUntilTerminated", "passes", "reportsParked", "reportsStarved", "waitsSilently"] {
             let bound = ["FABRIC_TARGET_STALL_SECONDS": test == "waitsSilently" ? "5" : "300"]
-            results[test] = try await Tooling.run(
-                URL(filePath: "/bin/bash"), arguments: [script, "PlantedTests", "--scratch-path", scratch, "--", "--filter", "\(test)()"],
-                environment: bound, currentDirectory: root)
+            results[test] = try await package.run("\(test)()", environment: bound)
         }
 
         // Assert
         for test in ["endsTheProcessInItsMiddle", "runsTheEventLoopUntilTerminated"] {
             let result = try #require(results[test])
-            let output = result.standardOutput + result.standardError
+            let output = result.output
             #expect(result.status != 0, "\(test): \(output)")
             #expect(
                 output.contains("test-target.sh: PlantedTests: the test process ended before the run finished: 1 tests started and not ended: ")
@@ -105,31 +90,17 @@ struct RunnerEndedTests {
         let passing = try #require(results["passes"])
         #expect(passing.status == 0, "\(passing.standardOutput)\(passing.standardError)")
         let parked = try #require(results["reportsParked"])
-        let parkedOutput = parked.standardOutput + parked.standardError
+        let parkedOutput = parked.output
         #expect(parked.status == 1, "\(parkedOutput)")
         #expect(parkedOutput.contains("test-target.sh: PlantedTests: stopped on the test process's stall report (test process stall: parked: planted); "
             + "test process stall: 1 test started and not ended: PlantedTests.reportsParked()"), "\(parkedOutput)")
         let starved = try #require(results["reportsStarved"])
-        let starvedOutput = starved.standardOutput + starved.standardError
+        let starvedOutput = starved.output
         #expect(starved.status == 75, "\(starvedOutput)")
         #expect(starvedOutput.contains("test-target.sh: PlantedTests: STARVED, NOT A TEST FAILURE: ") && starvedOutput.contains("PlantedTests.reportsStarved()"), "\(starvedOutput)")
         let silent = try #require(results["waitsSilently"])
-        let silentOutput = silent.standardOutput + silent.standardError
+        let silentOutput = silent.output
         #expect(silent.status == 1, "\(silentOutput)")
         #expect(silentOutput.contains("test-target.sh: PlantedTests: stopped: no test ended for 5 s and the process printed no stall report; "), "\(silentOutput)")
-    }
-
-    /// A folder holding the planted package and copies of the runner script and its checker, in the test's scratch scope.
-    static func plantedPackage() throws -> URL {
-        let root = try Tooling.makeScratchDirectory().appending(path: "planted", directoryHint: .isDirectory)
-        let files = FileManager.default
-        try files.createDirectory(at: root.appending(path: "scripts/lib", directoryHint: .isDirectory), withIntermediateDirectories: true)
-        try files.createDirectory(at: root.appending(path: "Tests/PlantedTests", directoryHint: .isDirectory), withIntermediateDirectories: true)
-        try files.copyItem(at: Tooling.script("test-target.sh"), to: root.appending(path: "scripts/test-target.sh"))
-        try files.copyItem(at: Tooling.script("lib/run-ended.py"), to: root.appending(path: "scripts/lib/run-ended.py"))
-        try files.copyItem(at: Tooling.script("lib/stall-stop.py"), to: root.appending(path: "scripts/lib/stall-stop.py"))
-        try manifest.write(to: root.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
-        try tests.write(to: root.appending(path: "Tests/PlantedTests/Planted.swift"), atomically: true, encoding: .utf8)
-        return root
     }
 }
