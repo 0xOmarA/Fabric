@@ -17,7 +17,7 @@ struct RunnerUnitBundleTests {
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: UnitBundles.unit + UnitBundles.others)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 4)
-        let printed = try await RunnerCalls.printed("unit", extra: ["--filter", "Alpha"], runner: repository.runner)
+        let printed = try await RunnerCall.printed("unit", extra: ["--filter", "Alpha"], runner: repository.runner)
 
         let result = try await Tooling.run(
             repository.runner, arguments: ["unit", "--", "--filter", "Alpha"], environment: environment)

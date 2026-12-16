@@ -63,16 +63,6 @@ struct TestRunnerScriptTests {
             result.standardError.contains("the platform suite is opt-in: it changes settings of this Mac and restores them; pass --opt-in"))
     }
 
-    /// A mistyped suite name is an error, not an empty run that reports success.
-    @Test func runnerScriptRefusesAnUnknownSuite() async throws {
-        let suite = "everything"
-
-        let result = try await Tooling.run(Tooling.script("test.sh"), arguments: [suite])
-
-        #expect(result.status == 1)
-        #expect(result.standardError.contains("test.sh: unknown suite everything"))
-    }
-
     /// The dispatch-only subcommands hand their arguments to the script owned by a later package and run
     /// nothing else.
     @Test func runnerScriptDispatchesProfilingToItsScriptWhenPresent() async throws {

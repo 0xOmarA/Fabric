@@ -112,7 +112,7 @@ struct DesignRenderIndexTests {
     @Test func designRunsEveryShardNamedAndKeepRendersIsDesignOnly() async throws {
         let order = try DesignShards.read().map(\.name)
 
-        let two = try await RunnerCalls.printed("design", options: ["--shard", "scene", "--shard", "harness", "--keep-renders"])
+        let two = try await RunnerCall.printed("design", options: ["--shard", "scene", "--shard", "harness", "--keep-renders"])
         let cost = try await Tooling.run(Tooling.script("test.sh"), arguments: ["cost", "design", "--shard", "scene", "--shard", "harness", "--print-calls"])
         let unit = try await Tooling.run(Tooling.script("test.sh"), arguments: ["unit", "--keep-renders", "--print-calls"])
 

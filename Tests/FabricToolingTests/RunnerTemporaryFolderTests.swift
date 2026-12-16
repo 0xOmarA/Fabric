@@ -16,7 +16,7 @@ struct RunnerTemporaryFolderTests {
     @Test func runnerGivesEveryToolATemporaryFolderOfItsRunInsideTheRepositoryAndDeletesIt() async throws {
         let repository = try await RunnerStandIns()
         let testTmp = Self.testTmp(of: repository)
-        let printed = try await RunnerCalls.printed("all", runner: repository.runner, environment: repository.environment)
+        let printed = try await RunnerCall.printed("all", runner: repository.runner, environment: repository.environment)
 
         let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: repository.environment)
         let calls = try repository.lines(of: repository.environmentLog).map { $0.split(separator: "\t").map(String.init) }
