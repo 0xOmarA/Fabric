@@ -1,5 +1,4 @@
-"""How the owner's search rows read the results (search_rows): the message cards that hold the row's words, in the
-list's order, only from the table "Search results".
+"""Search suggestions and message cards in the results list, in order and excluding the room list.
 
 Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_search_rows.py
 """
@@ -35,12 +34,13 @@ class MessageCards(unittest.TestCase):
 
 class SearchSuggestion(unittest.TestCase):
     def test_query_press_finds_its_row_even_after_the_tree_moves(self) -> None:
-        query = {"path": "w0/3/0/1", "role": "AXRow", "description": "Search for \u2068lantern\u2069", "actions": ["AXPress"]}
-        other = {"path": "w0/3/0/0", "role": "AXRow", "description": "Remember lantern", "actions": ["AXPress"]}
+        query = {"path": "w0/3/0/0", "role": "AXRow", "description": "Show results for: \u2068lantern\u2069",
+                 "actions": ["AXPress"]}
+        other = dict(query, description="Show results in this channel for: \u2068lantern\u2069")
         panel = {"path": "w0/3/0", "role": "AXList", "description": "Search suggestions"}
+        page = {"path": "w0/4/0", "role": "AXGroup", "identifier": h.RESULTS_LIST}
         app = Mock()
-        app.tree.side_effect = [[panel, other], [panel, other], [panel, other, query],
-                                [{"path": "w0/4/0", "role": "AXTable", "identifier": h.RESULTS_LIST}]]
+        app.tree.side_effect = [[panel, other], [panel, other], [panel, query, dict(other, path="w0/3/0/1")], [page]]
         row = Mock()
 
         def wait(_what, predicate, _timeout):
@@ -52,7 +52,7 @@ class SearchSuggestion(unittest.TestCase):
         row.wait.side_effect = wait
         h.open_results(row, app, "lantern")
 
-        app.press.assert_called_once_with("role=AXRow;exact=Search for \u2068lantern\u2069")
+        app.press.assert_called_once_with("role=AXRow;exact=Show results for: \u2068lantern\u2069")
 
 
 if __name__ == "__main__":
