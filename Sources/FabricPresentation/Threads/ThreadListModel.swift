@@ -337,22 +337,15 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
     /// holds a page of shown threads and the next stored root's time is not later than the page's last; it looks through
     /// `scanPages` pages at most.
     package func read(_ parameters: ThreadListParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ThreadListPage {
-        var rooms: [RoomId: ThreadRoomRead] = [:]
-        if case .room(let room) = parameters.scope {
-            guard case .interned(let nid) = try snapshot.lookup(room) else {
-                return ThreadListPage(roots: [])
-            }
-            rooms[room] = try ThreadRoomRead(room, nid: nid, account: account, in: snapshot)
-        }
+        var rooms = MessageRooms(own: own)
         let limit = try parameters.rows.limit().value
         var shown: [ShownRoot] = []
-        var scanned = 0
         scan: for page in 0..<Self.scanPages {
             let offset = Int64(page) &* Int64(limit)
             let rows: [ParticipatedThreadRootRow]
             switch parameters.scope {
             case .room(let room):
-                guard let nid = rooms[room]?.nid else {
+                guard let nid = try rooms.room(room, in: snapshot)?.nid else {
                     break scan
                 }
                 rows = try snapshot.query(ThreadRootsQuery.ofRoom, FabricStore.Parameters(nid.value, Int64(limit), offset)).map {
@@ -363,15 +356,19 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             }
             for stored in rows {
                 let row = stored.root
-                if shown.count >= limit, let last = Self.newestFirst(shown).dropFirst(limit &- 1).first, row.activityTime <= last.activityTime {
+                if shown.count == limit, let last = shown.last, row.activityTime <= last.activityTime {
                     break scan
                 }
-                scanned &+= 1
                 guard case .summary(let summary) = try RelationsRead.threadSummary(of: row.root, in: snapshot) else {
                     continue
                 }
                 let time = summary.latest == row.latest ? row.activityTime : try Self.time(of: summary.latest, in: snapshot) ?? row.activityTime
-                shown.append(ShownRoot(id: row.root, nid: row.rootNid, room: stored.room, summary: summary, activityTime: time, scanned: scanned))
+                // Usually an append. Hidden replies can change the order. Insert after ties
+                // to preserve the stored order and keep the cutoff at the end of the page.
+                let index = shown.lastIndex { $0.activityTime >= time }.map { $0 + 1 } ?? 0
+                let root = ShownRoot(id: row.root, nid: row.rootNid, room: stored.room, summary: summary, activityTime: time)
+                shown.insert(root, at: index)
+                if shown.count > limit { shown.removeLast() }
             }
             guard rows.count == limit else {
                 break
@@ -379,25 +376,15 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         }
         var roots: [ThreadRoot] = []
         var unreadReplies: [EventId: Int64] = [:]
-        for root in Self.newestFirst(shown).prefix(limit) {
-            if rooms[root.room] == nil {
-                guard case .interned(let nid) = try snapshot.lookup(root.room) else {
-                    continue
-                }
-                rooms[root.room] = try ThreadRoomRead(root.room, nid: nid, account: account, in: snapshot)
-            }
-            guard var room = rooms[root.room] else {
-                continue
-            }
-            let read = try SourceEventReader(room: root.room, own: own, clear: try ClearArrival.room(root.room, in: snapshot), names: room.names)
-                .referenced(root.id, in: snapshot)
-            room.names = read.names
-            rooms[root.room] = room
+        for root in shown {
+            guard let room = try rooms.room(root.room, in: snapshot) else { continue }
+            let conversation = try room.events.names.conversation(in: snapshot)
+            let source = try room.events.referenced(root.id, in: snapshot)
             let unread = try ThreadUnreadRead.mark(of: root.nid, inRoom: room.nid.value, snapshot: snapshot)
             roots.append(
                 ThreadRoot(
-                    id: root.id, room: root.room, root: read.source, summary: root.summary, unread: unread, serverNotices: room.serverNotices,
-                    conversation: room.conversation))
+                    id: root.id, room: root.room, root: source, summary: root.summary, unread: unread, serverNotices: room.notices,
+                    conversation: conversation))
             if parameters.cardReplies > 0 {
                 unreadReplies[root.id] = try ThreadUnreadRead.count(of: root.nid, inRoom: room.nid.value, snapshot: snapshot)
             }
@@ -407,50 +394,32 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             page.unreadReplies = unreadReplies
             let timelines = TimelineSnapshot(own: own)
             // The events whose mentions the cards name, by their room, in the order the cards first show each room.
-            var mentioning: [(room: RoomId, events: [SourceEvent])] = []
+            var mentioning: [RoomId: [SourceEvent]] = [:]
+            var order: [RoomNames] = []
             for root in roots {
                 let thread = try timelines.read(parameters.cardTimeline(of: root.id, in: root.room), forThreadsTab: true, in: snapshot)
                 page.threads[root.id] = thread
-                var names = rooms[root.room]?.names ?? SenderNames()
+                guard let names = try rooms.room(root.room, in: snapshot)?.events.names else { continue }
                 var people: [ThreadReplier] = []
                 for user in try ThreadParticipants.of(root: root.id, own: account, in: snapshot) {
-                    let name: UserText? =
-                        switch try names.name(of: user, in: root.room, snapshot: snapshot) {
-                        case .named(let named): named
-                        case .notNamed: nil
-                        }
+                    let name = try names.displayName(of: user, in: snapshot)
                     people.append(ThreadReplier(user: user, name: name))
                 }
-                rooms[root.room]?.names = names
                 page.people[root.id] = people
-                var events: [SourceEvent] = []
-                if case .stored(let event) = root.root {
-                    events.append(event)
-                }
-                events += thread.storedThreadReplies
-                events += MentionedPeople.events(of: thread.rows)
-                if let index = mentioning.firstIndex(where: { $0.room == root.room }) {
-                    mentioning[index].events += events
-                } else {
-                    mentioning.append((root.room, events))
-                }
+                if mentioning[root.room] == nil { order.append(names) }
+                if case .stored(let event) = root.root { mentioning[root.room, default: []].append(event) }
+                mentioning[root.room, default: []] += thread.storedThreadReplies
+                mentioning[root.room, default: []] += MentionedPeople.events(of: thread.rows)
             }
-            for (room, events) in mentioning {
-                var names = rooms[room]?.names ?? SenderNames()
-                let (named, unknown) = try MentionedPeople.names(in: events, room: room, names: &names, snapshot: snapshot)
-                rooms[room]?.names = names
+            for names in order {
+                let (named, unknown) = try MentionedPeople.names(in: mentioning[names.room] ?? [], names: names, snapshot: snapshot)
                 page.mentionedNames.merge(named) { first, _ in first }
                 if !unknown.isEmpty {
-                    page.unknownMentioned[room] = unknown
+                    page.unknownMentioned[names.room] = unknown
                 }
             }
         }
         return page
-    }
-
-    /// `roots` by the time of their newest shown reply, newest first; equal times keep the stored order.
-    private static func newestFirst(_ roots: [ShownRoot]) -> [ShownRoot] {
-        roots.sorted { ($0.activityTime, -$0.scanned) > ($1.activityTime, -$1.scanned) }
     }
 
     /// The server time of `event`, when the store holds it: a thread's newest shown reply when an ignored user's reply
@@ -570,7 +539,7 @@ nonisolated package struct ThreadListPage: Sendable {
     package var unknownMentioned: [RoomId: [UserId]] = [:]
 }
 
-/// A root whose thread shows, with its summary without ignored users and the place it was read at.
+/// A thread root and its summary after excluding ignored users.
 nonisolated private struct ShownRoot {
     /// The root.
     let id: EventId
@@ -582,8 +551,6 @@ nonisolated private struct ShownRoot {
     let summary: ThreadSummary
     /// The server time of its newest shown reply, in milliseconds.
     let activityTime: Int64
-    /// Its position in the stored order, from 1.
-    let scanned: Int
 }
 
 /// One root with its summary.
@@ -601,43 +568,7 @@ nonisolated package struct ThreadRoot: Sendable {
     /// Whether its room is the server-notices room, read in the same snapshot as the root (DC 9.9).
     package let serverNotices: ServerNoticeRoom
     /// Its conversation as a card's head names it.
-    package let conversation: ThreadConversation
-}
-
-/// What a thread list's read knows of a room its threads are in, read once per room and read.
-nonisolated private struct ThreadRoomRead {
-    /// The room's integer.
-    let nid: RoomNid
-    /// Whether it is the server-notices room.
-    let serverNotices: ServerNoticeRoom
-    /// Its members' names read so far.
-    var names = SenderNames()
-    /// Its name and mark.
-    let conversation: ThreadConversation
-
-    /// Reads `room` (interned as `nid`) for `account`.
-    init(_ room: RoomId, nid: RoomNid, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
-        self.nid = nid
-        serverNotices = try ServerNoticeRoom.of(nid, in: snapshot)
-        let (name, mark) = try MentionRowsDefinition.conversation(room, facts: RoomFacts(account: account), in: snapshot)
-        conversation = ThreadConversation(name: name, mark: mark)
-    }
-}
-
-/// The conversation a thread is in, as its card's head names it over the thread's people (Slack's Threads view): its
-/// name and its mark, a person for a direct conversation and the room's access glyph otherwise, as a Mentions row
-/// shows its conversation.
-nonisolated package struct ThreadConversation: Sendable, Equatable {
-    /// Its name, when the store has summarised it.
-    package let name: RoomDisplayName?
-    /// Its mark.
-    package let mark: MentionConversationMark
-
-    /// A conversation from its parts.
-    package init(name: RoomDisplayName?, mark: MentionConversationMark) {
-        self.name = name
-        self.mark = mark
-    }
+    package let conversation: ConversationHeading
 }
 
 /// One thread as the list shows it.
@@ -657,7 +588,7 @@ nonisolated package struct ThreadListItem: Sendable, Identifiable, Equatable {
     /// Whether the thread has replies the user has not read.
     package let unread: ThreadUnreadMark
     /// Its conversation as a card's head names it.
-    package let conversation: ThreadConversation
+    package let conversation: ConversationHeading
 }
 
 /// What the thread list's builder produces.

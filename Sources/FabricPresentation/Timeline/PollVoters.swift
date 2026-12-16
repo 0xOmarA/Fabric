@@ -24,23 +24,19 @@ nonisolated package struct PollVoter: Sendable, Hashable {
 }
 
 /// Names the voters a poll's answers show (DESIGN.md C44): for each answer, its first `PollVoter.shownLimit` voters in
-/// the tally's order (the latest counted response first), as `names` names a row's sender. It reads only the store, in
+/// the tally's order (the latest counted response first), as for a row's sender. It reads only the store, in
 /// the snapshot of the row, so showing the faces asks the server for nothing.
-nonisolated enum PollVotersRead {
+extension RoomNames {
     /// The faces of each answer of `tally` in `room`, by answer ID; an answer without voters has none.
-    static func faces(of tally: PollTally, in room: RoomId, names: inout SenderNames, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    nonisolated func voterFaces(of tally: PollTally, snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> [String: [PollVoter]]
     {
         var faces: [String: [PollVoter]] = [:]
         for answer in tally.answers where !answer.people.isEmpty {
             var shown: [PollVoter] = []
             for user in answer.people.prefix(PollVoter.shownLimit) {
-                let name: UserText? =
-                    switch try names.name(of: user, in: room, snapshot: snapshot) {
-                    case .named(let named): named
-                    case .notNamed: nil
-                    }
-                shown.append(PollVoter(user: user, name: name, avatar: try names.avatar(of: user, in: room, snapshot: snapshot)))
+                let name = try displayName(of: user, in: snapshot)
+                shown.append(PollVoter(user: user, name: name, avatar: try avatar(of: user, snapshot: snapshot)))
             }
             faces[answer.answerID] = shown
         }

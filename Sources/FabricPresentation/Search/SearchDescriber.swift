@@ -68,23 +68,16 @@ nonisolated package struct StoreSearchDescriber: SearchPanelDescribing {
         let reader = RoomReader(account: own.user, locale: locale, title: title)
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> [SearchMessagePreview] in
-                var rooms: [RoomId: SearchConversation] = [:]
+                var messages = SearchHitReader(rooms: reader, own: own)
                 var previews: [SearchMessagePreview] = []
                 for hit in hits {
-                    let room: SearchConversation
-                    if let known = rooms[hit.room] {
-                        room = known
-                    } else {
-                        room = try reader.conversation(hit.room, in: snapshot)
-                        rooms[hit.room] = room
-                    }
-                    let read = try SourceEventReader(room: hit.room, own: own, clear: try ClearArrival.room(hit.room, in: snapshot), names: SenderNames()).referenced(hit.event, in: snapshot)
+                    let (room, source) = try messages.read(hit.event, room: hit.room, in: snapshot)
                     let time = style.resultTime(of: Date(timeIntervalSince1970: Double(hit.key.milliseconds) / 1_000), now: now)
-                    guard case .stored(let event) = read.source else {
+                    guard case .stored(let event) = source else {
                         let sender = SearchSender(user: nil, name: "")
                         previews.append(
                             SearchMessagePreview(
-                                event: hit.event, room: hit.room, sender: sender, context: Self.context(of: room, assignment: .main), time: time,
+                                event: hit.event, room: hit.room, sender: sender, context: room.context(inThread: false), time: time,
                                 body: hit.text.revealForDisplay(), marks: SearchMessagePreview.marks(of: hit, query: query)))
                         continue
                     }
@@ -95,8 +88,7 @@ nonisolated package struct StoreSearchDescriber: SearchPanelDescribing {
                     if case .edited(.notDecrypted) = event.edit {
                         continue
                     }
-                    let photo = try RoomSummaryRead.memberAvatar(of: event.sender, in: hit.room, snapshot: snapshot)
-                    let sender = SearchSender(user: event.sender, name: Self.name(of: event), photo: photo)
+                    let sender = SearchSender(user: event.sender, name: event.senderName.displayText(for: event.sender), photo: event.senderAvatar)
                     let thread = Self.thread(of: event.assignment)
                     let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: .untagged, formatter: formatter)
                     let classified = classifier.referenced(.stored(event))
@@ -106,7 +98,7 @@ nonisolated package struct StoreSearchDescriber: SearchPanelDescribing {
                     let body = try Self.body(of: hit, classified: classified, in: snapshot)
                     previews.append(
                         SearchMessagePreview(
-                            event: hit.event, room: hit.room, sender: sender, context: Self.context(of: room, assignment: event.assignment), time: time,
+                            event: hit.event, room: hit.room, sender: sender, context: room.context(inThread: thread != .main), time: time,
                             body: body.revealForDisplay(), marks: SearchMessagePreview.marks(of: hit, query: query), thread: thread))
                 }
                 return previews
@@ -166,14 +158,6 @@ nonisolated package struct StoreSearchDescriber: SearchPanelDescribing {
         return PlainProjection.text(of: message.document, for: .searchResult, names: SearchCardNames(people: names))
     }
 
-    /// The sender's name in the room, or their user ID.
-    private static func name(of event: SourceEvent) -> String {
-        switch event.senderName {
-        case .named(let name): name.revealForDisplay()
-        case .notNamed: event.sender.rawValue
-        }
-    }
-
     /// The timeline an event of `assignment` opens in: its thread's view for a thread reply, else the main timeline.
     static func thread(of assignment: ThreadAssignmentRead) -> ThreadSelection {
         if case .thread(let root) = assignment {
@@ -181,16 +165,45 @@ nonisolated package struct StoreSearchDescriber: SearchPanelDescribing {
         }
         return .main
     }
+}
 
-    /// The context line of a hit in `room`.
-    static func context(of room: SearchConversation, assignment: ThreadAssignmentRead) -> SearchCardContext {
-        if case .thread = assignment {
-            return .thread(roomName: room.name, mark: room.mark)
+extension SearchConversation {
+    /// A hit in a thread always names its room, including in a direct conversation.
+    nonisolated func context(inThread: Bool) -> SearchCardContext {
+        if inThread { return .thread(roomName: name, mark: mark) }
+        if case .person = mark { return .direct(person: name) }
+        return .room(name: name, mark: mark)
+    }
+}
+
+extension MemberNameLookup {
+    /// Use the sender's ID when the room has no name for them.
+    nonisolated func displayText(for user: UserId) -> String {
+        switch self {
+        case .named(let name): name.revealForDisplay()
+        case .notNamed: user.rawValue
         }
-        if case .person = room.mark {
-            return .direct(person: room.name)
+    }
+}
+
+/// A search hit may outlive the stored event. Keep the conversation for the fallback card,
+/// and share the event reader across all hits in that room on this page.
+nonisolated struct SearchHitReader {
+    let rooms: RoomReader
+    let own: OwnDevice
+    private(set) var cache: [RoomId: (conversation: SearchConversation, events: SourceEventReader)] = [:]
+
+    mutating func read(_ event: EventId, room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> (SearchConversation, ReferencedSource)
+    {
+        let context: (conversation: SearchConversation, events: SourceEventReader)
+        if let cached = cache[room] {
+            context = cached
+        } else {
+            context = (try rooms.conversation(room, in: snapshot), try SourceEventReader(room: room, own: own, in: snapshot))
+            cache[room] = context
         }
-        return .room(name: room.name, mark: room.mark)
+        return (context.conversation, try context.events.referenced(event, in: snapshot))
     }
 }
 

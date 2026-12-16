@@ -8,7 +8,7 @@ internal import Foundation
 /// The names of the people a page's messages mention, read with the page (owner report R14: a mention of a person
 /// showed their Matrix ID until one of their own messages was shown). A pill names a person as this Mac knows them
 /// (`TimelineMentionNames`), and it learned names only from the senders of the rows shown; the page now also names, by
-/// the same reader the rows' senders are named by (`SenderNames`: the room's members, then the member events stored
+/// the same reader the rows' senders are named by (`RoomNames`: the room's members, then the member events stored
 /// from pages, searches and lookups), every person a message mentions, from what the store holds, with no request to
 /// the server. A person the store knows nothing of has no name here, and their pill shows their user ID: never the
 /// text the sender wrapped the link in (DESIGN.md "Pills", the hostile-input audit's A7).
@@ -27,10 +27,10 @@ nonisolated enum MentionedPeople {
         }
     }
 
-    /// The names of the people `events` mention in `room`, by person (a person without a name other than their user ID
+    /// The names of the people `events` mention in this room, by person (a person without a name other than their user ID
     /// is left out), and the people of whom the store holds nothing at all: no member of the room, no stored member
     /// event, whom the loader asks the server for once (`EventFetching.resolveMentioned`).
-    static func names(in events: [SourceEvent], room: RoomId, names: inout SenderNames, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    static func names(in events: [SourceEvent], names: RoomNames, snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> (named: [UserId: UserText], unknown: [UserId])
     {
         var people: [UserId] = []
@@ -46,7 +46,7 @@ nonisolated enum MentionedPeople {
         var named: [UserId: UserText] = [:]
         var unknown: [UserId] = []
         for user in people.prefix(limit) {
-            switch try names.name(of: user, in: room, snapshot: snapshot) {
+            switch try names.name(of: user, snapshot: snapshot) {
             case .named(let name) where name != UserText(user.rawValue): named[user] = name
             case .named: break
             case .notNamed: unknown.append(user)

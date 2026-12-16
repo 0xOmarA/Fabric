@@ -43,10 +43,10 @@ nonisolated package struct ThreadReplier: Sendable, Hashable {
 }
 
 /// Reads a root's repliers.
-nonisolated enum ThreadRepliersRead {
-    /// The repliers of the root `root` (its event integer) in `room`, named as `names` names them; nil when the root has
+extension RoomNames {
+    /// The repliers of the root `root` (its event integer) in `room`, named as the row names them; nil when the root has
     /// no valid reply from a sender who is not blocked.
-    static func repliers(of root: Int64, in room: RoomId, names: inout SenderNames, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    nonisolated func repliers(of root: Int64, snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> ThreadRepliers?
     {
         let rows = try snapshot.query(ThreadRepliersQuery.ofRoot, Parameters(root, Int64(ThreadRepliers.shownLimit)))
@@ -55,12 +55,8 @@ nonisolated enum ThreadRepliersRead {
         }
         var repliers: [ThreadReplier] = []
         for row in rows {
-            let name: UserText? =
-                switch try names.name(of: row.sender, in: room, snapshot: snapshot) {
-                case .named(let named): named
-                case .notNamed: nil
-                }
-            repliers.append(ThreadReplier(user: row.sender, name: name, avatar: try names.avatar(of: row.sender, in: room, snapshot: snapshot)))
+            let name = try displayName(of: row.sender, in: snapshot)
+            repliers.append(ThreadReplier(user: row.sender, name: name, avatar: try avatar(of: row.sender, snapshot: snapshot)))
         }
         return ThreadRepliers(repliers: repliers, latest: first.latest, unread: try ThreadUnreadRead.mark(of: root, in: room, snapshot: snapshot))
     }

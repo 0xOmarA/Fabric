@@ -309,37 +309,13 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         let kept = hits
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> [SearchResultItem] in
-                var rooms: [RoomId: SearchConversation] = [:]
-                var roomStates: [RoomId: ClearArrivalRoom] = [:]
-                var senderNames: [RoomId: SenderNames] = [:]
+                var messages = SearchHitReader(rooms: reader, own: device)
                 var items: [SearchResultItem] = []
                 for hit in kept {
                     if Task.isCancelled { break }
-                    let room: SearchConversation
-                    if let known = rooms[hit.room] {
-                        room = known
-                    } else {
-                        room = try reader.conversation(hit.room, in: snapshot)
-                        rooms[hit.room] = room
-                    }
-                    // Today's engine knows a hit's event and words only: its sender, name and thread are the store's.
-                    let clear: ClearArrivalRoom
-                    if let cached = roomStates[hit.room] {
-                        clear = cached
-                    } else {
-                        clear = try ClearArrival.room(hit.room, in: snapshot)
-                        roomStates[hit.room] = clear
-                    }
-                    let read = try SourceEventReader(
-                        room: hit.room, own: device, clear: clear, names: senderNames[hit.room] ?? SenderNames()
-                    ).referenced(hit.event, in: snapshot)
-                    senderNames[hit.room] = read.names
-                    if case .stored(let event) = read.source {
-                        let name: String =
-                            switch event.senderName {
-                            case .named(let text): text.revealForDisplay()
-                            case .notNamed: event.sender.rawValue
-                            }
+                    let (room, source) = try messages.read(hit.event, room: hit.room, in: snapshot)
+                    if case .stored(let event) = source {
+                        let name = event.senderName.displayText(for: event.sender)
                         var root = hit.threadRoot
                         if case .thread(let thread) = event.assignment {
                             root = thread
@@ -359,12 +335,11 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                             continue
                         }
                         let bodyStyle: MessageStyle = classifier.showsNotice(event) ? .notice : .text
-                        let photo = try RoomSummaryRead.memberAvatar(of: event.sender, in: hit.room, snapshot: snapshot)
                         items.append(Self.item(
                             of: hit, kind: kind, query: query, sender: event.sender, name: name, room: room, threadRoot: root, authenticity: event.authenticity,
-                            bodyStyle: bodyStyle, photo: photo))
+                            bodyStyle: bodyStyle, photo: event.senderAvatar))
                     } else if !keepsFiles, let sender = hit.sender {
-                        let name = try Self.name(of: sender, in: hit.room, snapshot: snapshot)
+                        let name = try RoomSummaryRead.memberName(of: sender, in: hit.room, snapshot: snapshot).displayText(for: sender)
                         let photo = try RoomSummaryRead.memberAvatar(of: sender, in: hit.room, snapshot: snapshot)
                         items.append(Self.item(of: hit, kind: kind, query: query, sender: sender, name: name, room: room, threadRoot: hit.threadRoot, photo: photo))
                     }
@@ -398,24 +373,12 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             let file = SearchAttachment(name: record.text, kind: hit.kinds.contains(.image) ? .visual : .document)
             return .file(SearchFileHit(event: hit.event, room: hit.room, file: file, sender: sender, roomName: room.name, sent: record.sent, matches: matches))
         case .messages, .conversations, .people:
-            let context = Self.context(of: room, inThread: threadRoot != nil)
+            let context = room.context(inThread: threadRoot != nil)
             return .message(
                 SearchMessageResult(
                     record: record, score: hit.score ?? 0, matches: matches, senderName: sender.name, context: context,
                     found: .thisMac, standing: hit.standing, authenticity: authenticity, bodyStyle: bodyStyle, senderPhoto: photo))
         }
-    }
-
-    /// The context line of a hit in `room`: the thread's room for a reply, the person of a direct conversation, else the
-    /// room, as today's cards write it (`StoreSearchDescriber.context`).
-    static func context(of room: SearchConversation, inThread: Bool) -> SearchCardContext {
-        if inThread {
-            return .thread(roomName: room.name, mark: room.mark)
-        }
-        if case .person = room.mark {
-            return .direct(person: room.name)
-        }
-        return .room(name: room.name, mark: room.mark)
     }
 
     /// Keeps the engine's graded spans or finds the earlier index's folded terms in the displayed text.
@@ -434,14 +397,6 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         return SearchMarks.ranges(in: text, query: words, rule: .message).map { range in
             let span = NSRange(range, in: text)
             return SearchMatchSpan(span.location..<NSMaxRange(span), grade: .folded)
-        }
-    }
-
-    /// The name `user` has in `room`, or the user ID.
-    static func name(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String {
-        switch try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
-        case .named(let text): text.revealForDisplay()
-        case .notNamed: user.rawValue
         }
     }
 

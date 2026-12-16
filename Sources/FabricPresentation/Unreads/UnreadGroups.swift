@@ -129,7 +129,6 @@ nonisolated package struct UnreadGroupsDefinition: LiveQueryDefinition {
 
     /// The conversations in the sidebar's order with their unread messages, each read as a quote reads it.
     package func read(_ parameters: UnreadGroupsParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UnreadGroupsPage {
-        let facts = RoomFacts(account: own.user)
         var groups: [UnreadGroupRead] = []
         for listed in try snapshot.query(RoomListPageQuery.unread, Int64(parameters.groups)) {
             guard case .counted(let totals) = listed.unread, totals.unread > 0, case .member = listed.standing,
@@ -142,33 +141,16 @@ nonisolated package struct UnreadGroupsDefinition: LiveQueryDefinition {
             guard !events.isEmpty else {
                 continue
             }
-            var names = SenderNames()
-            var messages: [UnreadMessageRead] = []
-            let clear = try ClearArrival.room(listed.room, in: snapshot)
-            for event in events {
-                let read = try SourceEventReader(room: listed.room, own: own, clear: clear, names: names).referenced(event, in: snapshot)
-                names = read.names
-                messages.append(UnreadMessageRead(event: event, source: read.source))
+            let reader = SourceEventReader(room: listed.room, own: own, clear: try ClearArrival.room(nid, in: snapshot))
+            let messages = try events.map { event throws(StoreFailure) in
+                UnreadMessageRead(event: event, source: try reader.referenced(event, in: snapshot))
             }
-            let conversation = try Self.conversation(listed.room, facts: facts, in: snapshot)
+            let conversation = try reader.names.conversation(in: snapshot)
             groups.append(UnreadGroupRead(
-                room: listed.room, roomName: conversation.0, roomMark: conversation.1, count: Int(clamping: totals.unread),
+                room: listed.room, roomName: conversation.name, roomMark: conversation.mark, count: Int(clamping: totals.unread),
                 messages: messages, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot)))
         }
         return UnreadGroupsPage(groups: groups)
-    }
-
-    /// Reads the same directness and join-rule glyph as the Home list.
-    private static func conversation(_ room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> (RoomDisplayName?, MentionConversationMark)
-    {
-        let access = RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot))
-        switch try RoomSummaryRead.summary(of: room, in: snapshot) {
-        case .summarised(let summary):
-            return (summary.displayName, summary.directness == .direct ? .person : .room(access))
-        case .notSummarised:
-            return (nil, .room(access))
-        }
     }
 
     /// The groups, each message classified as its conversation shows it; a group whose messages all left keeps none.
@@ -226,7 +208,7 @@ nonisolated package struct UnreadGroupRead: Sendable {
     /// Its name, once summarised.
     package let roomName: RoomDisplayName?
     /// Its mark, as its Home row draws it.
-    package let roomMark: MentionConversationMark
+    package let roomMark: ConversationMark
     /// Its unread messages in all (the sidebar's number).
     package let count: Int
     /// The messages listed, oldest first.
@@ -250,7 +232,7 @@ nonisolated package struct UnreadGroup: Sendable, Identifiable, Equatable {
     /// Its name, once summarised.
     package let roomName: RoomDisplayName?
     /// Its mark, as its Home row draws it.
-    package let roomMark: MentionConversationMark
+    package let roomMark: ConversationMark
     /// Its unread messages in all, which may be more than the rows listed.
     package let count: Int
     /// The rows, oldest first.

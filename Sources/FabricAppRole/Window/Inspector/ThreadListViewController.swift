@@ -1083,7 +1083,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
 
     /// The glyph a card's head draws before a room's name, as Slack's Threads view does, in its 12 pt box: the hash of a
     /// room anyone may join, the padlock of one people must be invited to; none for a direct conversation.
-    package static func headGlyph(of mark: MentionConversationMark) -> NSImage? {
+    package static func headGlyph(of mark: ConversationMark) -> NSImage? {
         let side = ActivityCardGeometry.threadHeadingGlyphSide
         switch mark {
         case .person: return nil
@@ -1486,7 +1486,7 @@ package struct ThreadsTabStatistics: Equatable {
 package enum ThreadsTabPart: Equatable {
     /// The card's head on the field above it: the conversation's name over the thread's people (others by name, and
     /// whether the account took part).
-    case head(people: [ThreadReplier], withYou: Bool, conversation: ThreadConversation)
+    case head(people: [ThreadReplier], withYou: Bool, conversation: ConversationHeading)
     /// The card's top, its rounded upper edge.
     case top
     /// A timeline row of the card: the root, a reply or the New line.
@@ -1677,7 +1677,7 @@ struct ThreadsTabHead: Equatable {
     /// Who took part ("Greg Taylor and you").
     let people: String
     /// The conversation's mark, which Slack's head draws before its name: a room's hash or padlock.
-    var mark: MentionConversationMark? = nil
+    var mark: ConversationMark? = nil
 }
 
 /// A card's head, top, bottom, "more" line or the field between cards.

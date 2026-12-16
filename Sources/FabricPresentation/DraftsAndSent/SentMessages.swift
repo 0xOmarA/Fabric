@@ -216,14 +216,14 @@ nonisolated package struct ConversationDestination: Sendable, Equatable {
     /// Its name as the row says it.
     package let title: RoomTitle
     /// A person's conversation or a room, with its access.
-    package let mark: MentionConversationMark
+    package let mark: ConversationMark
     /// The one other person of a one-to-one conversation.
     package let person: UserId?
     /// That person's picture.
     package let personAvatar: MxcUri?
 
     /// A destination from its parts.
-    package init(room: RoomId, title: RoomTitle, mark: MentionConversationMark, person: UserId?, personAvatar: MxcUri?) {
+    package init(room: RoomId, title: RoomTitle, mark: ConversationMark, person: UserId?, personAvatar: MxcUri?) {
         self.room = room
         self.title = title
         self.mark = mark
@@ -240,7 +240,7 @@ nonisolated package struct ConversationDestination: Sendable, Equatable {
         }
         let face = try ConversationFaces.face(of: room, own: own, summary: summary, in: snapshot)
         guard let person = face.person else {
-            let mark: MentionConversationMark = face == .room && summary.directness != .direct ? .room(access) : .person
+            let mark: ConversationMark = face == .room && summary.directness != .direct ? .room(access) : .person
             return ConversationDestination(room: room, title: RoomTitle(summary.displayName, locale: locale), mark: mark, person: nil, personAvatar: nil)
         }
         let title: RoomTitle =
@@ -288,15 +288,12 @@ nonisolated struct SentMessagesDefinition: LiveQueryDefinition {
         }
         let limit = parameters.rows.value
         let found = try snapshot.query(SentMessagesQuery.acrossRooms, FabricStore.Parameters(sender, Int64(limit + 1)))
-        var names: [RoomId: SenderNames] = [:]
+        var rooms = MessageRooms(own: own)
         var destinations: [RoomId: ConversationDestination] = [:]
-        var notices: [RoomId: ServerNoticeRoom] = [:]
         var rows: [SentMessageRead] = []
         for row in found.prefix(limit) {
-            let read = try SourceEventReader(
-                room: row.room, own: own, clear: try ClearArrival.room(row.room, in: snapshot), names: names[row.room] ?? SenderNames()
-            ).referenced(row.event, in: snapshot)
-            names[row.room] = read.names
+            guard let room = try rooms.room(row.room, in: snapshot) else { continue }
+            let source = try room.events.referenced(row.event, in: snapshot)
             let destination: ConversationDestination
             if let known = destinations[row.room] {
                 destination = known
@@ -304,19 +301,9 @@ nonisolated struct SentMessagesDefinition: LiveQueryDefinition {
                 destination = try ConversationDestination.read(row.room, own: own.user, locale: parameters.formatter.locale, in: snapshot)
                 destinations[row.room] = destination
             }
-            let notice: ServerNoticeRoom
-            if let known = notices[row.room] {
-                notice = known
-            } else {
-                guard case .interned(let nid) = try snapshot.lookup(row.room) else {
-                    continue
-                }
-                notice = try ServerNoticeRoom.of(nid, in: snapshot)
-                notices[row.room] = notice
-            }
             rows.append(SentMessageRead(
-                event: row.event, room: row.room, root: row.root, time: ServerInstant(milliseconds: row.time), source: read.source,
-                destination: destination, serverNotices: notice))
+                event: row.event, room: row.room, root: row.root, time: ServerInstant(milliseconds: row.time), source: source,
+                destination: destination, serverNotices: room.notices))
         }
         return SentMessagesPage(rows: rows, more: found.count > limit ? .available : .complete)
     }

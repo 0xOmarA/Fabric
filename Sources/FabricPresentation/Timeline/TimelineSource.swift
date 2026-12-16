@@ -671,12 +671,8 @@ nonisolated struct TimelineSnapshot {
         case .threadBefore, .threadAfter:
             windowRows = try snapshot.latestTimelineRows(in: main.sequence, limit: count).reversed()
         }
-        let pins = try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
-        let marks = RowMarks(
-            redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot),
-            held: try OutgoingHeld.relations(in: parameters.room, in: snapshot),
-            pinned: Set(pins), pinner: try pinner(of: roomNid, room: parameters.room, pins: pins, in: snapshot))
-        let clear = try ClearArrival.room(roomNid, in: snapshot)
+        let reader = SourceEventReader(room: parameters.room, own: own, clear: try ClearArrival.room(roomNid, in: snapshot))
+        let marks = try reader.marks(in: roomNid, snapshot: snapshot)
         let plain: Set<EventNid>
         if case .conversation = purpose {
             let events = windowRows.compactMap { row -> EventNid? in
@@ -687,9 +683,8 @@ nonisolated struct TimelineSnapshot {
         } else {
             plain = []
         }
-        var names = SenderNames()
         func readRow(_ row: TimelineRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SourceRow {
-            let content = try content(of: row, room: parameters.room, names: &names, depth: depth, clear: clear, plain: plain, in: snapshot)
+            let content = try reader.content(of: row, depth: depth, plain: plain, in: snapshot)
             return SourceRow(id: Self.name(of: row.id, showing: content), cursor: .main(row.cursor), content: Self.marking(content, with: marks))
         }
         var rows: [SourceRow]
@@ -782,7 +777,7 @@ nonisolated struct TimelineSnapshot {
             let shown = Set(windowRows.map(\.id))
             let newest = try snapshot.latestTimelineRows(in: main.sequence, limit: Self.newestBeyondRows)
             for row in newest.prefix(while: { $0.cursor.order > after }).reversed() where !shown.contains(row.id) {
-                let content = try content(of: row, room: parameters.room, names: &names, depth: depth, clear: clear, in: snapshot)
+                let content = try reader.content(of: row, depth: depth, in: snapshot)
                 newestBeyond.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: content))
             }
         }
@@ -798,13 +793,13 @@ nonisolated struct TimelineSnapshot {
             }
         var page = TimelinePage(
             rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: serverNotices,
-            focused: focused, ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot),
-            ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot), directness: directness)
+            focused: focused, ownName: try reader.names.name(of: account, snapshot: snapshot),
+            ownAvatar: try reader.names.avatar(of: account, snapshot: snapshot), directness: directness)
         page.unreadStart = unreadStart
         page.anythingUnread = live != .nothingUnread
         page.openingPlacement = opening
         let events = MentionedPeople.events(of: rows)
-        (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(in: events, room: parameters.room, names: &names, snapshot: snapshot)
+        (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(in: events, names: reader.names, snapshot: snapshot)
         page.mentionedRooms = try MentionedRooms.rooms(in: events, snapshot: snapshot)
         page.storedBefore = storedBefore
         page.storedAfter = storedAfter
@@ -876,40 +871,35 @@ nonisolated struct TimelineSnapshot {
         }
         let window = try threadWindow(root: reference.nid.value, anchor: parameters.anchor, count: Int64(parameters.rows.value), in: snapshot)
         let threadRows = window.rows
-        var pinned: [EventId] = []
-        var pinner = Pinner.unknown
-        if case .interned(let roomNid) = try snapshot.lookup(parameters.room) {
-            pinned = try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
-            pinner = try self.pinner(of: roomNid, room: parameters.room, pins: pinned, in: snapshot)
+        let reader: SourceEventReader
+        let marks: RowMarks
+        let serverNotices: ServerNoticeRoom
+        switch try snapshot.lookup(parameters.room) {
+        case .interned(let nid):
+            reader = SourceEventReader(room: parameters.room, own: own, clear: try ClearArrival.room(nid, in: snapshot))
+            marks = try reader.marks(in: nid, snapshot: snapshot)
+            serverNotices = try ServerNoticeRoom.of(nid, in: snapshot)
+        case .notInterned:
+            reader = SourceEventReader(room: parameters.room, own: own, clear: ClearArrivalRoom(encryption: .notEncrypted))
+            marks = try reader.marks(in: nil, snapshot: snapshot)
+            serverNotices = .untagged
         }
-        let marks = RowMarks(
-            redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot),
-            held: try OutgoingHeld.relations(in: parameters.room, in: snapshot), pinned: Set(pinned), pinner: pinner)
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
-        let clear = try ClearArrival.room(parameters.room, in: snapshot)
-        var names = SenderNames()
         var rows: [SourceRow] = []
         for row in threadRows {
             switch row.content {
             case .gap(let gap, let fill):
                 rows.append(SourceRow(id: .threadGap(gap), cursor: .thread(row.order), content: .gap(.thread(gap), fill)))
             case .event(let columns):
-                let event = try SourceEventReader(room: parameters.room, own: own, clear: clear, names: names)
-                    .read(columns.event, nid: columns.nid, highlights: highlights, in: snapshot)
-                names = event.names
-                rows.append(SourceRow(id: event.event.rowName, cursor: .thread(row.order), content: Self.marking(.event(event.event), with: marks)))
+                let event = try reader.read(columns.event, nid: columns.nid, highlights: highlights, in: snapshot)
+                rows.append(SourceRow(id: event.rowName, cursor: .thread(row.order), content: Self.marking(.event(event), with: marks)))
             }
         }
-        let serverNotices: ServerNoticeRoom =
-            switch try snapshot.lookup(parameters.room) {
-            case .interned(let roomNid): try ServerNoticeRoom.of(roomNid, in: snapshot)
-            case .notInterned: .untagged
-            }
         var page = TimelinePage(
             rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices, focused: nil,
-            ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot),
-            ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot))
-        let rootRead = try storedThreadEvent(root, room: parameters.room, names: names, highlights: highlights, clear: clear, in: snapshot)
+            ownName: try reader.names.name(of: account, snapshot: snapshot),
+            ownAvatar: try reader.names.avatar(of: account, snapshot: snapshot))
+        let rootRead = try reader.storedThreadEvent(root, highlights: highlights, in: snapshot)
         if let rootRead, case .event(let marked) = Self.marking(.event(rootRead), with: marks) {
             page.threadRoot = marked
         }
@@ -927,7 +917,7 @@ nonisolated struct TimelineSnapshot {
                 let replies = try RelationsRead.previewReplies(of: root, summary: summary, limit: parameters.rows.value, in: snapshot)
                 let prefix = replies.suffix(ordered.count).elementsEqual(ordered) ? replies.dropLast(ordered.count) : []
                 for id in prefix {
-                    if let reply = try storedThreadEvent(id, room: parameters.room, names: names, highlights: highlights, clear: clear, in: snapshot),
+                    if let reply = try reader.storedThreadEvent(id, highlights: highlights, in: snapshot),
                         case .event(let marked) = Self.marking(.event(reply), with: marks)
                     {
                         page.storedThreadReplies.append(marked)
@@ -940,13 +930,13 @@ nonisolated struct TimelineSnapshot {
         // but let the divider recognise the send already in the count.
         if !forCard, window.newest, let rootRead, case .summary(let summary) = rootRead.thread,
             !ordered.contains(summary.latest), !page.storedThreadReplies.contains(where: { $0.id == summary.latest }),
-            let reply = try storedThreadEvent(summary.latest, room: parameters.room, names: names, highlights: highlights, clear: clear, in: snapshot),
+            let reply = try reader.storedThreadEvent(summary.latest, highlights: highlights, in: snapshot),
             reply.sender == account
         {
             page.countedSend = reply
         }
         let events = [page.threadRoot].compactMap { $0 } + page.storedThreadReplies + MentionedPeople.events(of: rows)
-        (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(in: events, room: parameters.room, names: &names, snapshot: snapshot)
+        (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(in: events, names: reader.names, snapshot: snapshot)
         page.mentionedRooms = try MentionedRooms.rooms(in: events, snapshot: snapshot)
         return page
     }
@@ -980,21 +970,6 @@ nonisolated struct TimelineSnapshot {
         return (try snapshot.query(ThreadRowsQuery.latest, Parameters(root, count)).reversed(), true)
     }
 
-    /// Reads a root or cached reply by ID, respecting the room and the account's ignored senders.
-    private func storedThreadEvent(
-        _ event: EventId, room: RoomId, names: SenderNames, highlights: EventHighlights, clear: ClearArrivalRoom,
-        in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> SourceEvent? {
-        guard case .stored(let loaded) = try KnownFetch.read(event, in: room, snapshot),
-            let row = try snapshot.query(ReferencedEventQuery.byNid, loaded.nid.value).first, !row.blocked
-        else {
-            return nil
-        }
-        return try SourceEventReader(room: room, own: own, clear: clear, names: names)
-            .read(row.columns(of: event), nid: loaded.nid, highlights: highlights, in: snapshot)
-            .event
-    }
-
     /// The name of the window row `id` holding `content`: an own event sent from this device takes its transaction's
     /// name (`SourceEvent.rowName`), every other row keeps the window's.
     private static func name(of id: TimelineItemID, showing content: SourceContent) -> TimelineItemID {
@@ -1002,21 +977,6 @@ nonisolated struct TimelineSnapshot {
             return id
         }
         return event.rowName
-    }
-
-    /// Who last changed `room`'s pins, named as its rows name people; read only while something is pinned.
-    private func pinner(of roomNid: RoomNid, room: RoomId, pins: [EventId], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Pinner {
-        guard !pins.isEmpty, let user = try PinnedEventsReading.pinner(of: roomNid, in: snapshot) else {
-            return .unknown
-        }
-        if user == account {
-            return .you
-        }
-        var names = SenderNames()
-        switch try names.name(of: user, in: room, snapshot: snapshot) {
-        case .named(let name): return .person(name)
-        case .notNamed: return .person(UserText(user.rawValue))
-        }
     }
 
     /// `content` with what `marks` says of its event: its pending redaction and whether it is pinned.
@@ -1107,26 +1067,6 @@ nonisolated struct TimelineSnapshot {
         return false
     }
 
-    /// The content of one main-sequence row.
-    private func content(
-        of row: TimelineRow, room: RoomId, names: inout SenderNames, depth: ReadDepth, clear: ClearArrivalRoom,
-        plain: Set<EventNid> = [], in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> SourceContent {
-        switch row.content {
-        case .gap(let gap):
-            return .gap(.room(gap.id), gap.fill)
-        case .boundary(let boundary):
-            return .boundary(boundary)
-        case .event(let event):
-            let columns = EventColumns(
-                id: event.id, sender: event.sender, type: event.type, timestamp: event.originTimestamp, decode: event.decode,
-                redaction: event.redaction, raw: event.raw)
-            let read = try SourceEventReader(room: room, own: own, clear: clear, names: names)
-                .read(columns, nid: event.nid, depth: depth, plainMain: plain.contains(event.nid), in: snapshot)
-            names = read.names
-            return .event(read.event)
-        }
-    }
 }
 
 /// The columns of an event row, from a main window or a thread.
@@ -1154,103 +1094,92 @@ extension ThreadEventColumns {
     }
 }
 
-/// Sender names and pictures read once per page.
-nonisolated struct SenderNames {
-    /// The names read so far.
-    private var known: [UserId: MemberNameLookup] = [:]
-    /// The sender lines' asides read so far; a sender without one is remembered as `nil`.
-    private var asides: [UserId: PersonAside?] = [:]
-    /// The pictures read so far; a member without one is remembered as `nil`.
-    private var pictures: [UserId: MxcUri?] = [:]
-
-    /// The picture of `user` in `room`, read at most once per page.
-    mutating func avatar(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MxcUri? {
-        if let picture = pictures[user] {
-            return picture
-        }
-        let picture = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot)
-        pictures[user] = .some(picture)
-        return picture
-    }
-
-    /// The name of `user` in `room`, read at most once per page. A person who left, was removed or was banned has no
-    /// display name in the room's state now, so the room names them by their bare user ID; their rows take the last
-    /// name their member events carry instead (`DepartedMemberName`), the name their join and leave lines read.
-    mutating func name(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MemberNameLookup {
-        if let name = known[user] {
-            return name
-        }
-        let name = try named(user, in: room, read: RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot), snapshot: snapshot)
-        known[user] = name
-        return name
-    }
-
-    /// What `user`'s sender line shows dimmed beside their name in `room` (`PersonAsides.inConversation`), read at most
-    /// once per page.
-    mutating func aside(of user: UserId, in room: RoomId, own: UserId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PersonAside? {
-        if let aside = asides[user] {
-            return aside
-        }
-        let aside = try PersonAsides.inConversation(of: user, in: room, own: own, store: snapshot)
-        asides[user] = .some(aside)
-        return aside
-    }
-
-    /// `read`, or for a person the room names by their bare user ID, the last name their member events carry.
-    private func named(_ user: UserId, in room: RoomId, read: MemberNameLookup, snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> MemberNameLookup
-    {
-        var name = read
-        let bare: Bool =
-            switch name {
-            case .named(let named): named == UserText(user.rawValue)
-            case .notNamed: true
-            }
-        if bare, let departed = try DepartedMemberName.read(of: user, in: room, snapshot: snapshot) {
-            name = .named(departed)
-        }
-        return name
-    }
-}
-
-/// Reads one event's relations, decryption, authenticity, reply target and sender name.
+/// One room in one snapshot. Rows, thread roots and quotes share the same member lookups.
+/// The reader stays inside the read transaction and never retains the transaction itself.
 nonisolated struct SourceEventReader {
-    /// The event's room.
-    let room: RoomId
+    let names: RoomNames
+    var room: RoomId { names.room }
     /// This device of the account, whose trust decides each decrypted event's authenticity (EI 1.23).
     let own: OwnDevice
     /// What this Mac knows of the room's encryption, which decides whether a message in clear is marked (`ClearArrival`).
-    let clear: ClearArrivalRoom
-    /// The page's sender names so far.
-    var names: SenderNames
+    private let clear: ClearArrivalRoom
+
+    init(room: RoomId, own: OwnDevice, clear: ClearArrivalRoom) {
+        names = RoomNames(room: room, account: own.user)
+        self.own = own
+        self.clear = clear
+    }
+
+    init(room: RoomId, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
+        try self.init(room: room, own: own, clear: ClearArrival.room(room, in: snapshot))
+    }
+
+    /// Thread and main rows show the same pending actions and pin information.
+    fileprivate func marks(in nid: RoomNid?, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowMarks {
+        let pins = try nid.map { nid throws(StoreFailure) in try PinnedEventsReading.pinnedEvents(of: nid, in: snapshot) } ?? []
+        var pinner = Pinner.unknown
+        if let nid, !pins.isEmpty, let user = try PinnedEventsReading.pinner(of: nid, in: snapshot) {
+            pinner = user == own.user ? .you : .person(try names.displayName(of: user, in: snapshot) ?? UserText(user.rawValue))
+        }
+        return RowMarks(
+            redactions: try OutgoingRedactions.pending(in: room, account: own.user, in: snapshot),
+            held: try OutgoingHeld.relations(in: room, in: snapshot), pinned: Set(pins), pinner: pinner)
+    }
 
     /// The event of `columns` with everything the snapshot knows about it, the event it replies to included, and
     /// whether `highlights` (the room's push decision) marks it.
     func read(_ columns: EventColumns, nid: EventNid, highlights: EventHighlights, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> SourceEventRead
+        -> SourceEvent
     {
         try read(columns, nid: nid, depth: .row(highlights), in: snapshot)
     }
 
-    /// What the snapshot holds of `event`, referred to by a row of this room (DC 8.5, 8.6, 8.8): the stored event as a
-    /// quote reads it, only that its sender is blocked (the timeline hides the row, so the quote shows none of it), or
-    /// where its fetch stands in `event_fetch`.
+    /// The content of one main-sequence row.
+    fileprivate func content(
+        of row: TimelineRow, depth: ReadDepth,
+        plain: Set<EventNid> = [], in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> SourceContent {
+        switch row.content {
+        case .gap(let gap):
+            return .gap(.room(gap.id), gap.fill)
+        case .boundary(let boundary):
+            return .boundary(boundary)
+        case .event(let event):
+            let columns = EventColumns(
+                id: event.id, sender: event.sender, type: event.type, timestamp: event.originTimestamp, decode: event.decode,
+                redaction: event.redaction, raw: event.raw)
+            return .event(try read(columns, nid: event.nid, depth: depth, plainMain: plain.contains(event.nid), in: snapshot))
+        }
+    }
+
+    /// A root or cached thread reply needs the same metadata as a displayed row.
+    fileprivate func storedThreadEvent(_ event: EventId, highlights: EventHighlights, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> SourceEvent?
+    {
+        guard case .stored(let source) = try referenced(event, depth: .row(highlights), in: snapshot) else { return nil }
+        return source
+    }
+
+    /// A quote includes the target's content, but does not follow further replies.
     /// With `reactions`, the event's reaction groups are read too, as a pinned message shows them.
-    func referenced(_ event: EventId, reactions: Bool = false, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReferencedRead {
+    func referenced(_ event: EventId, reactions: Bool = false, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReferencedSource {
+        try referenced(event, depth: reactions ? .pinned : .referenced, in: snapshot)
+    }
+
+    private func referenced(_ event: EventId, depth: ReadDepth, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReferencedSource {
         switch try KnownFetch.read(event, in: room, snapshot) {
         case .stored(let loaded):
             guard let row = try snapshot.query(ReferencedEventQuery.byNid, loaded.nid.value).first else {
-                return ReferencedRead(source: .missing(.fetching), names: names)
+                return .missing(.fetching)
             }
             guard !row.blocked else {
-                return ReferencedRead(source: .blocked, names: names)
+                return .blocked
             }
-            let read = try read(row.columns(of: event), nid: loaded.nid, depth: reactions ? .pinned : .referenced, in: snapshot)
-            return ReferencedRead(source: .stored(read.event), names: read.names)
-        case .remembered(.notFound): return ReferencedRead(source: .missing(.notFound), names: names)
-        case .remembered(.forbidden): return ReferencedRead(source: .missing(.forbidden), names: names)
-        case .remembered(.failing): return ReferencedRead(source: .missing(.unavailable), names: names)
-        case .unknown: return ReferencedRead(source: .missing(.fetching), names: names)
+            return .stored(try read(row.columns(of: event), nid: loaded.nid, depth: depth, in: snapshot))
+        case .remembered(.notFound): return .missing(.notFound)
+        case .remembered(.forbidden): return .missing(.forbidden)
+        case .remembered(.failing): return .missing(.unavailable)
+        case .unknown: return .missing(.fetching)
         }
     }
 
@@ -1258,19 +1187,16 @@ nonisolated struct SourceEventReader {
     /// reads no reactions, thread summary or highlight, which a quote does not show.
     fileprivate func read(
         _ columns: EventColumns, nid: EventNid, depth: ReadDepth, plainMain: Bool = false, in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> SourceEventRead {
-        var names = names
-        let senderName = try names.name(of: columns.sender, in: room, snapshot: snapshot)
+    ) throws(StoreFailure) -> SourceEvent {
+        let senderName = try names.name(of: columns.sender, snapshot: snapshot)
         let decryption = try decryption(of: columns, nid: nid, in: snapshot)
         let relational = Self.carriesRelations(columns, decryption: decryption.source)
         let (relation, rooting) = Self.cleartextRelation(of: columns)
         var reply = ReplySource.none
         if case .row = depth, relational, Self.isReadable(decryption.source), let target = relation.flatMap(Self.replyTarget) {
-            let referenced = try SourceEventReader(room: room, own: own, clear: clear, names: names).referenced(target, in: snapshot)
-            names = referenced.names
-            reply = .to(target, referenced.source)
+            reply = .to(target, try referenced(target, in: snapshot))
         }
-        let memberSubject = try Self.memberSubject(of: columns, room: room, names: &names, in: snapshot)
+        let memberSubject = try memberSubject(of: columns, in: snapshot)
         let replacement = try Self.replacement(of: columns, relation: relation, in: snapshot)
         let authenticity = try clearAuthenticity(
             of: columns, nid: nid, decryption: decryption, relation: relation, replacement: replacement, in: snapshot)
@@ -1294,7 +1220,7 @@ nonisolated struct SourceEventReader {
         let thread = !plainMain && (rowRelations || removedRow) ? try RelationsRead.threadSummary(of: nid, in: snapshot) : .noReplies
         var repliers: ThreadRepliers?
         if case .summary = thread {
-            repliers = try ThreadRepliersRead.repliers(of: nid.value, in: room, names: &names, snapshot: snapshot)
+            repliers = try names.repliers(of: nid.value, snapshot: snapshot)
         }
         let edited = !plainMain && relational ? try edit(of: nid, in: snapshot) : (source: EditSource.unedited, at: nil)
         let readReactions = !plainMain && (rowRelations || (relational && depth.readsReactions))
@@ -1309,8 +1235,8 @@ nonisolated struct SourceEventReader {
             highlight: highlight, memberSubject: memberSubject, ignoredRing: ignoredRing, pendingRedaction: .none,
             rooting: rooting, repliers: repliers,
             keywords: highlight == .highlighted ? depth.keywords : .none,
-            senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
-        event.senderAside = try names.aside(of: columns.sender, in: room, own: own.user, snapshot: snapshot)
+            senderAvatar: try names.avatar(of: columns.sender, snapshot: snapshot))
+        event.senderAside = try names.aside(of: columns.sender, snapshot: snapshot)
         event.editedAt = edited.at
         if depth.isRow, columns.sender == own.user {
             event.sentAs = try SentTransactions.transaction(of: nid, in: snapshot)
@@ -1319,25 +1245,21 @@ nonisolated struct SourceEventReader {
             event.removedRelation = .changedAnother
         }
         if rowRelations, !event.reactions.isEmpty {
-            event.reactors = try ReactorsRead.reactors(of: nid.value, except: own.user, in: room, names: &names, snapshot: snapshot)
+            event.reactors = try names.reactors(of: nid.value, snapshot: snapshot)
         }
         if depth.isRow, columns.redaction == .none, Self.isPollStart(columns, decryption: decryption.source) {
             let power = try RoomFacts(account: own.user).capabilities(of: room, in: snapshot).powerReading
             event.poll = try PollFold(ownUser: own.user, plaintext: DecryptedRelationPlaintext()).tally(of: columns.id, in: snapshot, power: power)
             if case .tally(let tally)? = event.poll {
-                event.pollFaces = try PollVotersRead.faces(of: tally, in: room, names: &names, snapshot: snapshot)
+                event.pollFaces = try names.voterFaces(of: tally, snapshot: snapshot)
             }
         }
         if depth.isRow, columns.redaction == .none, case .request(let to) = Self.verificationRequest(of: columns, decryption: decryption.source) {
             let read = try VerificationRequestLines.read(of: columns.id, sender: columns.sender, to: to, own: own, in: snapshot)
-            let peer: UserText =
-                switch try names.name(of: read.peer, in: room, snapshot: snapshot) {
-                case .named(let named): named
-                case .notNamed: UserText(read.peer.rawValue)
-                }
+            let peer = try names.displayName(of: read.peer, in: snapshot) ?? UserText(read.peer.rawValue)
             event.verification = VerificationRequestLine(direction: read.direction, peer: peer, outcome: read.outcome)
         }
-        return SourceEventRead(event: event, names: names)
+        return event
     }
 
     /// Whether the event is a poll start, in either spelling (MSC3381), in the clear or decrypted.
@@ -1442,15 +1364,13 @@ nonisolated struct SourceEventReader {
     }
 
     /// The member an `m.room.member` event is about, with the room's name for them.
-    private static func memberSubject(
-        of columns: EventColumns, room: RoomId, names: inout SenderNames, in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> MemberSubject {
+    private func memberSubject(of columns: EventColumns, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MemberSubject {
         guard columns.type.rawValue == "m.room.member", let document = try? JSONDocument.parse(columns.raw),
             let key = try? document.root.member("state_key"), let text = try? key.string(), let subject = try? UserId(text)
         else {
             return .notMembership
         }
-        return .member(subject, try names.name(of: subject, in: room, snapshot: snapshot))
+        return .member(subject, try names.name(of: subject, snapshot: snapshot))
     }
 
     /// Whether the event's content can be read, so its row can show a quote: a placeholder row never does.
@@ -1577,22 +1497,6 @@ nonisolated fileprivate enum ReadDepth {
     }
 }
 
-/// A referenced event read with the page's names after it.
-nonisolated struct ReferencedRead {
-    /// What the snapshot holds of it.
-    let source: ReferencedSource
-    /// The sender names, including its sender's.
-    let names: SenderNames
-}
-
-/// An event read with the page's names after it.
-nonisolated struct SourceEventRead {
-    /// The event.
-    let event: SourceEvent
-    /// The sender names, including this event's sender.
-    let names: SenderNames
-}
-
 /// What a page marks on its rows' events from the room's other state, read in the page's snapshot: the redactions on their
 /// way (CR-W14-20) and the room's pinned list (DESIGN.md 3.8.5).
 nonisolated private struct RowMarks {
@@ -1603,5 +1507,5 @@ nonisolated private struct RowMarks {
     /// The events the room's `m.room.pinned_events` names.
     let pinned: Set<EventId>
     /// Who sent that list.
-    var pinner = Pinner.unknown
+    let pinner: Pinner
 }

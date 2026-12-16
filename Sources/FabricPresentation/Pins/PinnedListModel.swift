@@ -205,16 +205,17 @@ nonisolated package struct PinnedListDefinition: LiveQueryDefinition {
             return PinnedListPage(entries: [], mayEditPins: false, serverNotices: .untagged)
         }
         let pins = try PinnedEventsReading(plaintext: DecryptedRelationPlaintext()).pins(of: parameters.room, in: snapshot)
-        var names = SenderNames()
-        var entries: [PinnedSource] = []
-        for entry in pins.ordinary {
+        let ordinary = pins.entries.compactMap { entry -> EventId? in
             switch entry.standing {
-            case .notDisplayable, .activeNotice:
-                continue
-            case .local, .unknown:
-                let read = try SourceEventReader(room: parameters.room, own: own, clear: try ClearArrival.room(parameters.room, in: snapshot), names: names).referenced(entry.event, reactions: true, in: snapshot)
-                names = read.names
-                entries.append(PinnedSource(event: entry.event, source: read.source))
+            case .notDisplayable, .activeNotice: nil
+            case .local, .unknown: entry.event
+            }
+        }
+        var entries: [PinnedSource] = []
+        if !ordinary.isEmpty {
+            let reader = SourceEventReader(room: parameters.room, own: own, clear: try ClearArrival.room(nid, in: snapshot))
+            for event in ordinary {
+                entries.append(PinnedSource(event: event, source: try reader.referenced(event, reactions: true, in: snapshot)))
             }
         }
         let verdict = try PinnedEventsReading.mayEditPins(as: own.user, in: parameters.room, snapshot: snapshot)

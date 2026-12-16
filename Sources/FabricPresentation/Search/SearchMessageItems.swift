@@ -52,29 +52,15 @@ nonisolated package struct StoreSearchMessageItems: SearchMessageItemReading {
         let formatter = formatter
         let read = try? await readers.read { snapshot throws(StoreFailure) -> [EventId: SearchMessageItem] in
             var items: [EventId: SearchMessageItem] = [:]
-            var names: [RoomId: SenderNames] = [:]
-            var contexts: [RoomId: (ClearArrivalRoom, ServerNoticeRoom)] = [:]
+            var rooms = MessageRooms(own: own)
             for record in records {
-                let context: (ClearArrivalRoom, ServerNoticeRoom)
-                if let cached = contexts[record.room] {
-                    context = cached
-                } else {
-                    guard case .interned(let nid) = try snapshot.lookup(record.room) else { continue }
-                    context = (try ClearArrival.room(record.room, in: snapshot), try ServerNoticeRoom.of(nid, in: snapshot))
-                    contexts[record.room] = context
-                }
-                let source = try SourceEventReader(
-                    room: record.room, own: own, clear: context.0, names: names[record.room] ?? SenderNames()
-                ).referenced(record.event, in: snapshot)
-                names[record.room] = source.names
-                let classifier = EventClassifier(
-                    account: own.user, thread: .main, serverNotices: context.1, formatter: formatter)
-                if case .shown(let content) = classifier.referenced(source.source) {
+                guard let room = try rooms.room(record.room, in: snapshot) else { continue }
+                let source = try room.events.referenced(record.event, in: snapshot)
+                let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: room.notices, formatter: formatter)
+                if case .shown(let content) = classifier.referenced(source) {
                     var mentioned: [UserId: UserText] = [:]
-                    if case .stored(let event) = source.source {
-                        var roomNames = source.names
-                        mentioned = try MentionedPeople.names(in: [event], room: record.room, names: &roomNames, snapshot: snapshot).named
-                        names[record.room] = roomNames
+                    if case .stored(let event) = source {
+                        mentioned = try MentionedPeople.names(in: [event], names: room.events.names, snapshot: snapshot).named
                     }
                     // The card's count pills read the replies and reactions the conversation shows.
                     let reactions = try RelationsRead.reactions(on: record.event, in: snapshot).map { group in

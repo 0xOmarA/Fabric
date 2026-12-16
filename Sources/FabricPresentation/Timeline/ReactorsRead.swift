@@ -3,20 +3,20 @@ internal import FabricStore
 internal import FabricSync
 
 /// Reads who reacted to a row's event (DESIGN.md C49, Slack's who-reacted tooltip): for each reaction key, the first
-/// people other than the account who reacted with it, the earliest first, named as `names` names the row's sender. It
+/// people other than the account who reacted with it, the earliest first, named as the row names its sender. It
 /// reads only the store, in the snapshot of the row, so a name change or a reaction added or removed reaches the pill
 /// with the page's next read, and showing the names asks the server for nothing.
-nonisolated enum ReactorsRead {
+extension RoomNames {
     /// The first reactors of each key of the event `target` (its event integer) in `room`, by grouping key, leaving out
-    /// `account` and ignored senders, at most `ReactorNames.shownLimit` per key.
-    static func reactors(of target: Int64, except account: UserId, in room: RoomId, names: inout SenderNames, snapshot: borrowing ReadTransaction)
+    /// the account and ignored senders, at most `ReactorNames.shownLimit` per key.
+    nonisolated func reactors(of target: Int64, snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> [String: [SenderLabel]]
     {
         let rows = try snapshot.query(ReactorsQuery.ofTarget, Parameters(target, account.rawValue, Int64(ReactorNames.shownLimit)))
         var reactors: [String: [SenderLabel]] = [:]
         for row in rows {
             let label: SenderLabel =
-                switch try names.name(of: row.sender, in: room, snapshot: snapshot) {
+                switch try name(of: row.sender, snapshot: snapshot) {
                 case .named(let name): .named(name)
                 case .notNamed: .userId(row.sender)
                 }

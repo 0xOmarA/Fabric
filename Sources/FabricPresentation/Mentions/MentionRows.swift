@@ -198,40 +198,15 @@ nonisolated package struct MentionRowsDefinition: LiveQueryDefinition {
     package func read(_ parameters: MentionRowsParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MentionRowsPage {
         let page = try records.read(parameters.mentions, in: snapshot)
         var rows: [MentionRowRead] = []
-        var names: [RoomId: SenderNames] = [:]
-        let facts = RoomFacts(account: own.user)
-        var rooms: [RoomId: (RoomDisplayName?, MentionConversationMark)] = [:]
+        var messages = MessageRooms(own: own)
         for record in page.records {
-            guard case .interned(let nid) = try snapshot.lookup(record.room) else {
-                continue
-            }
-            let read = try SourceEventReader(
-                room: record.room, own: own, clear: try ClearArrival.room(record.room, in: snapshot), names: names[record.room] ?? SenderNames()).referenced(record.event, in: snapshot)
-            names[record.room] = read.names
-            let room: (RoomDisplayName?, MentionConversationMark)
-            if let cached = rooms[record.room] {
-                room = cached
-            } else {
-                room = try Self.conversation(record.room, facts: facts, in: snapshot)
-                rooms[record.room] = room
-            }
+            guard let messageRoom = try messages.room(record.room, in: snapshot) else { continue }
+            let source = try messageRoom.events.referenced(record.event, in: snapshot)
+            let room = try messageRoom.events.names.conversation(in: snapshot)
             rows.append(MentionRowRead(
-                record: record, source: read.source, roomName: room.0, roomMark: room.1, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot)))
+                record: record, source: source, roomName: room.name, roomMark: room.mark, serverNotices: messageRoom.notices))
         }
         return MentionRowsPage(rows: rows, more: page.more, history: try NotificationHistory.encryptedHistory(parameters.mentions.rooms, in: snapshot))
-    }
-
-    /// Reads the same directness and join-rule glyph as the Home list (a thread card's head reads its conversation so too).
-    static func conversation(_ room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> (RoomDisplayName?, MentionConversationMark)
-    {
-        let access = RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot))
-        switch try RoomSummaryRead.summary(of: room, in: snapshot) {
-        case .summarised(let summary):
-            return (summary.displayName, summary.directness == .direct ? .person : .room(access))
-        case .notSummarised:
-            return (nil, .room(access))
-        }
     }
 
     /// The rows, each message classified as its conversation shows it, and the diff from what the list shows.
@@ -284,17 +259,9 @@ nonisolated package struct MentionRowRead: Sendable {
     /// Its conversation's name, once summarised.
     package let roomName: RoomDisplayName?
     /// The conversation's mark using the room list's access rule.
-    package let roomMark: MentionConversationMark
+    package let roomMark: ConversationMark
     /// Whether the conversation is the server-notices room.
     package let serverNotices: ServerNoticeRoom
-}
-
-/// The conversation mark above a mention, drawn in the same meaning as its Home row.
-nonisolated package enum MentionConversationMark: Sendable, Equatable {
-    /// A direct conversation.
-    case person
-    /// A room or space and its access glyph.
-    case room(RoomAccessGlyph)
 }
 
 /// One row of the Mentions view.
@@ -312,12 +279,12 @@ nonisolated package struct MentionRow: Sendable, Identifiable, Equatable {
     /// Where choosing the row goes: the message, in its timeline.
     package let destination: Destination
     /// The visual kind of the conversation when its room facts are available.
-    package let roomMark: MentionConversationMark?
+    package let roomMark: ConversationMark?
 
     /// A row from its parts.
     package init(
         id: EventId, room: RoomId, roomName: RoomDisplayName?, time: String, event: ReferencedEvent, destination: Destination,
-        roomMark: MentionConversationMark? = nil
+        roomMark: ConversationMark? = nil
     ) {
         self.id = id
         self.room = room

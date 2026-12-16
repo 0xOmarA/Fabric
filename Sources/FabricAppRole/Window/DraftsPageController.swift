@@ -1359,7 +1359,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     }
 
     /// The 15 pt hash of a room anyone may join, the padlock of one people must be invited to; none for a person.
-    private static func glyph(of mark: MentionConversationMark) -> NSImage? {
+    private static func glyph(of mark: ConversationMark) -> NSImage? {
         switch mark {
         case .person: nil
         case .room(.open): SlackComposerGlyph.inlineHash.image(side: 15)
@@ -1368,7 +1368,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     }
 
     /// The heavier 15 pt hash a room's tile draws, Slack's filled channel mark; the padlock as the name has it.
-    private static func tileGlyph(of mark: MentionConversationMark) -> NSImage? {
+    private static func tileGlyph(of mark: ConversationMark) -> NSImage? {
         mark == .room(.open) ? SlackComposerGlyph.channelFilled.image(side: 15) : glyph(of: mark)
     }
 
