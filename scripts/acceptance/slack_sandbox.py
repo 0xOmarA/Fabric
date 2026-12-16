@@ -39,17 +39,11 @@ import time
 import uuid
 from pathlib import Path
 
-# Shared by every checkout and worktree (rows_slack_sandbox.py keeps the same layout).
-MAIN = Path('/Users/omarabdulla/personal/matrix')
-ROOT = MAIN / '.build' / 'slack-match'
-REPO = Path(__file__).resolve().parents[2]
-DEFAULT_INSTANCE = 147
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sandbox_paths import DEFAULT_INSTANCE, MAIN, REPO, state_folder  # noqa: E402
+
 INSTANCE = DEFAULT_INSTANCE
-SANDBOX = ROOT / 'sandbox'
-
-
-def state_folder(instance):
-    return ROOT / 'sandbox' if instance == DEFAULT_INSTANCE else ROOT / 'sandbox' / str(instance)
+SANDBOX = state_folder(INSTANCE)
 
 
 def state():

@@ -5,8 +5,8 @@ import subprocess
 import time
 from pathlib import Path
 
-ROOT = Path('/Users/omarabdulla/personal/matrix/.build/slack-match')
-WORK = ROOT / 'sandbox'
+from sandbox_paths import ROOT, SANDBOX as WORK
+
 CAPTURES = ROOT / 'captures' / 'flicker'
 
 SWIFT = r'''import AppKit

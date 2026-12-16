@@ -16,11 +16,7 @@ import steps
 from rows_activity_inbox import send
 from rows_b9_b19 import set_presence, set_typing
 from rows_c2 import upload
-
-# Shared by every checkout and worktree, so any checkout's slack_sandbox.py finds every instance's state.
-ROOT = Path('/Users/omarabdulla/personal/matrix/.build/slack-match')
-SANDBOX = ROOT / 'sandbox'
-DEFAULT_INSTANCE = 147
+from sandbox_paths import ROOT, SANDBOX, state_folder
 
 
 # The copy copies and pastes on a pasteboard of its own, never the owner's clipboard.
@@ -28,11 +24,6 @@ PRIVATE_PASTEBOARD = {'FABRIC_SUITE_PRIVATE_PASTEBOARD': '1'}
 # The reference Slack's window: the copy opens at it, since a resize right after a move is cut to fit under the old top.
 WINDOW = (1399, 978)
 LAUNCH_ENV = {**PRIVATE_PASTEBOARD, 'FABRIC_SUITE_WINDOW_SIZE': f'{WINDOW[0]}x{WINDOW[1]}'}
-
-
-def state_folder(instance):
-    """The instance's state, requests, responses and stop file; 147 keeps the original folder (slack_sandbox.py)."""
-    return SANDBOX if instance == DEFAULT_INSTANCE else SANDBOX / str(instance)
 
 
 SEED_TOKEN = 'fabric-sandbox-seed'
