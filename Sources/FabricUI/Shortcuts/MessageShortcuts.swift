@@ -3,25 +3,25 @@ internal import FabricStrings
 /// Commands of the focused message, the transcript, and the open conversation.
 nonisolated package enum MessageShortcuts {
     /// Copy follows AppKit's ordinary Copy when the focused responder is a text view.
-    package static let copy = rowCommand(.copy, keys: [MenuKeyEquivalent("c", [.command])], slackRows: [125])
+    package static let copy = rowCommand(.copy, keys: [MenuKeyEquivalent("c", [.command])], helpRows: [125])
     /// Copy the selected message's permalink.
-    package static let copyLink = rowCommand(.copyLink, keys: [MenuKeyEquivalent("l", [])], slackRows: [126])
+    package static let copyLink = rowCommand(.copyLink, keys: [MenuKeyEquivalent("l", [])], helpRows: [126])
     /// Edit the selected own message.
-    package static let edit = rowCommand(.edit, keys: [MenuKeyEquivalent("e", [])], slackRows: [54])
+    package static let edit = rowCommand(.edit, keys: [MenuKeyEquivalent("e", [])], helpRows: [54])
     /// Ask before removing the selected own message.
-    package static let delete = rowCommand(.delete, keys: [MenuKeyEquivalent("\u{7f}", []), MenuKeyEquivalent("\u{8}", [])], slackRows: [55])
+    package static let delete = rowCommand(.delete, keys: [MenuKeyEquivalent("\u{7f}", []), MenuKeyEquivalent("\u{8}", [])], helpRows: [55])
     /// Open the selected message's thread.
-    package static let thread = rowCommand(.replyInThread, keys: [MenuKeyEquivalent("t", []), MenuKeyEquivalent("\u{f703}", [])], slackRows: [56])
+    package static let thread = rowCommand(.replyInThread, keys: [MenuKeyEquivalent("t", []), MenuKeyEquivalent("\u{f703}", [])], helpRows: [56])
     /// Forward the selected message.
-    package static let forward = rowCommand(.forward, keys: [MenuKeyEquivalent("f", [])], slackRows: [57])
+    package static let forward = rowCommand(.forward, keys: [MenuKeyEquivalent("f", [])], helpRows: [57])
     /// Mark the conversation unread from the selected message, as Slack's U.
     package static let markUnreadFromHere = rowCommand(.markUnreadFromHere, keys: [MenuKeyEquivalent("u", [])])
     /// Pin or unpin the selected message according to the room's current pin list.
-    package static let pin = rowCommand(.pin, title: .shortcutMessageTogglePin, keys: [MenuKeyEquivalent("p", [])], slackRows: [58])
+    package static let pin = rowCommand(.pin, title: .shortcutMessageTogglePin, keys: [MenuKeyEquivalent("p", [])], helpRows: [58])
     /// React to the selected message. macOS owns Command-Shift-backtick for backwards window cycling.
     package static let react = rowCommand(
         .react, keys: [MenuKeyEquivalent("r", []), MenuKeyEquivalent("#", [.command, .shift])],
-        alternates: ["\\", "_", "¡", "à", "、"].map { MenuKeyEquivalent($0, [.command, .shift]) }, slackRows: [11, 62])
+        alternates: ["\\", "_", "¡", "à", "、"].map { MenuKeyEquivalent($0, [.command, .shift]) }, helpRows: [11, 62])
 
     /// Row actions with their keys, including actions whose default assignment is empty.
     package static let rowCommands: [TimelineRowAction: ShortcutCommand] = Dictionary(
@@ -51,19 +51,19 @@ nonisolated package enum MessageShortcuts {
     /// Mark every unread conversation on the selected account read, after confirmation.
     package static let markAllRead = ShortcutCommand(
         "message.markAllRead", title: .sidebarMarkAllAsRead, keys: [MenuKeyEquivalent("\u{1b}", [.shift])],
-        scope: .window, slackRows: [40], menu: .conversation)
+        scope: .window, helpRows: [40], menu: .conversation)
 
     /// Whether to mark the shown conversation read while the transcript owns Escape.
     package static let markRead = ShortcutCommand(
         "message.markRead", title: .menuMarkAsRead, keys: [MenuKeyEquivalent("\u{1b}", [])], scope: .windowOutsideComposer,
-        slackRows: [39], menu: .conversation)
+        helpRows: [39], menu: .conversation)
 
     package static let markUnread = ShortcutCommand("message.markUnread", title: .menuMarkAsUnread, keys: [], scope: .window, menu: .conversation)
 
     /// Jump to the room's first unread event.
     package static let jumpToFirstUnread = ShortcutCommand(
         "window.jumpToFirstUnread", title: .key(.menuJumpToFirstUnread), keys: [MenuKeyEquivalent("j", [.command])],
-        slackRows: [22], action: .fabric(.jumpToFirstUnread, tag: 0), trace: .feature("Read marker"))
+        helpRows: [22], action: .fabric(.jumpToFirstUnread, tag: 0))
 
     /// Go back to the main conversation from the focused thread transcript.
     package static let closeThread = ShortcutCommand(
@@ -75,10 +75,10 @@ nonisolated package enum MessageShortcuts {
 
     /// Builds a command that goes through the row action's availability and existing handler.
     private static func rowCommand(
-        _ action: TimelineRowAction, title: L10n? = nil, keys: [MenuKeyEquivalent] = [], alternates: [MenuKeyEquivalent] = [], slackRows: [Int] = []
+        _ action: TimelineRowAction, title: L10n? = nil, keys: [MenuKeyEquivalent] = [], alternates: [MenuKeyEquivalent] = [], helpRows: [Int] = []
     ) -> ShortcutCommand {
         ShortcutCommand(
-            "message.\(action)", title: title ?? action.titleKey, keys: keys, alternates: alternates, scope: .message, slackRows: slackRows,
+            "message.\(action)", title: title ?? action.titleKey, keys: keys, alternates: alternates, scope: .message, helpRows: helpRows,
             menu: .conversation)
     }
 }

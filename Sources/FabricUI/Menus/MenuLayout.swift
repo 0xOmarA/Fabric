@@ -1,232 +1,220 @@
-package import AppKit
 package import FabricStrings
 
-/// The menu bar as data (DESIGN.md 3.29, ES 1.8.8 as CR-W14-6 changes it): every menu, item, key equivalent, action and
-/// trace row, in Messages' order (Fabric, File, Edit, View, Conversation, Format, Window, Help).
-///
-/// Fabric's own items send a `FabricMenuActions` selector; the text system's and the application's items keep their
-/// standard actions (the Format menu's are all the message box's own, with Slack's keys, `ComposerFormat.keyEquivalent`;
-/// Find Next and Find Previous are
-/// `performTextFinderAction:` with the finder action as tag), except ⌘F, which is Search, ⌘E, which is Edit Last
-/// Message, and About Fabric, which sends `showAboutFabric:` to the app delegate: Fabric shows its own About panel,
-/// placed on the display the run asks for before it shows (`AboutPanel`), where AppKit's would show unplaced. Each item
-/// names the row of DESIGN.md 1.5's feature trace it draws, or `.platform` for a standard item of the system's menus.
-nonisolated package enum MenuLayout {
+/// The menu bar lists the same commands that dispatch, Help and Settings use, in menu order.
+/// Only Check for Updates and the Keyboard Shortcuts alias have no binding of their own.
+nonisolated enum MenuLayout {
     /// The top-level menus.
-    package static let menus: [MenuSpec] = [application, file, edit, view, conversation, format, window, help]
+    static let menus: [MenuSpec] = [application, file, edit, view, conversation, format, window, help]
 
     static let application = MenuSpec(
         title: .menuFabric, role: .application,
         entries: [
-            .item(WindowShortcuts.about.menuItem),
-            .item(MenuItemSpec(title: .key(.menuCheckForUpdates), key: nil, action: .responderChain("checkForUpdates:", tag: 0), trace: .platform)),
+            .command(WindowShortcuts.about),
+            .action(.menuCheckForUpdates, .responderChain("checkForUpdates:", tag: 0)),
             .separator,
-            .item(WindowShortcuts.settings.menuItem),
+            .command(WindowShortcuts.settings),
             .separator,
             .services,
             .separator,
-            .item(WindowShortcuts.hideFabric.menuItem),
-            .item(WindowShortcuts.hideOthers.menuItem),
-            .item(WindowShortcuts.showAll.menuItem),
+            .command(WindowShortcuts.hideFabric),
+            .command(WindowShortcuts.hideOthers),
+            .command(WindowShortcuts.showAll),
             .separator,
-            .item(WindowShortcuts.quit.menuItem),
+            .command(WindowShortcuts.quit),
         ])
 
     static let file = MenuSpec(
         title: .menuFile, role: .file,
         entries: [
-            .item(WindowShortcuts.newMessage.menuItem),
-            .item(WindowShortcuts.newGroupOrRoom.menuItem),
-            .item(WindowShortcuts.createSpace.menuItem),
-            .item(WindowShortcuts.browsePublicRooms.menuItem),
-            .item(WindowShortcuts.openLink.menuItem),
+            .command(WindowShortcuts.newMessage),
+            .command(WindowShortcuts.newGroupOrRoom),
+            .command(WindowShortcuts.createSpace),
+            .command(WindowShortcuts.browsePublicRooms),
+            .command(WindowShortcuts.openLink),
             .separator,
-            .item(WindowShortcuts.closeWindow.menuItem),
+            .command(WindowShortcuts.closeWindow),
         ])
 
     static let edit = MenuSpec(
         title: .menuEdit, role: .edit,
         entries: [
-            .item(WindowShortcuts.undo.menuItem),
-            .item(WindowShortcuts.redo.menuItem),
+            .command(WindowShortcuts.undo),
+            .command(WindowShortcuts.redo),
             .separator,
-            .item(WindowShortcuts.cut.menuItem),
-            .item(WindowShortcuts.copy.menuItem),
-            .item(WindowShortcuts.paste.menuItem),
-            .item(WindowShortcuts.pasteAndMatchStyle.menuItem),
-            .item(WindowShortcuts.pasteAsMarkdown.menuItem),
-            .item(WindowShortcuts.delete.menuItem),
-            .item(WindowShortcuts.selectAll.menuItem),
+            .command(WindowShortcuts.cut),
+            .command(WindowShortcuts.copy),
+            .command(WindowShortcuts.paste),
+            .command(WindowShortcuts.pasteAndMatchStyle),
+            .command(WindowShortcuts.pasteAsMarkdown),
+            .command(WindowShortcuts.delete),
+            .command(WindowShortcuts.selectAll),
             .separator,
             .submenu(
                 MenuSpec(
                     title: .menuFind, role: .find,
                     entries: [
-                        .item(SearchCallFileShortcuts.search.menuItem),
-                        .item(
-                            SearchCallFileShortcuts.findInConversation.menuItem),
-                        .item(SearchCallFileShortcuts.findNext.menuItem),
-                        .item(SearchCallFileShortcuts.findPrevious.menuItem),
-                        .item(SearchCallFileShortcuts.useSelectionForFind.menuItem),
+                        .command(SearchCallFileShortcuts.search),
+                        .command(SearchCallFileShortcuts.findInConversation),
+                        .command(SearchCallFileShortcuts.findNext),
+                        .command(SearchCallFileShortcuts.findPrevious),
+                        .command(SearchCallFileShortcuts.useSelectionForFind),
                     ])),
             .submenu(
                 MenuSpec(
                     title: .menuSpellingAndGrammar, role: .other,
                     entries: [
-                        .item(WindowShortcuts.showSpelling.menuItem),
-                        .item(WindowShortcuts.checkDocument.menuItem),
+                        .command(WindowShortcuts.showSpelling),
+                        .command(WindowShortcuts.checkDocument),
                         .separator,
-                        .item(WindowShortcuts.checkSpellingWhileTyping.menuItem),
-                        .item(WindowShortcuts.checkGrammar.menuItem),
-                        .item(WindowShortcuts.correctSpelling.menuItem),
+                        .command(WindowShortcuts.checkSpellingWhileTyping),
+                        .command(WindowShortcuts.checkGrammar),
+                        .command(WindowShortcuts.correctSpelling),
                     ])),
             .submenu(
                 MenuSpec(
                     title: .menuSubstitutions, role: .other,
                     entries: [
-                        .item(WindowShortcuts.showSubstitutions.menuItem),
+                        .command(WindowShortcuts.showSubstitutions),
                         .separator,
-                        .item(WindowShortcuts.smartCopyPaste.menuItem),
-                        .item(WindowShortcuts.smartQuotes.menuItem),
-                        .item(WindowShortcuts.smartDashes.menuItem),
-                        .item(WindowShortcuts.smartLinks.menuItem),
-                        .item(WindowShortcuts.textReplacement.menuItem),
+                        .command(WindowShortcuts.smartCopyPaste),
+                        .command(WindowShortcuts.smartQuotes),
+                        .command(WindowShortcuts.smartDashes),
+                        .command(WindowShortcuts.smartLinks),
+                        .command(WindowShortcuts.textReplacement),
                     ])),
             .submenu(
                 MenuSpec(
                     title: .menuSpeech, role: .other,
                     entries: [
-                        .item(WindowShortcuts.startSpeaking.menuItem),
-                        .item(WindowShortcuts.stopSpeaking.menuItem),
+                        .command(WindowShortcuts.startSpeaking),
+                        .command(WindowShortcuts.stopSpeaking),
                     ])),
-            .item(WindowShortcuts.emojiAndSymbols.menuItem),
+            .command(WindowShortcuts.emojiAndSymbols),
         ])
 
     static let view = MenuSpec(
         title: .menuView, role: .view,
         entries: [
-            .item(WindowShortcuts.showSidebar.menuItem),
-            .item(WindowShortcuts.showDetails.menuItem),
+            .command(WindowShortcuts.showSidebar),
+            .command(WindowShortcuts.showDetails),
             .separator,
-            .item(WindowShortcuts.messagesScope.menuItem),
+            .command(WindowShortcuts.messagesScope),
         ] + SpaceSlot.allCases.map { space in
-            .item(WindowShortcuts.space(space).menuItem)
+            .command(WindowShortcuts.space(space))
         } + [
-            .item(WindowShortcuts.unreadFilter.menuItem),
-            .item(WindowShortcuts.peopleFilter.menuItem),
-            .item(WindowShortcuts.activityInbox.menuItem),
-            .item(NavigationShortcuts.allUnreads.menuItem),
+            .command(WindowShortcuts.unreadFilter),
+            .command(WindowShortcuts.peopleFilter),
+            .command(WindowShortcuts.activityInbox),
+            .command(NavigationShortcuts.allUnreads),
             .accounts,
             .separator,
-            .item(WindowShortcuts.threads.menuItem),
+            .command(WindowShortcuts.threads),
             .separator,
-            .item(WindowShortcuts.showJoinsAndLeaves.menuItem),
+            .command(WindowShortcuts.showJoinsAndLeaves),
             .separator,
-            .item(WindowShortcuts.bigger.menuItem),
-            .item(WindowShortcuts.smaller.menuItem),
-            .item(WindowShortcuts.actualSize.menuItem),
+            .command(WindowShortcuts.bigger),
+            .command(WindowShortcuts.smaller),
+            .command(WindowShortcuts.actualSize),
             .separator,
-            .item(WindowShortcuts.enterFullScreen.menuItem),
+            .command(WindowShortcuts.enterFullScreen),
         ])
 
     static let conversation = MenuSpec(
         title: .menuConversation, role: .conversation,
         entries: [
-            .item(WindowShortcuts.replyEllipsis.menuItem),
-            .item(WindowShortcuts.replyInThreadEllipsis.menuItem),
-            .item(WindowShortcuts.tapback.menuItem),
-            .item(ComposerShortcuts.editLast.menuItem),
+            .command(WindowShortcuts.replyEllipsis),
+            .command(WindowShortcuts.replyInThreadEllipsis),
+            .command(WindowShortcuts.tapback),
+            .command(ComposerShortcuts.editLast),
             .separator,
-            .item(WindowShortcuts.markAsRead.menuItem),
-            .item(WindowShortcuts.hideAlerts.menuItem),
-            .item(WindowShortcuts.pin.menuItem),
-            .item(WindowShortcuts.moveToLowPriority.menuItem),
+            .command(WindowShortcuts.markAsRead),
+            .command(WindowShortcuts.hideAlerts),
+            .command(WindowShortcuts.pin),
+            .command(WindowShortcuts.moveToLowPriority),
             .tags,
-            .item(WindowShortcuts.copyConversationLink.menuItem),
+            .command(WindowShortcuts.copyConversationLink),
             .separator,
-            .item(WindowShortcuts.startVideoCall.menuItem),
-            .item(WindowShortcuts.startVoiceCall.menuItem),
-            .item(WindowShortcuts.shareMyScreen.menuItem),
+            .command(WindowShortcuts.startVideoCall),
+            .command(WindowShortcuts.startVoiceCall),
+            .command(WindowShortcuts.shareMyScreen),
             .separator,
-            .item(WindowShortcuts.nextConversation.menuItem),
-            .item(WindowShortcuts.previousConversation.menuItem),
-            .item(
-                WindowShortcuts.nextUnread.menuItem),
-            .item(
-                WindowShortcuts.previousUnread.menuItem),
+            .command(WindowShortcuts.nextConversation),
+            .command(WindowShortcuts.previousConversation),
+            .command(WindowShortcuts.nextUnread),
+            .command(WindowShortcuts.previousUnread),
             .submenu(favourites),
             .separator,
-            .item(WindowShortcuts.jumpToLatest.menuItem),
-            .item(MessageShortcuts.jumpToFirstUnread.menuItem),
-            .item(WindowShortcuts.jumpToDate.menuItem),
+            .command(WindowShortcuts.jumpToLatest),
+            .command(MessageShortcuts.jumpToFirstUnread),
+            .command(WindowShortcuts.jumpToDate),
             .separator,
-            .item(WindowShortcuts.back.menuItem),
-            .item(WindowShortcuts.forward.menuItem),
+            .command(WindowShortcuts.back),
+            .command(WindowShortcuts.forward),
             .separator,
-            .item(WindowShortcuts.verify.menuItem),
-            .item(WindowShortcuts.leaveConversation.menuItem),
-            .item(WindowShortcuts.forgetConversation.menuItem),
-            .item(WindowShortcuts.removeFromList.menuItem),
+            .command(WindowShortcuts.verify),
+            .command(WindowShortcuts.leaveConversation),
+            .command(WindowShortcuts.forgetConversation),
+            .command(WindowShortcuts.removeFromList),
         ])
 
     /// The live Favourites section, with the first conversation after it as the final choice.
     private static let favourites = MenuSpec(
         title: .menuGoToFavourite, role: .favourites,
-        entries: PinnedShortcut.allCases.map { .item(WindowShortcuts.pinned($0).menuItem) } + [
+        entries: PinnedShortcut.allCases.map { .command(WindowShortcuts.pinned($0)) } + [
             .separator,
-            .item(WindowShortcuts.firstUnpinned.menuItem),
+            .command(WindowShortcuts.firstUnpinned),
         ])
 
     static let format = MenuSpec(
         title: .menuFormat, role: .format,
         entries: [
-            .item(ComposerShortcuts.command(for: .bold).menuItem),
-            .item(ComposerShortcuts.command(for: .italic).menuItem),
-            .item(ComposerShortcuts.command(for: .underline).menuItem),
-            .item(ComposerShortcuts.command(for: .strikethrough).menuItem),
-            .item(ComposerShortcuts.command(for: .link).menuItem),
-            .item(ComposerShortcuts.command(for: .inlineCode).menuItem),
+            .command(ComposerShortcuts.command(for: .bold)),
+            .command(ComposerShortcuts.command(for: .italic)),
+            .command(ComposerShortcuts.command(for: .underline)),
+            .command(ComposerShortcuts.command(for: .strikethrough)),
+            .command(ComposerShortcuts.command(for: .link)),
+            .command(ComposerShortcuts.command(for: .inlineCode)),
             .separator,
-            .item(ComposerShortcuts.command(for: .quote).menuItem),
-            .item(ComposerShortcuts.command(for: .bulletedList).menuItem),
-            .item(ComposerShortcuts.command(for: .numberedList).menuItem),
-            .item(ComposerShortcuts.command(for: .codeBlock).menuItem),
+            .command(ComposerShortcuts.command(for: .quote)),
+            .command(ComposerShortcuts.command(for: .bulletedList)),
+            .command(ComposerShortcuts.command(for: .numberedList)),
+            .command(ComposerShortcuts.command(for: .codeBlock)),
         ])
 
     static let window = MenuSpec(
         title: .menuWindow, role: .window,
         entries: [
-            .item(WindowShortcuts.minimize.menuItem),
-            .item(WindowShortcuts.zoom.menuItem),
+            .command(WindowShortcuts.minimize),
+            .command(WindowShortcuts.zoom),
             .separator,
-            .item(WindowShortcuts.fabricWindow.menuItem),
-            .item(WindowShortcuts.callWindow.menuItem),
-            .item(WindowShortcuts.answerCall.menuItem),
-            .item(WindowShortcuts.declineCall.menuItem),
+            .command(WindowShortcuts.fabricWindow),
+            .command(WindowShortcuts.callWindow),
+            .command(WindowShortcuts.answerCall),
+            .command(WindowShortcuts.declineCall),
             .separator,
-            .item(WindowShortcuts.bringAllToFront.menuItem),
+            .command(WindowShortcuts.bringAllToFront),
         ])
 
     static let help = MenuSpec(
         title: .menuHelp, role: .help,
         entries: [
-            .item(WindowShortcuts.fabricHelp.menuItem),
-            .item(WindowShortcuts.keyboardShortcutsMenuAlias),
+            .command(WindowShortcuts.fabricHelp),
+            .action(.menuKeyboardShortcuts, .fabric(.showKeyboardShortcuts, tag: 0)),
             .separator,
-            .item(WindowShortcuts.exportLogs.menuItem),
-            .item(WindowShortcuts.reportProblem.menuItem),
-            .item(WindowShortcuts.contactServerSupport.menuItem),
+            .command(WindowShortcuts.exportLogs),
+            .command(WindowShortcuts.reportProblem),
+            .command(WindowShortcuts.contactServerSupport),
         ])
 }
 
 /// One menu: its title, its role and its entries.
-nonisolated package struct MenuSpec: Sendable {
+nonisolated struct MenuSpec: Sendable {
     /// The title's string key.
-    package let title: L10n
+    let title: L10n
     /// Which menu of the bar it is, for the menus the shell updates itself.
-    package let role: MenuRole
+    let role: MenuRole
     /// The entries in order.
-    package let entries: [MenuEntry]
+    let entries: [MenuEntry]
 }
 
 /// Which menu a built menu is, so the shell finds the ones it updates (Conversation, Help) and the ones AppKit must know
@@ -249,8 +237,9 @@ nonisolated package enum MenuRole: Sendable, Hashable {
 }
 
 /// One entry of a menu.
-nonisolated package indirect enum MenuEntry: Sendable {
-    case item(MenuItemSpec)
+nonisolated enum MenuEntry: Sendable {
+    case command(ShortcutCommand)
+    case action(L10n, MenuItemAction)
     case submenu(MenuSpec)
     /// The system's Services submenu.
     case services
@@ -261,30 +250,6 @@ nonisolated package indirect enum MenuEntry: Sendable {
     case separator
 }
 
-/// One menu item.
-nonisolated package struct MenuItemSpec: Sendable {
-    package let title: MenuTitle
-    /// Its key equivalent, if any.
-    package let key: MenuKeyEquivalent?
-    /// What it does.
-    package let action: MenuItemAction
-    /// The feature trace row it draws.
-    package let trace: MenuTrace
-
-    /// The command identity used to update the item's current keys.
-    package let shortcutID: String?
-
-    /// A menu item produced by a command or a keyless platform item.
-    package init(title: MenuTitle, key: MenuKeyEquivalent?, action: MenuItemAction, trace: MenuTrace, shortcutID: String? = nil) {
-        self.title = title
-        self.key = key
-        self.action = action
-        self.trace = trace
-        self.shortcutID = shortcutID
-    }
-
-}
-
 /// A menu item's title.
 nonisolated package enum MenuTitle: Sendable {
     /// A string of the strings table.
@@ -293,6 +258,14 @@ nonisolated package enum MenuTitle: Sendable {
     case space(SpaceSlot)
     /// Go to Pinned n.
     case pinned(PinnedShortcut)
+
+    func label(resolver: L10nResolver) -> String {
+        switch self {
+        case .key(let key): key(resolver: resolver)
+        case .space(let slot): L10n.menuSpace(number: slot.rawValue, resolver: resolver)
+        case .pinned(let place): L10n.menuGoToPinned(number: place.rawValue, resolver: resolver)
+        }
+    }
 }
 
 nonisolated package enum MenuItemAction: Sendable {
@@ -300,25 +273,9 @@ nonisolated package enum MenuItemAction: Sendable {
     case fabric(FabricMenuAction, tag: Int)
     /// A standard action along the responder chain, with the tag it reads.
     case responderChain(String, tag: Int)
-    /// The font manager's `addFontTrait:` with a trait as tag.
-    case fontTrait(NSFontTraitMask)
     /// An action registered by its owning window.
-    case shortcut(String)
+    case shortcut
     case application(String)
-}
-
-/// The row of DESIGN.md 1.5 a menu item draws.
-nonisolated package enum MenuTrace: Sendable, Hashable {
-    /// The row whose feature cell starts with these words.
-    case feature(String)
-    /// A standard item of the system's menus (the application, text editing, window and spelling items), which draws no
-    /// Fabric feature.
-    case platform
-
-    /// The menu bar's own row of revision 3's trace (DESIGN.md 1.5: the menu bar in the HIG's order, CR-W14-6), for
-    /// the items that draw no other feature (Settings, Show Details, moving between conversations, Back and Forward,
-    /// the main and call windows, Help, Leave Conversation).
-    static let windowAndNavigation = MenuTrace.feature("The menu bar in the HIG's order")
 }
 
 /// Go to Pinned 1 to 9, ⌘1 to ⌘9.

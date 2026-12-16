@@ -38,7 +38,7 @@ nonisolated package enum ComposerShortcuts {
     /// Choose files for the active conversation.
     package static let upload = ShortcutCommand(
         "composer.upload", title: .composerAddFiles, keys: [MenuKeyEquivalent("o", [.command])],
-        scope: .window, slackRows: [8], menu: .file)
+        scope: .window, helpRows: [8], menu: .file)
 
     /// The message box's native upward selection.
     package static let selectUp = editingCommand("selectUp", .composerSelectUp, MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.shift]), row: 63)
@@ -49,7 +49,7 @@ nonisolated package enum ComposerShortcuts {
     /// Insert a newline or follow the alternate Return preference.
     package static let newLine = ShortcutCommand(
         "composer.newLine", title: .composerInsertNewLine, keys: [MenuKeyEquivalent("\r", [.shift]), MenuKeyEquivalent("\r", [.option])],
-        scope: .composer, slackRows: [65], menu: .format)
+        scope: .composer, helpRows: [65], menu: .format)
 
     /// Send through the composer's Return preference.
     package static let send = editingCommand("send", .composerSend, MenuKeyEquivalent("\r", []), row: 102)
@@ -61,7 +61,7 @@ nonisolated package enum ComposerShortcuts {
     package static let editLast = ShortcutCommand(
         "composer.editLast", title: .key(.menuEditLastMessage),
         keys: [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, []), MenuKeyEquivalent("e", [.command])],
-        scope: .composer, slackRows: [101], action: .fabric(.editLastMessage, tag: 0), trace: .feature("Edits and edit history"))
+        scope: .composer, helpRows: [101], action: .fabric(.editLastMessage, tag: 0))
 
     /// Interpret Markdown in the draft.
     package static let applyMarkdown = editingCommand("applyMarkdown", .composerApplyMarkdown, MenuKeyEquivalent("f", [.command, .shift]), row: 76)
@@ -100,7 +100,7 @@ nonisolated package enum ComposerShortcuts {
     private static func editingCommand(_ id: String, _ title: L10n, _ key: MenuKeyEquivalent? = nil, row: Int? = nil) -> ShortcutCommand {
         ShortcutCommand(
             "composer.\(id)", title: title, keys: key.map { [$0] } ?? [], scope: .composer,
-            slackRows: row.map { [$0] } ?? [], menu: .format)
+            helpRows: row.map { [$0] } ?? [], menu: .format)
     }
 
     /// The first assigned key as a human-readable hint, or empty when cleared.
@@ -118,39 +118,39 @@ nonisolated package enum ComposerShortcuts {
     package static func command(for format: ComposerFormat) -> ShortcutCommand {
         switch format {
         case .bold:
-            formatCommand("bold", .menuBold, .toggleComposerBold, MenuKeyEquivalent("b", [.command]), slackRow: 66)
+            formatCommand("bold", .menuBold, .toggleComposerBold, MenuKeyEquivalent("b", [.command]), helpRow: 66)
         case .italic:
-            formatCommand("italic", .menuItalic, .toggleComposerItalic, MenuKeyEquivalent("i", [.command]), slackRow: 67)
+            formatCommand("italic", .menuItalic, .toggleComposerItalic, MenuKeyEquivalent("i", [.command]), helpRow: 67)
         case .underline:
-            formatCommand("underline", .menuUnderline, .toggleComposerUnderline, MenuKeyEquivalent("u", [.command]), slackRow: 68)
+            formatCommand("underline", .menuUnderline, .toggleComposerUnderline, MenuKeyEquivalent("u", [.command]), helpRow: 68)
         case .strikethrough:
-            formatCommand("strikethrough", .menuStrikethrough, .toggleComposerStrikethrough, MenuKeyEquivalent("x", [.command, .shift]), slackRow: 69)
+            formatCommand("strikethrough", .menuStrikethrough, .toggleComposerStrikethrough, MenuKeyEquivalent("x", [.command, .shift]), helpRow: 69)
         case .link:
-            formatCommand("link", .menuAddLink, .insertComposerLink, MenuKeyEquivalent("u", [.command, .shift]), slackRow: 70)
+            formatCommand("link", .menuAddLink, .insertComposerLink, MenuKeyEquivalent("u", [.command, .shift]), helpRow: 70)
         case .inlineCode:
-            formatCommand("inlineCode", .menuInlineCode, .toggleComposerInlineCode, MenuKeyEquivalent("c", [.command, .shift]), slackRow: 72)
+            formatCommand("inlineCode", .menuInlineCode, .toggleComposerInlineCode, MenuKeyEquivalent("c", [.command, .shift]), helpRow: 72)
         case .quote:
-            formatCommand("quote", .menuQuote, .toggleComposerQuote, MenuKeyEquivalent("9", [.command, .shift]), slackRow: 71)
+            formatCommand("quote", .menuQuote, .toggleComposerQuote, MenuKeyEquivalent("9", [.command, .shift]), helpRow: 71)
         case .bulletedList:
-            formatCommand("bulletedList", .menuBulletedList, .toggleComposerBulletedList, MenuKeyEquivalent("8", [.command, .shift]), slackRow: 74)
+            formatCommand("bulletedList", .menuBulletedList, .toggleComposerBulletedList, MenuKeyEquivalent("8", [.command, .shift]), helpRow: 74)
         case .numberedList:
-            formatCommand("numberedList", .menuNumberedList, .toggleComposerNumberedList, MenuKeyEquivalent("7", [.command, .shift]), slackRow: 75)
+            formatCommand("numberedList", .menuNumberedList, .toggleComposerNumberedList, MenuKeyEquivalent("7", [.command, .shift]), helpRow: 75)
         case .codeBlock:
-            formatCommand("codeBlock", .menuCodeBlock, .toggleComposerCodeBlock, MenuKeyEquivalent("c", [.command, .option, .shift]), slackRow: 73)
+            formatCommand("codeBlock", .menuCodeBlock, .toggleComposerCodeBlock, MenuKeyEquivalent("c", [.command, .option, .shift]), helpRow: 73)
         case .divider:
             ShortcutCommand(
                 "composer.divider", title: .key(.composerFormatDivider), keys: [], scope: .composer,
-                action: .responderChain("insertComposerDivider:", tag: 0), trace: .feature("Text, emote, notice messages"))
+                action: .responderChain("insertComposerDivider:", tag: 0))
         }
     }
 
     /// A formatting action sent to the composer in the responder chain.
     private static func formatCommand(
-        _ id: String, _ title: L10n, _ action: FabricMenuAction, _ key: MenuKeyEquivalent, slackRow: Int
+        _ id: String, _ title: L10n, _ action: FabricMenuAction, _ key: MenuKeyEquivalent, helpRow: Int
     ) -> ShortcutCommand {
         ShortcutCommand(
-            "composer.\(id)", title: .key(title), keys: [key], scope: .composer, slackRows: [slackRow],
-            action: .fabric(action, tag: 0), trace: .feature("Text, emote, notice messages"))
+            "composer.\(id)", title: .key(title), keys: [key], scope: .composer, helpRows: [helpRow],
+            action: .fabric(action, tag: 0))
     }
 }
 

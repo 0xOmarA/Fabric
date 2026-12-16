@@ -8,15 +8,15 @@ nonisolated package enum WindowShortcuts {
         scope: .application, action: .responderChain("showAboutFabric:", tag: 0))
 
     package static let settings = ShortcutCommand(
-        "window.settings", title: .key(.menuSettings), keys: [MenuKeyEquivalent(",", [.command])], scope: .application, slackRows: [4],
-        action: .fabric(.openSettings, tag: 0), trace: .windowAndNavigation)
+        "window.settings", title: .key(.menuSettings), keys: [MenuKeyEquivalent(",", [.command])], scope: .application, helpRows: [4],
+        action: .fabric(.openSettings, tag: 0))
 
     package static let hideFabric = ShortcutCommand(
-        "window.hideFabric", title: .key(.menuHideFabric), keys: [MenuKeyEquivalent("h", [.command])], scope: .application, slackRows: [104],
+        "window.hideFabric", title: .key(.menuHideFabric), keys: [MenuKeyEquivalent("h", [.command])], scope: .application, helpRows: [104],
         action: .responderChain("hide:", tag: 0))
 
     package static let hideOthers = ShortcutCommand(
-        "window.hideOthers", title: .key(.menuHideOthers), keys: [MenuKeyEquivalent("h", [.command, .option])], scope: .application, slackRows: [105],
+        "window.hideOthers", title: .key(.menuHideOthers), keys: [MenuKeyEquivalent("h", [.command, .option])], scope: .application, helpRows: [105],
         action: .responderChain("hideOtherApplications:", tag: 0))
 
     package static let showAll = ShortcutCommand(
@@ -24,68 +24,68 @@ nonisolated package enum WindowShortcuts {
         scope: .application, action: .responderChain("unhideAllApplications:", tag: 0))
 
     package static let quit = ShortcutCommand(
-        "window.quit", title: .key(.menuQuit), keys: [MenuKeyEquivalent("q", [.command])], scope: .application, slackRows: [21],
+        "window.quit", title: .key(.menuQuit), keys: [MenuKeyEquivalent("q", [.command])], scope: .application, helpRows: [21],
         action: .responderChain("terminate:", tag: 0))
 
     package static let newMessage = ShortcutCommand(
-        "window.newMessage", title: .key(.menuNewMessage), keys: [MenuKeyEquivalent("n", [.command])], slackRows: [1],
-        action: .fabric(.newMessage, tag: 0), trace: .feature("Direct messages, New Message"))
+        "window.newMessage", title: .key(.menuNewMessage), keys: [MenuKeyEquivalent("n", [.command])], helpRows: [1],
+        action: .fabric(.newMessage, tag: 0))
 
     package static let newGroupOrRoom = ShortcutCommand(
         "window.newGroupOrRoom", title: .key(.menuNewGroupOrRoom), keys: [],
-        action: .fabric(.newGroupOrRoom, tag: 0), trace: .feature("Room creation"))
+        action: .fabric(.newGroupOrRoom, tag: 0))
 
     package static let createSpace = ShortcutCommand(
         "window.createSpace", title: .key(.menuCreateSpace), keys: [],
-        action: .fabric(.createSpace, tag: 0), trace: .feature("Managing a space's conversations"))
+        action: .fabric(.createSpace, tag: 0))
 
     package static let browsePublicRooms = ShortcutCommand(
-        "window.browsePublicRooms", title: .key(.menuBrowsePublicRooms), keys: [MenuKeyEquivalent("l", [.command, .shift])], slackRows: [34],
-        action: .fabric(.browsePublicRooms, tag: 0), trace: .feature("Directory and aliases"))
+        "window.browsePublicRooms", title: .key(.menuBrowsePublicRooms), keys: [MenuKeyEquivalent("l", [.command, .shift])], helpRows: [34],
+        action: .fabric(.browsePublicRooms, tag: 0))
 
     package static let openLink = ShortcutCommand(
         "window.openLink", title: .key(.menuOpenLink), keys: [],
-        action: .fabric(.openLink, tag: 0), trace: .feature("Opening a linked or searched message"))
+        action: .fabric(.openLink, tag: 0))
 
     package static let closeWindow = ShortcutCommand(
-        "window.closeWindow", title: .key(.menuCloseWindow), keys: [MenuKeyEquivalent("w", [.command])], scope: .application, slackRows: [18],
+        "window.closeWindow", title: .key(.menuCloseWindow), keys: [MenuKeyEquivalent("w", [.command])], scope: .application, helpRows: [18],
         action: .responderChain("performClose:", tag: 0))
 
     package static let undo = ShortcutCommand(
-        "window.undo", title: .key(.menuUndo), keys: [MenuKeyEquivalent("z", [.command])], slackRows: [2, 77, 106],
+        "window.undo", title: .key(.menuUndo), keys: [MenuKeyEquivalent("z", [.command])], helpRows: [2, 77, 106],
         action: .responderChain("undo:", tag: 0))
 
     package static let redo = ShortcutCommand(
-        "window.redo", title: .key(.menuRedo), keys: [MenuKeyEquivalent("z", [.command, .shift])], slackRows: [107],
+        "window.redo", title: .key(.menuRedo), keys: [MenuKeyEquivalent("z", [.command, .shift])], helpRows: [107],
         action: .responderChain("redo:", tag: 0))
 
     package static let cut = ShortcutCommand(
-        "window.cut", title: .key(.menuCut), keys: [MenuKeyEquivalent("x", [.command])], slackRows: [108],
+        "window.cut", title: .key(.menuCut), keys: [MenuKeyEquivalent("x", [.command])], helpRows: [108],
         action: .responderChain("cut:", tag: 0))
 
     package static let copy = ShortcutCommand(
-        "window.copy", title: .key(.menuCopy), keys: [MenuKeyEquivalent("c", [.command])], scope: .composer, slackRows: [109],
+        "window.copy", title: .key(.menuCopy), keys: [MenuKeyEquivalent("c", [.command])], scope: .composer, helpRows: [109],
         action: .responderChain("copy:", tag: 0))
 
     package static let paste = ShortcutCommand(
-        "window.paste", title: .key(.menuPaste), keys: [MenuKeyEquivalent("v", [.command])], slackRows: [99],
+        "window.paste", title: .key(.menuPaste), keys: [MenuKeyEquivalent("v", [.command])], helpRows: [99],
         action: .responderChain("paste:", tag: 0))
 
     package static let pasteAndMatchStyle = ShortcutCommand(
         "window.pasteAndMatchStyle", title: .key(.menuPasteAndMatchStyle),
-        keys: [MenuKeyEquivalent("v", [.command, .shift]), MenuKeyEquivalent("v", [.command, .option, .shift])], slackRows: [110],
+        keys: [MenuKeyEquivalent("v", [.command, .shift]), MenuKeyEquivalent("v", [.command, .option, .shift])], helpRows: [110],
         action: .responderChain("pasteAsPlainText:", tag: 0))
 
     package static let pasteAsMarkdown = ShortcutCommand(
         "window.pasteAsMarkdown", title: .key(.menuPasteAsMarkdown), keys: [], scope: .composer,
-        action: .fabric(.pasteAsFormattedMarkdown, tag: 0), trace: .feature("Text, emote, notice messages"))
+        action: .fabric(.pasteAsFormattedMarkdown, tag: 0))
 
     package static let delete = ShortcutCommand(
         "window.delete", title: .key(.menuDelete), keys: [],
         action: .responderChain("delete:", tag: 0))
 
     package static let selectAll = ShortcutCommand(
-        "window.selectAll", title: .key(.menuSelectAll), keys: [MenuKeyEquivalent("a", [.command])], slackRows: [111],
+        "window.selectAll", title: .key(.menuSelectAll), keys: [MenuKeyEquivalent("a", [.command])], helpRows: [111],
         action: .responderChain("selectAll:", tag: 0))
 
     package static let showSpelling = ShortcutCommand(
@@ -145,157 +145,157 @@ nonisolated package enum WindowShortcuts {
         action: .responderChain("orderFrontCharacterPalette:", tag: 0))
 
     package static let showSidebar = ShortcutCommand(
-        "window.showSidebar", title: .key(.menuShowSidebar), keys: [MenuKeyEquivalent("d", [.command, .shift]), MenuKeyEquivalent("s", [.command, .control])], slackRows: [119],
-        action: .fabric(.toggleListPane, tag: 0), trace: .windowAndNavigation)
+        "window.showSidebar", title: .key(.menuShowSidebar), keys: [MenuKeyEquivalent("d", [.command, .shift]), MenuKeyEquivalent("s", [.command, .control])], helpRows: [119],
+        action: .fabric(.toggleListPane, tag: 0))
 
     package static let showDetails = ShortcutCommand(
         "window.showDetails", title: .key(.menuShowDetails), keys: [],
-        action: .fabric(.toggleDetails, tag: 0), trace: .windowAndNavigation)
+        action: .fabric(.toggleDetails, tag: 0))
 
     package static let messagesScope = ShortcutCommand(
-        "window.messagesScope", title: .key(.menuMessagesScope), keys: [MenuKeyEquivalent("1", [.control]), MenuKeyEquivalent("1", [.command, .control])], scope: .window, slackRows: [29],
-        action: .fabric(.showMessagesScope, tag: 0), trace: .feature("Spaces"))
+        "window.messagesScope", title: .key(.menuMessagesScope), keys: [MenuKeyEquivalent("1", [.control]), MenuKeyEquivalent("1", [.command, .control])], scope: .window, helpRows: [29],
+        action: .fabric(.showMessagesScope, tag: 0))
 
     package static let unreadFilter = ShortcutCommand(
         "window.unreadFilter", title: .key(.menuUnreadFilter), keys: [],
-        action: .fabric(.showUnread, tag: 0), trace: .feature("Mark as Unread"))
+        action: .fabric(.showUnread, tag: 0))
 
     package static let peopleFilter = ShortcutCommand(
-        "window.peopleFilter", title: .key(.menuPeopleFilter), keys: [MenuKeyEquivalent("2", [.control]), MenuKeyEquivalent("k", [.command, .shift])], slackRows: [30],
-        action: .fabric(.showPeople, tag: 0), trace: .feature("Direct messages, New Message"))
+        "window.peopleFilter", title: .key(.menuPeopleFilter), keys: [MenuKeyEquivalent("2", [.control]), MenuKeyEquivalent("k", [.command, .shift])], helpRows: [30],
+        action: .fabric(.showPeople, tag: 0))
 
     /// Compatibility for a person who assigned a shortcut to the old Mentions destination.
     package static let mentionsFilter = ShortcutCommand(
         "window.mentionsFilter", title: .key(.menuMentionsFilter), keys: [],
-        action: .fabric(.showMentions, tag: 0), trace: .feature("Mentions list"))
+        action: .fabric(.showMentions, tag: 0))
 
     /// The top-level Activity inbox and its two factory openers.
     package static let activityInbox = ShortcutCommand(
         "window.activityInbox", title: .key(.activityInboxTitle), keys: [MenuKeyEquivalent("3", [.control]), MenuKeyEquivalent("m", [.command, .shift])],
-        slackRows: [31], action: .fabric(.showActivity, tag: 0), trace: .windowAndNavigation)
+        helpRows: [31], action: .fabric(.showActivity, tag: 0))
 
     package static let threads = ShortcutCommand(
-        "window.threads", title: .key(.menuThreads), keys: [MenuKeyEquivalent("t", [.command, .shift])], slackRows: [33],
-        action: .fabric(.showThreads, tag: 0), trace: .feature("Threads and the thread list"))
+        "window.threads", title: .key(.menuThreads), keys: [MenuKeyEquivalent("t", [.command, .shift])], helpRows: [33],
+        action: .fabric(.showThreads, tag: 0))
 
     package static let showJoinsAndLeaves = ShortcutCommand(
         "window.showJoinsAndLeaves", title: .key(.menuShowJoinsAndLeaves), keys: [],
-        action: .fabric(.toggleJoinsAndLeaves, tag: 0), trace: .feature("System lines for membership changes"))
+        action: .fabric(.toggleJoinsAndLeaves, tag: 0))
 
     package static let bigger = ShortcutCommand(
-        "window.bigger", title: .key(.menuBigger), keys: [MenuKeyEquivalent("+", [.command]), MenuKeyEquivalent("=", [.command])], slackRows: [115],
-        action: .fabric(.makeTextBigger, tag: 0), trace: .feature("Message text size"))
+        "window.bigger", title: .key(.menuBigger), keys: [MenuKeyEquivalent("+", [.command]), MenuKeyEquivalent("=", [.command])], helpRows: [115],
+        action: .fabric(.makeTextBigger, tag: 0))
 
     package static let smaller = ShortcutCommand(
-        "window.smaller", title: .key(.menuSmaller), keys: [MenuKeyEquivalent("-", [.command])], slackRows: [116],
-        action: .fabric(.makeTextSmaller, tag: 0), trace: .feature("Message text size"))
+        "window.smaller", title: .key(.menuSmaller), keys: [MenuKeyEquivalent("-", [.command])], helpRows: [116],
+        action: .fabric(.makeTextSmaller, tag: 0))
 
     package static let actualSize = ShortcutCommand(
-        "window.actualSize", title: .key(.menuActualSize), keys: [MenuKeyEquivalent("0", [.command])], slackRows: [114],
-        action: .fabric(.makeTextActualSize, tag: 0), trace: .feature("Message text size"))
+        "window.actualSize", title: .key(.menuActualSize), keys: [MenuKeyEquivalent("0", [.command])], helpRows: [114],
+        action: .fabric(.makeTextActualSize, tag: 0))
 
     package static let enterFullScreen = ShortcutCommand(
-        "window.enterFullScreen", title: .key(.menuEnterFullScreen), keys: [MenuKeyEquivalent("f", [.command, .control])], slackRows: [17],
+        "window.enterFullScreen", title: .key(.menuEnterFullScreen), keys: [MenuKeyEquivalent("f", [.command, .control])], helpRows: [17],
         action: .responderChain("toggleFullScreen:", tag: 0))
 
     package static let replyEllipsis = ShortcutCommand(
         "window.replyEllipsis", title: .key(.menuReplyEllipsis), keys: [],
-        action: .fabric(.reply, tag: 0), trace: .feature("Rich replies of every content kind"))
+        action: .fabric(.reply, tag: 0))
 
     package static let replyInThreadEllipsis = ShortcutCommand(
         "window.replyInThreadEllipsis", title: .key(.menuReplyInThreadEllipsis), keys: [],
-        action: .fabric(.replyInThread, tag: 0), trace: .feature("Threads and the thread list"))
+        action: .fabric(.replyInThread, tag: 0))
 
     package static let tapback = ShortcutCommand(
         "window.tapback", title: .key(.menuTapback), keys: [],
-        action: .fabric(.tapback, tag: 0), trace: .feature("Reactions, and taking one back"))
+        action: .fabric(.tapback, tag: 0))
 
     package static let markAsRead = ShortcutCommand(
         "window.markAsRead", title: .key(.menuMarkAsRead), keys: [MenuKeyEquivalent("u", [.command, .shift])], scope: .windowOutsideComposer,
-        action: .fabric(.toggleRead, tag: 0), trace: .feature("Mark as Unread"))
+        action: .fabric(.toggleRead, tag: 0))
 
     package static let hideAlerts = ShortcutCommand(
         "window.hideAlerts", title: .key(.menuHideAlerts), keys: [],
-        action: .fabric(.toggleAlerts, tag: 0), trace: .feature("Hide Alerts for any conversation"))
+        action: .fabric(.toggleAlerts, tag: 0))
 
     package static let pin = ShortcutCommand(
         "window.pin", title: .key(.menuPin), keys: [],
-        action: .fabric(.togglePin, tag: 0), trace: .feature("Favourites and low priority"))
+        action: .fabric(.togglePin, tag: 0))
 
     package static let moveToLowPriority = ShortcutCommand(
         "window.moveToLowPriority", title: .key(.menuMoveToLowPriority), keys: [],
-        action: .fabric(.toggleLowPriority, tag: 0), trace: .feature("Move to Low Priority and back"))
+        action: .fabric(.toggleLowPriority, tag: 0))
 
     package static let copyConversationLink = ShortcutCommand(
         "window.copyConversationLink", title: .key(.menuCopyConversationLink), keys: [],
-        action: .fabric(.copyConversationLink, tag: 0), trace: .feature("Copy Link to Conversation"))
+        action: .fabric(.copyConversationLink, tag: 0))
 
     package static let startVideoCall = ShortcutCommand(
         "window.startVideoCall", title: .key(.menuStartVideoCall), keys: [],
-        action: .fabric(.startVideoCall, tag: 0), trace: .feature("Calls (voice and video)"))
+        action: .fabric(.startVideoCall, tag: 0))
 
     package static let startVoiceCall = ShortcutCommand(
         "window.startVoiceCall", title: .key(.menuStartVoiceCall), keys: [],
-        action: .fabric(.startVoiceCall, tag: 0), trace: .feature("Calls (voice and video)"))
+        action: .fabric(.startVoiceCall, tag: 0))
 
     package static let shareMyScreen = ShortcutCommand(
         "window.shareMyScreen", title: .key(.menuShareMyScreen), keys: [],
-        action: .fabric(.shareMyScreen, tag: 0), trace: .feature("Share My Screen"))
+        action: .fabric(.shareMyScreen, tag: 0))
 
     package static let nextConversation = ShortcutCommand(
-        "window.nextConversation", title: .key(.menuNextConversation), keys: [MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option])], slackRows: [26],
-        action: .fabric(.nextConversation, tag: 0), trace: .windowAndNavigation)
+        "window.nextConversation", title: .key(.menuNextConversation), keys: [MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option])], helpRows: [26],
+        action: .fabric(.nextConversation, tag: 0))
 
     package static let previousConversation = ShortcutCommand(
-        "window.previousConversation", title: .key(.menuPreviousConversation), keys: [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option])], slackRows: [25],
-        action: .fabric(.previousConversation, tag: 0), trace: .windowAndNavigation)
+        "window.previousConversation", title: .key(.menuPreviousConversation), keys: [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option])], helpRows: [25],
+        action: .fabric(.previousConversation, tag: 0))
 
     package static let nextUnread = ShortcutCommand(
-        "window.nextUnread", title: .key(.menuNextUnread), keys: [MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option, .shift])], slackRows: [24],
-        action: .fabric(.nextUnreadConversation, tag: 0), trace: .windowAndNavigation)
+        "window.nextUnread", title: .key(.menuNextUnread), keys: [MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option, .shift])], helpRows: [24],
+        action: .fabric(.nextUnreadConversation, tag: 0))
 
     package static let previousUnread = ShortcutCommand(
-        "window.previousUnread", title: .key(.menuPreviousUnread), keys: [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option, .shift])], slackRows: [23],
-        action: .fabric(.previousUnreadConversation, tag: 0), trace: .windowAndNavigation)
+        "window.previousUnread", title: .key(.menuPreviousUnread), keys: [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option, .shift])], helpRows: [23],
+        action: .fabric(.previousUnreadConversation, tag: 0))
 
     package static let firstUnpinned = ShortcutCommand(
         "window.firstUnpinned", title: .key(.menuFirstUnpinned), keys: [],
-        action: .fabric(.goToFirstUnpinned, tag: 0), trace: .feature("Favourites and low priority"))
+        action: .fabric(.goToFirstUnpinned, tag: 0))
 
     package static let jumpToLatest = ShortcutCommand(
         "window.jumpToLatest", title: .key(.menuJumpToLatest), keys: [MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.command])],
-        action: .fabric(.jumpToLatest, tag: 0), trace: .windowAndNavigation)
+        action: .fabric(.jumpToLatest, tag: 0))
 
     package static let jumpToDate = ShortcutCommand(
         "window.jumpToDate", title: .key(.menuJumpToDate), keys: [],
-        action: .fabric(.jumpToDate, tag: 0), trace: .feature("Jump to date"))
+        action: .fabric(.jumpToDate, tag: 0))
 
     package static let back = ShortcutCommand(
-        "window.back", title: .key(.menuBack), keys: [MenuKeyEquivalent("[", [.command])], slackRows: [27],
-        action: .fabric(.goBack, tag: 0), trace: .windowAndNavigation)
+        "window.back", title: .key(.menuBack), keys: [MenuKeyEquivalent("[", [.command])], helpRows: [27],
+        action: .fabric(.goBack, tag: 0))
 
     package static let forward = ShortcutCommand(
-        "window.forward", title: .key(.menuForward), keys: [MenuKeyEquivalent("]", [.command])], slackRows: [28],
-        action: .fabric(.goForward, tag: 0), trace: .windowAndNavigation)
+        "window.forward", title: .key(.menuForward), keys: [MenuKeyEquivalent("]", [.command])], helpRows: [28],
+        action: .fabric(.goForward, tag: 0))
 
     package static let verify = ShortcutCommand(
         "window.verify", title: .key(.menuVerify), keys: [],
-        action: .fabric(.verifyPerson, tag: 0), trace: .feature("Encryption, verification, recovery, devices"))
+        action: .fabric(.verifyPerson, tag: 0))
 
     package static let leaveConversation = ShortcutCommand(
         "window.leaveConversation", title: .key(.menuLeaveConversation), keys: [],
-        action: .fabric(.leaveConversation, tag: 0), trace: .windowAndNavigation)
+        action: .fabric(.leaveConversation, tag: 0))
 
     package static let forgetConversation = ShortcutCommand(
         "window.forgetConversation", title: .key(.menuForgetConversation), keys: [],
-        action: .fabric(.forgetConversation, tag: 0), trace: .feature("Forget a conversation the account left"))
+        action: .fabric(.forgetConversation, tag: 0))
 
     package static let removeFromList = ShortcutCommand(
         "window.removeFromList", title: .key(.menuRemoveFromList), keys: [],
-        action: .fabric(.removeFromList, tag: 0), trace: .feature("Forget a conversation the account left"))
+        action: .fabric(.removeFromList, tag: 0))
 
     package static let minimize = ShortcutCommand(
-        "window.minimize", title: .key(.menuMinimize), keys: [MenuKeyEquivalent("m", [.command])], slackRows: [117],
+        "window.minimize", title: .key(.menuMinimize), keys: [MenuKeyEquivalent("m", [.command])], helpRows: [117],
         action: .responderChain("performMiniaturize:", tag: 0))
 
     package static let zoom = ShortcutCommand(
@@ -304,41 +304,37 @@ nonisolated package enum WindowShortcuts {
 
     package static let fabricWindow = ShortcutCommand(
         "window.fabricWindow", title: .key(.menuFabricWindow), keys: [],
-        scope: .application, action: .fabric(.showMainWindow, tag: 0), trace: .windowAndNavigation)
+        scope: .application, action: .fabric(.showMainWindow, tag: 0))
 
     package static let callWindow = ShortcutCommand(
         "window.callWindow", title: .key(.menuCallWindow), keys: [],
-        scope: .application, action: .fabric(.showCallWindow, tag: 0), trace: .feature("Calls (voice and video)"))
+        scope: .application, action: .fabric(.showCallWindow, tag: 0))
 
     package static let answerCall = ShortcutCommand(
         "window.answerCall", title: .key(.menuAnswerCall), keys: [],
-        scope: .application, action: .fabric(.answerCall, tag: 0), trace: .feature("Calls (voice and video)"))
+        scope: .application, action: .fabric(.answerCall, tag: 0))
 
     package static let declineCall = ShortcutCommand(
         "window.declineCall", title: .key(.menuDeclineCall), keys: [],
-        scope: .application, action: .fabric(.declineCall, tag: 0), trace: .feature("Calls (voice and video)"))
+        scope: .application, action: .fabric(.declineCall, tag: 0))
 
     package static let fabricHelp = ShortcutCommand(
         "window.fabricHelp", title: .key(.menuFabricHelp),
         keys: [MenuKeyEquivalent("/", [.command])], alternates: ["ö", "・", "'", "à"].map { MenuKeyEquivalent($0, [.command]) }, scope: .application,
-        slackRows: [98],
-        action: .fabric(.showFabricHelp, tag: 0), trace: .windowAndNavigation)
-
-    /// The rebuilt Help menu's second label for the same window, with one key assignment on Fabric Help.
-    static let keyboardShortcutsMenuAlias = MenuItemSpec(
-        title: .key(.menuKeyboardShortcuts), key: nil, action: .fabric(.showKeyboardShortcuts, tag: 0), trace: fabricHelp.trace)
+        helpRows: [98],
+        action: .fabric(.showFabricHelp, tag: 0))
 
     package static let exportLogs = ShortcutCommand(
         "window.exportLogs", title: .key(.menuExportLogs), keys: [],
-        scope: .application, action: .fabric(.exportLogs, tag: 0), trace: .feature("Health tiers, quit sheet, export logs"))
+        scope: .application, action: .fabric(.exportLogs, tag: 0))
 
     package static let reportProblem = ShortcutCommand(
         "window.reportProblem", title: .key(.menuReportProblem), keys: [],
-        scope: .application, action: .fabric(.reportProblem, tag: 0), trace: .feature("Health tiers, quit sheet, export logs"))
+        scope: .application, action: .fabric(.reportProblem, tag: 0))
 
     package static let contactServerSupport = ShortcutCommand(
         "window.contactServerSupport", title: .key(.menuContactServerSupport), keys: [],
-        scope: .application, action: .fabric(.contactServerSupport, tag: 0), trace: .feature("Contact Server Support"))
+        scope: .application, action: .fabric(.contactServerSupport, tag: 0))
 
     /// Window › Bring All to Front.
     package static let bringAllToFront = ShortcutCommand(
@@ -348,15 +344,15 @@ nonisolated package enum WindowShortcuts {
     /// Filter by one of the rail's numbered spaces.
     package static func space(_ slot: SpaceSlot) -> ShortcutCommand {
         ShortcutCommand(
-            "window.space.\(slot.rawValue)", title: .space(slot), keys: [MenuKeyEquivalent(String(slot.rawValue), [.command])], slackRows: [50],
-            action: .fabric(.showSpace, tag: slot.rawValue), trace: .feature("Spaces"))
+            "window.space.\(slot.rawValue)", title: .space(slot), keys: [MenuKeyEquivalent(String(slot.rawValue), [.command])], helpRows: [50],
+            action: .fabric(.showSpace, tag: slot.rawValue))
     }
 
     /// Go to a numbered pinned conversation.
     package static func pinned(_ place: PinnedShortcut) -> ShortcutCommand {
         ShortcutCommand(
             "window.pinned.\(place.rawValue)", title: .pinned(place), keys: [],
-            action: .fabric(.goToPinned, tag: place.rawValue), trace: .feature("Favourites and low priority"))
+            action: .fabric(.goToPinned, tag: place.rawValue))
     }
 
     /// The window's menu commands in declaration order.

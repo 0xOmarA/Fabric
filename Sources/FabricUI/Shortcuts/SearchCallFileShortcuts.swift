@@ -11,13 +11,13 @@ nonisolated package enum SearchCallFileShortcuts {
     /// Begins account-wide search when the results page is closed.
     package static let search = ShortcutCommand(
         "window.search", title: .key(.menuSearch), keys: [MenuKeyEquivalent("g", [.command])],
-        scope: .windowOutsideSearchResults, slackRows: [12],
-        action: .fabric(.searchConversations, tag: 0), trace: .feature("Search (local and server)"))
+        scope: .windowOutsideSearchResults, helpRows: [12],
+        action: .fabric(.searchConversations, tag: 0))
 
     /// Searches the displayed conversation.
     package static let findInConversation = ShortcutCommand(
-        "window.findInConversation", title: .key(.menuFindInConversation), keys: [MenuKeyEquivalent("f", [.command]), MenuKeyEquivalent("f", [.command, .option])], slackRows: [13],
-        action: .fabric(.findInConversation, tag: 0), trace: .feature("Search (local and server)"))
+        "window.findInConversation", title: .key(.menuFindInConversation), keys: [MenuKeyEquivalent("f", [.command]), MenuKeyEquivalent("f", [.command, .option])], helpRows: [13],
+        action: .fabric(.findInConversation, tag: 0))
 
     /// Steps to the next result while the page is open.
     package static let findNext = ShortcutCommand(
@@ -37,12 +37,12 @@ nonisolated package enum SearchCallFileShortcuts {
     /// Starts or joins the shown conversation's call, or leaves it.
     package static let toggleCall = ShortcutCommand(
         "call.toggleConversation", title: .shortcutToggleConversationCall, keys: [MenuKeyEquivalent("h", [.command, .shift])],
-        scope: .window, slackRows: [14], menu: .conversation)
+        scope: .window, helpRows: [14], menu: .conversation)
 
     /// Toggles the active call's microphone.
     package static let toggleMicrophone = ShortcutCommand(
         "call.toggleMicrophone", title: .shortcutToggleMicrophone, keys: [MenuKeyEquivalent(" ", [.command, .shift])],
-        scope: .call, slackRows: [15], menu: .conversation)
+        scope: .call, helpRows: [15], menu: .conversation)
 
     /// Toggles the active call's camera when the call offers video controls.
     package static let toggleCamera = ShortcutCommand(

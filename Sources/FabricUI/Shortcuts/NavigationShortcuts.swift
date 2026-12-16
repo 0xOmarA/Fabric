@@ -5,7 +5,7 @@ internal import FabricStrings
 nonisolated package enum NavigationShortcuts {
     /// Opens Fabric Help with the Help function key.
     package static let help = ShortcutCommand(
-        "navigation.help", title: .menuFabricHelp, keys: [MenuKeyEquivalent(function(NSF1FunctionKey), [])], scope: .window, slackRows: [16])
+        "navigation.help", title: .menuFabricHelp, keys: [MenuKeyEquivalent(function(NSF1FunctionKey), [])], scope: .window, helpRows: [16])
 
     /// Opens the conversation suggestions in the toolbar.
     package static let switcher = command(
@@ -26,7 +26,7 @@ nonisolated package enum NavigationShortcuts {
     /// Opens Home with only unread conversations.
     package static let allUnreads = ShortcutCommand(
         "navigation.allUnreads", title: .key(.shortcutAllUnreads), keys: [MenuKeyEquivalent("a", [.command, .shift])],
-        scope: .window, slackRows: [42], action: .fabric(.showAllUnreads, tag: 0), trace: .feature("Mark as Unread"))
+        scope: .window, helpRows: [42], action: .fabric(.showAllUnreads, tag: 0))
 
     /// Moves focus to the next section.
     package static let nextSection = command(
@@ -64,7 +64,7 @@ nonisolated package enum NavigationShortcuts {
     package static let tabs: [(HeaderTab, ShortcutCommand)] = [
         (.messages, ShortcutCommand(
             "navigation.messagesTab", title: .shortcutMessagesTab, keys: [],
-            scope: .conversationTabs, slackRows: [53], menu: .view)),
+            scope: .conversationTabs, helpRows: [53], menu: .view)),
         (.threads, command("threadsTab", .shortcutThreadsTab, [], rows: [53])),
         (.pins, command("pinsTab", .shortcutPinsTab, [], rows: [53])),
         (.files, command("filesTab", .shortcutFilesTab, [], rows: [53])),
@@ -73,7 +73,7 @@ nonisolated package enum NavigationShortcuts {
     /// Toggles all sidebar sections.
     package static let allSections = ShortcutCommand(
         "navigation.allSections", title: .shortcutAllSidebarSections, keys: [], scope: .sidebar,
-        slackRows: [38], menu: .view, pointerDefault: .click(.option))
+        helpRows: [38], menu: .view, pointerDefault: .click(.option))
 
     /// Opens the conversation member list from the facepile.
     package static let members = command("members", .menuMembers, [])
@@ -117,16 +117,16 @@ nonisolated package enum NavigationShortcuts {
     /// Opens the sidebar cursor's row or toggles its section.
     package static let openSidebarRow = ShortcutCommand(
         "navigation.openSidebarRow", title: .shortcutOpenSidebarRow, keys: [MenuKeyEquivalent("\r", []), MenuKeyEquivalent("\u{3}", [])],
-        scope: .sidebar, slackRows: [124], menu: .view)
+        scope: .sidebar, helpRows: [124], menu: .view)
 
     /// The room list's cursor actions.
     package static let sidebarMovement: [(RowStep, ShortcutCommand)] = [
         (.up, ShortcutCommand(
             "navigation.sidebarUp", title: .shortcutSidebarPreviousRow, keys: [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [])],
-            scope: .sidebar, slackRows: [123], menu: .view)),
+            scope: .sidebar, helpRows: [123], menu: .view)),
         (.down, ShortcutCommand(
             "navigation.sidebarDown", title: .shortcutSidebarNextRow, keys: [MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [])],
-            scope: .sidebar, slackRows: [123], menu: .view)),
+            scope: .sidebar, helpRows: [123], menu: .view)),
     ]
 
     /// The room list's section disclosure actions.
@@ -242,10 +242,10 @@ nonisolated package enum NavigationShortcuts {
     package static let sidebarResize: [(Int, ShortcutCommand)] = [
         (-1, ShortcutCommand(
             "navigation.narrowSidebar", title: .shortcutNarrowSidebar, keys: [MenuKeyEquivalent(MenuKeyEquivalent.leftArrow, [])],
-            scope: .sidebarDivider, slackRows: [5], menu: .view)),
+            scope: .sidebarDivider, helpRows: [5], menu: .view)),
         (1, ShortcutCommand(
             "navigation.widenSidebar", title: .shortcutWidenSidebar, keys: [MenuKeyEquivalent(MenuKeyEquivalent.rightArrow, [])],
-            scope: .sidebarDivider, slackRows: [5], menu: .view)),
+            scope: .sidebarDivider, helpRows: [5], menu: .view)),
     ]
 
     /// The scope's commands.
@@ -259,7 +259,7 @@ nonisolated package enum NavigationShortcuts {
     private static func command(
         _ id: String, _ title: L10n, _ keys: [MenuKeyEquivalent], rows: [Int] = [], menu: MenuRole = .view
     ) -> ShortcutCommand {
-        ShortcutCommand("navigation.\(id)", title: title, keys: keys, scope: .window, slackRows: rows, menu: menu)
+        ShortcutCommand("navigation.\(id)", title: title, keys: keys, scope: .window, helpRows: rows, menu: menu)
     }
 
     /// A command scoped to the room list.

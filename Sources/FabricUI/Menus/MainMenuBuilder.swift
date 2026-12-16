@@ -28,8 +28,10 @@ package enum MainMenuBuilder {
         let menu = NSMenu(title: spec.title(resolver: resolver))
         for entry in spec.entries {
             switch entry {
-            case .item(let item):
-                add(item, to: menu, resolver: resolver, bar: bar)
+            case .command(let command):
+                add(command, to: menu, resolver: resolver, bar: bar)
+            case .action(let title, let action):
+                menu.addItem(item(title(resolver: resolver), action: action, bar: bar))
             case .submenu(let inner):
                 let holder = NSMenuItem(title: inner.title(resolver: resolver), action: nil, keyEquivalent: "")
                 holder.submenu = self.menu(inner, resolver: resolver, bar: bar)
@@ -52,8 +54,8 @@ package enum MainMenuBuilder {
                 menu.addItem(.separator())
             }
         }
-        for command in ShortcutRegistry.registered where command.resolvedMenu == spec.role {
-            add(command.menuItem, to: menu, resolver: resolver, bar: bar)
+        for command in ShortcutRegistry.byMenu[spec.role] ?? [] {
+            add(command, to: menu, resolver: resolver, bar: bar)
         }
         bar.adopt(menu, as: spec.role)
         return menu
@@ -61,46 +63,27 @@ package enum MainMenuBuilder {
 
     /// Adds the command's one visible item and, for each further key, a hidden item that only carries that key (A147:
     /// a menu lists each command once, however many keys it has).
-    private static func add(_ spec: MenuItemSpec, to menu: NSMenu, resolver: L10nResolver, bar: FabricMenuBar) {
-        let command = ShortcutRegistry.commands.first { $0.id == spec.shortcutID }
-        let keys = command?.defaultKeys.filter { !$0.modifiers.isEmpty } ?? []
-        for index in 0..<max(1, keys.count) {
-            let item = item(spec, resolver: resolver, bar: bar)
+    private static func add(_ command: ShortcutCommand, to menu: NSMenu, resolver: L10nResolver, bar: FabricMenuBar) {
+        let title = command.title.label(resolver: resolver)
+        let count = command.defaultKeys.count { !$0.modifiers.isEmpty }
+        for index in 0..<max(1, count) {
+            let item = item(title, action: command.action, bar: bar)
+            item.representedObject = command.id
             menu.addItem(item)
-            if let command {
-                let hidesWithoutKey: Bool
-                if case .shortcut = spec.action {
-                    hidesWithoutKey = true
-                } else {
-                    hidesWithoutKey = index > 0
-                }
-                bar.project(item, command: command, keyIndex: index, hidesWithoutKey: hidesWithoutKey)
-            }
+            bar.project(item, command: command, keyIndex: index)
         }
     }
 
-    /// One item.
-    private static func item(_ spec: MenuItemSpec, resolver: L10nResolver, bar: FabricMenuBar) -> NSMenuItem {
-        let title: String =
-            switch spec.title {
-            case .key(let key): key(resolver: resolver)
-            case .space(let space): L10n.menuSpace(number: space.rawValue, resolver: resolver)
-            case .pinned(let pin): L10n.menuGoToPinned(number: pin.rawValue, resolver: resolver)
-            }
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: spec.key?.key ?? "")
-        item.keyEquivalentModifierMask = spec.key?.modifiers.mask ?? []
-        item.representedObject = spec.shortcutID
-        switch spec.action {
+    private static func item(_ title: String, action: MenuItemAction, bar: FabricMenuBar) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.keyEquivalentModifierMask = []
+        switch action {
         case .fabric(let action, let tag):
             item.action = action.selector
             item.tag = tag
         case .responderChain(let selector, let tag):
             item.action = NSSelectorFromString(selector)
             item.tag = tag
-        case .fontTrait(let trait):
-            item.action = #selector(NSFontManager.addFontTrait(_:))
-            item.tag = Int(trait.rawValue)
-            item.target = NSFontManager.shared
         case .shortcut:
             item.target = bar
             item.action = #selector(FabricMenuBar.performShortcut(_:))
@@ -169,7 +152,8 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
     private var bindingItems: Set<ObjectIdentifier> = []
 
     /// Projects a command into an existing menu item and follows future changes.
-    func project(_ item: NSMenuItem, command: ShortcutCommand, keyIndex: Int, hidesWithoutKey: Bool) {
+    func project(_ item: NSMenuItem, command: ShortcutCommand, keyIndex: Int) {
+        let hidesWithoutKey = keyIndex > 0 || command.usesShortcutDispatcher
         let assignment = Assignment(item: item, command: command, keyIndex: keyIndex, hidesWithoutKey: hidesWithoutKey)
         assignments.append(assignment)
         if hidesWithoutKey {

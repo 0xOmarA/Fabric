@@ -76,7 +76,7 @@ nonisolated package enum ShortcutPointerGesture: Sendable, Hashable {
     }
 }
 
-/// One command, including its key bindings and the Slack census rows it answers.
+/// One command shared by dispatch, menus, Settings and Help.
 nonisolated package struct ShortcutCommand: Sendable {
     /// Stable command identity, independent of the localized title.
     package let id: String
@@ -89,31 +89,29 @@ nonisolated package struct ShortcutCommand: Sendable {
     package let alternates: [MenuKeyEquivalent]
     /// The default pointer gesture, when the command has one.
     package let pointerDefault: ShortcutPointerGesture?
-    /// The row numbers from the Slack Mac census.
-    package let slackRows: [Int]
+    /// Stable Help positions, also used in accessibility identifiers. A command can appear in several sections.
+    package let helpRows: [Int]
     /// The menu action or scoped registration that implements this command.
     package let action: MenuItemAction
     /// The title used by the menu and the shortcut panel.
     package let title: MenuTitle
-    /// The existing menu's feature trace.
-    package let trace: MenuTrace
     /// For a scoped command with modifier keys, the menu where it appears.
     package let menu: MenuRole?
 
     /// A command with a registered handler in its owning window.
     package init(
         _ id: String, title: L10n, keys: [MenuKeyEquivalent], alternates: [MenuKeyEquivalent] = [], scope: ShortcutScope,
-        slackRows: [Int] = [], menu: MenuRole? = nil, pointerDefault: ShortcutPointerGesture? = nil
+        helpRows: [Int] = [], menu: MenuRole? = nil, pointerDefault: ShortcutPointerGesture? = nil
     ) {
         self.init(
-            id, title: .key(title), keys: keys, alternates: alternates, scope: scope, slackRows: slackRows, action: .shortcut(id), menu: menu,
+            id, title: .key(title), keys: keys, alternates: alternates, scope: scope, helpRows: helpRows, action: .shortcut, menu: menu,
             pointerDefault: pointerDefault)
     }
 
     /// A command that uses an existing action and menu item.
     package init(
         _ id: String, title: MenuTitle, keys: [MenuKeyEquivalent], alternates: [MenuKeyEquivalent] = [], scope: ShortcutScope = .window,
-        slackRows: [Int] = [], action: MenuItemAction, trace: MenuTrace = .platform, menu: MenuRole? = nil,
+        helpRows: [Int] = [], action: MenuItemAction, menu: MenuRole? = nil,
         pointerDefault: ShortcutPointerGesture? = nil
     ) {
         self.id = id
@@ -122,9 +120,8 @@ nonisolated package struct ShortcutCommand: Sendable {
         self.alternates = alternates
         self.pointerDefault = pointerDefault
         self.scope = scope
-        self.slackRows = slackRows
+        self.helpRows = helpRows
         self.action = action
-        self.trace = trace
         self.menu = menu
     }
 
@@ -141,9 +138,9 @@ nonisolated package struct ShortcutCommand: Sendable {
         }
     }
 
-    /// The primary menu entry, with an equivalent only when the command carries modifiers.
-    package var menuItem: MenuItemSpec {
-        MenuItemSpec(title: title, key: defaultKeys.first { !$0.modifiers.isEmpty }, action: action, trace: trace, shortcutID: id)
+    var usesShortcutDispatcher: Bool {
+        if case .shortcut = action { return true }
+        return false
     }
 }
 
@@ -154,10 +151,8 @@ nonisolated package enum ShortcutRegistry {
         + MessageShortcuts.commands + SearchCallFileShortcuts.commands
 
     /// Commands whose actions are supplied by their window.
-    package static let registered = commands.filter {
-        if case .shortcut = $0.action { return true }
-        return false
-    }
+    package static let registered = commands.filter(\.usesShortcutDispatcher)
+    static let byMenu = Dictionary(grouping: registered, by: \.resolvedMenu)
 
     /// Commands with keys that conflict while both scopes can have focus.
     package static func conflicts(in commands: [ShortcutCommand]) -> [String] {

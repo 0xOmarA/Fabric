@@ -13,8 +13,6 @@ package enum ShortcutCatalog {
         package let title: String
         /// Current keys shown for the action.
         package let keys: String
-        /// Whether Fabric can handle this shortcut.
-        package let available: Bool
         /// The shown keys as key caps: one group per shortcut, each its modifiers then its key (`⌘` `⇧` `#`); empty
         /// for an action with no assignment.
         package let caps: [[String]]
@@ -24,32 +22,36 @@ package enum ShortcutCatalog {
         let equivalents: [MenuKeyEquivalent]
     }
 
-    /// Every published shortcut Fabric has a command for, and every assigned Fabric command with no Slack counterpart,
-    /// each with the keys it shows: never a reference action Fabric lacks ("Unavailable", V3N-12) and never another
-    /// keyboard layout's version of a shortcut (A143).
+    /// Numbered Help entries keep their order and accessibility IDs. Other commands appear when assigned.
     package static func panelRows(
         bindings: ShortcutBindings, commands: [ShortcutCommand] = ShortcutRegistry.commands
     ) -> [Row] {
-        let published = SlackShortcutCensus.rows.flatMap { source -> [Row] in
-            let matching = commands.filter { $0.slackRows.contains(source.id) }
-            return matching.map { command in
-                let keys = bindings.shownKeys(for: command)
-                let pointer = bindings.pointerGesture(for: command)
-                let id = matching.count == 1 ? "slack.\(source.id)" : "slack.\(source.id).\(command.id)"
-                return Row(
-                    id: id, section: shownSection(source.section), title: panelTitle(command), keys: keyLabels(keys, pointer: pointer),
-                    available: true, caps: keyCaps(keys, pointer: pointer), commandID: command.id, equivalents: keys)
-            }
-        }
-        let further = commands.filter { $0.slackRows.isEmpty && $0.id != WindowShortcuts.mentionsFilter.id }.compactMap { command -> Row? in
+        var byPosition: [Int: [ShortcutCommand]] = [:]
+        var further: [Row] = []
+        func row(_ command: ShortcutCommand, id: String, section: String) -> Row {
             let keys = bindings.shownKeys(for: command)
             let pointer = bindings.pointerGesture(for: command)
-            guard !keys.isEmpty || pointer != nil else { return nil }
             return Row(
-                id: command.id, section: L10n.shortcutsFurther(), title: panelTitle(command), keys: keyLabels(keys, pointer: pointer), available: true,
+                id: id, section: section, title: panelTitle(command), keys: keyLabels(keys, pointer: pointer),
                 caps: keyCaps(keys, pointer: pointer), commandID: command.id, equivalents: keys)
         }
-        return published + further
+        for command in commands {
+            if command.helpRows.isEmpty {
+                guard command.id != WindowShortcuts.mentionsFilter.id,
+                    !bindings.shownKeys(for: command).isEmpty || bindings.pointerGesture(for: command) != nil
+                else { continue }
+                further.append(row(command, id: command.id, section: L10n.shortcutsFurther()))
+            } else {
+                for position in command.helpRows { byPosition[position, default: []].append(command) }
+            }
+        }
+        let primary = byPosition.sorted { $0.key < $1.key }.flatMap { position, group in
+            group.map { command in
+                let id = group.count == 1 ? "slack.\(position)" : "slack.\(position).\(command.id)"
+                return row(command, id: id, section: section(position))
+            }
+        }
+        return primary + further
     }
 
     /// `keys` and `pointer` as key caps, as Slack's panel caps them: ⌘, then the other modifiers by name, then the key.
@@ -61,22 +63,23 @@ package enum ShortcutCatalog {
         return caps
     }
 
-    /// A reference section as the panel heads it: the reference's own section names, never another app's name (A142).
-    package static func shownSection(_ section: String) -> String {
-        switch section {
-        case "Slack basics": "Basics"
-        case "Help article and linked keyboard guide": "More shortcuts"
-        default: section
-        }
-    }
-
-    /// A reference action as the panel names it when no Fabric command takes it: Fabric's name where the reference names
-    /// its own app (A142).
-    package static func shownTitle(_ title: String) -> String {
-        switch title {
-        case "Quit Slack": "Quit Fabric"
-        case "Reload the current Slack window": "Reload the current window"
-        default: title
+    private static func section(_ position: Int) -> String {
+        switch position {
+        case 1...21: "Basics"
+        case 22...38: "Navigate conversations and messages"
+        case 39...41: "Mark messages read or unread"
+        case 42...46: "Navigate unread messages"
+        case 47...50: "Switch workspaces"
+        case 51...53: "Switch tabs"
+        case 54...62: "Take actions on messages"
+        case 63...77: "Format messages"
+        case 98...103: "More shortcuts"
+        case 104...105: "App menu"
+        case 106...111: "Edit menu"
+        case 112...116: "View menu"
+        case 117...118: "Window menu"
+        case 119...126: "Additional desktop and accessibility shortcuts"
+        default: L10n.shortcutsFurther()
         }
     }
 
@@ -88,11 +91,7 @@ package enum ShortcutCatalog {
 
     /// The localized command name displayed in Settings.
     package static func title(_ command: ShortcutCommand) -> String {
-        switch command.title {
-        case .key(let key): key()
-        case .space(let slot): L10n.menuSpace(number: slot.rawValue)
-        case .pinned(let place): L10n.menuGoToPinned(number: place.rawValue)
-        }
+        command.title.label(resolver: .main)
     }
 
     /// The binding texts shown in a Settings row.

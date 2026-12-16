@@ -3,10 +3,7 @@ import FabricStrings
 import FabricUI
 import Testing
 
-/// The menu bar (DESIGN.md 3.29, ES 1.8.8 as CR-W14-6 changes it, DESKTOP-04), enumerated: the menus, titles, keys and
-/// order of 3.29's table, every Fabric item on a `FabricMenuAction` selector and a row of 1.5's feature trace,
-/// shortcuts unique and never reserved, the text system's standard shortcuts on their standard actions except ⌘F and ⌘E,
-/// and every item without a registered responder disabled rather than missing.
+/// Real AppKit menus, key equivalents and responder actions, including disabled and hidden items.
 @MainActor
 @Suite(.serialized)
 struct MainMenuTests {

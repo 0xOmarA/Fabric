@@ -380,13 +380,13 @@ struct ShortcutRegistryTests {
             }
             let bound = bindings.set([key], for: command)
             let panel = ShortcutCatalog.panelRows(bindings: bindings, commands: [command])
-            let rowIDs = command.slackRows.isEmpty ? [command.id] : command.slackRows.map { "slack.\($0)" }
+            let rowIDs = command.helpRows.isEmpty ? [command.id] : command.helpRows.map { "slack.\($0)" }
             let settings = ShortcutCatalog.assignment(for: command, bindings: bindings)
             let compatibilityAlias = command.id == WindowShortcuts.mentionsFilter.id
             if bound != .available || menuKeys() != (compatibilityAlias ? [] : [key]) || settings.current != key.display || !settings.customized {
                 missing.append(command.id)
             }
-            if compatibilityAlias ? !panel.isEmpty : rowIDs.contains(where: { id in !panel.contains { $0.id == id && $0.available && $0.keys == settings.current } }) {
+            if compatibilityAlias ? !panel.isEmpty : rowIDs.contains(where: { id in !panel.contains { $0.id == id && $0.keys == settings.current } }) {
                 missing.append(command.id + " in Help")
             }
             bindings.clear(command)
@@ -396,7 +396,7 @@ struct ShortcutRegistryTests {
             let unassigned = ShortcutCatalog.keyLabels([])
             if !menuKeys().isEmpty || !cleared.customized || cleared.current != unassigned
                 || clearedRows.contains(where: { $0.keys != unassigned })
-                || clearedRows.count != command.slackRows.count
+                || clearedRows.count != command.helpRows.count
             {
                 missing.append(command.id + " after clearing")
             }
@@ -405,7 +405,7 @@ struct ShortcutRegistryTests {
             let restored = ShortcutCatalog.assignment(for: command, bindings: bindings)
             let defaultMenu = command.defaultKeys.filter { !$0.modifiers.isEmpty }
             let restoredRows = ShortcutCatalog.panelRows(bindings: bindings, commands: [command]).filter { rowIDs.contains($0.id) }
-            let restoredCount = command.slackRows.isEmpty && restored.current != unassigned ? 1 : command.slackRows.count
+            let restoredCount = command.helpRows.isEmpty && restored.current != unassigned ? 1 : command.helpRows.count
             if restored.customized || restored.current != restored.defaults || menuKeys() != defaultMenu
                 || restoredRows.count != restoredCount || restoredRows.contains(where: { $0.keys != restored.current })
             {
