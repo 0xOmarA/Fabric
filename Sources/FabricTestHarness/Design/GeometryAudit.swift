@@ -21,7 +21,6 @@ package enum GeometryAudit {
     /// The findings of `sidecar` against `spec`, in the order of 5.5's list.
     package static func findings(in sidecar: RenderSidecar, spec: GeometrySpec) -> [DesignFinding] {
         let shown = sidecar.views.filter { $0.visibility == .shown && !$0.frame.isEmpty }
-        let byID = Dictionary(sidecar.views.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var checks: [GeometryCheck] = []
         if let band = shown.first(where: { $0.className == bandClass }) {
             checks.append(GeometryCheck(element: "band height", measured: band.frame.height, expected: spec.band))
@@ -32,7 +31,7 @@ package enum GeometryAudit {
             checks.append(GeometryCheck(element: "toolbar item height", measured: (view ?? item).frame.height, expected: spec.toolbarItem))
         }
         let rail = shown.first { $0.region == .rail }
-        if let search = shown.first(where: { $0.className.hasSuffix("SearchField") && inToolbar($0, byID) }) {
+        if let search = shown.first(where: { $0.className.hasSuffix("SearchField") && inToolbar($0, sidecar) }) {
             checks.append(GeometryCheck(element: "search field height", measured: search.frame.height, expected: spec.toolbarItem))
             checks.append(GeometryCheck(element: "search field width", measured: search.frame.width, range: spec.searchFieldWidths))
             if let rail {
@@ -56,7 +55,7 @@ package enum GeometryAudit {
             checks.append(GeometryCheck(element: "list pane join with the rail", measured: list.frame.x - rail.frame.maxX, expected: 0))
         }
         if let list {
-            for row in shown where row.row != .notARow && byID.ancestors(of: row).contains(where: { $0.id == list.id }) {
+            for row in shown where row.row != .notARow && sidecar.ancestors(of: row).contains(where: { $0.id == list.id }) {
                 checks.append(GeometryCheck(element: "list row pitch", measured: row.frame.height, expected: spec.listRowPitch))
             }
         }
@@ -64,8 +63,8 @@ package enum GeometryAudit {
         for header in shown where header.region == .conversationHeader {
             checks.append(GeometryCheck(element: "header height", measured: header.frame.height, expected: spec.headerHeight))
         }
-        checks += messageChecks(shown, byID: byID, spec: spec)
-        checks += partChecks(shown, byID: byID, sidecar: sidecar, spec: spec)
+        checks += messageChecks(shown, sidecar: sidecar, spec: spec)
+        checks += partChecks(shown, sidecar: sidecar, spec: spec)
         return checks.compactMap { check in
             let expected = check.expectation.nearest(to: check.measured)
             return abs(check.measured - expected) <= spec.tolerance + 1e-9
@@ -94,14 +93,16 @@ package enum GeometryAudit {
     }
 
     /// The message rows of the cards: the avatar's side and its inset from the card, and the text column's inset.
-    private static func messageChecks(_ shown: [SidecarView], byID: [Int: SidecarView], spec: GeometrySpec) -> [GeometryCheck] {
+    private static func messageChecks(_ shown: [SidecarView], sidecar: RenderSidecar, spec: GeometrySpec) -> [GeometryCheck] {
         var checks: [GeometryCheck] = []
         for row in shown where row.region == .tableRow {
-            let lineage = byID.ancestors(of: row)
+            let lineage = sidecar.ancestors(of: row)
             guard let card = lineage.first(where: { $0.region == .card }), lineage.contains(where: { $0.region == .cardDocument }) else {
                 continue
             }
-            let inside = shown.filter { byID.ancestors(of: $0).contains { $0.id == row.id } }
+            let inside = shown.filter { view in
+                (!view.textRuns.isEmpty || view.className.contains("Avatar")) && sidecar.ancestors(of: view).contains { $0.id == row.id }
+            }
             if let avatar = inside.first(where: { $0.className.contains("Avatar") }) {
                 checks.append(GeometryCheck(element: "message avatar side", measured: avatar.frame.width, expected: spec.messageAvatar))
                 checks.append(GeometryCheck(element: "message avatar inset", measured: avatar.frame.x - card.frame.x, expected: spec.messageMargin))
@@ -114,8 +115,8 @@ package enum GeometryAudit {
     }
 
     /// Whether `view` sits in the toolbar band.
-    private static func inToolbar(_ view: SidecarView, _ byID: [Int: SidecarView]) -> Bool {
-        view.region == .toolbar || byID.ancestors(of: view).contains { $0.region == .toolbar }
+    private static func inToolbar(_ view: SidecarView, _ sidecar: RenderSidecar) -> Bool {
+        view.region == .toolbar || sidecar.ancestors(of: view).contains { $0.region == .toolbar }
     }
 }
 
@@ -166,20 +167,6 @@ enum GeometryExpectation {
         case .within(let range): min(max(measured, range.lowerBound), range.upperBound)
         case .oneOf(let values): values.min { abs($0 - measured) < abs($1 - measured) } ?? measured
         }
-    }
-}
-
-/// The walk up the tree the geometry check uses.
-extension Dictionary where Key == Int, Value == SidecarView {
-    /// The ancestors of `view`, nearest first.
-    func ancestors(of view: SidecarView) -> [SidecarView] {
-        var found: [SidecarView] = []
-        var next = view.parent.flatMap { self[$0] }
-        while let ancestor = next, found.count < count {
-            found.append(ancestor)
-            next = ancestor.parent.flatMap { self[$0] }
-        }
-        return found
     }
 }
 

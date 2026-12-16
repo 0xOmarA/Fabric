@@ -5,14 +5,14 @@
 /// part the render does not have is not judged.
 extension GeometryAudit {
     /// The checks of every named part of `shown` against `spec.parts`.
-    static func partChecks(_ shown: [SidecarView], byID: [Int: SidecarView], sidecar: RenderSidecar, spec: GeometrySpec) -> [GeometryCheck] {
+    static func partChecks(_ shown: [SidecarView], sidecar: RenderSidecar, spec: GeometrySpec) -> [GeometryCheck] {
         let parts = spec.parts
         var checks: [GeometryCheck] = []
         checks += railChecks(shown, parts: parts)
         checks += listChecks(shown, parts: parts)
-        checks += cardChecks(shown, byID: byID, sidecar: sidecar, spec: spec)
-        checks += transcriptChecks(shown, byID: byID, parts: parts)
-        checks += composerChecks(shown, byID: byID, parts: parts)
+        checks += cardChecks(shown, sidecar: sidecar, spec: spec)
+        checks += transcriptChecks(shown, sidecar: sidecar, parts: parts)
+        checks += composerChecks(shown, sidecar: sidecar, parts: parts)
         return checks
     }
 
@@ -74,7 +74,7 @@ extension GeometryAudit {
     /// The cards' corners in the render's layout (`cardRadius` above the narrow width; 2.9.12's edge corners below it),
     /// the header hairlines at their header's bottom and at one y across side-by-side headers of one height, and the
     /// right card's minimum and the results card's width range.
-    private static func cardChecks(_ shown: [SidecarView], byID: [Int: SidecarView], sidecar: RenderSidecar, spec: GeometrySpec) -> [GeometryCheck] {
+    private static func cardChecks(_ shown: [SidecarView], sidecar: RenderSidecar, spec: GeometrySpec) -> [GeometryCheck] {
         let parts = spec.parts
         let floating = Double(sidecar.render.size.width) >= spec.narrowWidth
         var checks: [GeometryCheck] = []
@@ -85,13 +85,13 @@ extension GeometryAudit {
         }
         let hairlines = shown.filter { $0.part == .headerHairline }
         for hairline in hairlines {
-            if let header = byID.ancestors(of: hairline).first(where: { $0.region == .conversationHeader }) {
+            if let header = sidecar.ancestors(of: hairline).first(where: { $0.region == .conversationHeader }) {
                 checks.append(GeometryCheck(element: "header hairline at the header's bottom", measured: header.frame.maxY - hairline.frame.maxY, expected: 0))
             }
         }
         // Headers of one height line their hairlines up (the conversation's and the results card's); the right card's
         // header is Slack's side pane header, one row shorter, so its hairline sits higher by design.
-        let headed = hairlines.compactMap { hairline in byID.ancestors(of: hairline).first { $0.region == .conversationHeader }.map { (hairline, $0) } }
+        let headed = hairlines.compactMap { hairline in sidecar.ancestors(of: hairline).first { $0.region == .conversationHeader }.map { (hairline, $0) } }
         if let (first, firstHeader) = headed.first {
             for (other, header) in headed.dropFirst() where header.frame.height == firstHeader.frame.height {
                 checks.append(GeometryCheck(element: "side-by-side header hairlines at one y", measured: other.frame.y - first.frame.y, expected: 0))
@@ -109,7 +109,7 @@ extension GeometryAudit {
 
     /// The readable measure, the hover bar (height, cells, rise above its row, trailing inset), reaction pills and their
     /// gaps, the replies bar, and the date divider and New line bands.
-    private static func transcriptChecks(_ shown: [SidecarView], byID: [Int: SidecarView], parts: GeometryPartSpec) -> [GeometryCheck] {
+    private static func transcriptChecks(_ shown: [SidecarView], sidecar: RenderSidecar, parts: GeometryPartSpec) -> [GeometryCheck] {
         var checks: [GeometryCheck] = []
         for text in shown where text.part == .messageText {
             checks.append(GeometryCheck(element: "text frame beyond the readable measure", measured: max(0, text.frame.width - parts.readableMeasure), expected: 0))
@@ -120,7 +120,7 @@ extension GeometryAudit {
             if let row = rows.filter({ $0.frame.y >= bar.frame.y }).min(by: { $0.frame.y < $1.frame.y }) {
                 checks.append(GeometryCheck(element: "hover bar rise", measured: row.frame.y - bar.frame.y, expected: parts.hoverBarRise))
             }
-            if let card = byID.ancestors(of: bar).first(where: { $0.region == .card }) {
+            if let card = sidecar.ancestors(of: bar).first(where: { $0.region == .card }) {
                 checks.append(GeometryCheck(element: "hover bar trailing inset", measured: card.frame.maxX - bar.frame.maxX, expected: parts.hoverBarInset))
             }
         }
@@ -150,11 +150,11 @@ extension GeometryAudit {
     }
 
     /// The composer's insets in its card, its row height (one row or two), Send, and the typing strip.
-    private static func composerChecks(_ shown: [SidecarView], byID: [Int: SidecarView], parts: GeometryPartSpec) -> [GeometryCheck] {
+    private static func composerChecks(_ shown: [SidecarView], sidecar: RenderSidecar, parts: GeometryPartSpec) -> [GeometryCheck] {
         var checks: [GeometryCheck] = []
         for composer in shown where composer.part == .composer {
             checks.append(GeometryCheck(element: "composer height", measured: composer.frame.height, oneOf: parts.composerRows))
-            guard let card = byID.ancestors(of: composer).first(where: { $0.region == .card }) else {
+            guard let card = sidecar.ancestors(of: composer).first(where: { $0.region == .card }) else {
                 continue
             }
             checks.append(GeometryCheck(element: "composer leading inset", measured: composer.frame.x - card.frame.x, expected: parts.composerSideInset))

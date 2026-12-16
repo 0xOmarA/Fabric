@@ -104,7 +104,9 @@ enum SidebarLook {
         guard let pane = views.first(where: { $0.className == listPaneClass && $0.visibility == .shown }) else {
             return nil
         }
-        return views.first { $0.parent == pane.id && $0.className.hasSuffix("ListScrollView") && $0.visibility == .shown }
+        return views.first { view in
+            view.visibility == .shown && view.className.hasSuffix("ListScrollView") && sidecar.ancestors(of: view).contains { $0.id == pane.id }
+        }
     }
 
     /// The list's text drawn under the footer lines (C36, 3.4.8): each text run of the scrolling list (its rows and
@@ -115,22 +117,10 @@ enum SidebarLook {
         guard let scroll = listScroll(in: sidecar) else {
             return []
         }
-        var parents: [Int: Int] = [:]
-        for view in views {
-            parents[view.id] = view.parent
-        }
-        func inList(_ id: Int) -> Bool {
-            var current = parents[id]
-            while let at = current {
-                if at == scroll.id {
-                    return true
-                }
-                current = parents[at]
-            }
-            return false
-        }
         let lines = footerLines(in: sidecar)
-        let runs = views.filter { $0.visibility == .shown && inList($0.id) }.flatMap(\.textRuns).filter { !$0.text.isEmpty }
+        let runs = views.filter { view in
+            view.visibility == .shown && !view.textRuns.isEmpty && sidecar.ancestors(of: view).contains { $0.id == scroll.id }
+        }.flatMap(\.textRuns).filter { !$0.text.isEmpty }
         return runs.flatMap { run -> [String] in
             let drawn = run.frame.intersection(scroll.frame)
             guard !drawn.isEmpty else {

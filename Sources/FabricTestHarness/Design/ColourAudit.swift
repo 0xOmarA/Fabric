@@ -26,7 +26,7 @@ package enum ColourAudit {
     /// The findings of `sidecar` against `palette`, in view order.
     package static func findings(in sidecar: RenderSidecar, palette: ColourRolePalette) -> [DesignFinding] {
         let variant = AppearanceVariant(appearance: sidecar.render.appearance, contrast: sidecar.render.contrast)
-        let tree = ViewTree(sidecar.views)
+        let tree = ViewTree(sidecar)
         var findings: [DesignFinding] = []
         for view in sidecar.views where view.visibility == .shown {
             let place = ColourPlace(of: view, in: tree)
@@ -119,7 +119,7 @@ private struct ColourPlace {
 
     /// The place of `view` in `tree`.
     init(of view: SidecarView, in tree: ViewTree) {
-        let lineage = [view] + tree.ancestors(of: view)
+        let lineage = [view] + tree.sidecar.ancestors(of: view)
         let regions = lineage.compactMap(\.region)
         inCard = regions.contains { [.card, .cardDocument, .conversationHeader].contains($0) }
         inGlass = lineage.contains { $0.glass != .notGlass && $0.glass != .container }
@@ -153,26 +153,15 @@ private enum ThemePlace {
 
 /// The view records by index, for walks up and across the tree.
 private struct ViewTree {
-    /// The records by `id`.
-    let byID: [Int: SidecarView]
+    /// The recorded hierarchy.
+    let sidecar: RenderSidecar
     /// The children of each record, by the parent's `id`.
     let children: [Int: [SidecarView]]
 
-    /// The tree of `views`.
-    init(_ views: [SidecarView]) {
-        byID = Dictionary(views.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        children = Dictionary(grouping: views.filter { $0.parent != nil }, by: { $0.parent ?? -1 })
-    }
-
-    /// The ancestors of `view`, nearest first.
-    func ancestors(of view: SidecarView) -> [SidecarView] {
-        var found: [SidecarView] = []
-        var next = view.parent.flatMap { byID[$0] }
-        while let ancestor = next, found.count < byID.count {
-            found.append(ancestor)
-            next = ancestor.parent.flatMap { byID[$0] }
-        }
-        return found
+    /// Indexes the immediate children needed to match sibling labels.
+    init(_ sidecar: RenderSidecar) {
+        self.sidecar = sidecar
+        children = Dictionary(grouping: sidecar.views.filter { $0.parent != nil }, by: { $0.parent ?? -1 })
     }
 
     /// Whether `view`, one of its siblings or one of its own subviews draws exactly `text`: the New line's rule and its
