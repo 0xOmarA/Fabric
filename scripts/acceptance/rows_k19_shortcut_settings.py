@@ -168,30 +168,18 @@ def find_assignment_by_name_and_keys(t: Row, app: kit.App) -> None:
 
 
 def help_shows_assignment(t: Row, app: kit.App, keys: str) -> None:
-    """Read the same assignment in the Command-slash window and return to the conversation."""
-    route = composer.keys(app, "cmd+/")
-    t.check("Fabric Help" in route or "taken by the window's views" in route,
-            "Command-slash is handled in the test window")
+    """Read the assignment in the shortcuts pane and toggle it closed in the same window."""
+    composer.keys(app, "cmd+/")
 
-    def visible() -> str | None:
+    def visible() -> bool:
         node = find(app, "id=fabric.shortcut.help.slack.4")
-        if node is None:
-            return None
-        words = kit.tree_texts([node])
-        if any(COMMAND in text for text in words) and any(keys in text for text in words):
-            return node["path"].split("/")[0]
-        return None
+        words = kit.tree_texts([node]) if node else []
+        return any(COMMAND in text for text in words) and any(keys in text for text in words)
 
-    window = t.wait(f"the help panel to show {keys} for Settings", visible, 20)
-    nodes = app.tree()
-    close = next((node for node in nodes if node.get("subrole") == "AXCloseButton"
-                  and node["path"].startswith(window + "/")), None)
-    if close is None:
-        sheet = app.find(role="AXSheet")
-        if sheet:
-            close = app.find(role="AXButton", exact="Close", within=sheet["path"])
-    t.check(close is not None, "the help dialog has a close button")
-    app.press(f"path={close['path']}")
+    t.wait(f"the help panel to show {keys} for Settings", visible, 20)
+    field = "id=fabric.shortcuts.search"
+    app.ax("keys", field, "cmd+/", backend=backends.IN_APP)
+    t.wait("Command-slash to close the shortcuts pane", lambda: find(app, field) is None, 20)
 
 
 def select_room(t: Row, app: kit.App, name: str) -> None:
