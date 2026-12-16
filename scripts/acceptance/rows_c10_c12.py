@@ -24,7 +24,6 @@ import html
 import json
 import re
 import secrets
-import time
 from typing import Any, Dict, List, Optional, Tuple
 
 import backends

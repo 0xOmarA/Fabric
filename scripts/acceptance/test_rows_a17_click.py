@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rows_a17 as a17  # noqa: E402

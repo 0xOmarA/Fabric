@@ -38,7 +38,6 @@ from __future__ import annotations
 
 import re
 import secrets
-import socket
 import threading
 import time
 import urllib.parse

@@ -33,7 +33,6 @@ import time
 import urllib.parse
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from http_fixture import QuietHTTPHandler, QuietLoopbackServer

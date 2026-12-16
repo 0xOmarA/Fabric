@@ -3,16 +3,12 @@
 
 from __future__ import annotations
 
-import secrets
-import time
-from typing import Any, Dict, List, Optional
-
 import kit
 import matrix
 import rows_h as h
 import steps
 from kit import Fail, Row, row
-from search_rows import RESULTS, SORTS, label, message_cards, plain, results_table, setup
+from search_rows import label, setup
 
 @row("H20", "A person alice has never written to is found by name", unlocked=True)
 def h20(t: Row) -> None:

@@ -23,7 +23,6 @@ the Mac asks and never the backup key. Nothing here shares code with Fabric or c
 
 from __future__ import annotations
 
-import secrets
 import time
 from typing import Any, Dict, List, Optional
 
@@ -40,7 +39,6 @@ REQUEST = "m.key.verification.request"
 # The waiting line names the other device since the named verification sheets (11-21, 11-23): "Waiting for your other
 # device to accept…", or "Waiting for “<its name>” to accept…".
 WAITING = ("Waiting for ", " to accept")
-CHOOSE = "Choose how to verify"
 NO_BACKUP_KEY = "This Mac is verified. Your other device didn't send the key to your key backup"
 # How the sheet ends once the cross-signing keys are in (VerificationCopy.end(.verified)).
 VERIFIED = "Verified."

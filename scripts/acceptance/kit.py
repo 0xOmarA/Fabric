@@ -2708,10 +2708,9 @@ class App:
 
 
 # A test copy's crash file (Sources/FabricCrashFile): `crash-<role>-<pid>.txt` in its data root, written by the handler
-# of a fatal signal, which then ends the process with CRASH_EXIT_BASE plus the signal instead of letting it die of it.
+# of a fatal signal, which then ends the process with FABRIC_CRASH_FILE_EXIT_BASE plus the signal instead of letting it die of it.
 CRASH_FILE = re.compile(r"^crash-(app|agent)-(\d+)\.txt$")
 CRASH_HEADER = re.compile(r"^fabric test crash: (\w+) \(signal (\d+)\) in the (\w+) role, pid (\d+)")
-CRASH_EXIT_BASE = 96
 # Where macOS writes the crash reports of the user's processes, in case a crash bypasses the handler.
 DIAGNOSTIC_REPORTS = Path.home() / "Library" / "Logs" / "DiagnosticReports"
 # Images whose frames say how the process crashed rather than where Fabric's code was: the handler and the signal

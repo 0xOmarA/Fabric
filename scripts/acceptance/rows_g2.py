@@ -19,7 +19,7 @@ What it shows, each part against the aiortc call peer (`callpeer.py`) and the se
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import backends
 import callpeer
@@ -27,7 +27,7 @@ import kit
 import rows_g as grows
 import rows_reach_others as ro
 import steps
-from kit import Fail, Row, row
+from kit import Row, row
 
 
 def offer_sdp(event: Dict[str, Any]) -> str:

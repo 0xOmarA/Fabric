@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import datetime
 import re
-import secrets
 import time
 from typing import Any, Dict, List, Optional
 
@@ -14,7 +13,7 @@ import matrix
 import rows_h as h
 import steps
 from kit import Fail, Row, row
-from search_rows import RESULTS, SORTS, label, message_cards, plain, results_in, results_table, setup
+from search_rows import SORTS, label, message_cards, results_in, setup
 
 def sort_controls(tree: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """The results page's elements that name a way to sort (Most relevant, Newest, Oldest, or Sort)."""

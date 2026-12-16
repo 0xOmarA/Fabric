@@ -15,7 +15,6 @@ import email.parser
 import json
 import re
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 

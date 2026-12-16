@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import secrets
-import time
-from typing import Any, Dict, List, Optional
+from typing import List
 
 import kit
 import matrix
 import rows_h as h
 import steps
 from kit import Fail, Row, row
-from search_rows import RESULTS, SORTS, label, message_cards, plain, results_table, setup
+from search_rows import label, message_cards, results_table, setup
 
 @row("H17", "From the search results Home, DMs and Activity leave search, and Back returns to the results", unlocked=True)
 def h17(t: Row) -> None:

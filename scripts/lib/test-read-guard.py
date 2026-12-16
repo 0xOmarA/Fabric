@@ -45,7 +45,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 COLLECTIONS = "subviews|arrangedSubviews|items|itemArray|windows|orderedWindows|children|sublayers|tableColumns|rows|cells"
 INDEX = r"([0-9]+|[A-Za-z0-9_.()?! ]*\.count - [0-9]+)"

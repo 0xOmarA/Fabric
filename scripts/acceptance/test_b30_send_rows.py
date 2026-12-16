@@ -10,7 +10,6 @@ Run: /usr/bin/python3 -B -m unittest discover -s scripts/acceptance -p test_b30_
 
 from __future__ import annotations
 
-import copy
 import sys
 import threading
 import time

@@ -9,7 +9,6 @@ Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_k
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import sys
