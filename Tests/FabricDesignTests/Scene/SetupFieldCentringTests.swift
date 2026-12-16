@@ -58,8 +58,7 @@ struct SetupFieldCentringTests {
 
     /// Every page the setup window's renders draw, and the first-run recovery key entry.
     static func pages() throws -> [(String, SetupPage)] {
-        var named = SetupContext(serverName: "example.org", values: [.server: "example.org"])
-        named.values[.server] = "example.org"
+        let named = SetupContext(serverName: "example.org", values: [.server: "example.org"])
         let plans = [true, false].map { FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: $0) }
         let firstRun = plans.flatMap { plan in
             plan.steps.map { step in (SetupWindowRenders.name(of: step), plan.page(step, recoveryKey: "EsTj 3yST y93F SLpB jJsz eAXc 2XzA ygD3 w69H fGaN TKBj jXEd")) }
@@ -73,10 +72,10 @@ struct SetupFieldCentringTests {
 
     /// Every field of every page in every state; a field that looks the same on another page (same identity, kind,
     /// layout and suffix) is measured once.
-    static func readings() throws -> [Reading] {
+    static func readings(_ pages: [(String, SetupPage)]) throws -> [Reading] {
         var readings: [Reading] = []
         var seen: Set<String> = []
-        for (pageName, page) in try pages() {
+        for (pageName, page) in pages {
             for field in page.fields {
                 let key = "\(field.id) \(field.kind) \(page.layout) \(field.suffix ?? "")"
                 guard seen.insert(key).inserted else {
@@ -84,24 +83,35 @@ struct SetupFieldCentringTests {
                 }
                 let states = field.kind == .secure ? ["placeholder", "bullets at rest", "bullets while editing"] : ["placeholder", "typed at rest", "editing"]
                 for state in states {
-                    readings.append(try Self.reading(field.id, of: page, state: state, name: "\(pageName) · \(field.id)"))
+                    if let result = try Self.reading(field, of: page, state: state, name: "\(pageName) · \(field.id)") {
+                        readings.append(result)
+                    }
                 }
             }
         }
         return readings
     }
 
-    /// `id`'s field of `page` in `state`.
-    static func reading(_ id: SetupFieldID, of page: SetupPage, state: String, name: String) throws -> Reading {
+    /// The rendered field on this page in the requested state.
+    static func reading(_ input: SetupField, of page: SetupPage, state: String, name: String) throws -> Reading? {
         let controller = SetupWindowController(page: page, appIcon: nil, options: .fixed(.standard))
         let window = try #require(controller.window)
         defer { window.close() }
         let view = controller.pageView
-        let field = try #require(view.field(id))
-        let box = try #require(view.box(of: id))
+        let field = try #require(view.field(input.id))
+        let box = try #require(view.box(of: input.id))
         let secure = field is NSSecureTextField
         if state == "placeholder" {
-            let placeholder = NSMutableAttributedString(attributedString: try #require(field.placeholderAttributedString))
+            // Fields named by a persistent caption can have an empty hint. They draw no placeholder to measure.
+            let hint = try #require(field.placeholderAttributedString)
+            guard hint.length > 0 else {
+                WindowRenderer.settle(window, view)
+                #expect(view.column.subviews.contains { label in
+                    (label as? SetupLabel)?.stringValue == input.placeholder && !label.isHidden && !label.frame.isEmpty
+                }, "\(name) needs a caption or a placeholder")
+                return nil
+            }
+            let placeholder = NSMutableAttributedString(attributedString: hint)
             placeholder.replaceCharacters(in: NSRange(location: 0, length: placeholder.length), with: Self.capitals)
             field.placeholderAttributedString = placeholder
             field.stringValue = ""
@@ -244,12 +254,9 @@ struct SetupFieldCentringTests {
         let pages = try Self.pages()
 
         // Act
-        let readings = try Self.readings() + Self.prefsReadings()
+        let readings = try Self.readings(pages) + Self.prefsReadings()
 
         // Assert
-        for reading in readings {
-            print("FIELD \(reading)")
-        }
         #expect(pages.count > 40)
         #expect(Set(readings.map(\.field)).count >= 10)
         for reading in readings {

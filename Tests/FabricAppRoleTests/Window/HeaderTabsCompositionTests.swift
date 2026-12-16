@@ -38,11 +38,11 @@ struct HeaderTabsCompositionTests {
         try #require(window.makeFirstResponder(composer.textView))
         var toolbarTookFocus = false
         let field = controller.toolbar.searchField
+        let record: @MainActor @Sendable (NSResponder?) -> Void = { responder in
+            toolbarTookFocus = toolbarTookFocus || responder === field || (responder as? NSTextView)?.delegate === field
+        }
         let observation = window.observe(\.firstResponder, options: .new) { _, change in
-            MainActor.assumeIsolated {
-                let responder = change.newValue ?? nil
-                toolbarTookFocus = toolbarTookFocus || responder === field || (responder as? NSTextView)?.delegate === field
-            }
+            MainActor.assumeIsolated { record(change.newValue ?? nil) }
         }
 
         // Act

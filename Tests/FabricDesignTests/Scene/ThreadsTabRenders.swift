@@ -12,8 +12,8 @@ import Testing
 
 /// The conversation header's Threads tab in the production main window over the design corpus (DESIGN.md C54, the
 /// owner's report of 2026-11-17 that the tab did not look or work like Slack's Threads view): Design Review's thread,
-/// Ava's root with four replies, shows as one card holding the root and Priya's newest reply as the conversation's own
-/// rows with "Show 3 more replies" between them. Each appearance of set A renders beside its sidecar, and the audits of
+/// Ava's root with four replies, shows as one card holding the root, the link to two older replies and the two
+/// latest replies in that order. Each appearance of set A renders beside its sidecar, and the audits of
 /// DESIGN.md 5.5 run over the renders.
 @MainActor
 @Suite(.serialized, .scratchDirectory, .designTemplates([.seeded(ThreadsTabTemplate.recipe), .seeded(ThreadsTabTemplate.emptyRecipe)]))
@@ -25,10 +25,10 @@ struct ThreadsTabRenders {
     /// The newest reply's words.
     static let newestReplyWords = "Late to this: +1 on the overflow menu."
     /// The link to the replies the card does not show.
-    static let moreWords = "Show 3 more replies"
+    static let moreWords = "Show 2 more replies"
 
-    /// Each appearance of set A renders the window with the Threads tab chosen: one card, the root above "Show 3 more
-    /// replies" above the newest reply, both drawn by `TimelineRowView`; the audits'
+    /// Each appearance of set A renders the window with the Threads tab chosen: one card, the root above the link to older
+    /// replies, then the two newest replies, all drawn by `TimelineRowView`. The audits'
     /// findings are written beside the renders.
     @Test func threadsTabRendersOneCardPerThreadInLightAndDark() async throws {
         // Arrange
@@ -47,7 +47,7 @@ struct ThreadsTabRenders {
                     return false
                 }
                 let rows = tab.rows.indices.filter { tab.rows[$0].item != nil }.map { tab.table.rowView(atRow: $0, makeIfNecessary: false) as? TimelineRowView }
-                return rows.count >= 2 && rows.allSatisfy { !($0?.drawnLines.isEmpty ?? true) }
+                return rows.count >= 3 && rows.allSatisfy { !($0?.drawnLines.isEmpty ?? true) }
             }
             var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {
@@ -67,13 +67,11 @@ struct ThreadsTabRenders {
             func top(of words: String) -> Double? {
                 views.first { view in view.textRuns.contains { $0.text.contains(words) } }?.frame.y
             }
-            let root = top(of: Self.rootWords), more = top(of: Self.moreWords), newest = top(of: Self.newestReplyWords)
-            #expect(root != nil && more != nil && newest != nil, "\(output.sidecar.render): root \(String(describing: root)), more \(String(describing: more)), newest \(String(describing: newest))")
-            if let root, let more, let newest {
-                #expect(root < more && more < newest, "\(output.sidecar.render): \(root), \(more), \(newest)")
-            }
+            let words = [Self.rootWords, Self.moreWords, "Then the overflow menu takes the rest.", Self.newestReplyWords]
+            let positions = try words.map { text in try #require(top(of: text), "Missing \(text) in \(output.sidecar.render)") }
+            #expect(zip(positions, positions.dropFirst()).allSatisfy(<), "\(output.sidecar.render): \(positions)")
             let rows = views.filter { $0.className.hasSuffix(".TimelineRowView") }
-            #expect(rows.count >= 2, "\(output.sidecar.render): \(rows.count) conversation rows")
+            #expect(rows.count >= 3, "\(output.sidecar.render): \(rows.count) conversation rows")
         }
     }
 
