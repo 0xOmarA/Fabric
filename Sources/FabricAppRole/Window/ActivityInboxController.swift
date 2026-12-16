@@ -943,9 +943,9 @@ final class ActivityInboxController: ProgrammaticViewController {
         let tabCounts = badges?.tabs
         let defaults: [String: (String, NSImage?, ActivityBadge?)] = [
             "all": (L10n.activityInboxAll(), nil, badges?.all),
-            "direct": (L10n.railDirectMessages(), SlackComposerGlyph.directMessages.image(side: 16), tabCounts?.directs),
-            "mentions": (L10n.railMentions(), SlackComposerGlyph.mentions.image(side: 16), tabCounts?.mentions),
-            "threads": (L10n.menuThreads(), SlackComposerGlyph.threads.image(side: 16), tabCounts?.threads),
+            "direct": (L10n.railDirectMessages(), IconOutline.directMessages.image(side: 16), tabCounts?.directs),
+            "mentions": (L10n.railMentions(), IconOutline.mentions.image(side: 16), tabCounts?.mentions),
+            "threads": (L10n.menuThreads(), IconOutline.threads.image(side: 16), tabCounts?.threads),
         ]
         return (ActivityInboxMetrics.builtInViews + savedOrder).compactMap { id in
             guard views[id]?.hidden != true else { return nil }
@@ -1089,7 +1089,7 @@ extension ActivityInboxController {
         ]
         let symbols = ["posts": "number"]
         let glyphs: [String: ActivityFilterLook.Glyph] = ["reactions": .reaction, "apps": .apps, "reminders": .reminder]
-        let slack: [String: SlackComposerGlyph] = ["direct": .directMessages, "mentions": .mentions, "threads": .threads, "invitations": .paperPlane]
+        let slack: [String: IconOutline] = ["direct": .directMessages, "mentions": .mentions, "threads": .threads, "invitations": .paperPlane]
         /// Applies the filter menu’s optical size to a template symbol.
         func icon(_ name: String) -> NSImage? {
             NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: ActivityFilterLook.glyphSize, weight: .regular))
@@ -1111,7 +1111,7 @@ extension ActivityInboxController {
                 }
             }
             let extras = [
-                ActivityFacetOption(id: "cleared", title: L10n.activityInboxCleared(), state: query.cleared ? .on : .off, icon: SlackComposerGlyph.eraser.image(side: 20)),
+                ActivityFacetOption(id: "cleared", title: L10n.activityInboxCleared(), state: query.cleared ? .on : .off, icon: IconOutline.eraser.image(side: 20)),
             ]
             controller.show(values, extras: extras, senders: Int(query.senders.rawValue), canCreate: query != ActivityQuery() || !baseline.isEmpty)
         }

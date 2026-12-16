@@ -43,7 +43,7 @@ nonisolated package enum SearchWords {
 
     /// Slack's glyph before a card's conversation: a channel's number sign or a private room's lock, a room's thread's
     /// too after its words; none for a person's thread or a direct message, whose words say what they are.
-    package static func contextGlyph(_ context: SearchCardContext) -> SlackComposerGlyph? {
+    package static func contextGlyph(_ context: SearchCardContext) -> IconOutline? {
         switch context {
         case .room(_, .privateRoom), .thread(_, .privateRoom): .inlineLock
         case .room, .thread(_, .publicRoom): .channelFilled

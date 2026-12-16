@@ -372,13 +372,13 @@ package final class SettingsPaneListController: ProgrammaticViewController, NSTa
     /// Slack's own tab glyph for a pane Slack's Preferences shares, sized so its outline spans what Slack's does.
     static func slackGlyph(_ kind: SettingsPaneKind) -> NSImage? {
         switch kind {
-        case .notifications: SlackComposerGlyph.prefsNotifications.image(side: 14.2)
-        case .messagesAndMedia: SlackComposerGlyph.threads.image(side: 15)
-        case .accessibility: SlackComposerGlyph.prefsAccessibility.image(side: 15)
-        case .calls: SlackComposerGlyph.prefsCalls.image(side: 15)
-        case .privacyAndSecurity: SlackComposerGlyph.prefsPrivacy.image(side: 14)
-        case .advanced: SlackComposerGlyph.prefsAdvanced.image(side: 15)
-        case .appearance: SlackComposerGlyph.prefsAppearance.image(side: 15)
+        case .notifications: IconOutline.prefsNotifications.image(side: 14.2)
+        case .messagesAndMedia: IconOutline.threads.image(side: 15)
+        case .accessibility: IconOutline.prefsAccessibility.image(side: 15)
+        case .calls: IconOutline.prefsCalls.image(side: 15)
+        case .privacyAndSecurity: IconOutline.prefsPrivacy.image(side: 14)
+        case .advanced: IconOutline.prefsAdvanced.image(side: 15)
+        case .appearance: IconOutline.prefsAppearance.image(side: 15)
         case .shortcuts, .agents, .storage, .sync, .softwareUpdates: nil
         }
     }

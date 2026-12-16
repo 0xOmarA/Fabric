@@ -49,7 +49,7 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
         self.command = command
         self.chose = chose
         let titleLabel = detailsLabel("", font: DetailsType.title)
-        let close = ContentButton(modalClose: SlackComposerGlyph.detailsClose.image(side: DetailsHeaderTokens.closeGlyph), label: L10n.detailsClose())
+        let close = ContentButton(modalClose: IconOutline.detailsClose.image(side: DetailsHeaderTokens.closeGlyph), label: L10n.detailsClose())
         self.titleLabel = titleLabel
         self.close = close
         super.init(title: titleLabel, close: close)
@@ -90,19 +90,19 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
             switch content.kind {
             case .room(let isPublic):
                 // Slack's channel-filled # in its 22 pt box; its private channel's padlock is a filled one, 15 x 18 pt.
-                glyph.image = isPublic ? SlackComposerGlyph.channelFilled.image(side: DetailsHeaderTokens.numberGlyph) : DetailsGlyphs.filledLock(height: DetailsHeaderTokens.lockSize)
+                glyph.image = isPublic ? IconOutline.channelFilled.image(side: DetailsHeaderTokens.numberGlyph) : DetailsGlyphs.filledLock(height: DetailsHeaderTokens.lockSize)
             case .group(let face), .space(let face):
                 avatar.show(face)
             }
             favourite.symbol = content.star == .on ? .starFill : .star
             // Slack's outlined star; the starred state keeps the filled symbol.
-            favourite.drawnGlyph = content.star == .on ? nil : SlackComposerGlyph.star.image(side: DetailsHeaderTokens.starGlyph)
+            favourite.drawnGlyph = content.star == .on ? nil : IconOutline.star.image(side: DetailsHeaderTokens.starGlyph)
             // Slack's "Star channel" callout over the star; VoiceOver keeps the favourite's name.
             favourite.slackTooltip = SlackTooltip(content.star == .on ? L10n.tooltipUnstarRoom() : L10n.tooltipStarRoom(), placement: .above)
             favourite.setVoiceOverLabel(content.star == .on ? L10n.detailsFavouriteRemove() : L10n.detailsFavouriteAdd())
             if let level = content.notifications {
                 notifications.symbol = level.symbol
-                notifications.drawnGlyph = level.ringsBell ? SlackComposerGlyph.allNewPosts.image(side: DetailsHeaderTokens.bellGlyph) : nil
+                notifications.drawnGlyph = level.ringsBell ? IconOutline.allNewPosts.image(side: DetailsHeaderTokens.bellGlyph) : nil
                 notifications.label = level.title
                 notifications.setVoiceOverLabel(level.title)
             }

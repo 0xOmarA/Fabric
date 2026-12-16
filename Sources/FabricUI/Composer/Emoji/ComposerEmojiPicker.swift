@@ -410,7 +410,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
     }
 
     /// A tab's glyph on a canvas that puts it at Slack's inset once the button centres the canvas in the tab.
-    private static func tabImage(_ glyph: SlackComposerGlyph) -> NSImage {
+    private static func tabImage(_ glyph: IconOutline) -> NSImage {
         let side = ComposerEmojiFrames.tabGlyph
         let inset = ComposerEmojiFrames.tabGlyphInset
         let tab = ComposerEmojiFrames.tabSize
@@ -425,7 +425,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
 
     /// The parts.
     private func build() {
-        let places: [(SlackComposerGlyph, String)] = [(.search, L10n.emojiPickerSearch())] + EmojiSection.allCases.map { (Self.glyph(of: $0), $0.title) }
+        let places: [(IconOutline, String)] = [(.search, L10n.emojiPickerSearch())] + EmojiSection.allCases.map { (Self.glyph(of: $0), $0.title) }
         for (index, place) in places.enumerated() {
             let tab = IconButton(image: Self.tabImage(place.0), tint: .pickerTabGlyph, label: place.1, shape: .composer)
             tab.drawsPlate = false
@@ -477,7 +477,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
     }
 
     /// The tab glyph of `section`, Slack's.
-    private static func glyph(of section: EmojiSection) -> SlackComposerGlyph {
+    private static func glyph(of section: EmojiSection) -> IconOutline {
         switch section {
         case .smileysAndPeople: .emojiSmileys
         case .nature: .emojiNature

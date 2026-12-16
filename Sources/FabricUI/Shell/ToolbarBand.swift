@@ -58,7 +58,7 @@ package final class ToolbarBandView: ToolbarBand {
         let back = Self.glyphButton(nil, label: L10n.toolbarBack())
         let forward = Self.glyphButton(nil, label: L10n.toolbarForward())
         let help = Self.glyphButton(FabricSymbol.image(Self.helpGlyph), label: L10n.tooltipHelp())
-        let clock = SlackComposerGlyph.clock.image(side: Self.historyGlyphSide)
+        let clock = IconOutline.clock.image(side: Self.historyGlyphSide)
         clock.isTemplate = true
         let historyMenu = Self.glyphButton(clock, label: L10n.toolbarHistory(), shape: Self.historyShape, hover: Self.historyHover)
         self.back = back

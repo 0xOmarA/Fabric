@@ -867,7 +867,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         words.font = FabricFont.font(size: 13, weight: .bold, design: .standard)
         let select = CommandSelectView(
             choice: visualFilter.label, choices: filterMenu, label: MediaStrings.filter, title: words,
-            glyph: SlackComposerGlyph.caretDown.image(side: 16), edgeLayer: edge,
+            glyph: IconOutline.caretDown.image(side: 16), edgeLayer: edge,
             placeEdge: { bounds, radius, colour in
                 edge.place(in: bounds, radius: radius, width: SelectMetrics.outlineWidth, colour: colour.cgColor)
             },
@@ -891,7 +891,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
                 edge: FabricColor.resolved(.filesFieldEdge, in: appearance).color,
                 placeholder: FabricColor.resolved(.filesFieldPlaceholder, in: appearance).color)
         }) { ink in
-            BandSearchField.tinted(SlackComposerGlyph.search.image(side: 20), ink)
+            BandSearchField.tinted(IconOutline.search.image(side: 20), ink)
         }
         field.placeholderString = MediaStrings.search
         field.setVoiceOverLabel(MediaStrings.searchLabel)

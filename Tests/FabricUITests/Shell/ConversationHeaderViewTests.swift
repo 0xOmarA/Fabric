@@ -850,7 +850,7 @@ struct HeaderInkTests {
         let inks = try bells.map { try ConversationHeaderViewTests.inkBounds(of: $0) }.map { CGSize(width: $0.width / scale, height: $0.height / scale) }
 
         // Assert
-        let templates: [SlackComposerGlyph] = [.allNewPosts, .prefsNotifications, .levelOff]
+        let templates: [IconOutline] = [.allNewPosts, .prefsNotifications, .levelOff]
         for (bell, glyph) in zip(bells, templates) {
             let image = try #require(bell.image)
             let expected = try #require(glyph.image(side: 20).tiffRepresentation)

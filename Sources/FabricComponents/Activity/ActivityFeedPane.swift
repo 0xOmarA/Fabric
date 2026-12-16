@@ -198,7 +198,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         let cancel = (query.cell as? NSSearchFieldCell)?.cancelButtonCell
         cancel?.isTransparent = true
         cancel?.setAccessibilityElement(false)
-        icon(closeSearch, SlackComposerGlyph.close.image(side: 18), labels.closeSearch, #selector(dismissSearch))
+        icon(closeSearch, IconOutline.close.image(side: 18), labels.closeSearch, #selector(dismissSearch))
         query.setAccessibilityIdentifier("activity-search")
         query.identifier = NSUserInterfaceItemIdentifier("activity-search")
         query.cell?.setAccessibilityIdentifier("activity-search")

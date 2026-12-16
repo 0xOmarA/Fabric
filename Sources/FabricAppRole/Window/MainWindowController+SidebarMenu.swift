@@ -364,7 +364,7 @@ extension MainWindowController {
         ]
         let glyphs: [FabricMenuAction: NSImage] = [
             .newGroupOrRoom: MenuCard.centredGlyphImage(SlackGlyph.hash.image(label: "")),
-            .browsePublicRooms: SlackComposerGlyph.rooms.image(side: AppKitMenuCardSurface.symbolSide),
+            .browsePublicRooms: IconOutline.rooms.image(side: AppKitMenuCardSurface.symbolSide),
             .newMessage: MenuCard.centredGlyphImage(SlackGlyph.directMessagesSection.image(label: "")),
         ]
         let items = creating.compactMap { action -> NSMenuItem? in

@@ -30,7 +30,7 @@ open class DetailsMemberActionRow: ProgrammaticView {
         self.inset = inset
         self.label = label
         self.colours = colours
-        glyph = DetailsGlyphs.decorativeView(SlackComposerGlyph.addUser.image(side: Self.glyphSide))
+        glyph = DetailsGlyphs.decorativeView(IconOutline.addUser.image(side: Self.glyphSide))
         super.init(frame: .zero)
         tile.wantsLayer = true
         tile.layer?.cornerRadius = Self.radius

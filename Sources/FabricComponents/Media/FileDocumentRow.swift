@@ -73,7 +73,7 @@ package final class FileDocumentRow: FileEntryCard {
         thumbnail.layer?.contents = nil
         glyph.isHidden = false
         self.pdf = pdf
-        glyph.image = pdf ? SlackFileGlyph.pdfMark.image(side: FileEntryMetrics.documentThumbnail) : symbol
+        glyph.image = pdf ? IconOutline.pdfMark.image(side: FileEntryMetrics.documentThumbnail) : symbol
         thumbnail.layer?.cornerRadius = pdf ? FileEntryMetrics.radius : FileEntryMetrics.documentThumbnailRadius
         paint()
         needsLayout = true

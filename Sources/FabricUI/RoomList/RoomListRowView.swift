@@ -212,7 +212,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
         var buttons: [IconButton] = []
         if let kind = readAction?.kind {
-            let glyph: SlackComposerGlyph = kind == .markRead ? .markSelectedRead : .markAsUnread
+            let glyph: IconOutline = kind == .markRead ? .markSelectedRead : .markAsUnread
             buttons.append(button(glyph.image(), kind.title, #selector(readClicked(_:))))
         }
         buttons.append(button(RowActionsBar.moreGlyph(), L10n.sidebarRowMoreActions(), #selector(moreClicked(_:))))
@@ -905,7 +905,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             view.isHidden = false
             // Slack's DMs page draws its pencil on its own square, larger than the sidebar's.
             view.image = mark == .draft
-                ? (density == .standard ? SlackComposerGlyph.draftPencil.image(side: StandardRowGeometry.draftSide) : Self.draftMark(side: side))
+                ? (density == .standard ? IconOutline.draftPencil.image(side: StandardRowGeometry.draftSide) : Self.draftMark(side: side))
                 : FabricSymbol.image(SymbolUse(mark.symbol, side))
             view.contentTintColor = sidebarPalette.color(Self.markRole(mark, row: ink), in: appearance)
         }
@@ -1413,7 +1413,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// Slack's sidebar pencil `side` points tall, centred in its icon slot, which is wider than the glyph.
     private static func draftMark(side: CGFloat) -> NSImage {
-        let glyph = SlackComposerGlyph.draftPencil.image(side: side)
+        let glyph = IconOutline.draftPencil.image(side: side)
         let width = (side * 20 / 14).rounded()
         let image = NSImage(size: NSSize(width: width, height: side), flipped: false) { _ in
             glyph.draw(in: NSRect(x: (width - side) / 2, y: 0, width: side, height: side))
@@ -1567,7 +1567,7 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
     case notDelivered
     /// An invitation awaiting the server's answer shows the same clock as its standing strip.
     case awaitingDecline
-    /// An unsent draft in the conversation or one of its threads: Slack's sidebar pencil (`SlackComposerGlyph.draftPencil`) in
+    /// An unsent draft in the conversation or one of its threads: Slack's sidebar pencil (`IconOutline.draftPencil`) in
     /// `listMeta`, leading the slot and the first mark to go when the name would get less than 80 pt (C-241).
     case draft
 

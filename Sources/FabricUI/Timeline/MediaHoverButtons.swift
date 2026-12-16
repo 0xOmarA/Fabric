@@ -22,10 +22,10 @@ final class MediaHoverButtons: FlippedProgrammaticView {
 
     /// Saves the file.
     let download = IconButton(
-        image: SlackComposerGlyph.viewerDownload.image(side: Metrics.glyph), tint: .mediaActionGlyph, label: L10n.mediaHoverDownload(), shape: .composer)
+        image: IconOutline.viewerDownload.image(side: Metrics.glyph), tint: .mediaActionGlyph, label: L10n.mediaHoverDownload(), shape: .composer)
     /// Opens the message's More actions menu.
     let more = IconButton(
-        image: SlackComposerGlyph.ellipsisVertical.image(side: Metrics.glyph), tint: .mediaActionGlyph, label: L10n.tooltipMoreActions(), shape: .composer)
+        image: IconOutline.ellipsisVertical.image(side: Metrics.glyph), tint: .mediaActionGlyph, label: L10n.tooltipMoreActions(), shape: .composer)
     /// The plates under the two buttons.
     private let plates = [
         FormSurfaceView(fill: .mediaActionFill, edge: .mediaActionEdge, radius: Metrics.radius),

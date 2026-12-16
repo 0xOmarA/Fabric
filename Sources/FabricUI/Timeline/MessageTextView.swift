@@ -181,7 +181,7 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
         codeCopies.forEach { $0.button.removeFromSuperview() }
         let side = IconButtonShape.header.side
         codeCopies = (prepared?.codeBlocks ?? []).enumerated().map { index, block in
-            let button = IconButton(image: SlackMessageGlyph.codeCopy.image(side: Self.codeCopyGlyph), label: L10n.actionCopy(), shape: .header)
+            let button = IconButton(image: IconOutline.codeCopy.image(side: Self.codeCopyGlyph), label: L10n.actionCopy(), shape: .header)
             let box = block.box.cgRect
             button.frame = NSRect(x: box.maxX - Self.codeCopyInset - side, y: box.minY + Self.codeCopyInset, width: side, height: side)
             button.tag = index

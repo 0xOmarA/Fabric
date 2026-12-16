@@ -436,7 +436,7 @@ final class AddReactionPill: KeyStopButton, PointerFollowing, OwnsHoverCard {
         isBordered = false
         title = ""
         imagePosition = .imageOnly
-        image = SlackComposerGlyph.reactionAddPill.image(side: HoverBarMetrics.slackGlyph)
+        image = IconOutline.reactionAddPill.image(side: HoverBarMetrics.slackGlyph)
         /* Disabled only while the room's rules are not read yet (adding refused hides it): it keeps its look and takes a
          press once they are, rather than drawing dimmed until then and brightening a few frames after its row showed
          (a search result's conversation, 2026-12-05). */
@@ -548,7 +548,7 @@ final class AddReactionPill: KeyStopButton, PointerFollowing, OwnsHoverCard {
         let faceFill = FabricColor.color(.addReactionFaceHover)
         if isHovered, faceFill.alphaComponent > 0 {
             let side = HoverBarMetrics.slackGlyph
-            let face = InteractionInk.tinted(SlackComposerGlyph.reactionAddPillFace.image(side: side), faceFill)
+            let face = InteractionInk.tinted(IconOutline.reactionAddPillFace.image(side: side), faceFill)
             face.draw(
                 in: NSRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side), from: .zero,
                 operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)

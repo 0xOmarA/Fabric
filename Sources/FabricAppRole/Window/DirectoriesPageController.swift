@@ -310,8 +310,8 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     /// The tab's glyph: Slack's filled one while it is selected.
     private static func glyph(of tab: Tab, selected: Bool) -> NSImage {
         switch tab {
-        case .people: (selected ? SlackComposerGlyph.personFilled : SlackComposerGlyph.person).image(side: 13)
-        case .rooms: (selected ? SlackComposerGlyph.roomsFilled : SlackComposerGlyph.rooms).image(side: 13)
+        case .people: (selected ? IconOutline.personFilled : IconOutline.person).image(side: 13)
+        case .rooms: (selected ? IconOutline.roomsFilled : IconOutline.rooms).image(side: 13)
         }
     }
 
@@ -758,7 +758,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let words = NSTextField(labelWithString: "")
         words.font = FabricFont.font(size: 13, weight: .bold, design: .standard)
         let select = CommandSelectView(
-            choice: choice, choices: NSMenu(), label: label, title: words, glyph: SlackComposerGlyph.caretDown.image(side: 16), metrics: metrics,
+            choice: choice, choices: NSMenu(), label: label, title: words, glyph: IconOutline.caretDown.image(side: 16), metrics: metrics,
             edgeLayer: edge,
             placeEdge: { bounds, radius, colour in
                 edge.place(in: bounds, radius: radius, width: SelectMetrics.outlineWidth, colour: colour.cgColor)
@@ -809,7 +809,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     /// A tab's search field, as Slack's: its magnifier, edge and placeholder.
     private static func searchField(_ placeholder: String) -> FormTextBox {
         let box = FormTextBox(
-            placeholder: placeholder, image: SlackComposerGlyph.search.image(side: 20), imageInk: .directoryDetail, imageGap: 16,
+            placeholder: placeholder, image: IconOutline.search.image(side: 20), imageInk: .directoryDetail, imageGap: 16,
             restEdge: .directoryFieldEdge, placeholderInk: .directoryPlaceholder, height: 36)
         box.translatesAutoresizingMaskIntoConstraints = true
         return box
@@ -1595,7 +1595,7 @@ private final class DirectoriesRoomsBanner: FlippedProgrammaticView {
     let button: SidebarOutlinedButton?
     /// The ×.
     let close = FormButton(
-        image: SlackComposerGlyph.close.image(side: Metrics.closeGlyph), label: L10n.directoriesPageBannerClose(), ink: .directoryDetail, radius: 8)
+        image: IconOutline.close.image(side: Metrics.closeGlyph), label: L10n.directoriesPageBannerClose(), ink: .directoryDetail, radius: 8)
     /// The page's content column, which the words follow.
     var column: (x: CGFloat, width: CGFloat) = (0, 0) {
         didSet { needsLayout = true }
@@ -1923,7 +1923,7 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
         var x = card.minX + Self.inset
         let nameBaseline = Self.nameTop + 17.055
         if case .notice = row.kind {} else {
-            let glyph = row.locked ? SlackComposerGlyph.inlineLock.image(side: 15) : SlackComposerGlyph.inlineHash.image(side: 15)
+            let glyph = row.locked ? IconOutline.inlineLock.image(side: 15) : IconOutline.inlineHash.image(side: 15)
             DirectoriesText.draw(glyph, ink: FabricColor.color(.bodyText), in: NSRect(x: x, y: Self.nameTop + 3.88, width: 15, height: 15))
             x = card.minX + 34
         }
@@ -1938,7 +1938,7 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
         if row.joined {
             let green = FabricColor.color(.primaryGreen)
             let baseline = Self.metaTop + 14.33
-            DirectoriesText.draw(SlackComposerGlyph.joinedCheck.image(side: 13), ink: green, in: NSRect(x: metaX, y: Self.metaTop + 3.5, width: 13, height: 13))
+            DirectoriesText.draw(IconOutline.joinedCheck.image(side: 13), ink: green, in: NSRect(x: metaX, y: Self.metaTop + 3.5, width: 13, height: 13))
             metaX += 13 + 3.33
             metaX += DirectoriesText.draw(FormsCopy.joined, font: smallBold, ink: green, x: metaX, baseline: baseline, width: end - metaX)
             let rest = row.detail.isEmpty ? "" : DirectoriesRoomText.separator + row.detail

@@ -172,7 +172,7 @@ package final class DraftsPageController: ProgrammaticViewController {
     /// Edit, over a Drafts tab that lists drafts.
     package private(set) lazy var editButton: SidebarOutlinedButton = {
         let button = SidebarOutlinedButton(title: L10n.draftsPageEdit())
-        button.leadingGlyph = (SlackComposerGlyph.edit.image(side: 13), 13, 4)
+        button.leadingGlyph = (IconOutline.edit.image(side: 13), 13, 4)
         button.target = self
         button.action = #selector(beginEditing(_:))
         return button
@@ -1337,14 +1337,14 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     private static func glyph(of mark: ConversationMark) -> NSImage? {
         switch mark {
         case .person: nil
-        case .room(.open): SlackComposerGlyph.inlineHash.image(side: 15)
-        case .room(.closed): SlackComposerGlyph.inlineLock.image(side: 15)
+        case .room(.open): IconOutline.inlineHash.image(side: 15)
+        case .room(.closed): IconOutline.inlineLock.image(side: 15)
         }
     }
 
     /// The heavier 15 pt hash a room's tile draws, Slack's filled channel mark; the padlock as the name has it.
     private static func tileGlyph(of mark: ConversationMark) -> NSImage? {
-        mark == .room(.open) ? SlackComposerGlyph.channelFilled.image(side: 15) : glyph(of: mark)
+        mark == .room(.open) ? IconOutline.channelFilled.image(side: 15) : glyph(of: mark)
     }
 
     /// Shows the checkbox while drafts are chosen, ticked when `chosen`, with the card moved after it; drops it otherwise.
@@ -1525,8 +1525,8 @@ private final class DraftsPageActionGroup: ProgrammaticView {
             ink: FabricColor.color(.directoryDetail), hoverInk: FabricColor.color(.messageActionGlyphHover),
             hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
         buttons = [
-            (SlackComposerGlyph.trash, L10n.draftsPageDelete()), (SlackComposerGlyph.edit, L10n.draftsPageEditDraft()),
-            (SlackComposerGlyph.sendOutline, L10n.draftsPageSendDraft()),
+            (IconOutline.trash, L10n.draftsPageDelete()), (IconOutline.edit, L10n.draftsPageEditDraft()),
+            (IconOutline.sendOutline, L10n.draftsPageSendDraft()),
         ].map { glyph, label in
             let button = IconButton(image: glyph.image(side: Self.glyph), tint: .directoryDetail, label: label, shape: .header)
             button.colours = colours

@@ -871,7 +871,7 @@ extension MainWindowController {
             ui.inform(L10n.activityInboxSaveFailed(), on: self?.window)
         }
         // Slack's message menu draws its bell, struck through while the replies notify.
-        let glyph: SlackComposerGlyph = follows ? .levelOff : .prefsNotifications
+        let glyph: IconOutline = follows ? .levelOff : .prefsNotifications
         item.image = MenuCard.glyphImage(glyph.image(side: MessageMenu.glyphSide))
         return item
     }

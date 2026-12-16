@@ -512,7 +512,7 @@ package final class SuggestionCell: ProgrammaticView, PointerHoverable {
         case .packImage: packImage
         case .emoji: emoji
         case .roomAccess(let access): Self.glyph(FabricSymbol.image(SymbolUse(access.sidebarSymbol, Self.roomGlyphSize, .regular)))
-        case .megaphone: Self.glyph(SlackMentionGlyph.megaphone.image(side: Self.megaphoneSide))
+        case .megaphone: Self.glyph(IconOutline.megaphone.image(side: Self.megaphoneSide))
         case .app: Self.appIcon()
         case .none: nil
         }

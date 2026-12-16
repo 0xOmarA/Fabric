@@ -233,7 +233,7 @@ open class IconButtonView: ActionButtonView {
     }
 
     /// For buttons whose artwork grows on hover. Keep the mask sharp at the largest Retina size.
-    func installHoverGlyph(_ symbol: SlackComposerGlyph) {
+    func installHoverGlyph(_ symbol: IconOutline) {
         let side = IconButtonMetrics.glyph
         let glyph = CALayer()
         glyph.bounds = CGRect(x: 0, y: 0, width: side, height: side)

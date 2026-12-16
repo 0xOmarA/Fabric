@@ -1689,7 +1689,7 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// Slack's bell for a level: ringing for every post, plain for mentions, struck through while alerts are hidden.
-    private static func levelGlyph(_ level: DetailsNotificationLevel) -> SlackComposerGlyph {
+    private static func levelGlyph(_ level: DetailsNotificationLevel) -> IconOutline {
         switch level {
         case .defaultLevel(.everyMessage), .everyMessage: .levelAllPosts
         case .defaultLevel(.mentionsAndKeywords), .mentionsAndKeywords: .levelMentions

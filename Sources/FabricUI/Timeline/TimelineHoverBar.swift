@@ -46,23 +46,23 @@ extension TimelineHoverBar {
             return CellContent(L10n.actionsReactWith(key: key))
         case .addReaction:
             let title = L10n.actionsAddReaction()
-            return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⌘T"), image: SlackComposerGlyph.addReaction.image(side: HoverBarMetrics.slackGlyph))
+            return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⌘T"), image: IconOutline.addReaction.image(side: HoverBarMetrics.slackGlyph))
         case .reply:
             let title = L10n.actionReply()
             return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⌘R"), image: FabricSymbol.image(SymbolUse(.arrowshapeTurnUpLeft, size)))
         case .replyInThread:
             let title = L10n.actionReplyInThread()
-            return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⇧⌘R"), image: SlackComposerGlyph.threads.image(side: HoverBarMetrics.slackGlyph))
+            return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⇧⌘R"), image: IconOutline.threads.image(side: HoverBarMetrics.slackGlyph))
         case .forward:
-            return CellContent(L10n.actionsMenuForward(), image: SlackComposerGlyph.shareMessage.image(side: HoverBarMetrics.slackGlyph))
+            return CellContent(L10n.actionsMenuForward(), image: IconOutline.shareMessage.image(side: HoverBarMetrics.slackGlyph))
         case .openInConversation:
-            return CellContent(L10n.actionsOpenInConversation(), image: SlackComposerGlyph.openInChannel.image(side: HoverBarMetrics.slackGlyph))
+            return CellContent(L10n.actionsOpenInConversation(), image: IconOutline.openInChannel.image(side: HoverBarMetrics.slackGlyph))
         case .viewThread:
-            return CellContent(L10n.actionsViewThread(), image: SlackComposerGlyph.threads.image(side: HoverBarMetrics.slackGlyph))
+            return CellContent(L10n.actionsViewThread(), image: IconOutline.threads.image(side: HoverBarMetrics.slackGlyph))
         case .replyToThread:
-            return CellContent(L10n.actionsReplyToThread(), image: SlackComposerGlyph.threads.image(side: HoverBarMetrics.slackGlyph))
+            return CellContent(L10n.actionsReplyToThread(), image: IconOutline.threads.image(side: HoverBarMetrics.slackGlyph))
         case .more:
-            return CellContent(L10n.actionsMoreActions(), image: SlackComposerGlyph.ellipsisVertical.image(side: HoverBarMetrics.slackGlyph))
+            return CellContent(L10n.actionsMoreActions(), image: IconOutline.ellipsisVertical.image(side: HoverBarMetrics.slackGlyph))
         }
     }
 }

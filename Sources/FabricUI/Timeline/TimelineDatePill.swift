@@ -17,7 +17,7 @@ enum TimelineDatePill {
         DatePillView(
             metrics: metrics,
             font: FabricFont.font(.datePill),
-            chevron: SlackComposerGlyph.caretDown.image(side: DatePillMetrics.chevronSide)
+            chevron: IconOutline.caretDown.image(side: DatePillMetrics.chevronSide)
         ) { appearance in
             let shadow = CardShadow.shadows(in: DesignAppearance(appearance)).first.map {
                 // Slack's pill casts its faint shadow downwards, lighter than a card's.

@@ -933,13 +933,13 @@ package final class ForwardCommentBox: FlippedProgrammaticView {
         target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)), style: Self.barStyle)
     /// Aa: shows or hides the bar, underlined while it shows.
     package let formattingButton = IconButton(
-        image: SlackComposerGlyph.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(),
+        image: IconOutline.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(),
         shape: .composer)
     /// Emoji: opens the emoji picker from its cell.
-    package let emojiButton = IconButton(image: SlackComposerGlyph.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
+    package let emojiButton = IconButton(image: IconOutline.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
     /// Mention: starts an `@` at the caret.
     package let mentionButton = IconButton(
-        image: SlackComposerGlyph.mention.image(), tint: .iconButtonGlyph, label: L10n.composerMention(), shape: .composer)
+        image: IconOutline.mention.image(), tint: .iconButtonGlyph, label: L10n.composerMention(), shape: .composer)
     /// The comment's scroll view.
     private let scroll = NSScrollView()
     /// "Add a message, if you'd like." while the comment is empty.

@@ -85,7 +85,7 @@ enum ComposerToolMotion {
     }
 
     static func formatting(width: CGFloat, rtl: Bool) -> NSImage {
-        let glyph = SlackComposerGlyph.formatting.image()
+        let glyph = IconOutline.formatting.image()
         let image = NSImage(size: CGSize(width: width, height: 18), flipped: false) { _ in
             glyph.draw(at: CGPoint(x: rtl ? width - 25 : 7, y: 0), from: .zero, operation: .sourceOver, fraction: 1)
             return true
@@ -180,7 +180,7 @@ enum ComposerToolMotion {
                 if face {
                     (dark ? NSColor(red: 0.48, green: 0.32, blue: 0, alpha: 1) : .systemYellow).setFill()
                     NSBezierPath(ovalIn: CGRect(x: 1, y: 1, width: 16, height: 16)).fill()
-                    SlackComposerGlyph.emoji.image().draw(in: CGRect(x: 0, y: 0, width: 18, height: 18))
+                    IconOutline.emoji.image().draw(in: CGRect(x: 0, y: 0, width: 18, height: 18))
                 } else {
                     let card = NSBezierPath(roundedRect: CGRect(x: 2, y: 2, width: 14, height: 14), xRadius: 3, yRadius: 3)
                     (dark ? NSColor(red: 0.04, green: 0.32, blue: 0.49, alpha: 1) : .systemTeal).setFill()
@@ -205,6 +205,6 @@ enum ComposerToolMotion {
             }
             animate(part, to: transform, opacity: raised ? 1 : 0, duration: 0.16)
         }
-        button.image = raised ? nil : SlackComposerGlyph.emoji.image()
+        button.image = raised ? nil : IconOutline.emoji.image()
     }
 }

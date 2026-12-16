@@ -77,7 +77,7 @@ package struct ShortcutSettingsView: View {
         Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.shortcutRule), contrast: contrast))).frame(height: 1)
     }
 
-    private func glyph(_ icon: SlackComposerGlyph) -> some View {
+    private func glyph(_ icon: IconOutline) -> some View {
         Image(nsImage: icon.image(side: 16)).renderingMode(.template)
             .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.quietIconGlyph), contrast: contrast)))
     }

@@ -205,7 +205,7 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
     /// One of Slack's glyphs, drawn as a vector.
     case slack(SlackGlyph)
     /// One of Slack's converted outlines, `side` points square.
-    case outline(SlackComposerGlyph, side: CGFloat)
+    case outline(IconOutline, side: CGFloat)
 }
 
 /// The conversation header (DESIGN.md C35) as Slack's channel header draws it: the card's 88 pt header, a 50 pt title
@@ -620,7 +620,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         facepileButton.title = ""
         facepileButton.target = self
         facepileButton.action = #selector(facepileClicked(_:))
-        find.image = SlackComposerGlyph.search.image(side: Self.headerGlyph)
+        find.image = IconOutline.search.image(side: Self.headerGlyph)
         find.setVoiceOverLabel(L10n.sidebarMenuSearchInRoom())
         find.action = FabricMenuAction.findInConversation.selector
         more.image = Self.verticalEllipsis()
@@ -768,7 +768,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
 
     /// Slack's kebab, its own vertical ellipsis in a 16 pt box.
     package static func verticalEllipsis() -> NSImage? {
-        SlackComposerGlyph.ellipsisVertical.image(side: 16)
+        IconOutline.ellipsisVertical.image(side: 16)
     }
 
     /// Shows `content`; another conversation than the one shown, or a header offering only Messages, selects the
@@ -828,7 +828,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             star.image = nil
             star.slackTooltip = nil
         case .off:
-            star.image = SlackComposerGlyph.star.image(side: 20)
+            star.image = IconOutline.star.image(side: 20)
             star.slackTooltip = SlackTooltip(L10n.tooltipStarRoom())
         case .on:
             star.image = FabricSymbol.image(SymbolUse(.starFill, 16))
@@ -837,9 +837,9 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         star.setVoiceOverLabel(content.star == .on ? L10n.tooltipUnstarRoom() : L10n.tooltipStarRoom())
         switch content.alerts {
         case .absent, .loading: bell.image = nil
-        case .ringing: bell.image = SlackComposerGlyph.allNewPosts.image(side: Self.headerGlyph)
-        case .alerting: bell.image = SlackComposerGlyph.prefsNotifications.image(side: Self.headerGlyph)
-        case .hidden: bell.image = SlackComposerGlyph.levelOff.image(side: Self.headerGlyph)
+        case .ringing: bell.image = IconOutline.allNewPosts.image(side: Self.headerGlyph)
+        case .alerting: bell.image = IconOutline.prefsNotifications.image(side: Self.headerGlyph)
+        case .hidden: bell.image = IconOutline.levelOff.image(side: Self.headerGlyph)
         }
         let level: String? =
             switch content.alerts {

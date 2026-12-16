@@ -232,7 +232,7 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
         link.glyph.draw(in: context, rect: iconFrame)
         guard let badge = badgeFrames else { return }
         context.beginTransparencyLayer(auxiliaryInfo: nil)
-        SlackComposerGlyph.edit.image(side: Self.badgeGlyphSide).draw(
+        IconOutline.edit.image(side: Self.badgeGlyphSide).draw(
             in: badge.glyph, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         ink.set()
         badge.glyph.fill(using: .sourceAtop)

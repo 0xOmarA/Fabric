@@ -897,7 +897,7 @@ package final class FormSheetView: FormSurfaceView {
         titleLabel = FormKit.label(title, font: titleFont, ink: slack ? .bodyText : .nameText, lines: 0)
         titleLabel.setVoiceOverHeading()
         close = slack
-            ? FormButton(image: SlackDialogGlyph.close.image(side: Self.modalCloseGlyph), label: closeLabel, ink: .iconButtonGlyph, radius: FormKit.dialogButtonRadius)
+            ? FormButton(image: IconOutline.dialogClose.image(side: Self.modalCloseGlyph), label: closeLabel, ink: .iconButtonGlyph, radius: FormKit.dialogButtonRadius)
             : FormButton(symbol: SymbolUse(.xmark, 15, .medium), label: closeLabel, ink: .metaText)
         close.action = #selector(NSResponder.cancelOperation(_:))
         body = FormKit.column(views, spacing: spacing)

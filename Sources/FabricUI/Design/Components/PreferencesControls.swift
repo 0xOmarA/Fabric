@@ -98,7 +98,7 @@ package final class PrefsSelectButton: MenuPickerView {
     /// The select's least width.
     package static let minimumWidth: CGFloat = 240
     /// The trailing glyph: Slack's select caret on its 20 pt canvas.
-    package static var chevron: NSImage { SlackComposerGlyph.caretDown.image(side: SelectMetrics.preferences.glyphSide) }
+    package static var chevron: NSImage { IconOutline.caretDown.image(side: SelectMetrics.preferences.glyphSide) }
     /// The display options' contrast.
     var contrast: ContrastSetting = .standard {
         didSet {
@@ -690,7 +690,7 @@ struct PrefsChoiceTile<Mark: View>: View {
     }
 
     /// A glyph mark drawn at `side` in the label's colour.
-    static func glyph(_ glyph: SlackComposerGlyph, side: CGFloat, contrast: ContrastSetting) -> some View {
+    static func glyph(_ glyph: IconOutline, side: CGFloat, contrast: ContrastSetting) -> some View {
         Image(nsImage: glyph.image(side: side)).renderingMode(.template)
             .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bodyText), contrast: contrast)))
     }

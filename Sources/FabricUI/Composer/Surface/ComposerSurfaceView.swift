@@ -111,14 +111,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The + circle's disc.
     private let plusDisc = ComposerFillView(fill: .composerAddFill, radius: ComposerLayout.cell / 2)
     /// The + button.
-    package let plusButton = IconButton(image: SlackComposerGlyph.attach.image(), tint: .iconButtonGlyph, label: L10n.tooltipAttach(), shape: .circle)
+    package let plusButton = IconButton(image: IconOutline.attach.image(), tint: .iconButtonGlyph, label: L10n.tooltipAttach(), shape: .circle)
     /// Aa.
     package let formattingButton = IconButton(
-        image: SlackComposerGlyph.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(), shape: .composer)
+        image: IconOutline.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(), shape: .composer)
     /// Emoji.
-    package let emojiButton = IconButton(image: SlackComposerGlyph.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
+    package let emojiButton = IconButton(image: IconOutline.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
     package var openDrafts: (() -> Void)?
-    package let draftsButton = IconButton(image: SlackComposerGlyph.draftPencil.image(), tint: .composerFormatQuietGlyph,
+    package let draftsButton = IconButton(image: IconOutline.draftPencil.image(), tint: .composerFormatQuietGlyph,
                                          label: "Drafts", shape: .composer)
     private var draftRead: Task<Void, Never>?
     private var otherDrafts = 0
@@ -1419,7 +1419,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func uploadItem(inToolbar: Bool) -> NSMenuItem {
         let files = addItem(inToolbar ? "Upload" : L10n.composerAddFromComputer(), .doc, #selector(addChosen(_:)))
         files.image = inToolbar ? NSImage(systemSymbolName: "icloud.and.arrow.up", accessibilityDescription: nil)
-            : SlackComposerGlyph.laptop.image(side: ComposerLayout.addMenuGlyph)
+            : IconOutline.laptop.image(side: ComposerLayout.addMenuGlyph)
         if let key = ShortcutBindings.shared.keys(for: ComposerShortcuts.upload).first {
             files.keyEquivalent = key.key
             files.keyEquivalentModifierMask = key.modifiers.mask
@@ -1523,7 +1523,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         installedFormatting?.menuOpen = open
         ComposerToolMotion.rotateAdd(plusButton, open: open)
         plusButton.isOn = open
-        plusButton.image = open ? SlackComposerGlyph.close.image(side: ComposerLayout.addMenuCloseSide) : SlackComposerGlyph.attach.image()
+        plusButton.image = open ? IconOutline.close.image(side: ComposerLayout.addMenuCloseSide) : IconOutline.attach.image()
         plusDisc.fill = open ? .composerAddOpenFill : .composerAddFill
     }
 

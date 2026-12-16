@@ -54,8 +54,8 @@ package final class ProfileBodyView: ProfileDocument {
             contactCaption: detailsLabel(L10n.detailsContactInformation(), font: DetailsType.caption),
             contactLabel: detailsLabel(L10n.detailsMatrixID(), font: DetailsType.link))
         userID.lineBreakMode = .byTruncatingMiddle
-        clock.image = SlackComposerGlyph.clock.image(side: ProfileDocumentMetrics.glyphSide)
-        contactGlyph.image = SlackComposerGlyph.mention.image(side: ProfileDocumentMetrics.glyphSide)
+        clock.image = IconOutline.clock.image(side: ProfileDocumentMetrics.glyphSide)
+        contactGlyph.image = IconOutline.mention.image(side: ProfileDocumentMetrics.glyphSide)
         contactCaption.setVoiceOverHeading()
         show(content)
     }
@@ -128,7 +128,7 @@ package final class ProfileBodyView: ProfileDocument {
             case .overflow:
                 // Slack's profile overflow is its vertical ⋮.
                 action = SidebarOutlinedButton(
-                    icon: SlackComposerGlyph.ellipsisVertical.image(side: ProfileDocumentMetrics.glyphSide), label: L10n.detailsMoreActions())
+                    icon: IconOutline.ellipsisVertical.image(side: ProfileDocumentMetrics.glyphSide), label: L10n.detailsMoreActions())
                 action.action = #selector(overflowClicked(_:))
             }
             action.target = self

@@ -389,17 +389,17 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
     /// Slack's own glyph for the format.
     @MainActor fileprivate var templateGlyph: NSImage? {
         switch self {
-        case .bold: SlackComposerGlyph.bold.image()
-        case .italic: SlackComposerGlyph.italic.image()
-        case .underline: SlackComposerGlyph.underline.image()
-        case .strikethrough: SlackComposerGlyph.strikethrough.image()
-        case .link: SlackComposerGlyph.link.image()
-        case .bulletedList: SlackComposerGlyph.bulletedList.image()
-        case .numberedList: SlackComposerGlyph.numberedList.image()
-        case .quote: SlackComposerGlyph.quote.image()
-        case .inlineCode: SlackComposerGlyph.inlineCode.image()
-        case .codeBlock: SlackComposerGlyph.codeBlock.image()
-        case .divider: SlackComposerGlyph.divider.image()
+        case .bold: IconOutline.bold.image()
+        case .italic: IconOutline.italic.image()
+        case .underline: IconOutline.underline.image()
+        case .strikethrough: IconOutline.strikethrough.image()
+        case .link: IconOutline.link.image()
+        case .bulletedList: IconOutline.bulletedList.image()
+        case .numberedList: IconOutline.numberedList.image()
+        case .quote: IconOutline.quote.image()
+        case .inlineCode: IconOutline.inlineCode.image()
+        case .codeBlock: IconOutline.codeBlock.image()
+        case .divider: IconOutline.divider.image()
         }
     }
 

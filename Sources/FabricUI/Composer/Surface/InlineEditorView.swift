@@ -74,11 +74,11 @@ package final class InlineEditorView: ComposerFlippedView {
         target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)))
     /// Aa: shows or hides the formatting bar, as the conversation's Aa does; underlined while the bar shows.
     package let formattingButton = IconButton(
-        image: SlackComposerGlyph.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(),
+        image: IconOutline.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(),
         tooltip: L10n.composerHideFormatting(), shape: .composer)
     /// Emoji: opens the emoji picker from its cell.
     package let emojiButton = IconButton(
-        image: SlackComposerGlyph.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
+        image: IconOutline.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
     /// Cancel: leaves the message as it was.
     package let cancelButton = InlineEditorButton(title: L10n.composerEditCancel(), style: .outlined)
     /// Save: sends the edit, as Return does.

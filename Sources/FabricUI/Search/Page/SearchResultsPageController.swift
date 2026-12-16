@@ -1566,7 +1566,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     }
 
     /// One of Slack's 16 pt glyphs on More's rows.
-    private static func moreGlyph(_ glyph: SlackComposerGlyph) -> NSImage {
+    private static func moreGlyph(_ glyph: IconOutline) -> NSImage {
         MenuCard.glyphImage(glyph.image(side: SearchPageMetrics.moreGlyphSide))
     }
 
@@ -1585,7 +1585,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     }
 
     /// An item titled `words` opening `submenu`, with Slack's `glyph` before its title.
-    private static func submenu(_ words: String, _ submenu: NSMenu, glyph: SlackComposerGlyph) -> NSMenuItem {
+    private static func submenu(_ words: String, _ submenu: NSMenu, glyph: IconOutline) -> NSMenuItem {
         let item = NSMenuItem(title: words, action: nil, keyEquivalent: "")
         item.submenu = submenu
         item.image = moreGlyph(glyph)

@@ -85,7 +85,7 @@ package final class SearchPanelView: FlippedProgrammaticView {
     /// The footer.
     package let footer = SearchSuggestionFooter(
         hints: [
-            ([.glyph(SlackComposerGlyph.caretUpFilled.image(side: 13), "↑"), .glyph(SlackComposerGlyph.caretDownFilled.image(side: 13), "↓")],
+            ([.glyph(IconOutline.caretUpFilled.image(side: 13), "↑"), .glyph(IconOutline.caretDownFilled.image(side: 13), "↓")],
                 L10n.searchHintSelect())
         ],
         keyFont: FabricFont.SearchPopover.key, labelFont: FabricFont.SearchPopover.time, palette: SearchSuggestionStyle.palette)
@@ -608,7 +608,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             image = FabricSymbol.image(SymbolUse(.bubbleLeft, 14))
             text = plain(L10n.searchMessagePerson(user: user.rawValue))
         case .query(let query):
-            image = SlackComposerGlyph.entityShowResults.image(side: SearchSuggestionRow.glyphSide)
+            image = IconOutline.entityShowResults.image(side: SearchSuggestionRow.glyphSide)
             let room = queryConversation(query)
             if let room { conversationLead(room) }
             if compactActions {
@@ -618,7 +618,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             let shown = displayQuery(query)
             text = Self.emphasised(L10n.searchForQuery(query: UserText(shown)), part: shown, regular: regular, bold: semibold)
         case .queryIn(let query, let open):
-            image = SlackComposerGlyph.entityInChannel.image(side: SearchSuggestionRow.glyphSide)
+            image = IconOutline.entityInChannel.image(side: SearchSuggestionRow.glyphSide)
             if compactActions {
                 text = plain(L10n.searchScopeIn(conversation: UserText(SearchWords.conversationName(open.conversation.conversation))))
                 return

@@ -162,7 +162,7 @@ struct AppearancePane: View {
     static let tileGap: CGFloat = 8
 
     /// Slack's glyph for each colour mode.
-    private static func modeGlyph(_ mode: AppAppearancePreference) -> SlackComposerGlyph {
+    private static func modeGlyph(_ mode: AppAppearancePreference) -> IconOutline {
         switch mode {
         case .auto: .prefsAccessibility
         case .dark: .modeDark

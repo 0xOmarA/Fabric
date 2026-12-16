@@ -120,7 +120,7 @@ private struct StatusEmojiButton: NSViewRepresentable {
 
     func makeNSView(context: Context) -> IconButton {
         let button = IconButton(
-            image: SlackComposerGlyph.emoji.image(side: StatusSheetMetrics.glyph),
+            image: IconOutline.emoji.image(side: StatusSheetMetrics.glyph),
             tint: .metaText, label: L10n.emojiPickerLabel(), keyLoop: .always)
         button.target = context.coordinator
         button.action = #selector(Coordinator.open(_:))

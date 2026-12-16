@@ -110,7 +110,7 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     }
 
     /// Slack's own converted outline for the glyphs drawn from it, on a 20-unit canvas the glyph's size spans.
-    package var outline: SlackComposerGlyph? {
+    package var outline: IconOutline? {
         switch self {
         case .compose: .compose
         case .draftsLink: .draftsSent

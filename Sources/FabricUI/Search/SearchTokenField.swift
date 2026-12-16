@@ -28,7 +28,7 @@ package final class BandSearchField: ToolbarSearchField {
             style: ToolbarSearchStyle(
                 font: Self.font, expandedFont: FabricFont.font(size: ToolbarSearchMetrics.expandedFont, weight: .regular, design: .standard),
                 glyph: FabricSymbol.image(Self.glyph), clearGlyph: FabricSymbol.image(Self.clearGlyph),
-                expandedGlyph: SlackComposerGlyph.search.image(side: 20), expandedClear: Self.clearWords(), palette: Self.palette,
+                expandedGlyph: IconOutline.search.image(side: 20), expandedClear: Self.clearWords(), palette: Self.palette,
                 window: FormKit.window(of:)),
             height: ToolbarBandView.controlHeight, identifier: NSUserInterfaceItemIdentifier("fabric.toolbar.search"))
         filters.isHidden = true

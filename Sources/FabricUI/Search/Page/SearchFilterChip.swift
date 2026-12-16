@@ -184,7 +184,7 @@ package final class SearchFilterChip: NSButton, PointerHoverable {
     }
 
     /// Slack's glyph for a chip's symbol, where Slack draws one.
-    static func slackGlyph(for symbol: SymbolName) -> SlackComposerGlyph? {
+    static func slackGlyph(for symbol: SymbolName) -> IconOutline? {
         switch symbol {
         case .personFill, .at: .user
         case .number: .channelChip

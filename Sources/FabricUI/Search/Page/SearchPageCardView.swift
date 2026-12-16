@@ -103,9 +103,9 @@ package final class SearchPageCardView: SearchResultCardView {
     private static func actionButton(_ action: SearchPageCardAction) -> IconButton {
         let side = RowActionsBarMetrics.glyphSide
         let (image, label): (NSImage, String) = switch action {
-        case .showBeside: (SlackComposerGlyph.openInWindow.image(side: side), L10n.searchResultShowBeside())
-        case .forward: (SlackComposerGlyph.shareMessage.image(side: side), L10n.searchFileShare())
-        case .goToMessage: (SlackComposerGlyph.home.image(side: side), L10n.searchResultGoToMessage())
+        case .showBeside: (IconOutline.openInWindow.image(side: side), L10n.searchResultShowBeside())
+        case .forward: (IconOutline.shareMessage.image(side: side), L10n.searchFileShare())
+        case .goToMessage: (IconOutline.home.image(side: side), L10n.searchResultGoToMessage())
         case .more: (RowActionsBar.moreGlyph(), L10n.searchResultMoreActions())
         }
         let button = IconButton(image: image, tint: .messageActionGlyph, label: label, shape: .messageAction)
@@ -129,14 +129,14 @@ package final class SearchPageCardView: SearchResultCardView {
     package static func pills(replies: Int, reactions: [ReactionItem], files: Int = 0) -> [SearchResultPill] {
         var pills: [SearchResultPill] = []
         if replies > 0 {
-            pills.append(SearchResultPill(glyph: SlackComposerGlyph.comment.image(side: SearchPageMetrics.card.pillGlyph), words: "\(replies)"))
+            pills.append(SearchResultPill(glyph: IconOutline.comment.image(side: SearchPageMetrics.card.pillGlyph), words: "\(replies)"))
         }
         let ordered = reactions.filter { $0.own != .none } + reactions.filter { $0.own == .none }
         if let first = ordered.first, !first.key.isEmpty {
             pills.append(SearchResultPill(glyph: nil, words: first.key, emoji: true))
         }
         if files > 0 {
-            pills.append(SearchResultPill(glyph: SlackComposerGlyph.attachment.image(side: SearchPageMetrics.card.pillGlyph), words: "\(files)"))
+            pills.append(SearchResultPill(glyph: IconOutline.attachment.image(side: SearchPageMetrics.card.pillGlyph), words: "\(files)"))
         }
         return pills
     }
@@ -350,9 +350,9 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
     private static func actionButton(_ action: SearchPageFileAction) -> IconButton {
         let side = RowActionsBarMetrics.glyphSide
         let (image, label): (NSImage, String) = switch action {
-        case .download: (SlackComposerGlyph.fileDownload.image(side: side), L10n.mediaHoverDownload())
-        case .share: (SlackComposerGlyph.shareMessage.image(side: side), L10n.searchFileShare())
-        case .details: (SlackComposerGlyph.fileInfo.image(side: side), L10n.searchFileDetails())
+        case .download: (IconOutline.fileDownload.image(side: side), L10n.mediaHoverDownload())
+        case .share: (IconOutline.shareMessage.image(side: side), L10n.searchFileShare())
+        case .details: (IconOutline.fileInfo.image(side: side), L10n.searchFileDetails())
         case .more: (RowActionsBar.moreGlyph(), L10n.searchResultMoreActions())
         }
         let button = IconButton(image: image, tint: .messageActionGlyph, label: label, shape: .messageAction)
@@ -393,7 +393,7 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
         guard file.kind == .document, (file.name as NSString).pathExtension.lowercased() == "pdf" else {
             return .glyph(glyph)
         }
-        return .tile(SlackFileGlyph.pdfMark.image(side: SearchFileLeadView.side))
+        return .tile(IconOutline.pdfMark.image(side: SearchFileLeadView.side))
     }
 
     /// Places the lead and the words, centred on the card's height as Slack's 62 pt card has them.

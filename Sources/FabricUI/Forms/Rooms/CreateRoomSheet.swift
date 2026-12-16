@@ -335,7 +335,7 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// Step 1: Name (a room's led by its hash) with Slack's help line, Topic, and Next.
     private func stepOne() -> (sheet: FormSheetView, first: NSView) {
-        let prefix = context.isSpace ? nil : SlackDialogGlyph.hashLarge.image(side: Self.prefixSide)
+        let prefix = context.isSpace ? nil : IconOutline.hashLarge.image(side: Self.prefixSide)
         let name = FormTextBox(
             dialogText: draft.name, placeholder: context.isSpace ? FormsCopy.spaceNamePlaceholder : FormsCopy.namePlaceholder, prefix: prefix)
         let topic = FormTextBox(dialogText: draft.topic, placeholder: FormsCopy.topicPlaceholder)
@@ -632,7 +632,7 @@ package final class CreateRoomSheetController: FormSheetController {
         guard !draft.name.isEmpty else {
             return nil
         }
-        let glyph = NSImageView(image: (draft.rule == .public ? SlackComposerGlyph.inlineHash : .inlineLock).image(side: Self.subtitleGlyphSide))
+        let glyph = NSImageView(image: (draft.rule == .public ? IconOutline.inlineHash : .inlineLock).image(side: Self.subtitleGlyphSide))
         glyph.hideFromVoiceOver()
         glyph.contentTintColor = FabricColor.color(.nameText)
         glyph.imageScaling = .scaleNone

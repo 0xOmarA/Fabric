@@ -237,7 +237,7 @@ struct SettingsModalHeader: View {
     @Environment(\.fabricContrast) private var contrast
 
     /// Slack's Preferences close ×, the same path as the details sheet's, at Slack's size.
-    static var closeGlyph: NSImage { SlackComposerGlyph.detailsClose.image(side: 20) }
+    static var closeGlyph: NSImage { IconOutline.detailsClose.image(side: 20) }
 
     /// The header.
     var body: some View {

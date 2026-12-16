@@ -90,7 +90,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     package override init(frame frameRect: NSRect) {
         addButton = Self.button(SlackGlyph.plus, label: L10n.sidebarSectionNewRoom())
         moreButton = Self.button(SlackGlyph.verticalEllipsis, label: L10n.sidebarSectionMoreActions())
-        browseButton = Self.button(image: SlackComposerGlyph.quickSwitch.image(side: SlackGlyph.plusSize.width), label: L10n.sidebarAddRoomsBrowse())
+        browseButton = Self.button(image: IconOutline.quickSwitch.image(side: SlackGlyph.plusSize.width), label: L10n.sidebarAddRoomsBrowse())
         super.init(frame: frameRect)
         wantsLayer = true
         for part in [icon, chevron, label, addButton, browseButton, moreButton] as [NSView] {

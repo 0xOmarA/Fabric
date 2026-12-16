@@ -258,7 +258,7 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
         let status = content.status.flatMap { $0.isEmpty ? nil : detailsLabel($0, font: Self.lineFont, selectable: true) }
         let localTime = content.localTime.map { detailsLabel(L10n.detailsLocalTime(time: $0), font: Self.lineFont, selectable: true) }
         let statusEmoji = detailsLabel("\u{1F4AC}", font: FabricFont.emoji(size: ProfilePopoverType.statusEmoji))
-        let clock = DetailsGlyphs.decorativeView(SlackComposerGlyph.clock.image(side: ProfilePopoverMetrics.glyphSide))
+        let clock = DetailsGlyphs.decorativeView(IconOutline.clock.image(side: ProfilePopoverMetrics.glyphSide))
         let role = content.role.map { detailsLabel($0, font: DetailsType.link, selectable: true) }
         self.photo = photo
         roleLine = role

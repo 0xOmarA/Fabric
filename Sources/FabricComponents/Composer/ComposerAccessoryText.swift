@@ -81,7 +81,7 @@ package enum ComposerAccessoryText {
 
     /// Slack's small hash icon: its 20 pt icon box drawn with Slack's negative side margins, on the text's baseline.
     private static func hash(ink: NSColor, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
-        let glyph = SlackComposerGlyph.hashSmall.image(side: 20)
+        let glyph = IconOutline.hashSmall.image(side: 20)
         let margin: CGFloat = 4
         let size = CGSize(width: glyph.size.width - 2 * margin, height: glyph.size.height)
         let attachment = NSTextAttachment()

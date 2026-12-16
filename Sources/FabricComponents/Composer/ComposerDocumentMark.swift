@@ -130,7 +130,7 @@ nonisolated package enum ComposerLinkChipGlyph {
             NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
             let baseline = verticalInset - descender
             let tinted = NSImage(size: CGSize(width: iconSide, height: iconSide), flipped: false) { @Sendable inside in
-                SlackComposerGlyph.link.image(side: iconSide).draw(in: inside)
+                IconOutline.link.image(side: iconSide).draw(in: inside)
                 ink.set()
                 inside.fill(using: .sourceAtop)
                 return true

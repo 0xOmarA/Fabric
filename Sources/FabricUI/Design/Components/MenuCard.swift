@@ -830,7 +830,7 @@ package final class MenuCardView: FlippedProgrammaticView {
             submenuArrow: SlackGlyph.submenuArrow.image(scale: SlackGlyph.submenuArrowScale, label: ""),
             nameFont: FabricFont.font(size: 15, weight: .black, design: .standard), name: FabricColor.color(.bodyText),
             fieldFill: FabricColor.color(.cardBackground), placeholder: FabricColor.color(.menuCardPlaceholder),
-            fieldGlyph: SlackComposerGlyph.statusSmile.image(side: 20), fieldEdge: FabricColor.color(.draftCardEdge),
+            fieldGlyph: IconOutline.statusSmile.image(side: 20), fieldEdge: FabricColor.color(.draftCardEdge),
             fieldEdgeLit: FabricColor.color(.menuCardFieldEdgeLit), presence: FabricColor.color(.directoryPresence),
             workspaceNameFont: FabricFont.font(size: 15, weight: .bold, design: .standard))
         let tiles: AppKitMenuCardTiles.Look? =

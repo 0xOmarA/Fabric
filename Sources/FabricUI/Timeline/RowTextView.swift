@@ -250,13 +250,13 @@ nonisolated package struct RowMark: TranscriptInkMark {
         case .symbol(let name, let size, let weight, let colour):
             .symbol(FabricSymbol.image(SymbolUse(name, size, weight)), ink: FabricColor.color(colour))
         case .collapseCaret(let side, let colour):
-            .symbol(SlackComposerGlyph.caretDownFilled.image(side: side), ink: FabricColor.color(colour))
+            .symbol(IconOutline.caretDownFilled.image(side: side), ink: FabricColor.color(colour))
         case .pinTack(let side, let colour):
-            .symbol(SlackMessageGlyph.pinTack.image(side: side), ink: FabricColor.color(colour))
+            .symbol(IconOutline.pinTack.image(side: side), ink: FabricColor.color(colour))
         case .trash(let side, let colour):
-            .symbol(SlackComposerGlyph.trash.image(side: side), ink: FabricColor.color(colour))
+            .symbol(IconOutline.trash.image(side: side), ink: FabricColor.color(colour))
         case .pdfMark(let side, let colour):
-            .symbol(SlackFileGlyph.pdfMark.image(side: side), ink: FabricColor.color(colour))
+            .symbol(IconOutline.pdfMark.image(side: side), ink: FabricColor.color(colour))
         }
     }
 }

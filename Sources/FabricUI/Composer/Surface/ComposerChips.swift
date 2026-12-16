@@ -207,7 +207,7 @@ package final class ComposerChipView: ComposerAttachmentChip {
         self.content = content
         self.attachment = attachment
         let remove = IconButton(
-            image: SlackAttachGlyph.timesSmall.image(side: Self.removeGlyphSide), tint: .iconButtonGlyphHover, label: L10n.composerRemoveAttachment(),
+            image: IconOutline.timesSmall.image(side: Self.removeGlyphSide), tint: .iconButtonGlyphHover, label: L10n.composerRemoveAttachment(),
             shape: .circle(side: ComposerAttachmentMetrics.removeTarget))
         remove.drawsPlate = false
         let style = ComposerAttachmentChipStyle(
@@ -240,7 +240,7 @@ package final class ComposerChipView: ComposerAttachmentChip {
     /// The mark on a file's tile: Slack's PDF mark, its slab T for plain text, else a document.
     private static func tileMark(_ kind: ComposerFileKind) -> NSImage? {
         switch kind {
-        case .pdf: SlackFileGlyph.pdfMark.image(side: ComposerAttachmentMetrics.tileSide)
+        case .pdf: IconOutline.pdfMark.image(side: ComposerAttachmentMetrics.tileSide)
         case .text: SlackTextFileMark.image(side: ComposerAttachmentMetrics.tileSide)
         case .archive, .generic: FabricSymbol.image(SymbolUse(.doc, ComposerAttachmentMetrics.fileIconSide))
         }

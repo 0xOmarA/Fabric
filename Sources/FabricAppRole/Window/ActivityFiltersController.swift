@@ -58,7 +58,7 @@ final class ActivityFiltersController: ProgrammaticViewController, NSSearchField
         view.addSubview(scroll)
         let title = label(seeksScopes ? L10n.activityInboxScopePicker() : L10n.activityInboxFilterBy(), size: ActivityFilterLook.headingSize, bold: true)
         title.setVoiceOverRole(.headingRole)
-        let close = FormButton(image: SlackComposerGlyph.close.image(side: ActivityFilterLook.closeGlyph), label: L10n.settingsClose(), ink: .searchQuietText, radius: 8)
+        let close = FormButton(image: IconOutline.close.image(side: ActivityFilterLook.closeGlyph), label: L10n.settingsClose(), ink: .searchQuietText, radius: 8)
         close.target = self
         close.action = #selector(closeMenu)
         let heading = NSStackView(views: [title, NSView(), close])

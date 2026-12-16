@@ -26,7 +26,7 @@ package final class SearchPageLink: SearchResultLinkButton {
 @MainActor
 enum SlackGlyphTint {
     /// `glyph` `side` points square in `ink`.
-    static func image(_ glyph: SlackComposerGlyph, side: CGFloat, ink: NSColor) -> NSImage {
+    static func image(_ glyph: IconOutline, side: CGFloat, ink: NSColor) -> NSImage {
         let template = glyph.image(side: side)
         return NSImage(size: template.size, flipped: false) { rect in
             template.draw(in: rect)
