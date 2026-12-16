@@ -1,3 +1,4 @@
+package import FabricCore
 internal import FabricE2EE
 package import FabricWork
 
@@ -23,15 +24,10 @@ package struct SendPipeline: Sendable {
     /// The kinds' dependencies.
     private let context: SendContext
     /// The variant of the account's access (DC 9.10).
-    private let profile: DataCoreProfile
-
-    /// A full account's pipeline over `context`.
-    package init(context: SendContext) {
-        self.init(context: context, profile: .member)
-    }
+    private let profile: AccessProfile
 
     /// A pipeline over `context` composed for `profile`.
-    package init(context: SendContext, profile: DataCoreProfile) {
+    package init(context: SendContext, profile: AccessProfile = .member) {
         self.context = context
         self.profile = profile
     }
@@ -48,7 +44,7 @@ package struct SendPipeline: Sendable {
         try kinds.register(RedactKind(device: context.device, sender: context.sender, route: profile.redaction))
         try kinds.register(SetStateKind(device: context.device, sender: context.sender))
         try kinds.register(SetRoomPhotoKind(context: context, creator: IntentCreator(kinds: kinds)))
-        try kinds.register(MembershipKind(device: context.device, sender: context.sender, kinds: kinds, route: profile.membership, versions: context.versions))
+        try kinds.register(MembershipKind(device: context.device, sender: context.sender, kinds: kinds, route: profile, versions: context.versions))
         try kinds.register(JoinAddressKind(device: context.device, sender: context.sender, versions: context.versions))
         try kinds.register(CreateRoomKind(device: context.device, sender: context.sender, kinds: kinds, identity: context.identity))
         try kinds.register(OpenDMKind(device: context.device, sender: context.sender, kinds: kinds, verification: context.verification))

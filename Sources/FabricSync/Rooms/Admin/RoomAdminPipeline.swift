@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricWork
 
 /// Registers the room-administration kinds with an account's runtime (DC 12.1, backbone 10.3):
@@ -19,16 +20,10 @@ package struct RoomAdminPipeline: Sendable {
     /// How long the settings migration waits for the user's join of the successor.
     private let successorWait: SuccessorWait
     /// The variant of the account's access (DC 9.10).
-    private let profile: DataCoreProfile
-
-    /// A full account's pipeline over `context`, whose settings migration gives up waiting for a join after
-    /// `successorWait`.
-    package init(context: RoomAdminContext, successorWait: SuccessorWait = .standard) {
-        self.init(context: context, successorWait: successorWait, profile: .member)
-    }
+    private let profile: AccessProfile
 
     /// A pipeline composed for `profile`.
-    package init(context: RoomAdminContext, successorWait: SuccessorWait, profile: DataCoreProfile) {
+    package init(context: RoomAdminContext, successorWait: SuccessorWait = .standard, profile: AccessProfile = .member) {
         self.context = context
         self.successorWait = successorWait
         self.profile = profile

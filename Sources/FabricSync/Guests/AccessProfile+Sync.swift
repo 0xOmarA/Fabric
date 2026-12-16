@@ -1,24 +1,7 @@
-/// Which variant of DC's work an owner composes (DC 9.10): chosen once from the account's access by the runtime's
-/// `AccessProfile` (PN 1.3.7), and turned here into the variant of each kind, handler and engine part, so no running
-/// step checks the access.
-///
-/// ```swift
-/// let pipeline = SendPipeline(context: context, profile: .guest)
-/// ```
-package enum DataCoreProfile: Sendable, Equatable {
-    /// A full account: every operation of DC 12.
-    case member
-    /// A guest: only operations `guest_access.md` lists (DC 9.10).
-    case guest
+package import FabricCore
 
-    /// How membership changes are sent.
-    package var membership: MembershipRoute {
-        switch self {
-        case .member: .member
-        case .guest: .guest
-        }
-    }
-
+/// Choose the sync routes once, at composition, from the owner's access (DC 9.10).
+extension AccessProfile {
     /// How redactions are sent.
     package var redaction: RedactionRoute {
         switch self {

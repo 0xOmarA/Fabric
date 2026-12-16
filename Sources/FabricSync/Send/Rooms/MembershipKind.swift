@@ -23,7 +23,7 @@ package import FabricWork
 /// when it already states the requested membership the request is done (a retry after a lost response whose
 /// effect happened), otherwise the server's rejection stands. `interpret` therefore only sees real failures.
 ///
-/// A guest's variant (`MembershipRoute.guest`, DC 9.10): `guest_access.md` lists only `POST /rooms/{roomId}/join` (no
+/// A guest's variant (`AccessProfile.guest`, DC 9.10): `guest_access.md` lists only `POST /rooms/{roomId}/join` (no
 /// `via` servers) and the state write, so a join goes by room ID, and an invite, removal, ban or unban is the member
 /// event written through `PUT /rooms/{roomId}/state/m.room.member/{userId}` with the target's new membership (`invite`,
 /// `leave` for a removal or an unban, `ban`) and the reason; the read-back and the echo are the member event's, as for a
@@ -72,13 +72,13 @@ package struct MembershipKind: IntentKind {
     /// Queues a join's first message.
     private let firstMessages: FirstMessageSends
     /// Which endpoints carry the changes.
-    private let route: MembershipRoute
+    private let route: AccessProfile
     /// The versions the account's server advertised, which name the parameter a join's or knock's servers travel under.
     private let versions: any SupportedVersionsReading
 
     /// A kind sending for `device` through `sender` along `route`, queuing follow-up edits through `kinds` (which must
     /// hold the shared-document edit kinds), routing joins and knocks by the server's advertised `versions`.
-    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry, route: MembershipRoute, versions: any SupportedVersionsReading) {
+    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry, route: AccessProfile, versions: any SupportedVersionsReading) {
         self.device = device
         self.sender = sender
         documents = SharedDocumentImport(kinds: kinds)
@@ -124,7 +124,7 @@ package struct MembershipKind: IntentKind {
 
     /// Whether a 502 answer means the server had no one to ask for the room (ES 1.4.7): a guest's join, which goes by
     /// room ID without `via` servers, so its server could only have answered that it found no server to join through.
-    private static func hadNoOneToAsk(route: MembershipRoute, action: MembershipAction) -> Bool {
+    private static func hadNoOneToAsk(route: AccessProfile, action: MembershipAction) -> Bool {
         switch (route, action) {
         case (.guest, .join): true
         case (.guest, _), (.member, _): false
@@ -229,7 +229,7 @@ package struct MembershipKind: IntentKind {
             let listing = try AcceptedDirectInvites.pendingListing(of: payload.room, account: device.user, in: txn)
             let invite = try InviteJoins.pendingInvite(of: payload.room, in: txn)
             let decision = try ingest.applyOwnMembership(.joined, room: payload.room, in: &txn)
-            try AcceptedDirectInvites.list(listing, after: decision, acceptance: route.acceptance, documents: documents, trace: TraceID.random(), in: &txn)
+            try AcceptedDirectInvites.list(listing, after: decision, acceptance: route.directAcceptance, documents: documents, trace: TraceID.random(), in: &txn)
             try InviteJoins.report(invite, room: payload.room, after: decision, at: response.answeredAt, in: &txn)
             if let message = payload.firstMessage {
                 try firstMessages.queue(message, in: payload.room, in: &txn)
@@ -327,23 +327,6 @@ package struct MembershipKind: IntentKind {
     /// Membership changes of the room re-check the observation.
     package func watchedChanges(for step: MembershipStep, _ payload: MembershipCommand) -> ObservationWatch {
         .changes([WatchedChange(kind: .membership, scope: .room(payload.room))])
-    }
-}
-
-/// Which endpoints carry a membership change (DC 12.1, 9.10).
-package enum MembershipRoute: Sendable, Equatable {
-    /// `/join/{roomIdOrAlias}` with `via` or `server_name` (`JoinRouting`), `/invite`, `/kick`, `/ban`, `/unban`: a full
-    /// account.
-    case member
-    /// `/rooms/{roomId}/join` and the member event's state write: a guest.
-    case guest
-
-    /// How an accepted direct invite stays direct.
-    var acceptance: DirectAcceptance {
-        switch self {
-        case .member: .listedInAccountData
-        case .guest: .heldLocally
-        }
     }
 }
 

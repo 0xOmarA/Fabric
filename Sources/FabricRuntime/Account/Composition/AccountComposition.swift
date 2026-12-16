@@ -59,7 +59,7 @@ package struct AccountComposition: Sendable {
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
                 account: device.user, accountKey: device.account, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: device),
-                homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: access.dataCore,
+                homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: access,
                 incomingCalls: access.incomingCalls, posting: posting, arrivals: arrivals, census: census), projectsActivity: true)
         self.ledger = ledger
         var projections: [any Projection] = [

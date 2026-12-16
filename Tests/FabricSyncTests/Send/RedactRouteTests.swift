@@ -6,7 +6,7 @@ import FabricWork
 import Testing
 
 /// Which endpoint carries a redaction (DC 9.10, 12.1; EI S13): `guest_access.md` lists no `/redact`, so a guest's
-/// `sync.redact` (the guest `DataCoreProfile`, which a guest owner composes) sends the redaction as an
+/// `sync.redact` (the guest `AccessProfile`, which a guest owner composes) sends the redaction as an
 /// `m.room.redaction` event through `PUT /rooms/{roomId}/send/m.room.redaction/{txnId}` with `redacts` and the reason in
 /// its content, which a server advertising v1.18 accepts for every room version; a member's goes through
 /// `PUT /rooms/{roomId}/redact/{eventId}/{txnId}`. The production pipeline runs on a scripted server and a hand-moved

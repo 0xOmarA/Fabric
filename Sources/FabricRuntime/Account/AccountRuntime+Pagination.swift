@@ -21,7 +21,7 @@ extension AccountRuntime {
         let focus = ContextLoader(sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time)
         let threads = ThreadLoader(
             sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time,
-            route: context.access.dataCore.threads)
+            route: context.access.threads)
         return PaginationController(exchange: exchange, readers: readers, focus: focus, threads: threads)
     }
 }

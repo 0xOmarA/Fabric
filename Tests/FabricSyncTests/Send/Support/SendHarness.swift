@@ -74,7 +74,7 @@ struct SendHarness {
     /// and its files (store and inbox) in a test-VFS world of their own when `storage` is `.observed`; its pipeline reads
     /// rooms through `sendFacts` when given (a test that makes the send's decision disagree with the store), else DC's.
     static func make(
-        projections: SendProjections = .relations, profile: DataCoreProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
+        projections: SendProjections = .relations, profile: AccessProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
         uploadLimit: any UploadLimitSource = UnknownUploadLimit(), versions: any SupportedVersionsReading = AdvertisedVersions.unknown,
         binding: HarnessBinding = .unbound, census: ResourceCensus = .standalone(), storage: HarnessStorage = .unobserved,
         sendFacts: (any RoomFactsSource)? = nil

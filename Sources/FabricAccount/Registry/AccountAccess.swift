@@ -43,6 +43,18 @@ package enum AccountAccess: Sendable, Equatable {
     }
 }
 
+/// Project the registry's versioned access onto the two profiles understood by a running owner.
+extension AccessProfile {
+    /// The profile of a row of `access`: an access this build does not know never reaches an owner (it is not loadable),
+    /// and would get the smaller profile if it did.
+    package init(_ access: AccountAccess) {
+        switch access {
+        case .member: self = .member
+        case .guest, .unknown: self = .guest
+        }
+    }
+}
+
 /// Which guest a registry row replaces (`account.replaces`, EI 1.8): the row of a guest's upgrade onto another device,
 /// or of a member sign-in of a stored guest's user, names that guest and becomes `active` only in the compare-and-set
 /// that retires it.

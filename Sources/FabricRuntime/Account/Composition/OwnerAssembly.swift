@@ -77,7 +77,7 @@ package struct OwnerAssembly: Sendable {
         let release = BlockedSendRelease(context: encryptionContext, kinds: kinds)
         let room = VerificationRoomSends(account: context.user, creator: creator, chats: context.access.verificationChats)
         let verification = VerificationService(
-            device: context.own, creator: creator, clock: context.homeserverClock, room: room, release: release, policy: context.access.verification)
+            device: context.own, creator: creator, clock: context.homeserverClock, room: room, release: release, access: context.access)
         // One per assembly: the identity operations mark the user's confirmed backup toggle where the sync's
         // `m.key_backup` reads it (`BackupToggleConfirmations`).
         let toggles = BackupToggleConfirmations()
@@ -125,7 +125,7 @@ package struct OwnerAssembly: Sendable {
                     parts: StatePartsWait(readers: lease.readers, feed: lease.feed, time: lease.time)))
             try kinds.register(
                 VerifyOwnMembershipKind(
-                    sender: sender, account: context.key, user: me, kinds: registry, acceptance: context.access.dataCore.directAcceptance))
+                    sender: sender, account: context.key, user: me, kinds: registry, acceptance: context.access.directAcceptance))
             try kinds.register(PublishMarkerKind(account: me, accountKey: context.key, sender: sender))
             try kinds.register(PublishTypingKind(account: me, accountKey: context.key, sender: sender))
             try kinds.register(PublishPresenceKind(account: me, accountKey: context.key, sender: sender))
@@ -176,7 +176,7 @@ package struct OwnerAssembly: Sendable {
                         sender: sender, transfers: context.transfers, account: context.key, user: me,
                         staging: ProfilePhotoStaging(staging: context.store.paths.stagingFolder), facts: StoredPolicyFacts(readers: lease.readers, access: context.account.access),
                         limit: StoredPolicyFacts(readers: lease.readers, access: context.account.access))))
-            try SendPipeline(context: send, profile: context.access.dataCore).register(into: &kinds)
+            try SendPipeline(context: send, profile: context.access).register(into: &kinds)
             try roomAdmin(context: context, lease: lease, identity: identity).register(into: &kinds)
             try PusherRemoval(device: own, sender: sender).register(into: &kinds)
         } catch {
@@ -200,7 +200,7 @@ package struct OwnerAssembly: Sendable {
             sender: context.sender, account: context.key, readers: lease.readers, writer: lease.writer, settlement: settlement, time: lease.time)
         let threads = ThreadLoader(
             sender: context.sender, account: context.key, readers: lease.readers, writer: lease.writer, settlement: settlement, time: lease.time,
-            route: context.access.dataCore.threads)
+            route: context.access.threads)
         return PaginationController(exchange: exchange, readers: lease.readers, focus: focus, threads: threads)
     }
 
@@ -231,7 +231,7 @@ package struct OwnerAssembly: Sendable {
             context: RoomAdminContext(
                 device: context.own, sender: context.sender, readers: lease.readers, feed: lease.feed, time: lease.time,
                 identity: .session(identity)),
-            successorWait: .standard, profile: context.access.dataCore)
+            successorWait: .standard, profile: context.access)
     }
 
     /// The sharing policy every lease's encryption applies (EI 1.18, owner decision 15): the stored setting, the room's
@@ -255,12 +255,12 @@ package struct OwnerAssembly: Sendable {
     ) throws(CompositionFailure) -> CommandHandlerRegistry {
         var handlers = CommandHandlerRegistry()
         do throws(CommandRegistrationError) {
-            try SendPipeline(context: send, profile: context.access.dataCore).register(into: &handlers, kinds: kinds)
+            try SendPipeline(context: send, profile: context.access).register(into: &handlers, kinds: kinds)
             try roomAdmin(context: context, lease: lease, identity: identity).register(into: &handlers, kinds: kinds)
             try PusherRemoval(device: context.own, sender: context.sender).register(into: &handlers, kinds: kinds)
             try HistoryFills.register(into: &handlers, kinds: kinds)
-            try MarkerImport(account: context.user, kinds: kinds, publication: context.access.dataCore.markers).register(into: &handlers)
-            try OwnEphemeralImport(kinds: kinds, publication: context.access.dataCore.ephemeral).register(into: &handlers)
+            try MarkerImport(account: context.user, kinds: kinds, publication: context.access.markers).register(into: &handlers)
+            try OwnEphemeralImport(kinds: kinds, publication: context.access.ephemeral).register(into: &handlers)
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
             try handlers.register(LoadMembersCommandHandler(creator: IntentCreator(kinds: kinds)))

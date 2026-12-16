@@ -408,8 +408,8 @@ struct OwnerParts: Sendable {
             crypto: assembly.services.ingest, verification: assembly.services.verification, kinds: assembly.kinds, user: context.user, role: context.role.syncRole, time: environment.time,
             observer: SyncWatch(watchdog: watchdog, liveness: liveness, freshness: freshness), contexts: environment.attention.syncContexts,
             ephemeral: ephemeral, jitter: environment.syncJitter, activity: environment.activity, machine: environment.machine,
-            absentRooms: context.access.dataCore.absentRooms,
-            directAcceptance: context.access.dataCore.directAcceptance, census: environment.resources,
+            absentRooms: context.access.absentRooms,
+            directAcceptance: context.access.directAcceptance, census: environment.resources,
             attendance: environment.attendance)
     }
 

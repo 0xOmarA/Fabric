@@ -16,7 +16,7 @@ struct AlertDemands {
     /// The homeserver's time now, which decides whether a request has expired.
     let homeserverNow: Knowledge<ServerInstant>
     /// The account's variant of DC's work: a guest's refused Accept gets its own reason (PN 1.3.7).
-    let profile: DataCoreProfile
+    let profile: AccessProfile
 
     /// The alerts `kinds`' sources call for in `store`, in source order (flows newest deadline first, then intents in
     /// row order).

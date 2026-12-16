@@ -29,8 +29,8 @@ struct MembershipReadBackTests {
     /// out), and the target joins before the observation deadline. Until the deadline the message queued behind the invite
     /// waits; at the deadline the read-back finds `join`, the invite succeeds without being sent again, and the message
     /// goes out.
-    @Test(arguments: [DataCoreProfile.member, .guest])
-    func anInviteWhoseTargetJoinedBeforeTheReadBackSucceedsAndTheRoomSendsOn(_ profile: DataCoreProfile) async throws {
+    @Test(arguments: [AccessProfile.member, .guest])
+    func anInviteWhoseTargetJoinedBeforeTheReadBackSucceedsAndTheRoomSendsOn(_ profile: AccessProfile) async throws {
         let harness = try await SendHarness.make(profile: profile)
         harness.server.keepMembers(joiningOnInvite: [Self.carol])
         let invite = try await harness.submit(MembershipCommand(room: SendHarness.room, action: .invite(Self.carol)))

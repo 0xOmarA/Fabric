@@ -138,7 +138,7 @@ package struct LedgerConfiguration: Sendable {
     /// The catch-up limits.
     package let policy: CatchUpPolicy
     /// The account's variant of DC's work, which words a guest's refused Accept (PN 1.3.7).
-    package let profile: DataCoreProfile
+    package let profile: AccessProfile
     /// Whether a ring can be answered and declined (ES 1.4.7): a guest not offered calls gets "Call from" instead.
     package let incomingCalls: any IncomingCallOffer
     /// How the owner posts (agent access 2.4): `silent` decides every candidate as delivery off.
@@ -156,7 +156,7 @@ package struct LedgerConfiguration: Sendable {
     /// ledger built outside one.
     package init(
         account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, authenticity: any MessageAuthenticitySource,
-        homeserverClock: any HomeserverClock, vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: DataCoreProfile = .member,
+        homeserverClock: any HomeserverClock, vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: AccessProfile = .member,
         incomingCalls: any IncomingCallOffer = AnswerableCalls(), posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording(),
         census: ResourceCensus = .standalone()
     ) {

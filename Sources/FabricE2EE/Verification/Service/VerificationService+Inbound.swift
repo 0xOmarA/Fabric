@@ -147,7 +147,7 @@ extension VerificationService {
             state: VerificationFlowState(
                 phase: .requested(
                     RequestInfo(
-                        ourMethods: policy.methods, theirMethods: theirMethods, targets: [], origin: .received(requestedAt: timestamp),
+                        ourMethods: supportedMethods, theirMethods: theirMethods, targets: [], origin: .received(requestedAt: timestamp),
                         buffered: [])),
                 seen: [MessageDigest(message)]),
             startedAt: now, expiresAt: min(requested.advanced(by: Self.flowLifetime), now.advanced(by: Self.promptLifetime)),

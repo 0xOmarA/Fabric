@@ -16,6 +16,6 @@ extension AccountRuntime {
         let settlement = FetchedEventSettlement(account: context.user, payloads: DecryptionPayloads(decryption: owner.assembly.services.decryption))
         return ThreadLoader(
             sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time,
-            route: context.access.dataCore.threads)
+            route: context.access.threads)
     }
 }
