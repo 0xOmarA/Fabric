@@ -36,13 +36,6 @@ package struct Page<Item: PageItem, Summary: SchemaObject>: ToolOutput {
     /// The cursor of the next page, absent on the last.
     package let nextCursor: PageCursorText?
 
-    /// A page; only the framework builds one.
-    package init(items: [Item], summary: Summary?, nextCursor: PageCursorText?) {
-        self.items = items
-        self.summary = summary
-        self.nextCursor = nextCursor
-    }
-
     /// The items under the item type's member, the summary and the cursor.
     package static var shape: ObjectShape<Page> {
         ObjectShape(
@@ -122,11 +115,6 @@ package struct PageSize: Sendable, Hashable {
 package struct ToolPageLimit: Sendable, Hashable {
     /// The count, between 1 and the tool's maximum.
     package let count: Int
-
-    /// A limit the framework checked.
-    init(count: Int) {
-        self.count = count
-    }
 }
 
 /// One page as a body read it (agent access 7.1): each item with the position just after it, so the framework can

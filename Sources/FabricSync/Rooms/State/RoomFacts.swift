@@ -274,12 +274,6 @@ package struct RoomCreationEvent: Sendable, Equatable {
     package let creator: UserId
     /// The create event's server time.
     package let at: ServerInstant
-
-    /// A creation from its parts.
-    package init(creator: UserId, at: ServerInstant) {
-        self.creator = creator
-        self.at = at
-    }
 }
 
 /// A room's member index with its completeness (backbone 5.5 "Member list").

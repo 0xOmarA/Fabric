@@ -101,14 +101,6 @@ package struct IdentityValidationSession: Sendable, Equatable {
     /// The `send_attempt` of its latest token request.
     package let sendAttempt: Int64
 
-    /// A session of `contact` at `server` for `target`, last asked with `sendAttempt`.
-    package init(contact: ValidatedContact, server: IdentityServerURL, target: IdentityValidationTarget, sendAttempt: Int64) {
-        self.contact = contact
-        self.server = server
-        self.target = target
-        self.sendAttempt = sendAttempt
-    }
-
     /// What is validated.
     package var medium: ThreePidMedium {
         switch target {

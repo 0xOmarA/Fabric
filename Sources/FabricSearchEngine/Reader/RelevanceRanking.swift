@@ -7,12 +7,6 @@ package struct PhraseInstance: Sendable, Hashable {
     package let phrase: Int
     /// The word position of its first token.
     package let offset: Int
-
-    /// An instance from its parts.
-    package init(phrase: Int, offset: Int) {
-        self.phrase = phrase
-        self.offset = offset
-    }
 }
 
 /// One matching row as the walk reads it: its key, the facts R10 needs from its record, and its instances.

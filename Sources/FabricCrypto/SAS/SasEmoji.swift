@@ -19,14 +19,6 @@ package struct SasEmoji: Sendable, Hashable {
     /// `zh_Hans`, `nb_NO`).
     package let translations: [String: String]
 
-    /// An entry of the generated table.
-    package init(number: Int, emoji: String, name: String, translations: [String: String]) {
-        self.number = number
-        self.emoji = emoji
-        self.name = name
-        self.translations = translations
-    }
-
     /// The name in the first of `languages` (BCP 47 identifiers such as `pt-BR` or `zh-Hans-CN`, most
     /// preferred first) that has a translation, else the English name. English is the table's base text, which has no
     /// entry of its own: a preferred English (`en`, `en-GB`) without its own translation is the base name, so a Mac set to

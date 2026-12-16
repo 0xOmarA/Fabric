@@ -58,14 +58,6 @@ package struct PublicRoomsPage: Sendable, Equatable {
     package let previous: String?
     /// The server's estimate of how many rooms the whole directory holds, when it gave one.
     package let estimatedTotal: Int64?
-
-    /// A page from its parts.
-    package init(rooms: [PublicRoom], next: String?, previous: String?, estimatedTotal: Int64?) {
-        self.rooms = rooms
-        self.next = next
-        self.previous = previous
-        self.estimatedTotal = estimatedTotal
-    }
 }
 
 /// One room of a public directory.

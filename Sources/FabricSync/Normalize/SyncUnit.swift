@@ -26,13 +26,6 @@ package struct SyncUnit: Sendable {
     /// What the unit applies.
     package let content: SyncUnitContent
 
-    /// A unit from its parts.
-    package init(index: Int, finality: SegmentFinality, content: SyncUnitContent) {
-        self.index = index
-        self.finality = finality
-        self.content = content
-    }
-
     /// The `BatchSegment` of `CommitOrigin.syncBatch` for this unit.
     package var batchSegment: BatchSegment {
         switch finality {
@@ -70,13 +63,6 @@ package struct HeadUnit: Sendable {
     package let portion: HeadPortion
     /// Every to-device event of the whole response, which tells EI whether the backlog is drained (EI 1.13).
     package let responseToDeviceCount: Int
-
-    /// A head unit from its parts.
-    package init(segment: HeadSegment, portion: HeadPortion, responseToDeviceCount: Int) {
-        self.segment = segment
-        self.portion = portion
-        self.responseToDeviceCount = responseToDeviceCount
-    }
 }
 
 /// Which portion of the head a head unit is: to-device events strictly first, then key metadata and account data
@@ -120,13 +106,6 @@ package struct RoomUnit: Sendable {
     package let raw: RawJSON
     /// Whether the delta is the whole room or the final part after state parts.
     package let shape: RoomShape
-
-    /// A room unit from its parts.
-    package init(delta: RoomDelta, raw: RawJSON, shape: RoomShape) {
-        self.delta = delta
-        self.raw = raw
-        self.shape = shape
-    }
 }
 
 /// Whether a delta is a whole room or the final part of an oversized one (backbone 2.1).
@@ -149,15 +128,6 @@ package struct MalformedRoom: Sendable {
     package let error: JSONDecodingError
     /// The request's timeline limit, for the empty delta its quarantine records.
     package let limit: TimelineLimit
-
-    /// A malformed room from its parts.
-    package init(room: RoomId, group: MembershipGroup, raw: RawJSON, error: JSONDecodingError, limit: TimelineLimit) {
-        self.room = room
-        self.group = group
-        self.raw = raw
-        self.error = error
-        self.limit = limit
-    }
 }
 
 /// One state part with the scope of its room's whole state block (DC 6.4 step 5a): the create event of a large
@@ -167,12 +137,6 @@ package struct StatePartUnit: Sendable {
     package let part: RoomStatePart
     /// The scope of the room's whole block.
     package let scope: SnapshotScope
-
-    /// A state part unit from its parts.
-    package init(part: RoomStatePart, scope: SnapshotScope) {
-        self.part = part
-        self.scope = scope
-    }
 }
 
 /// The state block of a state update, whichever semantics it has.

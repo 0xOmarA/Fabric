@@ -101,12 +101,6 @@ package struct FixedPeer: Sendable, Equatable {
     package let device: DeviceId
     /// The keys fixed with it, when the input started a method.
     package let keys: PinnedKeys?
-
-    /// A fixed peer from its parts.
-    package init(device: DeviceId, keys: PinnedKeys?) {
-        self.device = device
-        self.keys = keys
-    }
 }
 
 /// Whether an input applied.

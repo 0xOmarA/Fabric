@@ -41,14 +41,6 @@ package struct OwnershipLease: ~Copyable, Sendable {
     /// The open, locked `owner.lock`.
     let lock: LockDescriptor
 
-    /// A lease over a held lock.
-    init(store: StoreLocation, generation: OwnershipGeneration, role: ProcessRole, lock: LockDescriptor) {
-        self.store = store
-        self.generation = generation
-        self.role = role
-        self.lock = lock
-    }
-
     /// Releases the lock unless it was released already.
     deinit {
         lock.release()

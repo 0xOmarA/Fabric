@@ -368,13 +368,6 @@ nonisolated package struct SearchReplies: Sendable, Hashable {
     package let last: Date
     /// The last repliers, newest first, at most four drawn.
     package let repliers: [SearchSender]
-
-    /// Replies of these parts.
-    package init(count: Int, last: Date, repliers: [SearchSender]) {
-        self.count = count
-        self.last = last
-        self.repliers = repliers
-    }
 }
 
 /// A file hit (O5: its name or caption matched).
@@ -393,17 +386,6 @@ nonisolated package struct SearchFileHit: Sendable, Equatable {
     package let sent: Date
     /// The matched spans of the name.
     package let matches: [SearchMatchSpan]
-
-    /// A file hit of these parts.
-    package init(event: EventId, room: RoomId, file: SearchAttachment, sender: SearchSender, roomName: String, sent: Date, matches: [SearchMatchSpan]) {
-        self.event = event
-        self.room = room
-        self.file = file
-        self.sender = sender
-        self.roomName = roomName
-        self.sent = sent
-        self.matches = matches
-    }
 }
 
 /// A conversation hit.
@@ -412,12 +394,6 @@ nonisolated package struct SearchConversationHit: Sendable, Equatable {
     package let conversation: SearchConversation
     /// The matched spans of its name.
     package let matches: [SearchMatchSpan]
-
-    /// A conversation hit.
-    package init(conversation: SearchConversation, matches: [SearchMatchSpan]) {
-        self.conversation = conversation
-        self.matches = matches
-    }
 }
 
 /// A person hit.
@@ -430,14 +406,6 @@ nonisolated package struct SearchPersonHit: Sendable, Equatable {
     package let direct: Bool
     /// The matched spans of the name.
     package let matches: [SearchMatchSpan]
-
-    /// A person hit.
-    package init(user: UserId, name: String, direct: Bool, matches: [SearchMatchSpan]) {
-        self.user = user
-        self.name = name
-        self.direct = direct
-        self.matches = matches
-    }
 }
 
 /// A filter whose value names nothing (S7).

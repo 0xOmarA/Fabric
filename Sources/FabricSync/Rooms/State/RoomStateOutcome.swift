@@ -30,21 +30,6 @@ package struct RoomStateOutcome: Sendable, Equatable {
     /// index keeps them joined or invited (DC 6.10): no row changed, so they are not `memberChanges`, but EI retires the
     /// room's outbound session for them as for a departure the block carries (`CryptoIngest.applyMembershipChanges`, S5).
     package let laggingDepartures: [MemberChange]
-
-    /// An outcome from its parts.
-    package init(
-        membership: OwnMembershipDecision, memberChanges: [MemberChange], encryption: EncryptionTrail, refresh: StateRefreshNeed,
-        skipped: [StateSkipReason], keptStreamKeys: Int, memberList: MemberListEvidence, laggingDepartures: [MemberChange]
-    ) {
-        self.membership = membership
-        self.memberChanges = memberChanges
-        self.encryption = encryption
-        self.refresh = refresh
-        self.skipped = skipped
-        self.keptStreamKeys = keptStreamKeys
-        self.memberList = memberList
-        self.laggingDepartures = laggingDepartures
-    }
 }
 
 /// What applying one state part of an oversized room did (DC 6.4 step 5a).
@@ -65,12 +50,6 @@ package struct EncryptionTrail: Sendable, Hashable {
     package let before: RoomEncryption
     /// The value after.
     package let after: RoomEncryption
-
-    /// A trail from its parts.
-    package init(before: RoomEncryption, after: RoomEncryption) {
-        self.before = before
-        self.after = after
-    }
 
     /// Whether this application newly observed a downgrade of an encrypted room.
     package var downgradeObserved: Bool {

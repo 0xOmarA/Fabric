@@ -151,12 +151,6 @@ nonisolated package struct BridgedFieldType: Sendable, Equatable {
     /// The placeholder a form shows.
     package let placeholder: String
 
-    /// A field type of its parts.
-    package init(regexp: String, placeholder: String) {
-        self.regexp = regexp
-        self.placeholder = placeholder
-    }
-
     /// Whether `value` matches the whole expression.
     func matches(_ value: String) -> Bool {
         guard let expression = try? NSRegularExpression(pattern: "^(?:" + regexp + ")$") else {

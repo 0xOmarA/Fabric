@@ -11,12 +11,6 @@ package struct HistoryMemberPlan: Sendable, Equatable {
     /// `sync.loadMembers` intents pending or awaiting their observation.
     package let live: Int
 
-    /// A plan from its parts.
-    package init(partial: [RoomId], live: Int) {
-        self.partial = partial
-        self.live = live
-    }
-
     /// The plan in `snapshot`: two statements, one over the joined rooms, one over the intents of one kind.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> HistoryMemberPlan {
         var partial: [RoomId] = []

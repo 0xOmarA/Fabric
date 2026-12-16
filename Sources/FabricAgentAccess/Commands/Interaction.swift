@@ -36,12 +36,6 @@ package struct Interaction: Sendable {
     /// The prompt keys confirmed in this call's earlier rounds.
     let confirmed: Set<String>
 
-    /// The interaction of a request; only the framework builds one.
-    init(route: InteractionRoute, confirmed: Set<String>) {
-        self.route = route
-        self.confirmed = confirmed
-    }
-
     /// Returns once the user confirmed `prompt` in this call; otherwise throws the request the dispatcher answers by
     /// the route (MRTR, `elicitation/create`, or `confirmation_required` with a token) and re-runs the body with the
     /// answer. A declined confirmation never reaches the body again: the call answers `confirmation_declined`.

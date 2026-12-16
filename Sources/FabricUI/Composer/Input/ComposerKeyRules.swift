@@ -296,12 +296,6 @@ nonisolated package struct ListNesting: Equatable {
     package let depth: Int
     /// Whether Tab nests it.
     package let canIndent: Bool
-
-    /// A nesting of its parts.
-    package init(depth: Int, canIndent: Bool) {
-        self.depth = depth
-        self.canIndent = canIndent
-    }
 }
 
 /// Whether an input method has marked text in the composer.

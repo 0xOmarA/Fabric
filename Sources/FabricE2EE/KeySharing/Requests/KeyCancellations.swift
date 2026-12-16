@@ -37,12 +37,6 @@ package struct KeyCancellationLimits: Sendable, Equatable {
     /// How long each waits before it sends.
     package let pace: Duration
 
-    /// Limits from their parts.
-    package init(inFlight: Int, pace: Duration) {
-        self.inFlight = inFlight
-        self.pace = pace
-    }
-
     /// Five per ten seconds, 30 a minute: a cancellation only spares the other devices an answer this Mac no longer
     /// needs, so it is never worth a burst; a restore of a few hundred sessions is cancelled within minutes.
     package static let standard = KeyCancellationLimits(inFlight: 5, pace: .seconds(10))

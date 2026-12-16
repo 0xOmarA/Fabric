@@ -38,11 +38,6 @@ package struct KeysClaim: SpecEndpoint, Equatable {
     /// The devices claimed for, one key each.
     package let devices: [ToDeviceRecipient]
 
-    /// A claim of one `signed_curve25519` key for each of `devices`.
-    package init(devices: [ToDeviceRecipient]) {
-        self.devices = devices
-    }
-
     /// `/keys/claim`.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("keys"), .literal("claim")])

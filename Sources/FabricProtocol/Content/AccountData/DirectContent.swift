@@ -48,10 +48,4 @@ package struct DirectChats: Sendable, Hashable {
     package var userId: UserId
     /// The rooms that are direct chats with `userId`.
     package var roomIds: [RoomId]
-
-    /// The chats with one user.
-    package init(userId: UserId, roomIds: [RoomId]) {
-        self.userId = userId
-        self.roomIds = roomIds
-    }
 }

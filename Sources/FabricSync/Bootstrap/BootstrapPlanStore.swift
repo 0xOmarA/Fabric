@@ -97,12 +97,6 @@ package struct PlannedRoom: Sendable, Equatable {
     package let room: RoomId
     /// The skeleton's `m.joined_member_count` hint, when the server sent one.
     package let joinedCount: Int64?
-
-    /// A planned room from its parts.
-    package init(room: RoomId, joinedCount: Int64?) {
-        self.room = room
-        self.joinedCount = joinedCount
-    }
 }
 
 /// One pending plan row with its hint.

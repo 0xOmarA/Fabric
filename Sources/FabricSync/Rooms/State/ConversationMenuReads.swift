@@ -334,12 +334,6 @@ package struct OrderedTaggedRoom: Sendable, Equatable {
     package let room: RoomId
     /// Its order under the tag.
     package let order: Double?
-
-    /// `room` at `order`.
-    package init(room: RoomId, order: Double?) {
-        self.room = room
-        self.order = order
-    }
 }
 
 /// Who may join a room, by its `m.room.join_rules` (3.7.1's kind rule).

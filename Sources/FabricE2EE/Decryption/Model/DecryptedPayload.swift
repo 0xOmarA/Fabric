@@ -49,12 +49,6 @@ package struct DecryptedContents: Sendable, Equatable {
     package let type: EventType
     /// The exact bytes of the content object, without `m.relates_to`.
     package let content: RawJSON
-
-    /// Contents from their parts.
-    package init(type: EventType, content: RawJSON) {
-        self.type = type
-        self.content = content
-    }
 }
 
 /// Why stored payload bytes do not read back; the row is corrupt, never absent.

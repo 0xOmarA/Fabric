@@ -134,12 +134,6 @@ nonisolated package struct PinnedListOutput: Sendable, Equatable {
     /// `m.room.pinned_events`, and it is joined): Unpin and the empty state's wording follow it.
     package let mayEditPins: Bool
 
-    /// A list from its parts.
-    package init(pins: [PinnedListItem], mayEditPins: Bool) {
-        self.pins = pins
-        self.mayEditPins = mayEditPins
-    }
-
     /// The pins shown, in their order.
     package var shown: [TimelineItem] {
         pins.compactMap { pin in
@@ -173,11 +167,6 @@ nonisolated package struct PinnedListDefinition: LiveQueryDefinition {
     /// This device of the account: its user decides authorship and the power to pin, the device the authenticity of
     /// decrypted pins.
     package let own: OwnDevice
-
-    /// A definition for `own`'s account.
-    package init(own: OwnDevice) {
-        self.own = own
-    }
 
     /// The inputs inside the room a pin is made of: the list itself and the power levels (room state), the senders'
     /// names and the account's membership, the events (a fetch by ID marks `timeline`), their edits, decryptions and
@@ -257,12 +246,6 @@ nonisolated package struct PinnedListParameters: Sendable, Equatable {
     package let room: RoomId
     /// The formatter of times.
     package let formatter: TimeFormatter
-
-    /// The pins of `room`, their times formatted by `formatter`.
-    package init(room: RoomId, formatter: TimeFormatter) {
-        self.room = room
-        self.formatter = formatter
-    }
 }
 
 /// One snapshot's pins.

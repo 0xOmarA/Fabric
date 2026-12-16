@@ -2713,13 +2713,6 @@ package struct SessionContext {
     package let health: HealthInputs
     /// The banners' fixes.
     package let bannerActions: any BannerActions
-
-    /// A context of its values.
-    package init(settings: SettingsContext, health: HealthInputs, bannerActions: any BannerActions) {
-        self.settings = settings
-        self.health = health
-        self.bannerActions = bannerActions
-    }
 }
 
 /// Who a call in the shown room would go to.

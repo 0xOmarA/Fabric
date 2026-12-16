@@ -310,12 +310,6 @@ nonisolated package struct OwnDeparture: CommandEffect {
     /// The account's user.
     package let user: UserId
 
-    /// The departure of `user` from `room`.
-    package init(room: RoomId, user: UserId) {
-        self.room = room
-        self.user = user
-    }
-
     /// Whether the store shows the account gone from the room.
     package func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         switch try RoomFacts(account: user).ownMembership(of: room, in: snapshot) {
@@ -408,13 +402,6 @@ nonisolated package struct MemberInvited: CommandEffect {
     package let invitee: UserId
     /// The account's user, whose store is read.
     package let account: UserId
-
-    /// The invitation of `invitee` to `room` by the account of `account`.
-    package init(room: RoomId, invitee: UserId, account: UserId) {
-        self.room = room
-        self.invitee = invitee
-        self.account = account
-    }
 
     /// Whether the store shows the invitee invited or joined.
     package func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {

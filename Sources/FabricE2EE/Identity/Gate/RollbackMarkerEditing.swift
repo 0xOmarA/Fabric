@@ -69,12 +69,6 @@ package struct MarkerAdvance: Sendable, Hashable {
     package let store: MarkerStoreIdentity
     /// The store's custody watermark when the patch was merged.
     package let watermark: CustodyWatermark
-
-    /// The patch for `store` at `watermark`.
-    package init(store: MarkerStoreIdentity, watermark: CustodyWatermark) {
-        self.store = store
-        self.watermark = watermark
-    }
 }
 
 /// The exact content a merge froze for the one `PUT` of the marker document.

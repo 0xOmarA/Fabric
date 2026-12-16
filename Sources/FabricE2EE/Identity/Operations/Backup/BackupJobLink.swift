@@ -30,12 +30,6 @@ package struct AdoptedBackupVersion: Sendable, Equatable {
     package let version: BackupVersionID
     /// Its auth data.
     package let authData: JSONObject
-
-    /// A version from its parts.
-    package init(version: BackupVersionID, authData: JSONObject) {
-        self.version = version
-        self.authData = authData
-    }
 }
 
 /// Waits on the backup jobs' rows (EI 1.27 `resetBackup` steps 1 and 3), on the synced backup key (`enableBackup`

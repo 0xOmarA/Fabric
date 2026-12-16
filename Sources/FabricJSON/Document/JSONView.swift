@@ -9,12 +9,6 @@ package struct JSONView: Sendable {
     /// The tape index of the value.
     let index: Int
 
-    /// Points at the value at tape index `index` of `document`.
-    init(document: JSONDocument, index: Int) {
-        self.document = document
-        self.index = index
-    }
-
     /// The tape entry of the value.
     private var entry: TapeEntry { document.tape[index] }
 

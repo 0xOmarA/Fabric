@@ -125,12 +125,6 @@ package struct SignedUpload: Sendable, Equatable {
     package let body: JSONValue
     /// The signatures to find in `/keys/query`.
     package let expected: [ExpectedSignature]
-
-    /// An upload from its parts.
-    package init(body: JSONValue, expected: [ExpectedSignature]) {
-        self.body = body
-        self.expected = expected
-    }
 }
 
 /// One signature a read-back must find.
@@ -143,14 +137,6 @@ package struct ExpectedSignature: Sendable, Equatable {
     package let signer: String
     /// Which flow signature it is.
     package let target: SignatureTarget
-
-    /// An expectation from its parts.
-    package init(user: UserId, keyName: String, signer: String, target: SignatureTarget) {
-        self.user = user
-        self.keyName = keyName
-        self.signer = signer
-        self.target = target
-    }
 }
 
 /// One signed object of an upload.

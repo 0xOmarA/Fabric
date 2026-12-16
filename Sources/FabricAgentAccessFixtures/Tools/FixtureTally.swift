@@ -55,12 +55,6 @@ package struct FixtureTalliedRoom: ToolOutput, Hashable {
     /// Its room-total unread messages, absent until Fabric has counted them.
     package let unread: Int64?
 
-    /// A room and its count.
-    package init(conversation: RoomId, unread: Int64?) {
-        self.conversation = conversation
-        self.unread = unread
-    }
-
     /// The shape.
     package static let shape = ObjectShape(
         FixtureTalliedRoom.init(conversation:unread:), Field("conversation", \.conversation, doc: "The conversation."),

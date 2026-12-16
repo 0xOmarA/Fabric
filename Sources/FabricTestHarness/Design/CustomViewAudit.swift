@@ -24,11 +24,6 @@ package struct CustomViewCatalog: Sendable, Equatable {
     /// Every listed class.
     package let entries: [ListedView]
 
-    /// A catalog of `entries`.
-    package init(entries: [ListedView]) {
-        self.entries = entries
-    }
-
     /// Whether `className` (module-qualified) is listed.
     package func lists(_ className: String) -> Bool {
         entries.contains { $0.className == className }

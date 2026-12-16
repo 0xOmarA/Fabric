@@ -157,12 +157,6 @@ package struct PresentedRevision: Sendable, Hashable {
     package let identifier: NotificationIdentifier
     /// The revision.
     package let revision: Int64
-
-    /// A revision from its parts.
-    package init(identifier: NotificationIdentifier, revision: Int64) {
-        self.identifier = identifier
-        self.revision = revision
-    }
 }
 
 /// Whether a pass left pending rows behind.

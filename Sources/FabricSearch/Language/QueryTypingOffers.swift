@@ -19,18 +19,6 @@ package struct QueryTypingOffers: Sendable, Hashable {
     /// S3: the word at the caret, which the panel turns into a filter or searches as typed.
     package let term: TermAtCaret?
 
-    /// Offers.
-    package init(
-        hints: [SearchModifier], modifierNames: [ModifierNameOffer], values: ModifierValueOffer?, note: TypingNote?,
-        term: TermAtCaret?
-    ) {
-        self.hints = hints
-        self.modifierNames = modifierNames
-        self.values = values
-        self.note = note
-        self.term = term
-    }
-
     /// Q17's hints, in the spec's order.
     package static let emptyFieldHints: [SearchModifier] = [.from, .in, .has, .before, .mentions]
 }
@@ -41,12 +29,6 @@ package struct TextCompletion: Sendable, Hashable {
     package let replacing: QueryTextSpan
     /// What is written there.
     package let text: String
-
-    /// A completion.
-    package init(replacing: QueryTextSpan, text: String) {
-        self.replacing = replacing
-        self.text = text
-    }
 
     /// The text after the completion, and the caret, at the end of what was written.
     package func applied(to text: String) -> (text: String, caret: Int) {
@@ -64,12 +46,6 @@ package struct ModifierNameOffer: Sendable, Hashable {
     package let modifier: SearchModifier
     /// Writes `name:` over what was typed of the name (a `-` kept), the caret after the colon so its values show.
     package let completion: TextCompletion
-
-    /// An offer.
-    package init(modifier: SearchModifier, completion: TextCompletion) {
-        self.modifier = modifier
-        self.completion = completion
-    }
 }
 
 /// A modifier whose value is being typed.
@@ -126,12 +102,6 @@ package struct ValueChoice: Sendable, Hashable {
     package let kind: ValueChoiceKind
     /// What choosing it writes.
     package let completion: TextCompletion
-
-    /// A choice.
-    package init(kind: ValueChoiceKind, completion: TextCompletion) {
-        self.kind = kind
-        self.completion = completion
-    }
 }
 
 /// The fixed values (Q15).
@@ -172,14 +142,6 @@ package struct TermAtCaret: Sendable, Hashable {
     /// M16: the last word of the field, the caret at its end with nothing after it, of three scalars or more
     /// (one in CJK): the panel's messages also match it as a word's beginning.
     package let matchesBeginnings: Bool
-
-    /// A word at the caret.
-    package init(text: String, excluded: Bool, span: QueryTextSpan, matchesBeginnings: Bool) {
-        self.text = text
-        self.excluded = excluded
-        self.span = span
-        self.matchesBeginnings = matchesBeginnings
-    }
 }
 
 extension QueryTypingOffers {

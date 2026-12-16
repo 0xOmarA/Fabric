@@ -58,12 +58,6 @@ package struct FlowStep: Sendable, Equatable {
     package let state: VerificationFlowState
     /// The transition.
     package let transition: VerificationTransition
-
-    /// A step from its parts.
-    package init(state: VerificationFlowState, transition: VerificationTransition) {
-        self.state = state
-        self.transition = transition
-    }
 }
 
 /// The first 16 bytes of SHA-256 over a message's sender, event type and canonical content.

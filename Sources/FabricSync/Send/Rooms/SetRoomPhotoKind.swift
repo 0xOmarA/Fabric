@@ -56,12 +56,6 @@ package struct SetRoomPhotoKind: ReplayableIntentKind {
     /// Creates the state write and the staged-media hold; its registry holds `SetStateKind` and `StagedMediaKind`.
     let creator: IntentCreator
 
-    /// A kind over `context`, creating the follow-up intents through `creator`.
-    package init(context: SendContext, creator: IntentCreator) {
-        self.context = context
-        self.creator = creator
-    }
-
     /// See the table above.
     ///
     /// Repeating `create` reserves a new ID. The server expires the unused one. Retrying an upload

@@ -427,12 +427,6 @@ nonisolated package struct PendingActivation: Sendable, Equatable {
     package let seq: ActivationSequence
     /// Its `x-fabric-open:` URL text.
     package let url: String
-
-    /// A row from its parts.
-    package init(seq: ActivationSequence, url: String) {
-        self.seq = seq
-        self.url = url
-    }
 }
 
 /// `agent.sqlite` as the request reader.

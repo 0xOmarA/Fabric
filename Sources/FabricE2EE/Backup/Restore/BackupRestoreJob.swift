@@ -283,13 +283,6 @@ package struct RestoredSession: Sendable {
     /// The backup's copy as the server answered it, still encrypted to the backup key: held when the copy's owner cannot
     /// be named yet (`HeldBackupCopies`).
     package let data: KeyBackupData
-
-    /// A restored session from its parts.
-    package init(session: FabricCore.MegolmSessionId, outcome: BackupSessionOutcome, data: KeyBackupData) {
-        self.session = session
-        self.outcome = outcome
-        self.data = data
-    }
 }
 
 /// What fetching one room answered.

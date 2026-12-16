@@ -58,13 +58,6 @@ package struct OlmActiveRatchet: Sendable, CustomReflectable {
     /// The sending chain C(i, j).
     package let chain: OlmChainKey
 
-    /// A sending side from its parts.
-    package init(rootKey: SecretBytes, ratchetKey: Curve25519PrivateKey, chain: OlmChainKey) {
-        self.rootKey = rootKey
-        self.ratchetKey = ratchetKey
-        self.chain = chain
-    }
-
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
     package var customMirror: Mirror { Mirror(self, children: []) }
 }
@@ -76,12 +69,6 @@ package struct OlmInactiveRatchet: Sendable, CustomReflectable {
     /// The peer's latest ratchet key T(i), which our next ratchet key is agreed with.
     package let remoteRatchetKey: Curve25519PublicKey
 
-    /// A waiting sending side from its parts.
-    package init(rootKey: SecretBytes, remoteRatchetKey: Curve25519PublicKey) {
-        self.rootKey = rootKey
-        self.remoteRatchetKey = remoteRatchetKey
-    }
-
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
     package var customMirror: Mirror { Mirror(self, children: []) }
 }
@@ -92,12 +79,6 @@ package struct OlmChainKey: Sendable, CustomReflectable {
     package let key: SecretBytes
     /// The index j of the message key this chain key produces next.
     package let index: UInt64
-
-    /// A chain key from its parts.
-    package init(key: SecretBytes, index: UInt64) {
-        self.key = key
-        self.index = index
-    }
 
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
     package var customMirror: Mirror { Mirror(self, children: []) }
@@ -175,12 +156,6 @@ package struct OlmSkippedKey: Sendable, CustomReflectable {
     package let index: UInt64
     /// The message key M(i, j).
     package let key: SecretBytes
-
-    /// A skipped key from its parts.
-    package init(index: UInt64, key: SecretBytes) {
-        self.index = index
-        self.key = key
-    }
 
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
     package var customMirror: Mirror { Mirror(self, children: []) }

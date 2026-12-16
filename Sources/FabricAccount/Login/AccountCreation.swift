@@ -177,14 +177,6 @@ package struct StoreCreationRequest: Sendable {
     package let grant: AccountGrant
     /// The new sealing key and its key check for `identity_binding`.
     package let sealingKey: CreatedSealingKey
-
-    /// A request from its parts.
-    package init(account: AccountKey, storeID: StoreID, grant: AccountGrant, sealingKey: CreatedSealingKey) {
-        self.account = account
-        self.storeID = storeID
-        self.grant = grant
-        self.sealingKey = sealingKey
-    }
 }
 
 /// How the creation's steps ended, before the live registration ends.

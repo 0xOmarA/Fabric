@@ -120,14 +120,6 @@ package struct SyntheticRoom: Sendable, Equatable {
     package var lastActivityMilliseconds: Int64? {
         events.last?.originServerTimestamp
     }
-
-    /// A room from its parts.
-    package init(index: Int, roomId: RoomId, name: String, events: [SyntheticEvent]) {
-        self.index = index
-        self.roomId = roomId
-        self.name = name
-        self.events = events
-    }
 }
 
 /// One synthetic message.
@@ -142,15 +134,6 @@ package struct SyntheticEvent: Sendable, Equatable {
     package let originServerTimestamp: Int64
     /// The plain-text body.
     package let body: String
-
-    /// An event from its parts.
-    package init(position: Int, eventId: EventId, sender: UserId, originServerTimestamp: Int64, body: String) {
-        self.position = position
-        self.eventId = eventId
-        self.sender = sender
-        self.originServerTimestamp = originServerTimestamp
-        self.body = body
-    }
 }
 
 /// A fingerprint of a timeline's rooms and of its events, equal exactly when the content is.
@@ -162,12 +145,6 @@ package struct SyntheticTimelineDigest: Sendable, Hashable, CustomStringConverti
     package let rooms: UInt64
     /// The hash over every event's room, position, ID, sender, timestamp and body.
     package let events: UInt64
-
-    /// A digest from its two hashes.
-    package init(rooms: UInt64, events: UInt64) {
-        self.rooms = rooms
-        self.events = events
-    }
 
     /// `rooms/events` in hexadecimal, for failure messages.
     package var description: String { "\(String(rooms, radix: 16))/\(String(events, radix: 16))" }

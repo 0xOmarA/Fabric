@@ -422,14 +422,6 @@ nonisolated package struct SetupAgreement: Sendable, Equatable {
     package let isAgreed: Bool
     /// The policy's position, which the box's action names.
     package let index: Int
-
-    /// A row.
-    package init(policyName: String, url: String, isAgreed: Bool, index: Int) {
-        self.policyName = policyName
-        self.url = url
-        self.isAgreed = isAgreed
-        self.index = index
-    }
 }
 
 /// A checkbox of a page.

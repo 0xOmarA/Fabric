@@ -89,10 +89,4 @@ package struct WireHeader: Sendable, Equatable {
     package let name: String
     /// The value.
     package let value: String
-
-    /// A header from its name and value.
-    package init(name: String, value: String) {
-        self.name = name
-        self.value = value
-    }
 }

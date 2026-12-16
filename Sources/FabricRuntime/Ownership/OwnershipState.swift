@@ -133,10 +133,4 @@ package struct TeardownRequest: Sendable, Equatable {
     package let reason: YieldReason
     /// What becomes of the lock.
     package let lock: LockDisposition
-
-    /// A request from its parts.
-    package init(reason: YieldReason, lock: LockDisposition) {
-        self.reason = reason
-        self.lock = lock
-    }
 }

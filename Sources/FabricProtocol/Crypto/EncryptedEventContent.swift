@@ -123,12 +123,6 @@ package struct OlmCiphertext: Sendable, Hashable {
     /// The messages by recipient Curve25519 key, in order.
     package var messages: [OlmMessageForDevice]
 
-    /// An Olm payload.
-    package init(senderKey: String, messages: [OlmMessageForDevice]) {
-        self.senderKey = senderKey
-        self.messages = messages
-    }
-
     /// Reads the members; `sender_key` and the `ciphertext` map are required.
     fileprivate static func read(from fields: inout ContentFields) throws(JSONDecodingError) -> OlmCiphertext {
         let senderKey = try fields.required("sender_key", as: String.self)

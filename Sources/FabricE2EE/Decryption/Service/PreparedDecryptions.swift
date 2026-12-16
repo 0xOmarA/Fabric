@@ -25,12 +25,6 @@ package struct PreparedDecryptions: Sendable {
     /// Nothing prepared: every event is decrypted inside the transaction.
     package static let none = PreparedDecryptions(results: [:], preparedAt: .unknown(.notYetLoaded))
 
-    /// Results from their parts.
-    init(results: [EventNid: PreDecryption], preparedAt: Knowledge<StoreVersion>) {
-        self.results = results
-        self.preparedAt = preparedAt
-    }
-
     /// The result for `event`, if one was prepared.
     package func result(for event: EventNid) -> PreDecryption? {
         results[event]
@@ -57,12 +51,6 @@ package struct PreDecryption: Sendable {
     package let observation: SessionObservation
     /// The outcome with that copy.
     let outcome: PreDecryptedOutcome
-
-    /// A result from its parts.
-    init(observation: SessionObservation, outcome: PreDecryptedOutcome) {
-        self.observation = observation
-        self.outcome = outcome
-    }
 }
 
 /// What a reader snapshot showed of an event's session (backbone 2.1).

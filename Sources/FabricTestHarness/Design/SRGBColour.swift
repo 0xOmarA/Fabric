@@ -122,13 +122,6 @@ package struct LabColour: Sendable, Hashable {
     /// b*, blue to yellow.
     package let b: Double
 
-    /// A colour from its three coordinates.
-    package init(lightness: Double, a: Double, b: Double) {
-        self.lightness = lightness
-        self.a = a
-        self.b = b
-    }
-
     /// The CIEDE2000 difference of two colours (Sharma, Wu and Dalal's formulation, weights 1).
     package static func ciede2000(_ first: LabColour, _ second: LabColour) -> Double {
         let c1 = (first.a * first.a + first.b * first.b).squareRoot()

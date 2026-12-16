@@ -49,12 +49,6 @@ package struct RoomThirdPartyInvites: Sendable, Equatable {
     /// Every token a member event of the room carried.
     package let acceptedTokens: Set<String>
 
-    /// The invitations and tokens from their parts.
-    package init(invitations: [ThirdPartyInvitation], acceptedTokens: Set<String>) {
-        self.invitations = invitations
-        self.acceptedTokens = acceptedTokens
-    }
-
     /// The invitations still pending, in state-key order: named (not revoked) and bound by no member event, whether the
     /// member event accepted the invitation (a join) or declined it (a leave) (spec `third_party_invites.md`).
     package var pending: [ThirdPartyInvitation] {
@@ -87,13 +81,6 @@ package struct ThirdPartyInvitation: Sendable, Equatable {
     package let sender: UserId
     /// What the content says.
     package let content: ThirdPartyInvitationContent
-
-    /// An invitation from its parts.
-    package init(token: String, sender: UserId, content: ThirdPartyInvitationContent) {
-        self.token = token
-        self.sender = sender
-        self.content = content
-    }
 }
 
 /// What an `m.room.third_party_invite`'s content says.

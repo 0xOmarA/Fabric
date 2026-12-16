@@ -255,12 +255,6 @@ package struct RoleMatch: Sendable, Equatable {
     package let role: ColourRole
     /// CIEDE2000 between the colour and the role's nearest value.
     package let deltaE: Double
-
-    /// A match from its parts.
-    package init(role: ColourRole, deltaE: Double) {
-        self.role = role
-        self.deltaE = deltaE
-    }
 }
 
 /// One colour role and its resolved values.

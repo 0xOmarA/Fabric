@@ -42,12 +42,6 @@ package struct AccessWorkReading: Sendable, Hashable {
     /// Grant-set reads.
     package let grantSetReads: Int64
 
-    /// A reading of its counts.
-    package init(catalogReads: Int64, grantSetReads: Int64) {
-        self.catalogReads = catalogReads
-        self.grantSetReads = grantSetReads
-    }
-
     /// Nothing read.
     package static let zero = AccessWorkReading(catalogReads: 0, grantSetReads: 0)
 

@@ -2,11 +2,6 @@
 package struct SearchRequirement: Sendable, Hashable {
     /// The alternatives, at least one, in the order typed, each once.
     package let alternatives: [SearchClauseMeaning]
-
-    /// A requirement.
-    package init(alternatives: [SearchClauseMeaning]) {
-        self.alternatives = alternatives
-    }
 }
 
 extension ParsedSearchQuery {

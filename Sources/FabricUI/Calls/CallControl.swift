@@ -136,13 +136,6 @@ nonisolated package struct CallControlState: Sendable, Equatable {
     /// What it reads, for the controls that toggle a track or a share.
     package let reading: ToggleReading
 
-    /// A control from its parts.
-    package init(control: CallControl, availability: ControlAvailability, reading: ToggleReading) {
-        self.control = control
-        self.availability = availability
-        self.reading = reading
-    }
-
     /// The label of the control in its current state.
     package var label: String {
         if availability == .unavailable(.placingCallBack) {

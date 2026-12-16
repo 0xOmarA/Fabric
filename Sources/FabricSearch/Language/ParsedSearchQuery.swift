@@ -78,11 +78,6 @@ package struct SearchClauseGroup: Sendable, Hashable {
     /// The clauses, at least one, in the order typed.
     package let clauses: [SearchClause]
 
-    /// A group.
-    package init(clauses: [SearchClause]) {
-        self.clauses = clauses
-    }
-
     /// The text from the first clause's start to the last clause's end.
     package var span: QueryTextSpan {
         QueryTextSpan(start: clauses.first?.span.start ?? 0, end: clauses.last?.span.end ?? 0)
@@ -95,12 +90,6 @@ package struct SearchClause: Sendable, Hashable {
     package let meaning: SearchClauseMeaning
     /// Where it stood in the typed text, from its `-` (if any) to its last character (a closing quote included).
     package let span: QueryTextSpan
-
-    /// A clause.
-    package init(meaning: SearchClauseMeaning, span: QueryTextSpan) {
-        self.meaning = meaning
-        self.span = span
-    }
 
     /// Whether a leading `-` excludes what the clause names (Q2).
     package var excluded: Bool { meaning.excluded }

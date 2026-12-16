@@ -24,14 +24,6 @@ package struct GatedCommand: Sendable {
     package let payload: JSONValue
     /// The program, tool and arguments that asked for it.
     package let origin: AgentAccessOrigin
-
-    /// A command of its parts.
-    package init(id: CommandID, kind: CommandKindID, payload: JSONValue, origin: AgentAccessOrigin) {
-        self.id = id
-        self.kind = kind
-        self.payload = payload
-        self.origin = origin
-    }
 }
 
 /// What the gate says of one command.

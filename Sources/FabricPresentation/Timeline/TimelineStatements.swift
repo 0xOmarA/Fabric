@@ -279,14 +279,6 @@ nonisolated struct StoredEnvelope: Sendable {
     let redaction: RedactionState
     /// The bytes.
     let raw: [UInt8]
-
-    /// An envelope from its columns.
-    init(type: EventType, decode: DecodeOutcome, redaction: RedactionState, raw: [UInt8]) {
-        self.type = type
-        self.decode = decode
-        self.redaction = redaction
-        self.raw = raw
-    }
 }
 
 /// A referenced event's envelope with its sender and timestamp (DC 8.5, 8.6): a reply's stored target, a thread's

@@ -19,14 +19,6 @@ package struct CategoryVocabulary: Sendable, Equatable {
     /// The hidden-previews placeholders.
     package let placeholders: PlaceholderTitles
 
-    /// A vocabulary from its parts.
-    package init(actions: ActionTitles, send: String, replyPlaceholder: String, placeholders: PlaceholderTitles) {
-        self.actions = actions
-        self.send = send
-        self.replyPlaceholder = replyPlaceholder
-        self.placeholders = placeholders
-    }
-
     /// The base-language words.
     package static let base = CategoryVocabulary(
         actions: ActionTitles(
@@ -87,21 +79,6 @@ package struct ActionTitles: Sendable, Equatable {
     package let ignore: String
     /// Open.
     package let open: String
-
-    /// Titles from their parts.
-    package init(
-        reply: String, markRead: String, accept: String, decline: String, answer: String, callBack: String, verify: String, ignore: String, open: String
-    ) {
-        self.reply = reply
-        self.markRead = markRead
-        self.accept = accept
-        self.decline = decline
-        self.answer = answer
-        self.callBack = callBack
-        self.verify = verify
-        self.ignore = ignore
-        self.open = open
-    }
 }
 
 /// The text of every hidden-previews placeholder.
@@ -122,19 +99,4 @@ package struct PlaceholderTitles: Sendable, Equatable {
     package let messageNotSent: String
     /// "New activity".
     package let newActivity: String
-
-    /// Placeholders from their parts.
-    package init(
-        message: String, invitation: String, call: String, missedCall: String, messages: String, verificationRequest: String,
-        messageNotSent: String, newActivity: String
-    ) {
-        self.message = message
-        self.invitation = invitation
-        self.call = call
-        self.missedCall = missedCall
-        self.messages = messages
-        self.verificationRequest = verificationRequest
-        self.messageNotSent = messageNotSent
-        self.newActivity = newActivity
-    }
 }

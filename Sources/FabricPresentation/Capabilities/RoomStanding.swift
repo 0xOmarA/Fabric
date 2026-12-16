@@ -117,12 +117,6 @@ nonisolated package struct ReplacedRoom: Sendable, Equatable {
     package let successor: RoomId
     /// Whether the account has joined it already.
     package let joined: Bool
-
-    /// A replacement from its parts.
-    package init(successor: RoomId, joined: Bool) {
-        self.successor = successor
-        self.joined = joined
-    }
 }
 
 /// A refused request to join as the bar shows it.
@@ -132,12 +126,6 @@ nonisolated package struct RefusedRequest: Sendable, Equatable {
     package let refuser: UserId
     /// Whether the knock conditions hold (`KnockConditions`), so Ask Again is offered.
     package let askAgain: Bool
-
-    /// A refusal from its parts.
-    package init(refuser: UserId, askAgain: Bool) {
-        self.refuser = refuser
-        self.askAgain = askAgain
-    }
 }
 
 /// An invite as its bar shows it.
@@ -156,12 +144,6 @@ nonisolated package struct InvitationParty: Sendable, Equatable {
     package let inviter: InvitingPerson
     /// What the account knows of them.
     package let standing: FabricSync.InviterStanding
-
-    /// A party from its parts.
-    package init(inviter: InvitingPerson, standing: FabricSync.InviterStanding) {
-        self.inviter = inviter
-        self.standing = standing
-    }
 }
 
 /// A join the server refused, with the reason the account's access words it by (ES 1.4.7).

@@ -57,12 +57,6 @@ package struct OperationTicket: Sendable, Equatable {
     /// The intent's trace.
     package let trace: TraceID
 
-    /// A ticket of its parts.
-    package init(id: IntentID, trace: TraceID) {
-        self.id = id
-        self.trace = trace
-    }
-
     /// A new ticket.
     package static func random() -> OperationTicket {
         OperationTicket(id: IntentID.random(), trace: TraceID.random())

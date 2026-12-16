@@ -305,14 +305,6 @@ package struct StoredGrantRow: Sendable, Hashable {
     /// The sealed body.
     package let body: [UInt8]
 
-    /// A row.
-    package init(client: ClientKey, account: AccountKey, generation: Int64, body: [UInt8]) {
-        self.client = client
-        self.account = account
-        self.generation = generation
-        self.body = body
-    }
-
     /// The row key of the body's associated data: `<client_key><account_key><generation>` (4.3).
     package var bodyRowKey: [UInt8] {
         Array("\(client.hex)\(account.rawValue)\(generation)".utf8)

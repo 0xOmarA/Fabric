@@ -221,12 +221,6 @@ package struct RedactedPlaintext: Sendable, Equatable {
     package let type: String
     /// The exact bytes of its `content` object.
     package let content: [UInt8]
-
-    /// A payload of `type` with `content`.
-    package init(type: String, content: [UInt8]) {
-        self.type = type
-        self.content = content
-    }
 }
 
 /// The payload side of a store without EI's decryption (DC's own tests, whose stores have no `e2ee` module):

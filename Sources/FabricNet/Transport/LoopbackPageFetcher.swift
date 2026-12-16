@@ -78,13 +78,6 @@ package struct LoopbackAnswer: Sendable, Equatable {
     /// The body.
     package let body: Data
 
-    /// An answer of these parts.
-    package init(status: Int, headerFields: [String: String], body: Data) {
-        self.status = status
-        self.headerFields = headerFields
-        self.body = body
-    }
-
     /// The header field `name`, compared without regard to case.
     package func field(_ name: String) -> String? {
         headerFields.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value

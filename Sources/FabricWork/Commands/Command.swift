@@ -135,12 +135,6 @@ package struct CommandEnvelope: Sendable, Equatable {
     /// The kind's payload.
     package let payload: JSONValue
 
-    /// An envelope from its parts.
-    package init(origin: CommandOrigin, payload: JSONValue) {
-        self.origin = origin
-        self.payload = payload
-    }
-
     /// The bytes sealed into the inbox row.
     package func encoded() -> [UInt8] {
         let value: JSONValue = ["origin": origin.jsonValue(), "payload": payload]

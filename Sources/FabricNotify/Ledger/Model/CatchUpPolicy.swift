@@ -27,14 +27,6 @@ package struct CatchUpPolicy: Sendable, Equatable {
     package static let standard = CatchUpPolicy(
         individualPerRoom: 3, individualPerEpisode: 20, individualMaxAge: .seconds(24 * 60 * 60), notifyMaxAge: .seconds(7 * 24 * 60 * 60))
 
-    /// A policy from its values.
-    package init(individualPerRoom: Int, individualPerEpisode: Int, individualMaxAge: Duration, notifyMaxAge: Duration) {
-        self.individualPerRoom = individualPerRoom
-        self.individualPerEpisode = individualPerEpisode
-        self.individualMaxAge = individualMaxAge
-        self.notifyMaxAge = notifyMaxAge
-    }
-
     /// Whether a known clamped age is above `notifyMaxAge` (an unknown age is never too old).
     package func isTooOld(_ age: Knowledge<EventAge>) -> Bool {
         guard case .known(let known) = age else {

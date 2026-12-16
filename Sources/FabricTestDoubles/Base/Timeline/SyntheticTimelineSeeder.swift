@@ -221,13 +221,6 @@ package struct SeededRoot: Sendable {
     package let store: StoreLocation
     /// What was written.
     package let report: SeedingReport
-
-    /// A seeded root from its parts.
-    package init(paths: FabricPaths, store: StoreLocation, report: SeedingReport) {
-        self.paths = paths
-        self.store = store
-        self.report = report
-    }
 }
 
 /// Why seeding failed.

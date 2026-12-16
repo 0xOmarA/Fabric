@@ -84,11 +84,6 @@ package struct DecryptionEvictionParticipant: EvictionParticipant {
     /// EI's service.
     let decryption: DecryptionService
 
-    /// The participant over `decryption`.
-    package init(decryption: DecryptionService) {
-        self.decryption = decryption
-    }
-
     /// Undecryptable events: no session is held, so a later page could not decrypt them (DC 16).
     package func heldInPlace(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Set<EventNid> {
         var held = Set<EventNid>()

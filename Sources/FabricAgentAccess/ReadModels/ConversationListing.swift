@@ -145,11 +145,6 @@ package struct ConversationListing: AgentReadable {
 package struct ListingPosition: Sendable, Hashable {
     /// The sort key's bytes.
     package let sortKey: [UInt8]
-
-    /// A position.
-    package init(sortKey: [UInt8]) {
-        self.sortKey = sortKey
-    }
 }
 
 /// One page of the listing.

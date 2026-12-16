@@ -218,14 +218,6 @@ package struct OperationFailure: ToolOutput, Hashable {
     /// defines, or one it does not that passed the code grammar (`RefusalCode`), never in `message` then.
     package let errcode: ServerErrorCode?
 
-    /// A failure from its parts.
-    package init(code: OperationCode, retryable: Bool, message: FabricSentence, errcode: ServerErrorCode?) {
-        self.code = code
-        self.retryable = retryable
-        self.message = message
-        self.errcode = errcode
-    }
-
     /// The fields.
     package static let shape = ObjectShape(
         OperationFailure.init(code:retryable:message:errcode:),
@@ -241,12 +233,6 @@ package struct OperationProgress: ToolOutput, Hashable {
     package let done: Int64
     /// Units in all.
     package let total: Int64
-
-    /// Progress from its parts.
-    package init(done: Int64, total: Int64) {
-        self.done = done
-        self.total = total
-    }
 
     /// The fields.
     package static let shape = ObjectShape(

@@ -17,14 +17,6 @@ package struct InvitingPerson: Sendable, Hashable {
     /// Whether the account's own member event marks the invitation as a direct chat.
     package let direct: Bool
 
-    /// A person from their parts.
-    package init(user: UserId, name: String?, avatar: MxcUri?, direct: Bool) {
-        self.user = user
-        self.name = name
-        self.avatar = avatar
-        self.direct = direct
-    }
-
     /// The inviter of the invitation whose stripped state is `stripped`, sent by `inviter` to `account`.
     static func read(inviter: UserId, account: UserId, stripped: StrippedState) -> InvitingPerson {
         let member = stripped.content(type: StateTypes.member, stateKey: inviter.rawValue).flatMap { try? MemberContent(json: $0) }
@@ -42,12 +34,6 @@ package struct InviterStanding: Sendable, Hashable {
     package let sharesConversation: Bool
     /// Someone else the account knows whose name or picture the inviter carries; nil when nobody.
     package let resembles: KnownPerson?
-
-    /// A standing from its parts.
-    package init(sharesConversation: Bool, resembles: KnownPerson?) {
-        self.sharesConversation = sharesConversation
-        self.resembles = resembles
-    }
 }
 
 /// A person the account knows: a member of a room it has joined, or someone it verified.
@@ -56,12 +42,6 @@ package struct KnownPerson: Sendable, Hashable {
     package let user: UserId
     /// Their display name where the account knows them; nil when they have none.
     package let name: String?
-
-    /// A person from their parts.
-    package init(user: UserId, name: String?) {
-        self.user = user
-        self.name = name
-    }
 }
 
 extension RoomFacts {

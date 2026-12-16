@@ -84,20 +84,6 @@ package struct RequestedFlow: Sendable, Equatable {
     /// The prompt deadline on the homeserver clock: the earlier of the timestamp plus 10 minutes and the receipt plus
     /// 2 minutes. The flow ends `timedOut` there, with nothing sent.
     package let expiresAt: ServerInstant
-
-    /// A requested flow from its parts.
-    package init(
-        id: FlowID, requester: FlowRequester, methods: [VerificationMethod], support: RequestSupport, requestedAt: Int64?, receivedAt: ServerInstant,
-        expiresAt: ServerInstant
-    ) {
-        self.id = id
-        self.requester = requester
-        self.methods = methods
-        self.support = support
-        self.requestedAt = requestedAt
-        self.receivedAt = receivedAt
-        self.expiresAt = expiresAt
-    }
 }
 
 /// Whether Fabric can answer a request (`RequestInfo.sharesAMethod`).

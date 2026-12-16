@@ -152,13 +152,6 @@ nonisolated package struct FirstSyncSignIn: Sendable, Equatable {
     /// The password field.
     package let password: String
 
-    /// A sign-in from its fields.
-    package init(server: String, user: String, password: String) {
-        self.server = server
-        self.user = user
-        self.password = password
-    }
-
     /// The sign-in the file in `root` gives; nil when it is missing or not of that form.
     package static func read(in root: URL) -> FirstSyncSignIn? {
         guard let data = try? Data(contentsOf: root.appending(path: fileName, directoryHint: .notDirectory)),

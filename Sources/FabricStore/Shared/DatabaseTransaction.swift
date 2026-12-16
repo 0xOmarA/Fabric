@@ -10,12 +10,6 @@ package struct DatabaseTransaction: ~Copyable {
     /// The sealing key source.
     let sealing: DatabaseSealing
 
-    /// A transaction on `connection`.
-    init(connection: SQLiteConnection, sealing: DatabaseSealing) {
-        self.connection = connection
-        self.sealing = sealing
-    }
-
     /// Runs one statement.
     package mutating func execute<S: StoreStatement>(_ statement: S, _ bindings: S.Bindings) throws(StoreFailure) {
         try StatementRunner.run(statement, bindings, on: connection)

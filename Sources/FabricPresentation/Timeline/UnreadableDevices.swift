@@ -66,13 +66,6 @@ nonisolated package struct UnreadableDevicesRead: Sendable {
     /// The store's readers.
     let reader: any SnapshotReading
 
-    /// A read of `room`'s messages for `own` through `reader`.
-    package init(room: RoomId, own: OwnDevice, reader: any SnapshotReading) {
-        self.room = room
-        self.own = own
-        self.reader = reader
-    }
-
     /// The people who cannot read `event`, in the order the key's shares were stored; none when everyone can, when the
     /// event is not an encrypted message this store decrypted, or when the store cannot be read now.
     @concurrent package func people(of event: EventId) async -> [UnreadablePerson] {

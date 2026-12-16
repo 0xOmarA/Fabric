@@ -602,20 +602,6 @@ package struct SettingsContext {
     package let timeZone: SystemTimeZone
     /// The process's logout journal, which a departure enters once it succeeded.
     package let journal: any LogoutJournalEntry
-
-    /// The parts of their values.
-    package init(
-        environment: RuntimeEnvironment, preferences: DevicePreferences, agent: AgentStatusBoard, scheduler: any FrameScheduling, discovery: SignInFlows,
-        timeZone: SystemTimeZone, journal: any LogoutJournalEntry
-    ) {
-        self.environment = environment
-        self.preferences = preferences
-        self.agent = agent
-        self.scheduler = scheduler
-        self.discovery = discovery
-        self.timeZone = timeZone
-        self.journal = journal
-    }
 }
 
 /// Counts of one account's Settings panes.

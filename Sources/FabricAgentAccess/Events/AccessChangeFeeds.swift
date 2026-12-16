@@ -314,12 +314,6 @@ package struct ListingKey: Sendable, Hashable {
     package let approved: Bool
     /// Each granted account's scope and consented classes, as text.
     package let grants: [String]
-
-    /// A key.
-    package init(approved: Bool, grants: [String]) {
-        self.approved = approved
-        self.grants = grants
-    }
 }
 
 /// The registry's table.

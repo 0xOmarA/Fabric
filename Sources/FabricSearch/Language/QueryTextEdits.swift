@@ -4,12 +4,6 @@ package struct QueryTextEdit: Sendable, Hashable {
     package let text: String
     /// The changed or added clause in `text`; empty, at the place of removal, for a removal.
     package let span: QueryTextSpan
-
-    /// An edit.
-    package init(text: String, span: QueryTextSpan) {
-        self.text = text
-        self.span = span
-    }
 }
 
 /// The filter row's edits (Q9, S14): each rewrites only the stretch of the person's text that holds the clause it

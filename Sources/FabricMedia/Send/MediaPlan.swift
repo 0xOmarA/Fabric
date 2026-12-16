@@ -26,21 +26,6 @@ package struct MediaPlan: Sendable, Equatable {
     package let thumbnail: PreparedThumbnail
     /// The safe leaf name sent as the body and the upload's file name.
     package let name: SafeFileName
-
-    /// A plan.
-    package init(
-        content: CheckedCiphertext, kind: AttachmentKind, mimeType: MIMEType, size: ByteCount, geometry: AttachmentGeometry,
-        duration: AttachmentDuration, thumbnail: PreparedThumbnail, name: SafeFileName
-    ) {
-        self.content = content
-        self.kind = kind
-        self.mimeType = mimeType
-        self.size = size
-        self.geometry = geometry
-        self.duration = duration
-        self.thumbnail = thumbnail
-        self.name = name
-    }
 }
 
 /// A thumbnail outcome.

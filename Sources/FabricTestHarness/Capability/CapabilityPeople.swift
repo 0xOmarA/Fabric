@@ -337,13 +337,6 @@ package struct CapabilityProfile: Sendable, Equatable {
     package let displayName: String?
     /// Their avatar's `mxc://` URI, when they have one.
     package let avatar: String?
-
-    /// A profile from its parts.
-    package init(user: UserId, displayName: String?, avatar: String?) {
-        self.user = user
-        self.displayName = displayName
-        self.avatar = avatar
-    }
 }
 
 /// A person's `m.room.member` event content in one room, as tuwunel serves it or nio received it.
@@ -356,14 +349,6 @@ package struct CapabilityMember: Sendable, Equatable {
     package let displayName: String?
     /// The avatar the event carries.
     package let avatar: String?
-
-    /// A member from its parts.
-    package init(user: UserId, membership: String, displayName: String?, avatar: String?) {
-        self.user = user
-        self.membership = membership
-        self.displayName = displayName
-        self.avatar = avatar
-    }
 }
 
 /// A person's presence as tuwunel serves it.
@@ -372,12 +357,6 @@ package struct CapabilityPresence: Sendable, Equatable {
     package let presence: String
     /// The status message, when one is set.
     package let statusMessage: String?
-
-    /// A presence from its parts.
-    package init(presence: String, statusMessage: String?) {
-        self.presence = presence
-        self.statusMessage = statusMessage
-    }
 }
 
 /// What tuwunel says of an access token.

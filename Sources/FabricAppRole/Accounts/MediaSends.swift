@@ -219,12 +219,6 @@ nonisolated package struct PlannedFileSend: Sendable, Equatable {
     package let file: FileToSend
     /// Its send's transaction.
     package let transaction: TransactionId
-
-    /// A planned send from its parts.
-    package init(file: FileToSend, transaction: TransactionId) {
-        self.file = file
-        self.transaction = transaction
-    }
 }
 
 /// How sending one file ended.

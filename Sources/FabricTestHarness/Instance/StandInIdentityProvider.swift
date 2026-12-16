@@ -215,14 +215,6 @@ package struct StandInAccount: Sendable, Hashable {
     /// `family_name`.
     package let familyName: String
 
-    /// An account of these values.
-    package init(subject: String, email: String, givenName: String, familyName: String) {
-        self.subject = subject
-        self.email = email
-        self.givenName = givenName
-        self.familyName = familyName
-    }
-
     /// An account whose email local part, and so whose Matrix user on `serverName`, is `localpart`.
     package static func named(_ localpart: String, givenName: String = "Ada", familyName: String = "Lovelace") -> StandInAccount {
         StandInAccount(

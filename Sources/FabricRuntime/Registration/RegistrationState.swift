@@ -118,13 +118,6 @@ package struct VerificationTiming: Sendable, Equatable {
     package let afterRegistration: Duration
     /// Awake time between two reads of `agent.sqlite`.
     package let poll: Duration
-
-    /// A timing from its parts.
-    package init(bound: Duration, afterRegistration: Duration, poll: Duration) {
-        self.bound = bound
-        self.afterRegistration = afterRegistration
-        self.poll = poll
-    }
 }
 
 /// The account set as the registrar needs it.

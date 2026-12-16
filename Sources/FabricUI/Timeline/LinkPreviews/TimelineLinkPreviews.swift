@@ -104,13 +104,6 @@ package final class TimelineLinkPreviews {
         package let roomSetting: RoomPreviewSetting
         /// Whether the account's token permits previews.
         package let access: TokenAccess
-
-        /// All policy facts for the current timeline.
-        package init(room: PreviewRoomEncryption, roomSetting: RoomPreviewSetting, access: TokenAccess) {
-            self.room = room
-            self.roomSetting = roomSetting
-            self.access = access
-        }
     }
 
     /// Withdraws obsolete cards before the host measures its replacement rows. It does not request work for offscreen rows.

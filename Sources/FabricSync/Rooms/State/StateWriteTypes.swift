@@ -18,20 +18,6 @@ package struct StateWriteContext: Sendable {
     package let arrival: StateEventArrival
     /// The evidence a valid `m.room.encryption` records.
     package let evidence: EncryptionEvidence
-
-    /// A context from its parts.
-    package init(
-        room: RoomId, nid: RoomNid, commit: CommitSeq, rules: StateValidationRules, protection: SnapshotProtection,
-        arrival: StateEventArrival, evidence: EncryptionEvidence
-    ) {
-        self.room = room
-        self.nid = nid
-        self.commit = commit
-        self.rules = rules
-        self.protection = protection
-        self.arrival = arrival
-        self.evidence = evidence
-    }
 }
 
 /// Whether a snapshot may overwrite keys the stream wrote (DC 6.5 "Stream wins per key").

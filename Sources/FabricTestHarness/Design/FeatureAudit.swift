@@ -161,12 +161,6 @@ package struct ExcludedFeature: Sendable, Equatable {
     /// What a render must not hold.
     package let form: ExcludedForm
 
-    /// An entry from its parts.
-    package init(feature: String, form: ExcludedForm) {
-        self.feature = feature
-        self.form = form
-    }
-
     /// The exclusion list of DESIGN.md 1.4 (and the strings and symbols 5.5 names), as titles and symbols.
     package static let list: [ExcludedFeature] = [
         phrase("Send Later", "Send Later"), phrase("Send Later", "Schedule Message"),

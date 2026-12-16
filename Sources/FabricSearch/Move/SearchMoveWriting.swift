@@ -79,13 +79,6 @@ package struct SearchMoveStart: Sendable, Hashable {
     /// Where its walk starts: one past the newest event S0 holds (in any conversation), written as the row's
     /// `below_event`, so the first batch takes nothing that arrived after S0: that is the live path's.
     package let below: EventNid
-
-    /// A start from its parts.
-    package init(room: RoomId, toMove: Int, below: EventNid) {
-        self.room = room
-        self.toMove = toMove
-        self.below = below
-    }
 }
 
 /// One `move_conversation` row.

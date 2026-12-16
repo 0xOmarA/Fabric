@@ -345,19 +345,6 @@ package struct MessageSubject: Sendable, Equatable {
     package let highlight: HighlightTweak
     /// Whether the room is a two-member room.
     package let roomSize: RoomSize
-
-    /// A subject from its parts.
-    package init(
-        room: RoomLabel, roomNid: RoomNid, event: EventNid, threadRoot: EventNid?, sender: UserId, highlight: HighlightTweak, roomSize: RoomSize
-    ) {
-        self.room = room
-        self.roomNid = roomNid
-        self.event = event
-        self.threadRoot = threadRoot
-        self.sender = sender
-        self.highlight = highlight
-        self.roomSize = roomSize
-    }
 }
 
 /// Which call notification to build.

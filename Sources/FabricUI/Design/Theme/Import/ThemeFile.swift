@@ -8,12 +8,6 @@ nonisolated package struct ThemeProblem: Sendable, Equatable, CustomStringConver
     /// What is wrong, in a sentence.
     package let message: String
 
-    /// A problem of its parts.
-    package init(line: Int, message: String) {
-        self.line = line
-        self.message = message
-    }
-
     /// "line 4: …".
     package var description: String {
         "line \(line): \(message)"

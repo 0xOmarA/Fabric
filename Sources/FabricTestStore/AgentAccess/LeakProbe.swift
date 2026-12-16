@@ -44,12 +44,6 @@ package struct LeakQuestions: Sendable, Equatable {
     /// The display names.
     package let names: Set<String>
 
-    /// Questions from their parts.
-    package init(people: Set<UserId>, names: Set<String>) {
-        self.people = people
-        self.names = names
-    }
-
     /// No question.
     package static let none = LeakQuestions(people: [], names: [])
 }

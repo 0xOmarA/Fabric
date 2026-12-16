@@ -161,11 +161,6 @@ package struct SQLiteSyncLedger: Sendable, Hashable {
     /// Every counted call in order. A directory sync carries the ordinal of the call it belongs to.
     package let events: [SQLiteIOEvent]
 
-    /// A ledger of `events`.
-    package init(events: [SQLiteIOEvent]) {
-        self.events = events
-    }
-
     /// The calls after those of `earlier`, a ledger read from the same world before.
     package func since(_ earlier: SQLiteSyncLedger) -> SQLiteSyncLedger {
         SQLiteSyncLedger(events: Array(events.dropFirst(earlier.events.count)))

@@ -41,11 +41,6 @@ nonisolated package struct InlineFlow {
     /// The pieces in reading order.
     package let pieces: [Piece]
 
-    /// A flow of `pieces`.
-    package init(pieces: [Piece]) {
-        self.pieces = pieces
-    }
-
     /// One token: a word or an unbroken piece, with the space before it.
     private struct Token {
         /// The word or piece.

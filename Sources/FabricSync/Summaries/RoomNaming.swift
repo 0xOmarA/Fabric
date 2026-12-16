@@ -63,15 +63,6 @@ package struct RoomNameFacts: Sendable, Hashable {
     package let invitation: NamingInvitation
     /// The other members as far as they are known.
     package let members: NamingMembers
-
-    /// Facts from their parts.
-    package init(room: RoomId, name: String?, alias: RoomAlias?, invitation: NamingInvitation, members: NamingMembers) {
-        self.room = room
-        self.name = name
-        self.alias = alias
-        self.invitation = invitation
-        self.members = members
-    }
 }
 
 /// Whether the user's membership is an invite or knock, which names the room by its inviter (DC 9.2).
@@ -105,13 +96,6 @@ package struct NamingMemberFacts: Sendable, Hashable {
     /// Names of members who left, used once nobody else is present ("empty room, was ...").
     package let formerMembers: [String]
 
-    /// Member facts from their parts.
-    package init(heroes: [NamingHero], othersPresent: Int, formerMembers: [String]) {
-        self.heroes = heroes
-        self.othersPresent = othersPresent
-        self.formerMembers = formerMembers
-    }
-
     /// The heroes' user IDs, in hero order.
     var heroUsers: [UserId] { heroes.map(\.user) }
 }
@@ -122,10 +106,4 @@ package struct NamingHero: Sendable, Hashable {
     package let user: UserId
     /// The member's disambiguated name (DC 9.3), or the user ID when the store has none.
     package let name: String
-
-    /// A hero from its parts.
-    package init(user: UserId, name: String) {
-        self.user = user
-        self.name = name
-    }
 }

@@ -126,12 +126,6 @@ package struct CrashRunResult: Sendable, Equatable {
     package let outcome: CrashRunOutcome
     /// Everything the child wrote to standard output.
     package let standardOutput: String
-
-    /// A result from its parts.
-    package init(outcome: CrashRunOutcome, standardOutput: String) {
-        self.outcome = outcome
-        self.standardOutput = standardOutput
-    }
 }
 
 /// The classified end of a crash-test child.

@@ -112,14 +112,6 @@ package struct RoomJoinAccess: Sendable, Equatable {
     /// The room's version, from its `m.room.create` (version 1 when it names none).
     package let version: RoomVersion
 
-    /// An access from its parts.
-    package init(rule: JoinAccessRule, foreignConditions: [JSONValue], extensions: JSONObject, version: RoomVersion) {
-        self.rule = rule
-        self.foreignConditions = foreignConditions
-        self.extensions = extensions
-        self.version = version
-    }
-
     /// The rules a form may offer for this room: its version's (`JoinRuleKind.offered(in:)`). The rule in effect is
     /// shown as it is even when the list lacks it, and may be written again.
     package var offered: [JoinRuleKind] {

@@ -19,12 +19,6 @@ package struct ConnectivityChange: Sendable, Hashable {
     package let homeserver: HomeserverURL
     /// Its new state.
     package let connectivity: Connectivity
-
-    /// A change of `homeserver` to `connectivity`.
-    package init(homeserver: HomeserverURL, connectivity: Connectivity) {
-        self.homeserver = homeserver
-        self.connectivity = connectivity
-    }
 }
 
 /// The per-homeserver connectivity machine of ES 1.3.7, driven only by connectivity failures, HTTP answers

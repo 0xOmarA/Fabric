@@ -293,10 +293,4 @@ package struct Reaction: Sendable, Hashable {
     package let emoji: String
     /// Who reacted.
     package let people: [PersonID]
-
-    /// A reaction of these parts.
-    package init(emoji: String, people: [PersonID]) {
-        self.emoji = emoji
-        self.people = people
-    }
 }

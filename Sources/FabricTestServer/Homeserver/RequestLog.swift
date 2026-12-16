@@ -6,11 +6,6 @@ package struct ServerExchangeID: Sendable, Hashable, Comparable {
     /// The position in the log.
     package let position: Int
 
-    /// The exchange at `position`.
-    init(position: Int) {
-        self.position = position
-    }
-
     /// Orders by arrival.
     package static func < (lhs: ServerExchangeID, rhs: ServerExchangeID) -> Bool { lhs.position < rhs.position }
 }

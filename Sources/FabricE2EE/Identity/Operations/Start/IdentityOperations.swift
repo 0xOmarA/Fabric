@@ -264,10 +264,4 @@ package struct IdentityAwaitingAuthentication: Sendable, Hashable {
     package let operation: IntentID
     /// Whether Fabric can answer what the server asks for (a password, or a page in the browser for a single sign-on).
     package let answerable: Bool
-
-    /// An operation waiting so.
-    package init(operation: IntentID, answerable: Bool) {
-        self.operation = operation
-        self.answerable = answerable
-    }
 }

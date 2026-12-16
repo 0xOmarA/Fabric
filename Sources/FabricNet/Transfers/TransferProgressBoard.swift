@@ -150,12 +150,6 @@ package struct ReceivedBytes: Sendable, Hashable {
     package let trace: RequestTrace
     /// Body bytes received so far.
     package let total: Int
-
-    /// `total` bytes received by `trace`.
-    package init(trace: RequestTrace, total: Int) {
-        self.trace = trace
-        self.total = total
-    }
 }
 
 /// Whether a value must be published regardless of the rate limit.

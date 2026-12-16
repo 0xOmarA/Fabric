@@ -29,18 +29,6 @@ package struct DurabilityReport: Sendable, Equatable {
         }
     }
 
-    /// A report from its parts.
-    package init(
-        journalMode: JournalMode, synchronous: SynchronousLevel, fullfsync: PragmaFlag, checkpointFullfsync: PragmaFlag,
-        autoCheckpoint: AutoCheckpoint
-    ) {
-        self.journalMode = journalMode
-        self.synchronous = synchronous
-        self.fullfsync = fullfsync
-        self.checkpointFullfsync = checkpointFullfsync
-        self.autoCheckpoint = autoCheckpoint
-    }
-
     /// Reads the pragmas of `connection`.
     static func read(_ connection: SQLiteConnection) throws(StoreFailure) -> DurabilityReport {
         DurabilityReport(

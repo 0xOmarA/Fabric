@@ -144,12 +144,6 @@ package struct AnswerSetup: Sendable, Equatable {
     /// The mute settings.
     package let mute: MuteSettings
 
-    /// A setup.
-    init(stream: LocalStream, mute: MuteSettings) {
-        self.stream = stream
-        self.mute = mute
-    }
-
     /// The setup with `mute` replaced.
     func muting(_ mute: MuteSettings) -> AnswerSetup {
         AnswerSetup(stream: stream, mute: mute)

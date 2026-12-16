@@ -35,21 +35,6 @@ package struct StreamResponse: Sendable, Equatable {
     /// The response's machine receipt, stored with `nextBatch` (`MachineReceipt`, BB CR-W13-4).
     package let receipt: ReceiptStamp
 
-    /// A stream response from its parts.
-    package init(
-        kind: SyncBatchKind, planned: PlannedPosition, nextBatch: SyncToken, filterDigest: [UInt8], issuedAtCommit: CommitSeq,
-        serverTime: Knowledge<ServerInstant>, trace: TraceID, receipt: ReceiptStamp
-    ) {
-        self.kind = kind
-        self.planned = planned
-        self.nextBatch = nextBatch
-        self.filterDigest = filterDigest
-        self.issuedAtCommit = issuedAtCommit
-        self.serverTime = serverTime
-        self.trace = trace
-        self.receipt = receipt
-    }
-
     /// EI's view of the response.
     func ingestContext(toDeviceCount: Int) -> IngestContext {
         let continuity: SyncContinuity =
@@ -70,13 +55,6 @@ package struct BootstrapResponse: Sendable, Equatable {
     package let epoch: ContinuityEpoch
     /// The chunk's trace.
     package let trace: TraceID
-
-    /// A chunk from its parts.
-    package init(issuedAt: CommitSeq, epoch: ContinuityEpoch, trace: TraceID) {
-        self.issuedAt = issuedAt
-        self.epoch = epoch
-        self.trace = trace
-    }
 }
 
 /// What the units of one response have done so far, carried from unit to unit by the caller (the transaction body

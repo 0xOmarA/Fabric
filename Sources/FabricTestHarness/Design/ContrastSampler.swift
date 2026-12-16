@@ -160,13 +160,6 @@ package struct ContrastExemption: Sendable, Equatable {
     /// The background's span per appearance: one colour, or the two stops of a gradient whose every blend counts.
     package let backgrounds: [AppearanceVariant: [SRGBColour]]
 
-    /// An exemption from its parts.
-    package init(name: String, foreground: SRGBColour, backgrounds: [AppearanceVariant: [SRGBColour]]) {
-        self.name = name
-        self.foreground = foreground
-        self.backgrounds = backgrounds
-    }
-
     /// Whether the pair drawn in `variant` is this exemption: the text within ΔE 2 of its colour and the background
     /// within ΔE 3 of the span (rendered gradients dither and blend, so the span is compared at 32 steps).
     package func exempts(foreground drawn: SRGBColour, background: SRGBColour, in variant: AppearanceVariant) -> Bool {

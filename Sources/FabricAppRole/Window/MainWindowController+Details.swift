@@ -1011,12 +1011,6 @@ nonisolated package struct DetailsCreation: Sendable, Equatable {
     /// The create event's server time.
     package let at: ServerInstant
 
-    /// A creation from its parts.
-    package init(name: String, at: ServerInstant) {
-        self.name = name
-        self.at = at
-    }
-
     /// The day in the locale's long form, as Slack's "March 21, 2025".
     package var day: String {
         Date(timeIntervalSince1970: TimeInterval(at.milliseconds) / 1000).formatted(date: .long, time: .omitted)

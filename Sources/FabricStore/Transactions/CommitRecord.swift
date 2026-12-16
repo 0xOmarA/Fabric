@@ -55,12 +55,6 @@ package struct Committed<Value: Sendable>: Sendable {
     package let value: Value
     /// The commit.
     package let record: CommitRecord
-
-    /// A committed value.
-    package init(value: Value, record: CommitRecord) {
-        self.value = value
-        self.record = record
-    }
 }
 
 /// What one commit changed; the unit of the change feed.

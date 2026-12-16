@@ -70,17 +70,6 @@ package struct EncryptedContent: Sendable, Equatable {
     package let index: UInt32
     /// The custody watermark of the encrypting transaction.
     package let watermark: CustodyWatermark
-
-    /// A result from its parts.
-    package init(
-        eventType: EventType, content: JSONValue, session: OutboundSessionRef, index: UInt32, watermark: CustodyWatermark
-    ) {
-        self.eventType = eventType
-        self.content = content
-        self.session = session
-        self.index = index
-        self.watermark = watermark
-    }
 }
 
 /// Why the encrypt step did not produce ciphertext.

@@ -38,14 +38,6 @@ nonisolated package struct SalvagedDraft: Sendable, Equatable {
     package let thread: DraftThread
     /// The sealed document.
     package let sealedDocument: [UInt8]
-
-    /// A draft from its parts.
-    package init(account: AccountKey, room: String, thread: DraftThread, sealedDocument: [UInt8]) {
-        self.account = account
-        self.room = room
-        self.thread = thread
-        self.sealedDocument = sealedDocument
-    }
 }
 
 /// What a read-only pass over a damaged file found.

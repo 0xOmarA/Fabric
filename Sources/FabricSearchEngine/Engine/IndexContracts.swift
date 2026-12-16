@@ -91,12 +91,6 @@ package struct SearchKeyRange: Sendable, Hashable {
     package let lower: SearchDocKey?
     /// The largest key kept, if any.
     package let upper: SearchDocKey?
-
-    /// A range from its ends.
-    package init(lower: SearchDocKey?, upper: SearchDocKey?) {
-        self.lower = lower
-        self.upper = upper
-    }
 }
 
 /// A query as the engine runs it: part F's `StructuredQuery` with its terms analysed and its filters resolved to
@@ -219,14 +213,6 @@ package struct EnginePageWork: Sendable, Hashable {
     package let matchesScored: Int
     /// Point reads of the account store that checked the page's hits (`SearchAuthority`).
     package let authorityReads: Int64
-
-    /// Work from its parts.
-    package init(statementSteps: Int64, pageRequests: Int64, matchesScored: Int, authorityReads: Int64) {
-        self.statementSteps = statementSteps
-        self.pageRequests = pageRequests
-        self.matchesScored = matchesScored
-        self.authorityReads = authorityReads
-    }
 }
 
 /// One page of results.
@@ -243,15 +229,6 @@ package struct RankedPage: Sendable, Equatable {
     /// 2026-11-17). Each goes to the damage sink, so the writer re-indexes or deletes it.
     package let refused: [RefusedHit]
 
-    /// A page from its parts.
-    package init(hits: [RankedHit], next: EngineCursor?, ranked: RankingBound, work: EnginePageWork, refused: [RefusedHit]) {
-        self.hits = hits
-        self.next = next
-        self.ranked = ranked
-        self.work = work
-        self.refused = refused
-    }
-
     /// The refused hits counted by reason.
     package var withheld: [WithheldReason: Int] {
         refused.reduce(into: [:]) { counts, hit in counts[hit.reason, default: 0] += 1 }
@@ -266,13 +243,6 @@ package struct RefusedHit: Sendable, Hashable {
     package let event: EventId?
     /// Why.
     package let reason: WithheldReason
-
-    /// A refused hit from its parts.
-    package init(key: SearchDocKey, event: EventId?, reason: WithheldReason) {
-        self.key = key
-        self.event = event
-        self.reason = reason
-    }
 }
 
 /// What the results page counts matches by (P3).
@@ -291,13 +261,6 @@ package struct SearchTotal: Sendable, Equatable {
     package let exact: Bool
     /// The counting statement's work.
     package let work: EnginePageWork
-
-    /// A total from its parts.
-    package init(count: Int, exact: Bool, work: EnginePageWork) {
-        self.count = count
-        self.exact = exact
-        self.work = work
-    }
 }
 
 /// Why the reader gave no answer.
@@ -340,10 +303,4 @@ package struct SearchCounts: Sendable, Equatable {
     package let counts: [SearchFacet: Int]
     /// The work: statement steps and page requests of the counting statement (no matches are scored).
     package let work: EnginePageWork
-
-    /// Counts from their parts.
-    package init(counts: [SearchFacet: Int], work: EnginePageWork) {
-        self.counts = counts
-        self.work = work
-    }
 }

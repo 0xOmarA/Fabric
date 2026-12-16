@@ -17,11 +17,6 @@ nonisolated package struct VoiceClip: Sendable, Hashable {
     /// The waveform, oldest sample first, each level in 0...1; empty when the sender sent none.
     package let waveform: [Double]
 
-    /// A voice clip with `waveform`.
-    package init(waveform: [Double]) {
-        self.waveform = waveform
-    }
-
     /// The voice clip `extensions` describe, or `nil` without the voice marker.
     package static func of(_ extensions: JSONObject) -> VoiceClip? {
         guard extensions["org.matrix.msc3245.voice"] != nil else {

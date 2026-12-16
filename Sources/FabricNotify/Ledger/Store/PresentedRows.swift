@@ -54,12 +54,6 @@ package struct PresentedAdd: Sendable, Equatable {
     package let revision: Int64
     /// The `FabricBuildID` of the process that added it.
     package let build: [UInt8]
-
-    /// A record from its parts.
-    package init(revision: Int64, build: [UInt8]) {
-        self.revision = revision
-        self.build = build
-    }
 }
 
 /// Reads presented rows.

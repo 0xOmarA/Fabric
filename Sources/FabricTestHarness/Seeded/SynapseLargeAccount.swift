@@ -38,14 +38,6 @@ package struct SynapseLargeAccount: Sendable {
         /// Direct rooms of the account and its peer.
         package var directRooms: Int
 
-        /// A shape.
-        package init(users: Int, rooms: Int, encryptedRooms: Int, directRooms: Int) {
-            self.users = users
-            self.rooms = rooms
-            self.encryptedRooms = encryptedRooms
-            self.directRooms = directRooms
-        }
-
         /// The first-sync measurement's account: 500 rooms, 50 of them encrypted with 150 members each, 20 direct
         /// rooms, and 430 small rooms of three members.
         package static let firstSyncMeasurement = Shape(users: 150, rooms: 500, encryptedRooms: 50, directRooms: 20)

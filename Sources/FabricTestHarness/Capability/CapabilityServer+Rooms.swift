@@ -351,16 +351,6 @@ package struct CapabilityPublicRoom: Sendable, Equatable {
     package let members: Int
     /// Its join rule, when the server says.
     package let joinRule: String?
-
-    /// An entry of its parts.
-    package init(room: RoomId, name: String?, topic: String?, alias: String?, members: Int, joinRule: String?) {
-        self.room = room
-        self.name = name
-        self.topic = topic
-        self.alias = alias
-        self.members = members
-        self.joinRule = joinRule
-    }
 }
 
 extension CapabilityCounterpart {

@@ -136,12 +136,6 @@ package struct StateTableKeys: Sendable, Equatable {
     /// The state names, one per row, in row order.
     package let states: [String]
 
-    /// A table's keys.
-    package init(section: String, states: [String]) {
-        self.section = section
-        self.states = states
-    }
-
     /// The surface the table belongs to: section 3.N is MAP's surface N (`s4` for 3.4.9).
     package var surface: String {
         "s" + (section.split(separator: ".").dropFirst().first.map(String.init) ?? section)

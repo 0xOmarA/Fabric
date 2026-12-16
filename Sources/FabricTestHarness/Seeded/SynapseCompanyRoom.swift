@@ -38,15 +38,6 @@ package struct SynapseCompanyRoom: Sendable {
         /// Colleagues whose identity changes during the measurement.
         package var changing: Int
 
-        /// A shape.
-        package init(colleagues: Int, devices: Int, unsigned: Int, halfSigned: Int, changing: Int) {
-            self.colleagues = colleagues
-            self.devices = devices
-            self.unsigned = unsigned
-            self.halfSigned = halfSigned
-            self.changing = changing
-        }
-
         /// The measurement's room: 300 colleagues with two devices each, 60 never cross-signed, 30 with an unsigned
         /// second device, 10 who change identity.
         package static let company = Shape(colleagues: 300, devices: 2, unsigned: 60, halfSigned: 30, changing: 10)

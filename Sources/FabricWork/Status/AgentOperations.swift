@@ -11,14 +11,6 @@ package struct AgentOperation: Sendable, Hashable {
     package let origin: AgentAccessOrigin
     /// The status.
     package let status: KindStatus
-
-    /// An operation from its parts.
-    package init(command: CommandID, kind: IntentKindID, origin: AgentAccessOrigin, status: KindStatus) {
-        self.command = command
-        self.kind = kind
-        self.origin = origin
-        self.status = status
-    }
 }
 
 extension RegisteredKinds {

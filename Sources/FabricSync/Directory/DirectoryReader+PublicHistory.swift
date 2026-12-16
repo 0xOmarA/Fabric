@@ -62,11 +62,4 @@ package struct OutsiderHistoryPage: Sendable, Equatable {
     package let newest: PaginationToken?
     /// The token of the next older page; nil once the beginning of the room is reached.
     package let older: PaginationToken?
-
-    /// A page of its parts.
-    package init(events: [ReceivedEvent], newest: PaginationToken?, older: PaginationToken?) {
-        self.events = events
-        self.newest = newest
-        self.older = older
-    }
 }

@@ -7,12 +7,6 @@ package struct ImagePackReference: Sendable, Equatable {
     package let id: ImagePackID
     /// The pack as the store shows it, or why it does not.
     package let resolution: ImagePackResolution
-
-    /// A reference from its parts.
-    package init(id: ImagePackID, resolution: ImagePackResolution) {
-        self.id = id
-        self.resolution = resolution
-    }
 }
 
 /// Every pack the account enabled for every room (`image_packs.md`: "a user adds a reference to the pack in their

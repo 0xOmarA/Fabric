@@ -77,14 +77,6 @@ package struct FinishedOperation: Sendable {
     /// The kind's registered success value, opaque until its payload type opens it.
     package let success: RegisteredSuccess
 
-    /// A finished operation from its parts; only the framework builds one.
-    init(id: CommandID, origin: AgentAccessOrigin, account: AccountKey, success: RegisteredSuccess) {
-        self.id = id
-        self.origin = origin
-        self.account = account
-        self.success = success
-    }
-
     /// The success value of `Payload`'s kind (`SendRoomEventCommand.Success`: room and event), or `internal_fault` when
     /// the operation was of another kind or its value does not decode.
     package func result<Payload: RegisteredCommandPayload>(as payload: Payload.Type) throws(ToolError) -> Payload.Success {

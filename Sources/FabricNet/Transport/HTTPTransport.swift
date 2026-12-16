@@ -118,12 +118,6 @@ package struct RequestHeader: Sendable, Hashable {
     package let name: String
     /// The value.
     package let value: String
-
-    /// A header.
-    package init(name: String, value: String) {
-        self.name = name
-        self.value = value
-    }
 }
 
 /// The credential a request carries.

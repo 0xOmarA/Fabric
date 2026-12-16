@@ -189,11 +189,4 @@ package struct ContactValidation: Sendable, Equatable {
     package let session: ThreePidValidation
     /// The `send_attempt` of its latest token request.
     package let sendAttempt: Int64
-
-    /// A validation of `address` in `session`, last asked with `sendAttempt`.
-    package init(address: ContactAddress, session: ThreePidValidation, sendAttempt: Int64) {
-        self.address = address
-        self.session = session
-        self.sendAttempt = sendAttempt
-    }
 }

@@ -36,13 +36,6 @@ package struct OlmSessionKeys: Sendable, Hashable {
     package let baseKey: Curve25519PublicKey
     /// E(B), the responder's one-time or fallback key.
     package let oneTimeKey: Curve25519PublicKey
-
-    /// Keys from their parts.
-    package init(identityKey: Curve25519PublicKey, baseKey: Curve25519PublicKey, oneTimeKey: Curve25519PublicKey) {
-        self.identityKey = identityKey
-        self.baseKey = baseKey
-        self.oneTimeKey = oneTimeKey
-    }
 }
 
 /// The ID of an Olm session, as libolm and vodozemac compute it.
@@ -78,12 +71,6 @@ package struct OlmAccountSecrets: Sendable, CustomReflectable {
     package let identityKey: Curve25519PrivateKey
     /// Ed25519 device signing private key.
     package let signingKey: Ed25519PrivateKey
-
-    /// Secrets from their parts.
-    package init(identityKey: Curve25519PrivateKey, signingKey: Ed25519PrivateKey) {
-        self.identityKey = identityKey
-        self.signingKey = signingKey
-    }
 
     /// New device keys from the system CSPRNG.
     package static func generate() throws(KeyValidationError) -> OlmAccountSecrets {

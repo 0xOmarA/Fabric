@@ -23,12 +23,6 @@ package struct LayoutSize: Sendable, Hashable {
     package let width: Double
     /// Height in points.
     package let height: Double
-
-    /// A size of `width` by `height`.
-    package init(width: Double, height: Double) {
-        self.width = width
-        self.height = height
-    }
 }
 
 /// A rectangle in a laid-out text's flipped coordinate space (`LayoutPoint`).
@@ -44,14 +38,6 @@ package struct LayoutRect: Sendable, Hashable {
     package let width: Double
     /// Height.
     package let height: Double
-
-    /// A rectangle with its top-left corner at `x`, `y`.
-    package init(x: Double, y: Double, width: Double, height: Double) {
-        self.x = x
-        self.y = y
-        self.width = width
-        self.height = height
-    }
 
     /// The right edge.
     package var maxX: Double { x + width }

@@ -159,12 +159,6 @@ package struct MemberCapture: Sendable, Hashable {
     /// `live_gap_seq`.
     package let liveGapSeq: Int64
 
-    /// A capture from its parts.
-    package init(roomEpoch: Int64, liveGapSeq: Int64) {
-        self.roomEpoch = roomEpoch
-        self.liveGapSeq = liveGapSeq
-    }
-
     /// The capture of `room` now; `nil` for a room without metadata.
     static func read(_ room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MemberCapture? {
         try txn.query(MemberCaptureQuery.ofRoom, room).first

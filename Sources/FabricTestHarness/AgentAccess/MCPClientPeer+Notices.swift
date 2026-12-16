@@ -58,10 +58,4 @@ package struct MCPNotices: Sendable {
     package var uris: [String] {
         notices.compactMap { try? $0.member("params").decode(String.self, at: "uri") }
     }
-
-    /// Notices read.
-    package init(notices: [JSONView], next: Int) {
-        self.notices = notices
-        self.next = next
-    }
 }

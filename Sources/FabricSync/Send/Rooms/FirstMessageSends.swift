@@ -16,11 +16,6 @@ package struct FirstMessageSends: Sendable {
     /// Creates the send intents.
     let creator: IntentCreator
 
-    /// Sends created through `creator`.
-    package init(creator: IntentCreator) {
-        self.creator = creator
-    }
-
     /// Queues `message` in `room` as the import of its send would: one send intent on the room's lane, of the message's
     /// own send ID and of the source of the intent whose step `txn` commits (so an agent's message is that agent's
     /// operation, whose park the attention notice and Settings' "Needs you" show), and its `outgoing` row at the intent's

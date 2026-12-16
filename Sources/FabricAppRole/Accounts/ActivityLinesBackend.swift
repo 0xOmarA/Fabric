@@ -161,12 +161,6 @@ nonisolated package struct ConversationChoices: Sendable, Hashable {
     package let settings: ActivityLineSettings
     /// The conversation's overrides.
     package let conversation: ConversationActivityLines
-
-    /// Both, as read together.
-    package init(settings: ActivityLineSettings, conversation: ConversationActivityLines) {
-        self.settings = settings
-        self.conversation = conversation
-    }
 }
 
 /// What recording an activity line choice did.

@@ -118,12 +118,6 @@ package struct AddressInvitation: Sendable, Equatable {
     package let address: ThreePidAddress
     /// What was recorded for it.
     package let outcome: AddressInvitationOutcome
-
-    /// The outcome of `address`.
-    package init(address: ThreePidAddress, outcome: AddressInvitationOutcome) {
-        self.address = address
-        self.outcome = outcome
-    }
 }
 
 /// What an address's invitation became. The receipt is the recorded command's, which the sheet follows to the server's

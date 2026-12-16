@@ -92,11 +92,6 @@ package enum ActivityRoomPreference: String, Sendable, Equatable {
 package struct ActivityRoomPreferences: Sendable, Equatable {
     package let allPosts: Bool
     package let everyThread: Bool
-
-    package init(allPosts: Bool, everyThread: Bool) {
-        self.allPosts = allPosts
-        self.everyThread = everyThread
-    }
 }
 
 private enum ActivitySourceWrite: NotifyStatement {

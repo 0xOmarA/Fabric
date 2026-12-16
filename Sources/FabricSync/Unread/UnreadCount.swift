@@ -110,12 +110,4 @@ package struct RoomUnreadCounts: Sendable, Equatable {
     package let threads: [EventNid: ScopeCounts]
     /// The room's `m.marked_unread` flag (U13), shown separately from the counts.
     package let markedUnread: MarkedUnread
-
-    /// Counts from their parts.
-    package init(total: ScopeCounts, main: ScopeCounts, threads: [EventNid: ScopeCounts], markedUnread: MarkedUnread) {
-        self.total = total
-        self.main = main
-        self.threads = threads
-        self.markedUnread = markedUnread
-    }
 }

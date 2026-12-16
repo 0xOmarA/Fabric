@@ -402,12 +402,6 @@ nonisolated package struct CardInsets: Sendable, Hashable {
     package let leading: CGFloat
     /// From the trailing edge.
     package let trailing: CGFloat
-
-    /// Insets of `leading` and `trailing`.
-    package init(leading: CGFloat, trailing: CGFloat) {
-        self.leading = leading
-        self.trailing = trailing
-    }
 }
 
 /// A split item's controller that draws one floating card (C30) and puts its content controller's view in the card's

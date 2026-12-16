@@ -143,12 +143,6 @@ package struct MCPToolsPage: Sendable, Hashable {
     package let tools: [String]
     /// The cursor of the next page, `nil` on the last.
     package let nextCursor: String?
-
-    /// A page.
-    package init(tools: [String], nextCursor: String?) {
-        self.tools = tools
-        self.nextCursor = nextCursor
-    }
 }
 
 /// What the peer's schema validation found (agent access 17.2): every server message checked against its revision's
