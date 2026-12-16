@@ -298,17 +298,9 @@ struct RoomUpgradeCompositionTests {
 }
 
 /// The stored lanes of the intents of one kind, in creation order.
-enum IntentLanesOfKind: StoreQuery {
-    /// By kind.
-    case byKind
-
-    /// The kind.
-    typealias Bindings = String
-    /// The lane's stored text.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit" }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+enum IntentLanesOfKind {
+    /// Binds the kind.
+    static let byKind: some StoreQuery<String, String> = WorkModule.query(
+        "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit"
+    )
 }

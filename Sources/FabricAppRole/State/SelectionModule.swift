@@ -59,19 +59,11 @@ nonisolated enum SelectionStatement: StoreStatement {
 }
 
 /// Reads of `selection`.
-nonisolated enum SelectionQuery: StoreQuery {
+nonisolated enum SelectionQuery {
     /// The one row.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = SelectionRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT account, room_id FROM selection WHERE id = 1" }
-    /// `uiSelection`.
-    var module: SchemaModuleID { .uiSelection }
+    static let current: some StoreQuery<NoBindings, SelectionRow> = SelectionModule.query(
+        "SELECT account, room_id FROM selection WHERE id = 1"
+    )
 }
 
 /// The parameters of a selection statement.

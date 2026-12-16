@@ -93,19 +93,9 @@ nonisolated enum ThemeBindings: SQLBindable {
 }
 
 /// The themes, in the order they were brought in.
-nonisolated enum ThemeListQuery: StoreQuery {
+nonisolated enum ThemeListQuery {
     /// Every theme.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A theme row.
-    typealias Row = ThemeRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT id, file FROM theme ORDER BY id" }
-    /// `uiTheme`.
-    var module: SchemaModuleID { .uiTheme }
+    static let all: some StoreQuery<NoBindings, ThemeRow> = ThemeModule.query("SELECT id, file FROM theme ORDER BY id")
 }
 
 /// One stored theme.

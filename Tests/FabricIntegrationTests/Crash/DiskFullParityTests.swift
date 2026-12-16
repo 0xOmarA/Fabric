@@ -212,31 +212,13 @@ private enum ParityProbeModule: SchemaModule {
 }
 
 /// Inserts one labelled row.
-private enum ParityProbeInsert: StoreStatement {
-    /// The row.
-    case row
-
-    /// The label.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO parity_row (label) VALUES (?1)" }
-    /// The parity probe module.
-    var module: SchemaModuleID { ParityProbeModule.id }
+private enum ParityProbeInsert {
+    /// Binds the label.
+    static let row: some StoreStatement<String> = ParityProbeModule.statement("INSERT INTO parity_row (label) VALUES (?1)")
 }
 
 /// Every label, in insertion order.
-private enum ParityProbeLabels: StoreQuery {
+private enum ParityProbeLabels {
     /// All of them.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The label.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT label FROM parity_row ORDER BY id" }
-    /// The parity probe module.
-    var module: SchemaModuleID { ParityProbeModule.id }
+    static let all: some StoreQuery<NoBindings, String> = ParityProbeModule.query("SELECT label FROM parity_row ORDER BY id")
 }

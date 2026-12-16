@@ -259,20 +259,12 @@ extension DraftStore {
 }
 
 /// Version 1's upsert of a draft, before `saved_at`.
-private enum VersionOneDraftStatement: StoreStatement {
+private enum VersionOneDraftStatement {
     /// Inserts or replaces one draft.
-    case upsert
-
     /// Account, room, thread and the sealed document.
-    typealias Bindings = VersionOneDraftBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<VersionOneDraftBindings> = DraftModule.statement(
         "INSERT INTO draft (account, room_id, thread, document) VALUES (?, ?, ?, ?) ON CONFLICT (account, room_id, thread) DO UPDATE SET document = excluded.document"
-    }
-
-    /// `uiDraft`.
-    var module: SchemaModuleID { .uiDraft }
+    )
 }
 
 /// The key and the sealed document.

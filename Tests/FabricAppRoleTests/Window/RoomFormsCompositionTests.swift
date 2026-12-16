@@ -878,17 +878,9 @@ struct RoomFormsCompositionTests {
 }
 
 /// The queued `sync.setState` intents, in creation order.
-private enum SetStateIntents: StoreQuery {
+private enum SetStateIntents {
     /// Every one.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The intent ID bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = 'sync.setState' ORDER BY created_commit" }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+    static let all: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = 'sync.setState' ORDER BY created_commit"
+    )
 }

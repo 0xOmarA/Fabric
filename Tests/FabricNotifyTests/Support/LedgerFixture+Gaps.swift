@@ -142,17 +142,7 @@ enum TestLastRowQuery {
 }
 
 /// Reads an intent by ID.
-enum TestIntentQuery: StoreQuery {
-    /// By ID.
-    case byId
-
-    /// The ID bytes.
-    typealias Bindings = [UInt8]
-    /// The kind.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT kind FROM intent WHERE intent_id = ?1" }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+enum TestIntentQuery {
+    /// Binds the ID bytes.
+    static let byId: some StoreQuery<[UInt8], String> = WorkModule.query("SELECT kind FROM intent WHERE intent_id = ?1")
 }

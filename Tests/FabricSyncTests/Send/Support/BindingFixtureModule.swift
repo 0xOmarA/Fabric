@@ -24,18 +24,12 @@ enum BindingFixtureModule: SchemaModule {
 }
 
 /// Writes the binding row of the fixture module.
-enum BindingFixtureStatement: StoreStatement {
+enum BindingFixtureStatement {
     /// The one row, naming the interned user and the harness's device.
-    case insert
-
-    /// The user's integer.
-    typealias Bindings = UserNid
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO identity_binding (id, user_nid, device_id) VALUES (1, ?, 'SENDDEVICE')" }
-
-    /// `account`.
-    var module: SchemaModuleID { BindingFixtureModule.id }
+    /// Binds the user's integer.
+    static let insert: some StoreStatement<UserNid> = BindingFixtureModule.statement(
+        "INSERT INTO identity_binding (id, user_nid, device_id) VALUES (1, ?, 'SENDDEVICE')"
+    )
 }
 
 /// Whether a harness store is bound to its user, as a store login created is.
@@ -80,20 +74,11 @@ enum GatedBindingFixtureModule: SchemaModule {
 
 /// Writes the gated fixture's binding row: the user, the harness's device, no watermark, a zero boot session, the gate
 /// pending (1) on the server-marker basis (1).
-enum GatedBindingFixtureStatement: StoreStatement {
-    /// The one row.
-    case insert
-
-    /// The user's integer.
-    typealias Bindings = UserNid
-
-    /// The SQL.
-    var sql: StaticString {
+enum GatedBindingFixtureStatement {
+    /// Binds the user's integer.
+    static let insert: some StoreStatement<UserNid> = GatedBindingFixtureModule.statement(
         "INSERT INTO identity_binding (id, user_nid, device_id, watermark, watermark_commit, boot_session, gate, gate_basis) VALUES (1, ?, 'SENDDEVICE', 0, NULL, zeroblob(16), 1, 1)"
-    }
-
-    /// `account`.
-    var module: SchemaModuleID { GatedBindingFixtureModule.id }
+    )
 }
 
 /// Breaks the fixture's binding row as a damaged store would, for the reads that must call it corrupt.

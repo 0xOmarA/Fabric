@@ -133,19 +133,13 @@ nonisolated enum DraftSentStatement: StoreStatement {
 }
 
 /// Reads of `draft_sent`.
-nonisolated enum DraftSentQuery: StoreQuery {
+nonisolated enum DraftSentQuery {
     /// The recorded send of one draft.
-    case send
-
     /// Account, room and thread.
-    typealias Bindings = DraftSentBindings
     /// The transaction and the sealed document.
-    typealias Row = DraftSentRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT txn_id, document FROM draft_sent WHERE account = ? AND room_id = ? AND thread = ?" }
-    /// `uiDraft`.
-    var module: SchemaModuleID { .uiDraft }
+    static let send: some StoreQuery<DraftSentBindings, DraftSentRow> = DraftModule.query(
+        "SELECT txn_id, document FROM draft_sent WHERE account = ? AND room_id = ? AND thread = ?"
+    )
 }
 
 /// The parameters of a `draft_sent` statement: the row's key and, for writes, the send.
@@ -192,19 +186,12 @@ nonisolated struct DraftSentRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads of `draft`.
-nonisolated enum DraftQuery: StoreQuery {
+nonisolated enum DraftQuery {
     /// The sealed document of one draft.
-    case document
-
     /// Account, room and thread.
-    typealias Bindings = DraftBindings
-    /// The sealed document.
-    typealias Row = DraftRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT document FROM draft WHERE account = ? AND room_id = ? AND thread = ?" }
-    /// `uiDraft`.
-    var module: SchemaModuleID { .uiDraft }
+    static let document: some StoreQuery<DraftBindings, DraftRow> = DraftModule.query(
+        "SELECT document FROM draft WHERE account = ? AND room_id = ? AND thread = ?"
+    )
 }
 
 /// The parameters of a draft statement: the row's key and, for writes, its sealed document.
@@ -284,42 +271,23 @@ nonisolated enum DraftAccountStatement: StoreStatement {
 }
 
 /// The accounts that have drafts.
-nonisolated enum DraftAccountsQuery: StoreQuery {
+nonisolated enum DraftAccountsQuery {
     /// Each account once.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One account.
-    typealias Row = DraftAccountRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT DISTINCT account FROM draft" }
-    /// `uiDraft`.
-    var module: SchemaModuleID { .uiDraft }
+    static let all: some StoreQuery<NoBindings, DraftAccountRow> = DraftModule.query("SELECT DISTINCT account FROM draft")
 }
 
 /// The rooms of one account with a draft in the room or any of its threads, leaving out a draft whose text a send
 /// already took (`draft_sent` holds the same sealed bytes), so the sidebar marks only unsent words (C-241).
-nonisolated enum DraftRoomsQuery: StoreQuery {
+nonisolated enum DraftRoomsQuery {
     /// Each room once.
-    case ofAccount
-
-    /// The account's key bytes.
-    typealias Bindings = DraftAccountBinding
-    /// One room.
-    typealias Row = DraftRoomRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the account's key bytes.
+    static let ofAccount: some StoreQuery<DraftAccountBinding, DraftRoomRow> = DraftModule.query(
         """
         SELECT DISTINCT d.room_id FROM draft AS d
         LEFT JOIN draft_sent AS s ON s.account = d.account AND s.room_id = d.room_id AND s.thread = d.thread AND s.document = d.document
         WHERE d.account = ?1 AND s.txn_id IS NULL
         """
-    }
-    /// `uiDraft`.
-    var module: SchemaModuleID { .uiDraft }
+    )
 }
 
 /// One room with a draft.
@@ -357,26 +325,17 @@ nonisolated struct DraftAccountRow: SQLRowDecodable, Sendable {
 
 /// Every unsent draft of one account with when it was saved, newest first, leaving out a draft whose text a send already
 /// took, as `DraftRoomsQuery` does.
-nonisolated enum DraftListQuery: StoreQuery {
+nonisolated enum DraftListQuery {
     /// The account's drafts.
-    case ofAccount
-
-    /// The account's key bytes.
-    typealias Bindings = DraftAccountBinding
-    /// One draft.
-    typealias Row = DraftListRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the account's key bytes.
+    static let ofAccount: some StoreQuery<DraftAccountBinding, DraftListRow> = DraftModule.query(
         """
         SELECT d.room_id, d.thread, d.document, d.saved_at FROM draft AS d
         LEFT JOIN draft_sent AS s ON s.account = d.account AND s.room_id = d.room_id AND s.thread = d.thread AND s.document = d.document
         WHERE d.account = ?1 AND s.txn_id IS NULL
         ORDER BY d.saved_at DESC
         """
-    }
-    /// `uiDraft`.
-    var module: SchemaModuleID { .uiDraft }
+    )
 }
 
 /// One listed draft as stored.

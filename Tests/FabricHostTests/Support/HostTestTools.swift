@@ -113,19 +113,9 @@ struct OneRowModel: AgentReadable {
 }
 
 /// `SELECT 1`: one statement, one row.
-enum OneRowQuery: StoreQuery {
+enum OneRowQuery {
     /// The query.
-    case one
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The value.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1" }
-    /// `work`, which every account store holds.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+    static let one: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT 1")
 }
 
 /// `test_quota_probe`: a command in the `send` rate class, whose daily quota the gateway charges on the account's

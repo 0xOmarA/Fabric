@@ -309,17 +309,10 @@ extension AppScene {
 }
 
 /// The IDs of the intents of one kind.
-enum IntentIDsOfKind: StoreQuery {
+enum IntentIDsOfKind {
     /// By kind, in creation order.
-    case byKind
-
-    /// The kind.
-    typealias Bindings = Parameters<String>
-    /// The intent ID.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit" }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+    /// Binds the kind.
+    static let byKind: some StoreQuery<Parameters<String>, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit"
+    )
 }

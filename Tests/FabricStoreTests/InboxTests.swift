@@ -211,19 +211,9 @@ struct InboxTests {
 }
 
 /// Counts inbox rows.
-private enum InboxCount: StoreQuery {
+private enum InboxCount {
     /// Every row.
-    case rows
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM command" }
-    /// The inbox module.
-    var module: SchemaModuleID { .inbox }
+    static let rows: some StoreQuery<NoBindings, Int64> = InboxModule.query("SELECT count(*) FROM command")
 }
 
 /// A key source holding a different key than the fixture's.

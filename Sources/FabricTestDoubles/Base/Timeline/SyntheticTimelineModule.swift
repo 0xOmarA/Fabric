@@ -43,74 +43,38 @@ package enum SyntheticTimelineModule: SchemaModule {
 }
 
 /// Inserts one synthetic room.
-enum SyntheticRoomInsert: StoreStatement {
-    /// The insert.
-    case room
-
+enum SyntheticRoomInsert {
     /// Room index, room ID, name and the newest message's timestamp, absent for a room without messages.
-    typealias Bindings = Parameters<Int, String, String, Int64?>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let room: some StoreStatement<Parameters<Int, String, String, Int64?>> = SyntheticTimelineModule.statement(
         "INSERT INTO synthetic_room (room_index, room_id, name, last_activity) VALUES (?, ?, ?, ?)"
-    }
-    /// The synthetic timeline module.
-    var module: SchemaModuleID { SyntheticTimelineModule.id }
+    )
 }
 
 /// Inserts one synthetic message.
-enum SyntheticEventInsert: StoreStatement {
-    /// The insert.
-    case event
-
+enum SyntheticEventInsert {
     /// Room index, position, event ID, sender, timestamp and body.
-    typealias Bindings = Parameters<Int, Int, String, String, Int64, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let event: some StoreStatement<Parameters<Int, Int, String, String, Int64, String>> = SyntheticTimelineModule.statement(
         """
         INSERT INTO synthetic_event (room_index, position, event_id, sender, origin_ts, body)
         VALUES (?, ?, ?, ?, ?, ?)
         """
-    }
-    /// The synthetic timeline module.
-    var module: SchemaModuleID { SyntheticTimelineModule.id }
+    )
 }
 
 /// Reads every synthetic room in index order.
-enum SyntheticRoomRows: StoreQuery {
+enum SyntheticRoomRows {
     /// Every room.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One room row.
-    typealias Row = StoredSyntheticRoom
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, StoredSyntheticRoom> = SyntheticTimelineModule.query(
         "SELECT room_index, room_id, name, last_activity FROM synthetic_room ORDER BY room_index"
-    }
-    /// The synthetic timeline module.
-    var module: SchemaModuleID { SyntheticTimelineModule.id }
+    )
 }
 
 /// Reads every synthetic message in room and position order.
-enum SyntheticEventRows: StoreQuery {
+enum SyntheticEventRows {
     /// Every message.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One message row.
-    typealias Row = StoredSyntheticEvent
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, StoredSyntheticEvent> = SyntheticTimelineModule.query(
         "SELECT room_index, position, event_id, sender, origin_ts, body FROM synthetic_event ORDER BY room_index, position"
-    }
-    /// The synthetic timeline module.
-    var module: SchemaModuleID { SyntheticTimelineModule.id }
+    )
 }
 
 /// A `synthetic_room` row as stored.

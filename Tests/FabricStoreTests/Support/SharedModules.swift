@@ -78,31 +78,13 @@ enum Builds {
 }
 
 /// Inserts a note.
-enum NoteInsert: StoreStatement {
-    /// The insert.
-    case body
-
-    /// The body.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO note (body) VALUES (?)" }
-    /// The note module.
-    var module: SchemaModuleID { NoteModule.id }
+enum NoteInsert {
+    /// Binds the body.
+    static let body: some StoreStatement<String> = NoteModule.statement("INSERT INTO note (body) VALUES (?)")
 }
 
 /// Reads notes.
-enum NoteBodies: StoreQuery {
+enum NoteBodies {
     /// Every body in order.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A body.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT body FROM note ORDER BY id" }
-    /// The note module.
-    var module: SchemaModuleID { NoteModule.id }
+    static let all: some StoreQuery<NoBindings, String> = NoteModule.query("SELECT body FROM note ORDER BY id")
 }

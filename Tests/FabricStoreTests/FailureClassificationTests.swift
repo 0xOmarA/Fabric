@@ -92,17 +92,12 @@ struct FailureClassificationTests {
 }
 
 /// Inserts a sealed probe row without upsert, so a second insert of one key violates the primary key.
-private enum DuplicateSecret: StoreStatement {
+private enum DuplicateSecret {
     /// The plain insert.
-    case insert
-
     /// Row key and bytes.
-    typealias Bindings = Parameters<[UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO probe_secret (row_key, value) VALUES (?, ?)" }
-    /// The probe module.
-    var module: SchemaModuleID { ProbeModule.id }
+    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8]>> = ProbeModule.statement(
+        "INSERT INTO probe_secret (row_key, value) VALUES (?, ?)"
+    )
 }
 
 /// Writes an arbitrary lifecycle code (a test-only fault).

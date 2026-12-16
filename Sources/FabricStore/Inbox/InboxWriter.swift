@@ -166,103 +166,62 @@ private struct InboxStoredRow: SQLRowDecodable, Sendable {
 }
 
 /// Appends a command.
-private enum InboxInsertQuery: StoreQuery {
+private enum InboxInsertQuery {
     /// Inserts unless the command ID is present, returning the new `seq`.
-    case insert
-
     /// ID, kind, payload version, lane, sealed payload, origin, trace and the stamp's four columns.
-    typealias Bindings = Parameters<[UInt8], String, Int64, String?, SealedBlob, String, TraceID, Int64?, [UInt8]?, Int64?, [UInt8]?>
     /// The new `seq`.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreQuery<Parameters<
+        [UInt8], String, Int64, String?, SealedBlob, String, TraceID, Int64?, [UInt8]?, Int64?, [UInt8]?
+    >, Int64> = InboxModule.query(
         """
         INSERT INTO command (command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
           written_build)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (command_id) DO NOTHING RETURNING seq
         """
-    }
-    /// The inbox module.
-    var module: SchemaModuleID { .inbox }
+    )
 }
 
 /// Reads the oldest rows.
-private enum InboxSelectQuery: StoreQuery {
+private enum InboxSelectQuery {
     /// Rows in `seq` order, limited.
-    case oldest
-
-    /// The limit.
-    typealias Bindings = Int64
-    /// One stored row.
-    typealias Row = InboxStoredRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the limit.
+    static let oldest: some StoreQuery<Int64, InboxStoredRow> = InboxModule.query(
         """
         SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
           written_build
         FROM command ORDER BY seq LIMIT ?
         """
-    }
-    /// The inbox module.
-    var module: SchemaModuleID { .inbox }
+    )
 }
 
 /// Reads the rows after a position, a range scan of the rowid.
-private enum InboxSelectAfterQuery: StoreQuery {
+private enum InboxSelectAfterQuery {
     /// Rows with a greater `seq`, in `seq` order, limited.
-    case after
-
-    /// The position the page starts after, and the limit.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// One stored row.
-    typealias Row = InboxStoredRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the position the page starts after, and the limit.
+    static let after: some StoreQuery<Parameters<Int64, Int64>, InboxStoredRow> = InboxModule.query(
         """
         SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
           written_build FROM command
         WHERE seq > ? ORDER BY seq LIMIT ?
         """
-    }
-    /// The inbox module.
-    var module: SchemaModuleID { .inbox }
+    )
 }
 
 /// Reads the rows of one kind.
-private enum InboxSelectKindQuery: StoreQuery {
+private enum InboxSelectKindQuery {
     /// Rows of the kind, in `seq` order.
-    case ofKind
-
-    /// The kind.
-    typealias Bindings = String
-    /// One stored row.
-    typealias Row = InboxStoredRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the kind.
+    static let ofKind: some StoreQuery<String, InboxStoredRow> = InboxModule.query(
         """
         SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
           written_build
         FROM command WHERE kind = ? ORDER BY seq
         """
-    }
-    /// The inbox module.
-    var module: SchemaModuleID { .inbox }
+    )
 }
 
 /// Deletes an imported row.
-private enum InboxDeleteStatement: StoreStatement {
-    /// By command ID.
-    case delete
-
-    /// The command ID.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM command WHERE command_id = ?" }
-    /// The inbox module.
-    var module: SchemaModuleID { .inbox }
+private enum InboxDeleteStatement {
+    /// Binds the command ID.
+    static let delete: some StoreStatement<[UInt8]> = InboxModule.statement("DELETE FROM command WHERE command_id = ?")
 }

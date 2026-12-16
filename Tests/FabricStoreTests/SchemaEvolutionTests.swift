@@ -231,17 +231,7 @@ private enum ProbeModuleMissingStep: SchemaModule {
 }
 
 /// Reads the column the probe module's version 2 adds.
-private enum ProbeNotes: StoreQuery {
+private enum ProbeNotes {
     /// Every note.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A note.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT note FROM probe_item ORDER BY id" }
-    /// The probe module.
-    var module: SchemaModuleID { ProbeModule.id }
+    static let all: some StoreQuery<NoBindings, String> = ProbeModule.query("SELECT note FROM probe_item ORDER BY id")
 }

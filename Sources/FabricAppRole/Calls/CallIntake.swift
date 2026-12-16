@@ -430,19 +430,12 @@ nonisolated private enum LiveCallCandidatesQuery {
 }
 
 /// The invite event of a call the projection records as only invited (`CallRecordPhase` 1).
-nonisolated private enum InvitedCallQuery: StoreQuery {
-    /// By room and call ID.
-    case byCall
-
-    /// The room and the call ID.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// The invite event.
-    typealias Row = EventNid
-
-    /// The SQL; the primary key of `call`.
-    var sql: StaticString { "SELECT invite_event_nid FROM call WHERE room_nid = ?1 AND call_id = ?2 AND phase = 1" }
-    /// `voip`.
-    var module: SchemaModuleID { SchemaModuleID("voip") }
+nonisolated private enum InvitedCallQuery {
+    /// Binds the room and the call ID.
+    /// The primary key of `call`.
+    static let byCall: some StoreQuery<Parameters<RoomNid, String>, EventNid> = VoIPModule.query(
+        "SELECT invite_event_nid FROM call WHERE room_nid = ?1 AND call_id = ?2 AND phase = 1"
+    )
 }
 
 /// One event as the intake reads it, by its integer.

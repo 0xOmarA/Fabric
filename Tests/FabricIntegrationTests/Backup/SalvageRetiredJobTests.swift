@@ -297,19 +297,11 @@ private struct SalvagedSessionRow: SQLRowDecodable, Sendable {
 }
 
 /// Every inbound session of a store.
-private enum SalvagedSessionsQuery: StoreQuery {
+private enum SalvagedSessionsQuery {
     /// All of them.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One session.
-    typealias Row = SalvagedSessionRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT session_id, provenance_ref, backed_up_gen IS NOT NULL FROM inbound_megolm ORDER BY session_id" }
-    /// `e2ee`.
-    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+    static let all: some StoreQuery<NoBindings, SalvagedSessionRow> = E2EEModule.query(
+        "SELECT session_id, provenance_ref, backed_up_gen IS NOT NULL FROM inbound_megolm ORDER BY session_id"
+    )
 }
 
 /// The retired store as a test scripts it: always readable through its readers, its previous owner holding

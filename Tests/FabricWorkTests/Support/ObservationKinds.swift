@@ -116,31 +116,16 @@ enum TestEffects {
 }
 
 /// Inserts an effect.
-enum EffectStatement: StoreStatement {
-    /// The insert.
-    case insert
-
-    /// The name.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO effect (name) VALUES (?) ON CONFLICT DO NOTHING" }
-    /// The test module.
-    var module: SchemaModuleID { TestEffectsModule.id }
+enum EffectStatement {
+    /// Binds the name.
+    static let insert: some StoreStatement<String> = TestEffectsModule.statement(
+        "INSERT INTO effect (name) VALUES (?) ON CONFLICT DO NOTHING"
+    )
 }
 
 /// Counts an effect.
-enum EffectQuery: StoreQuery {
+enum EffectQuery {
     /// 0 or 1.
-    case count
-
-    /// The name.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM effect WHERE name = ?" }
-    /// The test module.
-    var module: SchemaModuleID { TestEffectsModule.id }
+    /// Binds the name.
+    static let count: some StoreQuery<String, Int64> = TestEffectsModule.query("SELECT count(*) FROM effect WHERE name = ?")
 }

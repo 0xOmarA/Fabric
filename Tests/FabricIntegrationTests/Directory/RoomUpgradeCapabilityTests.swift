@@ -372,19 +372,11 @@ private struct MigrationTrace: Sendable {
 }
 
 /// The lanes of the store's intents of one kind.
-private enum IntentLanesOfKindProbe: StoreQuery {
-    /// By kind.
-    case byKind
-
-    /// The kind.
-    typealias Bindings = String
-    /// The lane's stored text.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit" }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+private enum IntentLanesOfKindProbe {
+    /// Binds the kind.
+    static let byKind: some StoreQuery<String, String> = WorkModule.query(
+        "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit"
+    )
 }
 
 /// Whether the store recorded an opening of a room (`room_opened`, DC 16).
@@ -396,19 +388,9 @@ private enum RoomOpenedProbe {
 }
 
 /// The kinds of the store's intents.
-private enum IntentKindsProbe: StoreQuery {
+private enum IntentKindsProbe {
     /// Every intent.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The kind.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT kind FROM intent ORDER BY created_commit" }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+    static let all: some StoreQuery<NoBindings, String> = WorkModule.query("SELECT kind FROM intent ORDER BY created_commit")
 }
 
 /// Why an upgrade step could not be taken.

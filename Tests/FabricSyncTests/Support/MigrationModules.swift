@@ -173,19 +173,11 @@ enum DigestQuery: StoreQuery {
 }
 
 /// Every digest in event order.
-enum DigestRowsQuery: StoreQuery {
+enum DigestRowsQuery {
     /// The rows.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = DigestRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_nid, digest FROM event_digest ORDER BY event_nid" }
-    /// The test module.
-    var module: SchemaModuleID { DigestV2Module.id }
+    static let all: some StoreQuery<NoBindings, DigestRow> = DigestV2Module.query(
+        "SELECT event_nid, digest FROM event_digest ORDER BY event_nid"
+    )
 }
 
 /// One digest row.
@@ -226,47 +218,24 @@ struct RawEventRow: SQLRowDecodable, Sendable {
 }
 
 /// Inserts one digest.
-enum DigestInsert: StoreStatement {
-    /// The insert.
-    case digest
-
-    /// The event and its digest.
-    typealias Bindings = Parameters<Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO event_digest (event_nid, digest) VALUES (?, ?)" }
-    /// The test module.
-    var module: SchemaModuleID { DigestV2Module.id }
+enum DigestInsert {
+    /// Binds the event and its digest.
+    static let digest: some StoreStatement<Parameters<Int64, [UInt8]>> = DigestV2Module.statement(
+        "INSERT INTO event_digest (event_nid, digest) VALUES (?, ?)"
+    )
 }
 
 /// Ledger reads and writes.
-enum LedgerStatement: StoreStatement {
+enum LedgerStatement {
     /// Inserts an entry.
-    case insert
-
-    /// The amount.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO ledger_entry (amount) VALUES (?)" }
-    /// The test module.
-    var module: SchemaModuleID { LedgerV1Module.id }
+    /// Binds the amount.
+    static let insert: some StoreStatement<Int64> = LedgerV1Module.statement("INSERT INTO ledger_entry (amount) VALUES (?)")
 }
 
 /// The ledger's total, as the version-3 step computed it.
-enum LedgerTotalQuery: StoreQuery {
+enum LedgerTotalQuery {
     /// The total.
-    case total
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The total.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT total FROM ledger_total WHERE id = 1" }
-    /// The test module.
-    var module: SchemaModuleID { LedgerV4Module.id }
+    static let total: some StoreQuery<NoBindings, Int64> = LedgerV4Module.query("SELECT total FROM ledger_total WHERE id = 1")
 }
 
 /// The module versions a store's catalog records.

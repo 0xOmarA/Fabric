@@ -475,19 +475,11 @@ enum AddressWork: Sendable, Equatable {
 
 /// The IDs of the intents of two kinds, in the order the owner imported them (one import page is one commit, whose
 /// rows are inserted in the inbox's order).
-enum IntentIDsOfTwoKinds: StoreQuery {
-    /// By kinds.
-    case byKinds
-
-    /// The two kinds.
-    typealias Bindings = Parameters<String, String>
-    /// The intent ID.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind IN (?, ?) ORDER BY created_commit, rowid" }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+enum IntentIDsOfTwoKinds {
+    /// Binds the two kinds.
+    static let byKinds: some StoreQuery<Parameters<String, String>, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind IN (?, ?) ORDER BY created_commit, rowid"
+    )
 }
 
 /// Records commands through the window's own submitter, except shared-document edits, which it refuses as a full disk

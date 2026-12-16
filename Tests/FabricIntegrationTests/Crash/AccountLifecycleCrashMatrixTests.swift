@@ -723,19 +723,11 @@ private struct InboundSessionRow: SQLRowDecodable, Sendable {
 }
 
 /// Every inbound Megolm session of a store.
-private enum InboundSessionsQuery: StoreQuery {
+private enum InboundSessionsQuery {
     /// All of them.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One session.
-    typealias Row = InboundSessionRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT session_id, provenance_ref FROM inbound_megolm ORDER BY session_id" }
-    /// `e2ee`.
-    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+    static let all: some StoreQuery<NoBindings, InboundSessionRow> = E2EEModule.query(
+        "SELECT session_id, provenance_ref FROM inbound_megolm ORDER BY session_id"
+    )
 }
 
 /// A store folder's files, read for byte comparison and for a plain read of a copy.

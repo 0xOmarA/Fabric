@@ -53,66 +53,35 @@ enum ProbeVersions {
 }
 
 /// Inserts one probe item.
-enum ProbeInsert: StoreStatement {
-    /// The insert.
-    case item
-
+enum ProbeInsert {
     /// Room, label, amount.
-    typealias Bindings = Parameters<String, String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO probe_item (room, label, amount) VALUES (?, ?, ?)" }
-    /// The probe module.
-    var module: SchemaModuleID { ProbeModule.id }
+    static let item: some StoreStatement<Parameters<String, String, Int64>> = ProbeModule.statement(
+        "INSERT INTO probe_item (room, label, amount) VALUES (?, ?, ?)"
+    )
 }
 
 /// Inserts `count` filler items into one room in one statement, so a test can give the store many pages quickly.
-enum ProbeFill: StoreStatement {
+enum ProbeFill {
     /// The fill.
-    case items
-
-    /// The count and the room.
-    typealias Bindings = Parameters<Int64, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the count and the room.
+    static let items: some StoreStatement<Parameters<Int64, String>> = ProbeModule.statement(
         """
         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
         INSERT INTO probe_item (room, label, amount) SELECT ?2, printf('filler item number %08d', i), 1 FROM n
         """
-    }
-    /// The probe module.
-    var module: SchemaModuleID { ProbeModule.id }
+    )
 }
 
 /// Rewrites every probe item, touching every page of the table.
-enum ProbeTouchAll: StoreStatement {
+enum ProbeTouchAll {
     /// The rewrite.
-    case items
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE probe_item SET amount = amount + 1" }
-    /// The probe module.
-    var module: SchemaModuleID { ProbeModule.id }
+    static let items: some StoreStatement<NoBindings> = ProbeModule.statement("UPDATE probe_item SET amount = amount + 1")
 }
 
 /// Reads probe items.
-enum ProbeLabels: StoreQuery {
+enum ProbeLabels {
     /// Every label in insertion order.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The label.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT label FROM probe_item ORDER BY id" }
-    /// The probe module.
-    var module: SchemaModuleID { ProbeModule.id }
+    static let all: some StoreQuery<NoBindings, String> = ProbeModule.query("SELECT label FROM probe_item ORDER BY id")
 }
 
 /// A derived total row.
@@ -159,71 +128,40 @@ enum ProbeTotals: StoreQuery {
 }
 
 /// Replaces one room's total with the sum of its items.
-enum ProbeTotalRecompute: StoreStatement {
+enum ProbeTotalRecompute {
     /// The recomputation.
-    case room
-
-    /// The room.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let room: some StoreStatement<String> = ProbeModule.statement(
         """
         INSERT INTO probe_total (room, total)
         SELECT ?1, coalesce((SELECT sum(amount) FROM probe_item WHERE room = ?1), 0)
         ON CONFLICT (room) DO UPDATE SET total = excluded.total
         """
-    }
-    /// The probe module.
-    var module: SchemaModuleID { ProbeModule.id }
+    )
 }
 
 /// Overwrites one room's total with an arbitrary value (a test-only fault: a wrong incremental result).
-enum ProbeTotalForce: StoreStatement {
+enum ProbeTotalForce {
     /// The overwrite.
-    case room
-
-    /// The room and the value.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room and the value.
+    static let room: some StoreStatement<Parameters<String, Int64>> = ProbeModule.statement(
         "INSERT INTO probe_total (room, total) VALUES (?1, ?2) ON CONFLICT (room) DO UPDATE SET total = excluded.total"
-    }
-    /// The probe module.
-    var module: SchemaModuleID { ProbeModule.id }
+    )
 }
 
 /// Writes and reads the sealed probe column.
-enum ProbeSecretWrite: StoreStatement {
+enum ProbeSecretWrite {
     /// Upserts one sealed value.
-    case put
-
     /// Row key and sealed value.
-    typealias Bindings = Parameters<[UInt8], SealedBlob>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let put: some StoreStatement<Parameters<[UInt8], SealedBlob>> = ProbeModule.statement(
         "INSERT INTO probe_secret (row_key, value) VALUES (?, ?) ON CONFLICT (row_key) DO UPDATE SET value = excluded.value"
-    }
-    /// The probe module.
-    var module: SchemaModuleID { ProbeModule.id }
+    )
 }
 
 /// Reads one sealed probe value.
-enum ProbeSecretRead: StoreQuery {
-    /// By row key.
-    case value
-
-    /// The row key.
-    typealias Bindings = [UInt8]
-    /// The stored blob.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT value FROM probe_secret WHERE row_key = ?" }
-    /// The probe module.
-    var module: SchemaModuleID { ProbeModule.id }
+enum ProbeSecretRead {
+    /// Binds the row key.
+    static let value: some StoreQuery<[UInt8], [UInt8]> = ProbeModule.query("SELECT value FROM probe_secret WHERE row_key = ?")
 }
 
 /// A per-room projection over probe items: the total of each dirty room's amounts.

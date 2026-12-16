@@ -1273,38 +1273,18 @@ struct ScenarioLaunch {
 }
 
 /// The kinds of every intent, oldest first.
-enum IntentKinds: StoreQuery {
+enum IntentKinds {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The kind.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT kind FROM intent ORDER BY created_commit" }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+    static let all: some StoreQuery<NoBindings, String> = WorkModule.query("SELECT kind FROM intent ORDER BY created_commit")
 }
 
 /// The states of the intents of one kind.
 /// Every intent row of an account, as a failure message names them: kind, state, step, attempts and last failure.
-enum IntentRowsReport: StoreQuery {
+enum IntentRowsReport {
     /// All rows.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row as text.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, String> = WorkModule.query(
         "SELECT kind || ' state ' || state || ' step ' || step || ' attempts ' || attempts || ' last ' || ifnull(last_failure, '-') || ' end ' || ifnull(terminal_reason, '-') FROM intent ORDER BY created_commit"
-    }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+    )
 }
 
 extension AppScene {
@@ -1318,19 +1298,11 @@ extension AppScene {
     }
 }
 
-enum IntentStatesOfKind: StoreQuery {
-    /// By kind.
-    case byKind
-
-    /// The kind.
-    typealias Bindings = String
-    /// The state code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state FROM intent WHERE kind = ? ORDER BY created_commit" }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+enum IntentStatesOfKind {
+    /// Binds the kind.
+    static let byKind: some StoreQuery<String, Int64> = WorkModule.query(
+        "SELECT state FROM intent WHERE kind = ? ORDER BY created_commit"
+    )
 }
 
 /// A room a scene joins.

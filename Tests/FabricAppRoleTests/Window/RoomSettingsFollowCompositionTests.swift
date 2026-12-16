@@ -607,19 +607,11 @@ enum WriteStanding: Sendable, Equatable {
 }
 
 /// The `imported_command` tombstones of one command.
-private enum CommandTombstones: StoreQuery {
-    /// By command ID.
-    case ofCommand
-
-    /// The command ID.
-    typealias Bindings = [UInt8]
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM imported_command WHERE command_id = ?" }
-    /// `work`.
-    var module: SchemaModuleID { SchemaModuleID("work") }
+private enum CommandTombstones {
+    /// Binds the command ID.
+    static let ofCommand: some StoreQuery<[UInt8], Int64> = WorkModule.query(
+        "SELECT count(*) FROM imported_command WHERE command_id = ?"
+    )
 }
 
 /// The gap IDs of a room's main timeline.

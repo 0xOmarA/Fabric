@@ -509,18 +509,9 @@ private enum HistorySetupError: Error {
 }
 
 /// Sets `identity_binding.device_since`, the instant since which this device has received room keys.
-private enum DeviceSinceStatement: StoreStatement {
-    /// The update.
-    case set
-
+private enum DeviceSinceStatement {
     /// Milliseconds.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE identity_binding SET device_since = ? WHERE id = 1" }
-
-    /// `account`.
-    var module: SchemaModuleID { SchemaModuleID("account") }
+    static let set: some StoreStatement<Int64> = AccountModule.statement("UPDATE identity_binding SET device_since = ? WHERE id = 1")
 }
 
 /// The gap items of a room's main timeline, in timeline order.
@@ -537,20 +528,10 @@ private enum MainGapsOfRoom {
 }
 
 /// Counts the key requests of one Megolm session, in any state (EI 1.22: one row per session).
-private enum KeyRequestsOfSession: StoreQuery {
+private enum KeyRequestsOfSession {
     /// Every request of the session.
-    case all
-
-    /// The session ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM key_request WHERE session_id = ?" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+    /// Binds the session ID.
+    static let all: some StoreQuery<String, Int64> = E2EEModule.query("SELECT count(*) FROM key_request WHERE session_id = ?")
 }
 
 extension PaginationResult {

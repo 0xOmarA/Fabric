@@ -81,33 +81,18 @@ package enum ServerFactsRecord {
 }
 
 /// The facts document.
-enum ServerFactsQuery: StoreQuery {
+enum ServerFactsQuery {
     /// The one row's document.
-    case document
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The JSON bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT document FROM server_facts WHERE singleton = 1" }
-    /// `edge`.
-    var module: SchemaModuleID { .edge }
+    static let document: some StoreQuery<NoBindings, [UInt8]> = EdgeModule.query(
+        "SELECT document FROM server_facts WHERE singleton = 1"
+    )
 }
 
 /// Writes the facts document.
-enum ServerFactsWrite: StoreStatement {
+enum ServerFactsWrite {
     /// Inserts the row or replaces its document.
-    case upsert
-
-    /// The JSON bytes.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the JSON bytes.
+    static let upsert: some StoreStatement<[UInt8]> = EdgeModule.statement(
         "INSERT INTO server_facts (singleton, document) VALUES (1, ?1) ON CONFLICT (singleton) DO UPDATE SET document = excluded.document"
-    }
-    /// `edge`.
-    var module: SchemaModuleID { .edge }
+    )
 }
