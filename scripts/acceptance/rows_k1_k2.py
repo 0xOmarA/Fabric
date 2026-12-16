@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Callable, Dict, List
 
 import kit
+import swift_package
 from kit import Fail, Row, row
 
 LINT = kit.REPO / "scripts" / "lint.sh"
@@ -143,8 +144,8 @@ def apple_module(name: str) -> bool:
 
 def binary_targets(source: Path) -> List[str]:
     """The binary frameworks declared in this checkout's Swift package."""
-    manifest = (source / "Package.swift").read_text()
-    return re.findall(r'Node\(name:\s*"([^"]+)"[^)]*kind:\s*\.binary', manifest)
+    return [t["name"] for t in swift_package.read(source)["targets"] if t["type"] == "binary"]
+
 
 
 @row("K1", "No web view; nothing made by Element in the app; every third-party dependency is a large, trusted project")

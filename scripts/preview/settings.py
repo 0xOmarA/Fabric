@@ -655,24 +655,3 @@ class Scan:
         return [f"{s.name} (read off the suite path at "
                 + ", ".join(f"Sources/{u.file}:{u.line}" for u in s.open_uses) + ")"
                 for s in sorted(self.settings.values(), key=lambda s: s.name) if s.classification == "unclassified"]
-
-
-NODE = re.compile(r'Node\(name:\s*"([^"]+)"[^\n]*?deps:\s*\[([^\]]*)\]')
-IMPLICIT = re.compile(r"let implicitDeps\s*=\s*\[([^\]]*)\]")
-
-
-def app_modules(package: str, product: str = "Fabric") -> Set[str]:
-    """The modules the `product` executable is built from, as Package.swift's target graph (`Node(name:, deps:)` and the
-    implicit dependencies of every target) gives them: the same modules check.py reads from the bundle's executable."""
-    graph = {name: re.findall(r'"([^"]+)"', deps) for name, deps in NODE.findall(package)}
-    implicit = re.findall(r'"([^"]+)"', IMPLICIT.search(package).group(1)) if IMPLICIT.search(package) else []
-    found: Set[str] = set()
-    pending = [product]
-    while pending:
-        name = pending.pop()
-        if name in found or name not in graph:
-            continue
-        found.add(name)
-        pending += graph[name] + implicit
-    found.discard(product)
-    return found

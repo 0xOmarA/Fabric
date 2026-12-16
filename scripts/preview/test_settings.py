@@ -16,6 +16,7 @@ from typing import Dict
 
 import check
 import settings
+import swift_package
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -257,14 +258,19 @@ struct Agent {
         self.assertEqual([u.file for u in frames.uses], ["FabricAppRole/Launch/AppLaunchOptions.swift"])
 
     def test_the_app_modules_follow_the_package_graph(self) -> None:
-        modules = settings.app_modules((REPO / "Package.swift").read_text())
+        package = swift_package.read(REPO)
+        modules = swift_package.dependencies(package, "Fabric")
         self.assertTrue({"FabricAppRole", "FabricAgentRole", "FabricCore", "FabricPlatform"} <= modules, modules)
         self.assertFalse({m for m in modules if "Test" in m or m in ("FabricHostKit", "FabricPlatformProbe")}, modules)
+        roles = swift_package.dependencies(package, "FabricAgentRole")
+        self.assertTrue({"FabricRuntime", "FabricPlatform"} <= roles)
+        self.assertFalse({"FabricUI", "FabricPresentation", "FabricAppRole", "WebRTC", "FabricCallMedia"} & roles)
+        self.assertEqual([t["name"] for t in package["targets"] if t["type"] == "binary"], ["WebRTC"])
 
     def test_the_test_copy_trust_and_system_event_settings_are_read_only_on_the_suite_path(self) -> None:
         # check.py's SUITE_ONLY list: each is found in the real sources and gated; a copy of the trust setting's read
         # moved off the suite path (into a reader every build runs) is classified otherwise, so the check would fail.
-        modules = settings.app_modules((REPO / "Package.swift").read_text())
+        modules = swift_package.dependencies(swift_package.read(REPO), "Fabric")
         scan = settings.Scan(REPO / "Sources", modules)
         self.assertEqual({name: scan.settings[name].classification for name in check.SUITE_ONLY if name in scan.settings},
                          {name: "gated" for name in check.SUITE_ONLY})

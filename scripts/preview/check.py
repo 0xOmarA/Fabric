@@ -28,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "acceptance"))
 sys.path.insert(0, str(HERE))
 import rows_k1_k2  # noqa: E402  (K1's bundle inspection; importing it starts nothing)
+import swift_package  # noqa: E402
 import settings  # noqa: E402  (the settings of the code, scripts/preview/settings.py)
 
 # The identity each channel's bundle carries: identifier and display name (Packaging/Identity.plist).
@@ -308,7 +309,7 @@ def check_settings(app: Path, source: Path) -> None:
     report(bool(modules) and not test_modules, "no test code compiled in",
            f"{len(modules)} Fabric modules in the executable" + (f"; test modules: {test_modules}" if test_modules else ""))
     # The executable's type descriptors miss a module that defines no type; the package graph names every module.
-    scan = settings.Scan(source / "Sources", modules | settings.app_modules((source / "Package.swift").read_text()))
+    scan = settings.Scan(source / "Sources", modules | swift_package.dependencies(swift_package.read(source), "Fabric"))
     report(not scan.gate_problems, "the gates return the production options first",
            "; ".join(scan.gate_problems) if scan.gate_problems else
            "AppLaunchOptions.read and AgentLaunchOptions.read return the production options for a bundle without the "

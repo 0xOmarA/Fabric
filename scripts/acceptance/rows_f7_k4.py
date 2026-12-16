@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 import kit
+import swift_package
 from kit import Fail, Row, row
 
 # MARK: F7, adding a tool
@@ -1011,9 +1012,9 @@ def inspect_network(root: Path) -> Tuple[List[str], List[str]]:
 
 
 def inspect_swift(root: Path) -> Tuple[List[str], List[str]]:
-    text = (root / "Package.swift").read_text()
-    packages = re.findall(r'\.package\(\s*(?:name:\s*"[^"]+",\s*)?(?:url|path):\s*"([^"]+)"', text)
-    binaries = re.findall(r'Node\(name:\s*"([^"]+)"[^)]*kind:\s*\.binary\(path:\s*"([^"]+)"', text)
+    manifest = swift_package.read(root)
+    packages = manifest["dependencies"]
+    binaries = [(t["name"], t.get("path") or t.get("url")) for t in manifest["targets"] if t["type"] == "binary"]
     resolved = root / "Package.resolved"
     pins = [p.get("identity") or p.get("package") for p in json.loads(resolved.read_text()).get("pins", [])] \
         if resolved.exists() else []
@@ -1021,7 +1022,7 @@ def inspect_swift(root: Path) -> Tuple[List[str], List[str]]:
     if packages or pins:
         problems.append(f"Package.swift brings in Swift packages {packages}, Package.resolved pins {pins}; none is an "
                         f"allowed test counterpart")
-    return problems, [f"Package.swift: no package dependency, {'a' if resolved.exists() else 'no'} Package.resolved; "
+    return problems, [f"Package.swift: {len(packages)} package dependencies, {'a' if resolved.exists() else 'no'} Package.resolved; "
                       f"binary targets {[f'{n} ({p})' for n, p in binaries]}, the app's own listed dependencies (row K1), "
                       f"which the tests link only as the app does"]
 
