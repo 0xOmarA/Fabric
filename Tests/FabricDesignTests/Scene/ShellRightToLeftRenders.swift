@@ -47,7 +47,7 @@ struct ShellRightToLeftChild {
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, corpus in
             await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s3", state: "shell-right-to-left", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))

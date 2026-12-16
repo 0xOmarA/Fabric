@@ -30,7 +30,7 @@ struct MembersInvitationRenders {
             view.show(content)
             let window = Self.window(size: size, showing: view)
             defer { window.close() }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let state = size.width == 320 ? "group-members-with-invitations-narrowest" : "group-members-with-invitations"
                 outputs.append(try WindowRenderer.render(
                     window, RenderRequest(key: try RenderKey(surface: "s13", state: state, appearance: appearance, size: size)), into: folder))
@@ -72,7 +72,7 @@ struct MembersInvitationRenders {
         defer { window.close() }
 
         var outputs: [RenderOutput] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             outputs.append(try WindowRenderer.render(
                 window, RenderRequest(key: try RenderKey(surface: "s13", state: "group-members-cancel-invitation", appearance: appearance, size: size)),
                 into: folder))
@@ -106,7 +106,7 @@ struct MembersInvitationRenders {
         defer { window.close() }
 
         var outputs: [RenderOutput] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             outputs.append(try WindowRenderer.render(
                 window, RenderRequest(key: try RenderKey(surface: "s13", state: "group-members-revoke-refused", appearance: appearance, size: size)),
                 into: folder))

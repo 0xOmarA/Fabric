@@ -39,13 +39,13 @@ struct FilesTabRenders {
                 return !loaded.isEmpty && loaded.allSatisfy { $0 }
             }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-files-photos", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             window.filesTab?.choose(FilesTabSegment.documents)
             try await scene.settle("the two documents listed") { window.filesTab?.shownEntries.count == 2 }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-files-documents", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
@@ -53,14 +53,14 @@ struct FilesTabRenders {
         }
 
         let outputs = run.value
-        #expect(outputs.count == 2 * RenderSet.a.appearances.count)
+        #expect(outputs.count == 2 * SnapshotAppearance.allCases.count)
         for (index, output) in outputs.enumerated() {
             #expect(FileManager.default.fileExists(atPath: output.png.path) && FileManager.default.fileExists(atPath: output.sidecarURL.path))
             let views = output.sidecar.views
             let tabs = views.filter { $0.className.hasSuffix(".HeaderTabButton") }.map { $0.textRuns.map(\.text).joined() }
             #expect(tabs.contains { $0.hasPrefix("Messages") } && tabs.contains { $0.hasPrefix("Threads") } && tabs.contains { $0.hasPrefix("Pins") }, "\(tabs)")
             #expect(tabs.contains { $0.hasPrefix("Files") }, "\(output.sidecar.render): \(tabs)")
-            if index < RenderSet.a.appearances.count {
+            if index < SnapshotAppearance.allCases.count {
                 let tiles = views.filter { $0.className.contains("FilePreviewTile") }
                 #expect(tiles.count >= 4, "\(output.sidecar.render): \(tiles.count) tiles")
             } else {

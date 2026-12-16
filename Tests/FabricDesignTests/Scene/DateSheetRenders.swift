@@ -22,7 +22,7 @@ extension SettingsSheetRenders {
         var jumpDays: [Date] = []
         var ranges: [ClosedRange<Date>] = []
 
-        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+        for appearance in [SnapshotAppearance.light, .dark] {
             let jump = SheetPrompts.jumpToDateSheet(latest: latest, calendar: calendar)
             let range = SheetPrompts.customRangeSheet(initial: start...end, latest: latest, calendar: calendar)
             jumpDays.append(jump.picker.dateValue)
@@ -41,7 +41,7 @@ extension SettingsSheetRenders {
                     surface: "s24-sheets", state: state, appearance: appearance,
                     size: DesignSize(width: Int(size.width.rounded(.up)), height: Int(size.height.rounded(.up))))
                 let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-                outputs.append((state, RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }, expected))
+                outputs.append((state, RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }, expected))
                 window.close()
             }
         }

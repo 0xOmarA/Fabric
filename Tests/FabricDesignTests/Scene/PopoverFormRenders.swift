@@ -16,14 +16,14 @@ struct PopoverFormRenders {
         let folder = try DesignRenders.folder(named: "forms")
         var renders: [(RenderOutput, CGSize, Bool)] = []
 
-        for set in [RenderSet.a, .c] {
-            for appearance in set.appearances {
+        for contrast in DesignContrast.allCases {
+            for appearance in SnapshotAppearance.allCases {
                 let content = AskToJoinPopoverController { _ in }
                 let popover = CardPopover(content: content)
-                popover.contrast = set.contrast == .high ? .increased : .standard
+                popover.contrast = contrast == .high ? .increased : .standard
                 let window = FormsRenderFixtures.cardWindow(popover)
                 defer { window.close() }
-                let output = try render(window, state: "card", appearance: appearance, contrast: set.contrast, size: popover.size, into: folder)
+                let output = try render(window, state: "card", appearance: appearance, contrast: contrast, size: popover.size, into: folder)
                 renders.append((output, popover.frame.card.frame.size, popover.frame.layer?.shadowOpacity == 1))
             }
         }
@@ -49,7 +49,7 @@ struct PopoverFormRenders {
         let long = short + (1...26).map { PopoverListRow(user: "@p\($0):example.org", name: "Person \($0)") }
         var renders: [(RenderOutput, AppKitPopoverListView, Int)] = []
 
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             for (state, rows) in [("list-empty", []), ("list-short", short), ("list-scroll", long)] {
                 let groups = [PopoverListGroup(title: "Tuesday", count: rows.count, rows: rows),
                               PopoverListGroup(title: "No Votes", count: 0, rows: [])]
@@ -140,7 +140,7 @@ struct PopoverFormRenders {
 
     /// Captures the popover as seen over the host palette, without opening a real popover.
     private func render(
-        _ window: NSWindow, state: String, appearance: FabricTestHarness.DesignAppearance, contrast: DesignContrast = .standard,
+        _ window: NSWindow, state: String, appearance: SnapshotAppearance, contrast: DesignContrast = .standard,
         size: CGSize, into folder: RenderRunFolder
     ) throws -> RenderOutput {
         let key = try RenderKey(surface: "c-popover-forms", state: state, appearance: appearance, contrast: contrast,

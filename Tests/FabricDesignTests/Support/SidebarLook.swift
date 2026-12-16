@@ -83,7 +83,7 @@ enum SidebarLook {
             let symbol = children.lazy.flatMap(\.symbols).first?.name
             let spinner = children.contains { $0.className.hasSuffix("WaitingSpinner") }
             return FooterLine(
-                text: run?.text ?? row.accessibility?.label ?? "", symbol: symbol, spinner: spinner, cut: run.map(isCut) ?? false, frame: row.frame)
+                text: run?.text ?? row.accessibilityLabel ?? "", symbol: symbol, spinner: spinner, cut: run.map(isCut) ?? false, frame: row.frame)
         }
     }
 

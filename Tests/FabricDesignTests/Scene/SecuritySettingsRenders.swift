@@ -55,7 +55,7 @@ struct SecuritySettingsRenders {
             if running {
                 actions.begin(.enableBackup)
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let card = try Self.encryption(read, guest: state == "encryption-guest", key: key, actions: running ? actions : nil)
                 let view = SettingsColumn(title: "Privacy & security") {
                     PrefsSection(PrivacyCopy.encryption) { card }
@@ -68,7 +68,7 @@ struct SecuritySettingsRenders {
                 await actions.settled()
             }
         }
-        for appearance in RenderSet.c.appearances {
+        for appearance in SnapshotAppearance.allCases {
             let card = try Self.encryption(unverified, guest: false, key: key)
             let view = SettingsColumn(title: "Privacy & security") {
                 PrefsSection(PrivacyCopy.encryption) { card }
@@ -77,7 +77,6 @@ struct SecuritySettingsRenders {
             outputs.append(
                 try SecurityRender.render(view, surface: "s14-settings", state: "encryption-unverified", appearance: appearance, contrast: .high, into: folder))
         }
-        _ = try DesignAudits.write(outputs, surface: "s14-settings", context: .other, into: folder)
 
         #expect(outputs.count == states.count * 2 + 2)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
@@ -102,7 +101,7 @@ struct SecuritySettingsRenders {
         }
 
         var outputs: [RenderOutput] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             let view = SettingsColumn(title: "Privacy & security") {
                 PrefsSection("Recovery", description: "Each verdict of the key storage line.") { VerdictGallery(lines: lines) }
             }
@@ -139,7 +138,7 @@ struct SecuritySettingsRenders {
         var outputs: [RenderOutput] = []
         var drawn: [String: [String]] = [:]
         for (state, model, active) in states {
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let view = SettingsColumn(title: "Account") {
                     SessionsView(model: model, open: { _ in })
                 }
@@ -149,7 +148,6 @@ struct SecuritySettingsRenders {
                 drawn[state] = RenderedText.texts(in: render.sidecar)
             }
         }
-        _ = try DesignAudits.write(outputs, surface: "s14-devices", context: .other, into: folder)
 
         #expect(outputs.count == 8)
         let words = try #require(drawn["devices-simulated-key"])
@@ -193,7 +191,7 @@ struct SecuritySettingsRenders {
         var outputs: [RenderOutput] = []
         var drawn: [String: [String]] = [:]
         for (item, model) in zip(cases, models) {
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let view = SettingsColumn(title: "Account") {
                     SessionsView(model: model, open: { _ in })
                 }
@@ -202,9 +200,8 @@ struct SecuritySettingsRenders {
                 drawn[item.state] = RenderedText.texts(in: render.sidecar)
             }
         }
-        _ = try DesignAudits.write(outputs, surface: "s14-devices-routes", context: .other, into: folder)
 
-        #expect(outputs.count == cases.count * RenderSet.a.appearances.count)
+        #expect(outputs.count == cases.count * SnapshotAppearance.allCases.count)
         for item in cases {
             let words = try #require(drawn[item.state])
             #expect(RenderedText.contains(item.line, in: words), "\(item.state): \(item.line) not drawn in \(words)")
@@ -232,7 +229,7 @@ struct SecuritySettingsRenders {
         await models.settled()
 
         var readings: [(DesignRect, SRGBColour, SRGBColour, SRGBColour)] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             let expected = try #require(SRGBColour(hex: appearance == .light ? "#1263A3" : "#004E76"))
             let view = SettingsColumn(title: "Account") { SessionsView(model: models, open: { _ in }) }
                 .environment(\.controlActiveState, .inactive)
@@ -273,7 +270,7 @@ struct SecuritySettingsRenders {
 
         var outputs: [RenderOutput] = []
         for (state, line, width) in states {
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let view = ListPaneStrip(width: width) { OwnDeviceRequestLineView(line: line) { _ in } }
                 outputs.append(try SecurityRender.render(view, surface: "s14-line", state: state, appearance: appearance, into: folder))
             }
@@ -284,7 +281,7 @@ struct SecuritySettingsRenders {
 
         #expect(long.name?.count == 40)
         for (index, ends) in buttons.enumerated() {
-            let (state, _, width) = states[index / RenderSet.a.appearances.count]
+            let (state, _, width) = states[index / SnapshotAppearance.allCases.count]
             #expect(ends == [Double(width - OwnDeviceRequestLineView.buttonTrailing)], "\(state) at \(width) pt: the button ends at \(ends)")
         }
         for output in outputs.prefix(2) {
@@ -422,7 +419,7 @@ struct DeviceListFixture: DeviceManaging {
 enum SecurityRender {
     /// Renders `view` at its fitting size as `surface`/`state` in `appearance`.
     static func render(
-        _ view: some View, surface: String, state: String, appearance: FabricTestHarness.DesignAppearance, contrast: DesignContrast = .standard,
+        _ view: some View, surface: String, state: String, appearance: SnapshotAppearance, contrast: DesignContrast = .standard,
         into folder: RenderRunFolder
     ) throws -> RenderOutput {
         let hosting = NSHostingView(rootView: view)
@@ -437,7 +434,7 @@ enum SecurityRender {
             view.removeFromSuperview()
         }
         let key = try RenderKey(surface: surface, state: state, appearance: appearance, contrast: contrast, size: size)
-        return try WindowRenderer.render(window, RenderRequest(key: key, set: contrast == .high ? .c : .a), into: folder)
+        return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
     }
 }
 

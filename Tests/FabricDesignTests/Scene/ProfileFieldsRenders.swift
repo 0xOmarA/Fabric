@@ -21,7 +21,7 @@ struct ProfileFieldsRenders {
         let writes = Writes()
         let edited = { Self.nameRow(writes, draft: "Noor H") }
         var outputs: [RenderOutput] = []
-        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+        for appearance in [SnapshotAppearance.light, .dark] {
             outputs.append(try SecurityRender.render(Self.column(edited()), surface: "s24", state: "name-or-status-edited-not-saved", appearance: appearance, into: folder))
         }
         let cancelling = Self.hosted(Self.column(edited()))
@@ -59,7 +59,7 @@ struct ProfileFieldsRenders {
         let question = SwiftUIElements.labels(in: row.host)
         let writesWhileAsking = writes.values
         var outputs: [RenderOutput] = []
-        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+        for appearance in [SnapshotAppearance.light, .dark] {
             row.window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
             let size = row.host.fittingSize
             row.window.setContentSize(size)

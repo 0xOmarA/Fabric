@@ -31,7 +31,7 @@ struct NarrowLocationRenders {
             }
             var outputs: [RenderOutput] = []
             var lines: [[String]] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: "location-narrow", appearance: appearance, size: .small)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -41,7 +41,7 @@ struct NarrowLocationRenders {
         }
 
         let (outputs, lines) = run.value
-        #expect(outputs.count == RenderSet.a.appearances.count)
+        #expect(outputs.count == SnapshotAppearance.allCases.count)
         #expect(lines.allSatisfy { $0.contains { $0.contains("Studio, third floor") } }, "\(lines.first ?? [])")
     }
 }

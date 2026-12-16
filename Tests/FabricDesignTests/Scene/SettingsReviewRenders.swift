@@ -188,11 +188,11 @@ struct SettingsReviewRenders {
 
     /// The shipped view, in the four applicable appearances.
     private static func render(_ view: some View, state: String, in folder: RenderRunFolder) throws -> [RenderOutput] {
-        try [RenderSet.a, .c].flatMap { set in
-            try set.appearances.map { appearance in
+        try DesignContrast.allCases.flatMap { contrast in
+            try SnapshotAppearance.allCases.map { appearance in
                 try SecurityRender.render(
-                    view.environment(\.fabricContrast, set.contrast == .high ? .increased : .standard),
-                    surface: "c-settings-review", state: state, appearance: appearance, contrast: set.contrast, into: folder)
+                    view.environment(\.fabricContrast, contrast == .high ? .increased : .standard),
+                    surface: "c-settings-review", state: state, appearance: appearance, contrast: contrast, into: folder)
             }
         }
     }

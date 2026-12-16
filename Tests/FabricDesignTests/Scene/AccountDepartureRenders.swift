@@ -44,10 +44,10 @@ struct AccountDepartureRenders {
             let model = AccountFormModel(facts: facts) { actions.append($0) }
             model.showDepartureSheet(state)
             let view = AccountDepartureSheet(model: model)
-            for set in [RenderSet.a, .c] {
-                for appearance in set.appearances {
+            for contrast in DesignContrast.allCases {
+                for appearance in SnapshotAppearance.allCases {
                     let output = try SecurityRender.render(
-                        view, surface: "c-account-departure", state: name, appearance: appearance, contrast: set.contrast, into: folder)
+                        view, surface: "c-account-departure", state: name, appearance: appearance, contrast: contrast, into: folder)
                     warned.append((output, title, sentence))
                 }
             }

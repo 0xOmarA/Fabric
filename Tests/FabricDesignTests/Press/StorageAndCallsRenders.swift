@@ -40,14 +40,14 @@ struct StorageAndCallsRenders {
             model.load()
             await model.settled()
             let window = SettingsPressWindow(account: ava, pane: .storage) { _ in SettingsPaneBody.storage(model, accounts: accounts) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 outputs.append(try Self.render(window, state: state, appearance: appearance, into: folder))
             }
             drawn[state] = window.labels()
             window.close()
         }
 
-        #expect(outputs.count == states.count * RenderSet.a.appearances.count)
+        #expect(outputs.count == states.count * SnapshotAppearance.allCases.count)
         for (state, _, _, phrase) in states {
             let words = try #require(drawn[state])
             #expect(words.contains { $0.contains(phrase) }, "\(state): \(phrase) not in \(words)")
@@ -70,14 +70,14 @@ struct StorageAndCallsRenders {
             let model = SettingsLocalModel(values: .standard, actions: .inert)
             model.show(SettingsMachineFacts(cameras: [], camera: permission, microphone: permission, mediaCache: .measuring))
             let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .calls) { _ in SettingsPaneBody.calls(model) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 outputs.append(try Self.render(window, state: state, appearance: appearance, into: folder))
             }
             drawn[state] = window.labels()
             window.close()
         }
 
-        #expect(outputs.count == states.count * RenderSet.a.appearances.count)
+        #expect(outputs.count == states.count * SnapshotAppearance.allCases.count)
         for (state, permission) in states {
             let words = try #require(drawn[state])
             #expect(words.contains(LocalPaneCopy.permission(.camera, permission)), "\(state): \(words)")
@@ -93,7 +93,7 @@ struct StorageAndCallsRenders {
 
     /// `window` in `appearance`, laid out again, rendered as `state` of the Settings surface.
     static func render(
-        _ window: SettingsPressWindow, state: String, appearance: FabricTestHarness.DesignAppearance, into folder: RenderRunFolder
+        _ window: SettingsPressWindow, state: String, appearance: SnapshotAppearance, into folder: RenderRunFolder
     ) throws -> RenderOutput {
         window.window.appearance = NSAppearance(named: RenderAppearance.name(for: appearance, contrast: .standard))
         window.layout()

@@ -14,8 +14,7 @@ import Testing
 /// The composer and the bar in its place (DESIGN.md 3.11, C55, C56, C60) rendered over the design corpus through
 /// `DesignScene`, light and dark: the empty composer of an encrypted conversation and of one without encryption, one
 /// line typed, text that wraps into two rows, the formatting row, the reply row, Reply in Thread's row, the notice row,
-/// attachment chips, the narrow card's two rows, and the invite bar in the composer's place; each render with the
-/// composer's audits.
+/// attachment chips, the narrow card's two rows, and the invite bar in the composer's place.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ComposerRenders {
@@ -87,7 +86,6 @@ struct ComposerRenders {
                     try await scene.settle("the placeholder's encryption") { window.pane.composerSurface.subject.notEncrypted }
                 }
                 let outputs = try await Self.renderBoth(state, hasRows: state != "invite-bar", in: scene, window: window, into: folder)
-                _ = try DesignAudits.write(outputs.map(\.output), surface: "s11-\(state)", context: .other, into: folder)
                 return outputs
             }
             renders += run.value
@@ -114,7 +112,6 @@ struct ComposerRenders {
                 await Self.type(piece, in: scene, window: window)
             }
             let outputs = try await Self.renderBoth("inline-code", in: scene, window: window, into: folder)
-            _ = try DesignAudits.write(outputs.map(\.output), surface: "s11-inline-code", context: .other, into: folder)
             let view = try #require(window.pane.composer?.textView)
             let storage = try #require(view.storage)
             let chip = try #require(view.currentMarks().first { $0.kind == .inlineCode })
@@ -265,7 +262,7 @@ struct ComposerRenders {
                 ComposerUploads(items: window.pane.timeline.displayed)?.percentage == "40%"
             }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s11", state: "upload", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: entry.window, into: folder))
@@ -339,7 +336,6 @@ struct ComposerRenders {
             }.first)
             await scene.operate("scene.replyInThread") { _ = window.threadCard.composer?.beginReply(to: answered, thread: .thread(root: root)) }
             outputs += try await Self.renderStates("thread-box-reply", in: scene, window: window, into: folder)
-            _ = try DesignAudits.write(outputs.map(\.output), surface: "s11-edit", context: .other, into: folder)
             return outputs
         }
 
@@ -377,7 +373,7 @@ struct ComposerRenders {
     /// Renders `state` light and dark, noting the edit, the box's draft, Send's tint and the focus ring.
     static func renderStates(_ state: String, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder) async throws -> [ComposerStateRender] {
         var outputs: [ComposerStateRender] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s11", state: state, appearance: appearance)
             let output = try await scene.render(RenderRequest(key: key), into: folder)
@@ -402,7 +398,7 @@ struct ComposerRenders {
         _ state: String, size: DesignSize = .standard, hasRows: Bool = true, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder
     ) async throws -> [ComposerRender] {
         var outputs: [ComposerRender] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s11", state: state, appearance: appearance, size: size)
             let output =
@@ -520,7 +516,7 @@ struct ComposerRenders {
             if !render.tinted || !drawn.contains(where: { $0.contains("Which day works for the crit?") }) {
                 problems.append("poll question and Send must remain available")
             }
-            let outlinedChoices = sidecar.views.filter { $0.identifier == "fabric.part.poll-choice" && $0.layer.effects.contains(.border) }
+            let outlinedChoices = sidecar.views.filter { $0.identifier == "fabric.part.poll-choice" && $0.hasBorder }
             if outlinedChoices.count != 1 { problems.append("the poll must show exactly one focused option") }
         case "not-encrypted":
             if !drawn.contains(where: { text in text.hasSuffix("(not encrypted)") }) { problems.append("no (not encrypted) in \(drawn)") }

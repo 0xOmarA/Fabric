@@ -10,8 +10,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MentionsStateRenders {
-    @Test(arguments: [FabricTestHarness.DesignAppearance.light, .dark])
-    func mentionsListRendersItsStatesInLightAndDark(appearance: FabricTestHarness.DesignAppearance) throws {
+    @Test(arguments: [SnapshotAppearance.light, .dark])
+    func mentionsListRendersItsStatesInLightAndDark(appearance: SnapshotAppearance) throws {
         let folder = try DesignRenders.folder(named: "mentions-states")
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 540, height: 560), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -50,7 +50,7 @@ struct MentionsStateRenders {
         }
 
         for (name, output, expected) in outputs {
-            let text = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
+            let text = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }
             for word in expected {
                 #expect(RenderedText.contains(word, in: text), "\(name) did not show \(word)")
             }

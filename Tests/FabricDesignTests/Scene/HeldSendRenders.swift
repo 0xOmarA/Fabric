@@ -44,7 +44,7 @@ struct HeldSendRenders {
         var outputs: [RenderOutput] = []
         var drawn: [(lines: [String], fix: String?, delete: String?, label: String)] = []
         for row in rows {
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let (window, view) = Self.window(showing: row.item)
                 let key = try RenderKey(surface: "s12", state: row.state, appearance: appearance, variant: row.variant)
                 outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
@@ -57,11 +57,11 @@ struct HeldSendRenders {
             }
         }
 
-        #expect(outputs.count == rows.count * RenderSet.a.appearances.count)
+        #expect(outputs.count == rows.count * SnapshotAppearance.allCases.count)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
         for (index, row) in rows.enumerated() {
-            for appearance in RenderSet.a.appearances.indices {
-                let seen = drawn[index * RenderSet.a.appearances.count + appearance]
+            for appearance in SnapshotAppearance.allCases.indices {
+                let seen = drawn[index * SnapshotAppearance.allCases.count + appearance]
                 if let line = row.line {
                     #expect(seen.lines.contains(line), "\(seen.lines)")
                     #expect(seen.fix == row.fix)

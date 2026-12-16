@@ -64,12 +64,6 @@ final class SwatchView: NSView {
     }
 }
 
-/// A view class no list names: what a surface package's own drawing would look like to `CustomViewAudit`.
-final class UnlistedFixtureView: NSView {}
-
-/// A view class the test registers in a package list with a reason.
-final class RegisteredFixtureView: NSView {}
-
 /// A stand-in for a message bubble that animates its arrival: with Reduce Motion off it rises and fades in, with it on
 /// it only fades (DESIGN.md 2.10), unless it is the faulty variant, which ignores Reduce Motion.
 final class ArrivingBubbleFixture: NSView {

@@ -32,7 +32,7 @@ struct RoomPreviewRenders {
         var words: [String: [String]] = [:]
         var joins: [String: Bool] = [:]
 
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             for state in states {
                 let source = StatePreviews(summary: state.summary, peek: state.peek)
                 let model = RoomPreviewModel(source: source, time: ManualTimeSource().timeSource)
@@ -57,7 +57,7 @@ struct RoomPreviewRenders {
                 let key = try RenderKey(surface: "c-room-preview", state: state.name, appearance: appearance, contrast: .standard,
                                         size: DesignSize(width: 640, height: 480))
                 let render = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-                words[state.name, default: []] = RenderedText.texts(in: render.sidecar) + render.sidecar.views.compactMap { $0.accessibility?.label }
+                words[state.name, default: []] = RenderedText.texts(in: render.sidecar) + render.sidecar.views.compactMap { $0.accessibilityLabel }
                 joins[state.name] = !page.actionButton.isHiddenOrHasHiddenAncestor && page.actionButton.isDescendant(of: page.view)
                 model.close()
             }

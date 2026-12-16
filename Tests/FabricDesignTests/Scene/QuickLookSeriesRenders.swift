@@ -127,7 +127,7 @@ struct QuickLookSeriesRenders {
     ) async throws -> Capture {
         let window = try #require(controller.window)
         let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             let key = try RenderKey(surface: "s26", state: state, appearance: appearance, size: size)
             _ = try await scene.render(RenderRequest(key: key), of: window, into: folder)
         }

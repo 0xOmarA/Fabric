@@ -31,7 +31,7 @@ extension SettingsSheetRenders {
         var outputs: [(state: String, states: [ReportState], words: [String], expected: [String])] = []
 
         for entry in cases {
-            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            for appearance in [SnapshotAppearance.light, .dark] {
                 let time = ManualTimeSource()
                 let reporter = StagedReporter(entry.script)
                 let model = ReportModel(target: .room(room), reporter: reporter, time: time.timeSource)
@@ -51,7 +51,7 @@ extension SettingsSheetRenders {
                     surface: "s24-sheets", state: entry.state, appearance: appearance,
                     size: DesignSize(width: Int(size.width.rounded(.up)), height: Int(size.height.rounded(.up))))
                 let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-                let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
+                let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }
                 outputs.append((entry.state, reached, words, entry.words))
                 window.close()
                 await reporter.release()

@@ -57,7 +57,6 @@ struct LocaleRendersChild {
         renders += try await Self.renderWindowStates(locale, into: folder)
         renders.append(try Self.renderSignIn(locale, into: folder))
         renders.append(try Self.renderActivitySheet(locale, into: folder))
-        _ = try DesignAudits.write(renders.map(\.output), surface: "g-locale-\(locale.rawValue)", context: .other, into: folder)
         let words = try LocaleWords(locale)
         let found = renders.flatMap { render in render.findings.map { (render.state.name, $0) } }
         let gates = { (finding: TextFitFinding) in finding.blocksWhateverTheWords || words.concerns(finding) }
@@ -122,7 +121,7 @@ struct LocaleRendersChild {
         let controller = SetupWindowController(page: SetupPages.page(for: .askingServer(nil), context: SetupContext()), appIcon: SetupRenderPages.appIcon(dark: false), options: .fixed(.standard))
         let window = try #require(controller.window)
         let key = try LocaleState.signIn.key(locale)
-        let output = try WindowRenderer.render(window, RenderRequest(key: key, set: .g), into: folder)
+        let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
         let render = LocaleRender(state: .signIn, output: output, findings: TextFitAudit.findings(in: window), runTogether: [])
         window.close()
         return render
@@ -136,7 +135,7 @@ struct LocaleRendersChild {
         let model = ConversationActivityModel(choices: choices) { _ in }
         let window = FormsRenderFixtures.sheetWindow(FormHosting.activityLines(model) {})
         window.setContentSize(window.contentView?.fittingSize ?? .zero)
-        let output = try WindowRenderer.render(window, RenderRequest(key: try LocaleState.activitySheet.key(locale), set: .g), into: folder)
+        let output = try WindowRenderer.render(window, RenderRequest(key: try LocaleState.activitySheet.key(locale)), into: folder)
         let render = LocaleRender(state: .activitySheet, output: output, findings: TextFitAudit.findings(in: window), runTogether: [])
         window.close()
         return render
@@ -146,7 +145,7 @@ struct LocaleRendersChild {
     static func render(
         _ state: LocaleState, _ locale: RenderLocale, in scene: DesignScene, window: NSWindow, into folder: RenderRunFolder
     ) async throws -> LocaleRender {
-        let output = try await scene.render(RenderRequest(key: try state.key(locale), set: .g), of: window, into: folder)
+        let output = try await scene.render(RenderRequest(key: try state.key(locale)), of: window, into: folder)
         return LocaleRender(state: state, output: output, findings: TextFitAudit.findings(in: window), runTogether: runTogether(in: window))
     }
 

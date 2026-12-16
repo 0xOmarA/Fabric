@@ -33,12 +33,12 @@ struct IdentityAddressCheckRenders {
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
 
-        let outputs = try [RenderSet.a, .c].flatMap { set in
-            try set.appearances.map { appearance in
+        let outputs = try DesignContrast.allCases.flatMap { contrast in
+            try SnapshotAppearance.allCases.map { appearance in
                 let check = try SecurityRender.render(
-                    pending.frame(width: 496), surface: "c-identity-check", state: "reading", appearance: appearance, contrast: set.contrast, into: folder)
+                    pending.frame(width: 496), surface: "c-identity-check", state: "reading", appearance: appearance, contrast: contrast, into: folder)
                 let failure = try SecurityRender.render(
-                    failed.frame(width: 496), surface: "c-identity-check", state: "read-failed", appearance: appearance, contrast: set.contrast, into: folder)
+                    failed.frame(width: 496), surface: "c-identity-check", state: "read-failed", appearance: appearance, contrast: contrast, into: folder)
                 return (RenderedText.texts(in: check.sidecar), RenderedText.texts(in: failure.sidecar))
             }
         }

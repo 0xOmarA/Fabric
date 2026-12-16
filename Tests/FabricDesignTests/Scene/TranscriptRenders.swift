@@ -34,7 +34,7 @@ struct TranscriptRenders {
     ]
 
     /// Each conversation in light and dark: every render draws timeline rows, the room's own words and at least one
-    /// run's avatar, and its sidecar and the transcript's findings are written. Each row draws at most one shield.
+    /// run's avatar, and its sidecar is written. Each row draws at most one shield.
     /// The verified cast leaves at most one warned row, from Priya's unsigned laptop. Identityless senders warn on
     /// multiple rows.
     @Test(arguments: TranscriptRenders.conversations)
@@ -48,18 +48,17 @@ struct TranscriptRenders {
             var outputs: [RenderOutput] = []
             var avatars: [Bool] = []
             var shields: [[Int]] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: conversation.state, appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                 avatars.append(Self.showsAnAvatar(in: try #require(scene.window)))
                 shields.append(Self.shieldsByRow(in: try #require(scene.window)))
             }
-            _ = try DesignAudits.write(outputs, surface: "s8-\(conversation.state)", context: .other, into: folder)
             return TranscriptRun(outputs: outputs, avatars: avatars, shields: shields, manifest: manifest, mediaReads: scene.mediaReads())
         }
 
-        #expect(run.value.outputs.count == RenderSet.a.appearances.count)
+        #expect(run.value.outputs.count == SnapshotAppearance.allCases.count)
         #expect(!run.value.avatars.contains(false), "no run shows its avatar")
         #expect(run.value.shields.flatMap { $0 }.allSatisfy { $0 <= 1 }, "more than one shield on a row: \(run.value.shields)")
         let warnedRows = run.value.shields.map { $0.filter { $0 > 0 }.count }
@@ -88,7 +87,7 @@ struct TranscriptRenders {
             let manifest = corpus.manifest
             await scene.show(try #require(manifest.rooms[conversation.room]), at: try conversation.anchor.timeline(in: manifest), in: corpus.session)
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: conversation.state, appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -97,7 +96,7 @@ struct TranscriptRenders {
         }
 
         let (outputs, manifest, reads) = run.value
-        #expect(outputs.count == RenderSet.a.appearances.count)
+        #expect(outputs.count == SnapshotAppearance.allCases.count)
         for output in outputs {
             let problems = ConversationChecks.problems(of: output.sidecar, showing: conversation.room, media: [], manifest: manifest, reads: reads)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
@@ -124,7 +123,7 @@ struct TranscriptRenders {
             var outputs: [RenderOutput] = []
             var clearances: [CGFloat] = []
             var shown: [Bool] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 main.pane.composerSurface.showTrust(trust)
                 main.window?.contentView?.layoutSubtreeIfNeeded()
@@ -143,8 +142,8 @@ struct TranscriptRenders {
         let clearances = run.value.clearances
         let pictures = run.value.outputs.map(\.png.path)
 
-        #expect(stripShown == Array(repeating: true, count: RenderSet.a.appearances.count))
-        #expect(pictures.count == RenderSet.a.appearances.count)
+        #expect(stripShown == Array(repeating: true, count: SnapshotAppearance.allCases.count))
+        #expect(pictures.count == SnapshotAppearance.allCases.count)
         #expect(clearances.allSatisfy { $0 >= 0 }, "the newest row lies above the strip: \(clearances)")
         #expect(pictures.allSatisfy { FileManager.default.fileExists(atPath: $0) })
     }

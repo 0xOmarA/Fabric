@@ -64,7 +64,7 @@ struct PinsTabRenders {
                     && window.header.pinCount == 2
             }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-pins", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
@@ -72,7 +72,7 @@ struct PinsTabRenders {
         }
 
         let outputs = run.value
-        #expect(outputs.count == RenderSet.a.appearances.count)
+        #expect(outputs.count == SnapshotAppearance.allCases.count)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path) && FileManager.default.fileExists(atPath: output.sidecarURL.path))
             try Self.checkCards(output.sidecar, loading: false)
@@ -108,7 +108,7 @@ struct PinsTabRenders {
             await scene.advance(by: .milliseconds(150))
             try await scene.settle("the pending pin's skeleton card shown") { window.pinsTab?.shownCards.count == 3 }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-pins-loading", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
@@ -119,7 +119,7 @@ struct PinsTabRenders {
         }
 
         let outputs = run.value
-        #expect(outputs.count == RenderSet.a.appearances.count)
+        #expect(outputs.count == SnapshotAppearance.allCases.count)
         for output in outputs {
             try Self.checkCards(output.sidecar, loading: true)
         }

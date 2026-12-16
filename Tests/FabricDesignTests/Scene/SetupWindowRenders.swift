@@ -33,7 +33,6 @@ struct SetupWindowRenders {
         let pages = try SetupRenderPages.signIn()
 
         let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, into: folder)
-        _ = try DesignAudits.write(outputs.map(\.output), surface: "s22-setup", context: .other, into: folder)
 
         #expect(outputs.count == pages.count * 2)
         for (state, page, output) in outputs.map({ ($0.state, $0.page, $0.output) }) {
@@ -61,7 +60,6 @@ struct SetupWindowRenders {
 
         let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, into: folder)
         let sheets = try await SetupSheetRenders.render(into: folder)
-        _ = try DesignAudits.write(outputs.map(\.output) + sheets.map(\.output), surface: "s22-stages", context: .other, into: folder)
 
         #expect(outputs.count == pages.count * 2)
         for (state, page, output) in outputs.map({ ($0.state, $0.page, $0.output) }) {
@@ -104,7 +102,7 @@ struct SetupWindowRenders {
         let refused = SetupPages.page(for: .choosing(options, .signInCodeRejected), context: context)
 
         var outputs: [(ready: RenderOutput, retried: RenderOutput)] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             let controller = SetupWindowController(page: entered, appIcon: nil, options: .fixed(.standard))
             let window = try #require(controller.window)
             defer { window.close() }
@@ -232,7 +230,6 @@ struct SetupWindowRenders {
         }
 
         let outputs = try Self.render(pages, surface: "s23", into: folder)
-        _ = try DesignAudits.write(outputs.map(\.output), surface: "s23-first-run", context: .other, into: folder)
 
         #expect(outputs.count == plan.steps.count * 2)
         for output in outputs.map(\.output) {
@@ -386,7 +383,7 @@ struct SetupWindowRenders {
     ) throws -> [SetupRender] {
         var outputs: [SetupRender] = []
         for (state, page) in pages {
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let output = try autoreleasepool {
                     let icon = SetupRenderPages.appIcon(dark: appearance == .dark)
                     let controller = SetupWindowController(page: page, appIcon: icon, options: .fixed(.standard))
@@ -725,7 +722,7 @@ enum SetupSheetRenders {
     /// Renders `controller`'s window, at the size its page asks for, light and dark.
     private static func render(_ controller: NSViewController, state: String, title: String, into folder: RenderRunFolder) throws -> [SheetRender] {
         var outputs: [SheetRender] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             let window = FormHosting.dialogWindow(controller)
             let size = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
             let key = try RenderKey(surface: "s22", state: state, appearance: appearance, size: size)
@@ -744,7 +741,6 @@ struct RefusingReauthentication: ReauthenticationBackend {
         throw .signIn(.wrongCredentials)
     }
 }
-
 
 /// A scene's permission request remains in an app-owned wait until the fixture answers it.
 actor HeldFirstRunPermission: NotificationPresenter {
@@ -779,7 +775,6 @@ actor HeldFirstRunPermission: NotificationPresenter {
     /// Nothing to remove.
     func remove(_ identifiers: [NotificationIdentifier]) async {}
 }
-
 
 /// Fails the first-run overview read until the fixture gives the real reader back.
 private actor FirstRunReviewReader: SnapshotReading {

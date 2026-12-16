@@ -140,7 +140,7 @@ struct SearchRenders {
         _ state: String, in scene: DesignScene, into folder: RenderRunFolder, size: DesignSize = .standard, contrast: DesignContrast = .standard
     ) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, contrast: contrast, in: scene)
             let key = try RenderKey(surface: "s4-search", state: state, appearance: appearance, contrast: contrast, size: size)
             outputs.append(try await scene.render(RenderRequest(key: key), into: folder))

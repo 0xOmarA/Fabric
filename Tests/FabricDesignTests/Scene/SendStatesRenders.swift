@@ -76,7 +76,7 @@ struct SendStatesRenders {
             try await sends.showLatest(in: window.timeline)
             try await sends.sendRefused(Self.failedText, thread: .main, shownIn: window.timeline)
             let releaseMain = try await sends.sendPending(Self.sendingText, thread: .main, shownIn: window.timeline)
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: "send-states", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -94,7 +94,7 @@ struct SendStatesRenders {
             _ = try await sends.sendAndPlace("Spacing is in, thread version", thread: .thread(root: root), shownIn: window.threadCard.timeline)
             try await sends.sendRefused("Attaching the before and after", thread: .thread(root: root), shownIn: window.threadCard.timeline)
             let releaseThread = try await sends.sendPending("Last tweak coming", thread: .thread(root: root), shownIn: window.threadCard.timeline)
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s9", state: "send-states-thread", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -124,10 +124,10 @@ struct SendStatesRenders {
                 try await scene.settle("the Seen by row's readers") {
                     menu.items.contains { $0.title.hasPrefix(L10n.actionsMenuSeenBy(count: 0).dropLast()) || $0.title == L10n.actionsMenuNotSeenYet() }
                 }
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s8", state: state, appearance: appearance)
-                    let output = try await scene.render(RenderRequest(key: key, menus: [menu]), into: folder)
+                    let output = try await scene.render(RenderRequest(key: key), into: folder)
                     outputs.append(output)
                 }
                 if event == sent {
@@ -142,10 +142,10 @@ struct SendStatesRenders {
                     let forwarded = MenuCard.routeLocalEvent(up, to: card)
                     if let forwarded { composer.keyDown(with: forwarded) }
                     menuUsedUp = focused && forwarded == nil && card.view.highlighted != nil && window.timeline.inlineEditor == nil
-                    for appearance in RenderSet.a.appearances {
+                    for appearance in SnapshotAppearance.allCases {
                         try await ShellRenders.appear(appearance, in: scene)
                         let key = try RenderKey(surface: "s8", state: "menu-own-keyboard", appearance: appearance)
-                        outputs.append(try await scene.render(RenderRequest(key: key, menus: [menu]), into: folder))
+                        outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                     }
                 }
                 menus.append(MenuRun(menu: menu))
@@ -177,7 +177,7 @@ struct SendStatesRenders {
             let layout = picker.pickerView.grid.layout
             let recentEnd = layout.headings.dropFirst().first?.frame.minY ?? .infinity
             let frequentlyUsed = layout.items.filter { $0.frame.minY < recentEnd }.map(\.entry.emoji)
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "emoji-picker", appearance: appearance)), into: folder))
             }
@@ -192,20 +192,19 @@ struct SendStatesRenders {
                 ) { _ in }
             }
             let modal = try #require(DeleteMessageModal.showing(in: scene.window))
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "delete-modal", appearance: appearance)), into: folder))
             }
             await scene.operate("scene.closeDeleteModal") {
                 modal.close(confirmed: false)
             }
-            _ = try DesignAudits.write(outputs, surface: "s8-send-states", context: .other, into: folder)
             return SendStatesRun(
                 outputs: outputs, lines: lines, menus: menus, menuUsedUp: menuUsedUp,
                 reactions: OfferedReactions(stored: stored, offered: offered, frequentlyUsed: frequentlyUsed))
         }
 
-        #expect(run.value.outputs.count == 8 * RenderSet.a.appearances.count)
+        #expect(run.value.outputs.count == 8 * SnapshotAppearance.allCases.count)
         let unseenMenu = run.value.menus.count > 2 ? run.value.menus[2].lastSection : []
         #expect(unseenMenu.last?.title == L10n.actionsMenuNotSeenYet(), "\(unseenMenu.map(\.title))")
         #expect(run.value.menuUsedUp)
@@ -219,7 +218,7 @@ struct SendStatesRenders {
             try MessageActionsSidecar.expectHoverBar(in: output.sidecar, emoji: [])
         }
         let modals = run.value.outputs.filter { $0.sidecar.render.state == "delete-modal" }
-        #expect(modals.count == RenderSet.a.appearances.count)
+        #expect(modals.count == SnapshotAppearance.allCases.count)
         for output in modals {
             let views = MessageActionsSidecar.deleteModal(in: output.sidecar)
             let runs = views.flatMap(\.textRuns)
@@ -227,7 +226,7 @@ struct SendStatesRenders {
             #expect(buttons.map(\.text).sorted() == [L10n.deleteModalCancel(), L10n.deleteModalConfirm()].sorted(), "\(runs.map(\.text))")
             #expect(buttons.allSatisfy { $0.font == "Lato-Bold" && $0.size == 15 }, "\(buttons.map { ($0.text, $0.font, $0.size) })")
             let ids = Set(views.map(\.id))
-            let faces = FontAudit.findings(in: output.sidecar).filter { $0.view.map(ids.contains) == true }
+            let faces = FontAudit.unexpectedFaces(in: output.sidecar, views: ids)
             #expect(faces.isEmpty, "\(faces)")
         }
         for lines in run.value.lines {

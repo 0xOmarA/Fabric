@@ -15,9 +15,9 @@ struct AppKitFormSurfaceRenders {
         let states: Set<String> = ["content-card", "tabs", "tabs-not-key"]
         var renders: [(RenderOutput, GalleryCell, FabricUI.DesignAppearance)] = []
 
-        for set in [RenderSet.a, .c] {
-            for lightOrDark in set.appearances {
-                let contrast: ContrastSetting = set == .c ? .increased : .standard
+        for mode in DesignContrast.allCases {
+            for lightOrDark in SnapshotAppearance.allCases {
+                let contrast: ContrastSetting = mode == .high ? .increased : .standard
                 let appearance = FabricUI.DesignAppearance(bestMatch: lightOrDark == .light ? .aqua : .darkAqua)
                 let current = contrast == .increased ? appearance.highContrast : appearance
                 let cards = GallerySamples.sheetCells(appearance: current, options: DisplayOptions(contrast: contrast)).filter { states.contains($0.state) }
@@ -31,7 +31,7 @@ struct AppKitFormSurfaceRenders {
                     window.contentView = backdrop
                     tile.view.setFrameOrigin(CGPoint(x: 12, y: 12))
                     backdrop.addSubview(tile.view)
-                    let key = try RenderKey(surface: "c-appkit-form-surfaces", state: tile.state, appearance: lightOrDark, contrast: set.contrast, size: size)
+                    let key = try RenderKey(surface: "c-appkit-form-surfaces", state: tile.state, appearance: lightOrDark, contrast: mode, size: size)
                     renders.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), tile, current))
                 }
             }

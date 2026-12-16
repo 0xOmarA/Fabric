@@ -13,8 +13,7 @@ import Testing
 /// The conversation header's Threads tab in the production main window over the design corpus (DESIGN.md C54, the
 /// owner's report of 2026-11-17 that the tab did not look or work like Slack's Threads view): Design Review's thread,
 /// Ava's root with four replies, shows as one card holding the root, the link to two older replies and the two
-/// latest replies in that order. Each appearance of set A renders beside its sidecar, and the audits of
-/// DESIGN.md 5.5 run over the renders.
+/// latest replies in that order. Each appearance of set A renders beside its sidecar.
 @MainActor
 @Suite(.serialized, .scratchDirectory, .designTemplates([.seeded(ThreadsTabTemplate.recipe), .seeded(ThreadsTabTemplate.emptyRecipe)]))
 struct ThreadsTabRenders {
@@ -28,8 +27,7 @@ struct ThreadsTabRenders {
     static let moreWords = "Show 2 more replies"
 
     /// Each appearance of set A renders the window with the Threads tab chosen: one card, the root above the link to older
-    /// replies, then the two newest replies, all drawn by `TimelineRowView`. The audits'
-    /// findings are written beside the renders.
+    /// replies, then the two newest replies, all drawn by `TimelineRowView`.
     @Test func threadsTabRendersOneCardPerThreadInLightAndDark() async throws {
         let folder = try DesignRenders.folder(named: "threads-tab")
 
@@ -48,16 +46,15 @@ struct ThreadsTabRenders {
                 return rows.count >= 3 && rows.allSatisfy { !($0?.drawnLines.isEmpty ?? true) }
             }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-threads", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             return outputs
         }
         let outputs = run.value
-        _ = try DesignAudits.write(outputs, surface: "threads-tab", context: .other, into: folder)
 
-        #expect(outputs.count == RenderSet.a.appearances.count)
+        #expect(outputs.count == SnapshotAppearance.allCases.count)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path) && FileManager.default.fileExists(atPath: output.sidecarURL.path))
             let views = output.sidecar.views.filter { $0.visibility == .shown }
@@ -92,15 +89,14 @@ struct ThreadsTabRenders {
             try await scene.settle("the card's live box") { tab.replyingIn == root }
             let live = try Self.replyField(in: tab, live: true)
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-threads-replying", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             return (outputs: outputs, rest: rest, live: live)
         }
-        _ = try DesignAudits.write(run.value.outputs, surface: "threads-tab-replying", context: .other, into: folder)
 
-        #expect(run.value.outputs.count == RenderSet.a.appearances.count)
+        #expect(run.value.outputs.count == SnapshotAppearance.allCases.count)
         let rest = run.value.rest, live = run.value.live
         #expect(abs(rest.minX - ActivityCardGeometry.threadContentInset) <= 0.5, "resting field \(rest)")
         #expect(abs(live.minX - rest.minX) <= 0.5 && abs(live.maxX - rest.maxX) <= 0.5, "resting \(rest), live \(live)")
@@ -124,7 +120,7 @@ struct ThreadsTabRenders {
     }
 
     /// Glass Experiments has no thread: each appearance of set A renders the tab's empty state as Slack's (C38's emoji
-    /// state), 🧵 above the line, both centred in the tab, and the audits of DESIGN.md 5.5 run over the renders.
+    /// state), 🧵 above the line, both centred in the tab.
     @Test func threadsTabEmptyStateRendersAsSlacksInLightAndDark() async throws {
         let folder = try DesignRenders.folder(named: "threads-tab-empty")
 
@@ -136,16 +132,15 @@ struct ThreadsTabRenders {
             window.header.select(.threads)
             try await scene.settle("the Threads tab's empty state") { window.threadsTab?.emptyState != nil }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "glass-experiments-threads-empty", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             return outputs
         }
         let outputs = run.value
-        _ = try DesignAudits.write(outputs, surface: "threads-tab-empty", context: .other, into: folder)
 
-        #expect(outputs.count == RenderSet.a.appearances.count)
+        #expect(outputs.count == SnapshotAppearance.allCases.count)
         for output in outputs {
             let views = output.sidecar.views.filter { $0.visibility == .shown }
             let line = views.first { view in view.textRuns.contains { $0.text.contains(L10n.threadsTabEmptyLine()) } }

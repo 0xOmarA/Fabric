@@ -19,7 +19,7 @@ struct SettingsRowTextRenders {
         let model = SettingsLocalModel(values: .standard, facts: facts, actions: .inert)
         var samples: [(RenderOutput, String, String)] = []
 
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             let calls = SettingsPressWindow(account: account, pane: .calls) { _ in SettingsPaneBody.calls(model) }
             defer { calls.close() }
             let callPicture = try render(calls.window, state: "permission-actions", appearance: appearance, into: folder)
@@ -51,7 +51,7 @@ struct SettingsRowTextRenders {
 
     /// Captures the mounted form at its current width.
     private func render(
-        _ window: NSWindow, state: String, appearance: FabricTestHarness.DesignAppearance, contrast: DesignContrast = .standard,
+        _ window: NSWindow, state: String, appearance: SnapshotAppearance, contrast: DesignContrast = .standard,
         into folder: RenderRunFolder
     ) throws -> RenderOutput {
         let size = window.frame.size

@@ -48,19 +48,18 @@ struct NotEncryptedRenders {
             var outputs: [RenderOutput] = []
             var marked: [Int] = []
             for state in ["sentinclear-message", "sentinclear-ignorededit"] {
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s8", state: state, appearance: appearance)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                     marked.append(Self.markedRows(in: try #require(scene.window)))
                 }
             }
-            _ = try DesignAudits.write(outputs, surface: "s8-not-encrypted", context: .other, into: folder)
             let lines = RenderedTranscript.rowLines(in: window)
             return NotEncryptedRun(outputs: outputs, marked: marked, lines: lines)
         }
 
-        #expect(run.value.outputs.count == 2 * RenderSet.a.appearances.count)
+        #expect(run.value.outputs.count == 2 * SnapshotAppearance.allCases.count)
         #expect(run.value.marked.allSatisfy { $0 == 2 }, "\(run.value.marked)")
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))

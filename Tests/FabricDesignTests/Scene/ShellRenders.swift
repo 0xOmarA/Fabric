@@ -11,7 +11,7 @@ import Testing
 
 /// The revision 3 shell (DESIGN.md 3.3, C30, C31, C35) rendered over the design corpus through `DesignScene`: the
 /// window with nothing selected, with design-review shown at set B's window sizes, with the right card open, with the
-/// list pane collapsed and in Increase Contrast, each in light and dark, with the shell's audits (right to left is
+/// list pane collapsed and in Increase Contrast, each in light and dark (right to left is
 /// `ShellRightToLeftRenders`', in a process of its own).
 /// Each render draws the field, the rail, the list pane and the conversation card; a shown conversation draws its
 /// header.
@@ -34,7 +34,7 @@ struct ShellRenders {
                 session.list.emptyAccountView != nil && window.pane.tabContent?.view is TextStateView
             }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await Self.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s3", state: "shell-new-account", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -42,7 +42,7 @@ struct ShellRenders {
             return outputs
         }
 
-        #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
+        #expect(run.value.map(\.sidecar.render.appearance) == SnapshotAppearance.allCases)
         for output in run.value {
             let views = output.sidecar.views
             let tree = SidecarTree(output.sidecar)
@@ -53,7 +53,7 @@ struct ShellRenders {
                 #expect(shown.contains { $0.textRuns.map(\.text).joined() == heading }, "\(output.sidecar.render)")
                 for action in actions {
                     #expect(shown.contains { view in
-                        view.control == .enabled && (view.accessibility?.label == action || view.textRuns.map(\.text).joined() == action)
+                        view.control == .enabled && (view.accessibilityLabel == action || view.textRuns.map(\.text).joined() == action)
                     }, "\(output.sidecar.render): \(heading), \(action)")
                 }
             }
@@ -69,13 +69,12 @@ struct ShellRenders {
         let run = try await DesignScene.run(seeding: Self.parts) { scene, _ in
             var outputs: [RenderOutput] = []
             for size in [DesignSize.standard, .small] {
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     try await Self.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: "shell-no-selection", appearance: appearance, size: size)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                 }
             }
-            _ = try DesignAudits.write(outputs, surface: "s3-shell-no-selection", context: .other, into: folder)
             return outputs
         }
 
@@ -102,16 +101,16 @@ struct ShellRenders {
             await scene.show(try #require(manifest.rooms[.designReview]), in: session)
             var outputs: [RenderOutput] = []
             for size in DesignSize.setB {
-                for appearance in RenderSet.b.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     try await Self.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: "shell-design-review", appearance: appearance, size: size)
-                    outputs.append(try await scene.render(RenderRequest(key: key, set: .b), into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                 }
             }
-            for appearance in RenderSet.c.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await Self.appear(appearance, contrast: .high, in: scene)
                 let key = try RenderKey(surface: "s3", state: "shell-design-review", appearance: appearance, contrast: .high)
-                outputs.append(try await scene.render(RenderRequest(key: key, set: .c), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             let window = try #require(scene.composition.window)
             for size in [DesignSize.standard, DesignSize(width: 1099, height: 800)] {
@@ -123,7 +122,7 @@ struct ShellRenders {
                     window.window?.layoutIfNeeded()
                     window.perform(.threads)
                 }
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     try await Self.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: "shell-right-card", appearance: appearance, size: size)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -133,12 +132,11 @@ struct ShellRenders {
                 window.split.showRightCard(false)
                 window.split.toggleListPane()
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await Self.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s3", state: "shell-list-collapsed", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
-            _ = try DesignAudits.write(outputs, surface: "s3-shell", context: .other, into: folder)
             return outputs
         }
 
@@ -152,9 +150,7 @@ struct ShellRenders {
         #expect(increased.map(\.sidecar.render.appearance).sorted { $0.rawValue < $1.rawValue } == [.dark, .light])
         for output in increased {
             #expect(output.sidecar.displayOptions.increaseContrast == .on, "\(output.sidecar.render)")
-            #expect(CardSeparationAudit.findings(in: output.sidecar, roles: CardRoles.values).isEmpty, "\(output.sidecar.render)")
-            let edge = Self.cardEdge(output.sidecar.render.appearance)
-            #expect(Self.cardEdges(in: output.sidecar).contains { $0.deltaE(to: edge) <= 1 && abs($0.alpha - edge.alpha) <= 0.02 }, "\(output.sidecar.render)")
+            Self.expectCardEdges(in: output.sidecar)
         }
         for output in outputs {
             Self.expectShellFollowsTheContrast(of: output.sidecar)
@@ -217,26 +213,29 @@ struct ShellRenders {
         colour.deltaE(to: expected) <= 1 && abs(colour.alpha - expected.alpha) <= 0.02
     }
 
-    /// The border colours the conversation card's edge overlay draws in a render.
-    static func cardEdges(in sidecar: RenderSidecar) -> [SRGBColour] {
+    /// Every visible card needs its high-contrast border, including the conversation's overlay.
+    static func expectCardEdges(in sidecar: RenderSidecar) {
         let tree = SidecarTree(sidecar)
-        let cards = sidecar.views.filter { $0.identifier == ShellIdentifier.conversationCard.rawValue && $0.visibility == .shown }
-        return cards.flatMap { card in
-            tree.descendants(of: card).filter { CardSeparationAudit.overlayClasses.contains($0.className) }.flatMap(\.colours).filter { $0.slot == .border }
-                .map(\.colour)
+        let edge = value(of: .fixed(.cardEdge), in: sidecar.render)
+        let overlays = ["FabricComponents.CardEdgeOverlay", "FabricUI.CardEdgeOverlay"]
+        var foundConversationEdge = false
+        for card in sidecar.views where card.visibility == .shown {
+            let conversation = card.identifier == ShellIdentifier.conversationCard.rawValue
+            guard conversation || card.region == .card || card.className == "FabricUI.FloatingCardView" else { continue }
+            let colours = tree.descendants(of: card).filter { overlays.contains($0.className) }.flatMap(\.colours)
+            let hasEdge = colours.contains { $0.slot == .border && matches($0.colour, edge) }
+            if conversation && hasEdge { foundConversationEdge = true }
+            if card.region == .card || card.className == "FabricUI.FloatingCardView" {
+                #expect(hasEdge || card.colours.contains { $0.slot == .border && matches($0.colour, edge) }, "\(sidecar.render) \(card.id)")
+            }
         }
-    }
-
-    /// `cardEdge`'s increased-contrast value in `appearance`, as the sidecar records it.
-    static func cardEdge(_ appearance: FabricTestHarness.DesignAppearance) -> SRGBColour {
-        let value = FabricColor.resolved(.cardEdge, in: appearance == .dark ? .highContrastDark : .highContrastLight)
-        return SRGBColour(red: Double(value.red), green: Double(value.green), blue: Double(value.blue), alpha: Double(value.alpha))
+        #expect(foundConversationEdge, "\(sidecar.render)")
     }
 
     /// Gives the window `appearance` at `contrast` inside a scene operation before a render, so what follows the
     /// window's appearance (the transcript's restyle and its rows' preparation) is done when the render waits for the
     /// window to be renderable; the renderer then sets the same appearance and nothing changes.
-    static func appear(_ appearance: FabricTestHarness.DesignAppearance, contrast: DesignContrast = .standard, in scene: DesignScene) async throws {
+    static func appear(_ appearance: SnapshotAppearance, contrast: DesignContrast = .standard, in scene: DesignScene) async throws {
         let window = try #require(scene.window)
         let name = RenderAppearance.name(for: appearance, contrast: contrast)
         await scene.operate("scene.appearance") {

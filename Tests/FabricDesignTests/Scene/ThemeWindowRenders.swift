@@ -203,7 +203,7 @@ struct ThemeWindowRendersChild {
     /// Whether `view` is a private part of AppKit's window frame: the title bar's decoration and the window buttons'
     /// widgets and their remote views.
     static func windowChrome(_ view: SidecarView) -> Bool {
-        guard case .system = view.origin else {
+        guard view.isSystem else {
             return false
         }
         let name = view.className
@@ -271,7 +271,7 @@ struct ThemeWindowRendersChild {
 
     /// One render of the main window as state `theme`.
     static func render(
-        _ theme: String, _ appearance: FabricTestHarness.DesignAppearance, contrast: DesignContrast = .standard, in scene: DesignScene,
+        _ theme: String, _ appearance: SnapshotAppearance, contrast: DesignContrast = .standard, in scene: DesignScene,
         into folder: RenderRunFolder
     ) async throws -> RenderOutput {
         try await ShellRenders.appear(appearance, contrast: contrast, in: scene)

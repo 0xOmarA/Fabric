@@ -29,7 +29,7 @@ extension FormsRenders {
             }
             await held.arrival()
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s16", state: "directory-loading", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -43,10 +43,10 @@ extension FormsRenders {
         }
 
         let (outputs, state) = run.value
-        #expect(outputs.count == RenderSet.a.appearances.count)
+        #expect(outputs.count == SnapshotAppearance.allCases.count)
         #expect(state.activity == .searching && state.rooms.isEmpty, "\(state.activity)")
         for output in outputs {
-            let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
+            let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }
             #expect(RenderedText.contains("Browse Public Rooms", in: words), "\(words)")
             #expect(RenderedText.contains("on example.org", in: words), "\(words)")
             #expect(!RenderedText.contains("No Public Rooms", in: words), "\(words)")

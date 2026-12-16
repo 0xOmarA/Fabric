@@ -34,14 +34,14 @@ struct ContactChallengeRenders {
         var samples: [([String], [String], Bool, Bool)] = []
 
         for (state, sheet, words, retry) in states {
-            for set in [RenderSet.a, .c] {
-                for appearance in set.appearances {
+            for contrast in DesignContrast.allCases {
+                for appearance in SnapshotAppearance.allCases {
                     let form = AccountFormModel(facts: facts) { _ in }
                     form.showContactSheet(sheet)
                     let render = try SecurityRender.render(
                         AddContactSheet(model: form, server: facts.server), surface: "s24-sheets", state: state, appearance: appearance,
-                        contrast: set.contrast, into: folder)
-                    let actual = RenderedText.texts(in: render.sidecar) + render.sidecar.views.compactMap { $0.accessibility?.label }
+                        contrast: contrast, into: folder)
+                    let actual = RenderedText.texts(in: render.sidecar) + render.sidecar.views.compactMap { $0.accessibilityLabel }
                     samples.append((actual, words, retry, !state.hasSuffix("-link")))
                 }
             }

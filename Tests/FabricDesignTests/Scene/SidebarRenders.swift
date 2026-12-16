@@ -40,7 +40,7 @@ struct SidebarRenders {
             let manifest = corpus.manifest
             await scene.show(try #require(manifest.rooms[.favourite(3)]), in: session)
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s4", state: "home-group-selected", appearance: appearance, size: .standard)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -108,7 +108,7 @@ struct SidebarRenders {
                 ("long-names", .standard, false), ("narrowest-long-names", .standard, true), ("narrowest-long-names", .small, true),
             ]
             for (state, size, narrowest) in states {
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     if narrowest {
                         await scene.operate("scene.narrowestList") {
@@ -188,7 +188,7 @@ struct SidebarRenders {
                 for (state, change) in states where !narrowest || state != "filter-off" {
                     await scene.operate("scene.\(state)", change)
                     let name = narrowest ? "narrowest-\(state)" : state
-                    for appearance in RenderSet.a.appearances {
+                    for appearance in SnapshotAppearance.allCases {
                         try await ShellRenders.appear(appearance, in: scene)
                         let key = try RenderKey(surface: "s4", state: name, appearance: appearance, size: .standard)
                         outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -201,7 +201,6 @@ struct SidebarRenders {
                     }
                 }
             }
-            _ = try DesignAudits.write(outputs, surface: "s4-filters", context: .other, into: folder)
             return (outputs, shown, menus, emptyStates, normal)
         }
 

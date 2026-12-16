@@ -159,7 +159,7 @@ struct RunnerSuiteSelectionTests {
     @Test func designSuiteRunsEachShardInACallOfItsOwn() async throws {
         let shards = try DesignShards.read()
         let scene = TestID(module: "FabricDesignTests", suites: ["DesignSceneTests"], function: "designSceneEndsQuiescent()", file: "DesignSceneTests.swift")
-        let harness = TestID(module: "FabricDesignTests", suites: ["StructureAuditTests"], function: "glassAuditFlagsGlassInContent()", file: "StructureAuditTests.swift")
+        let harness = SampleTests.designContrast
 
         let every = try await RunnerCall.printed("design")
         let one = try await RunnerCall.printed("design", options: ["--shard", "harness"])
@@ -180,10 +180,10 @@ struct RunnerSuiteSelectionTests {
         let theme = TestID(
             module: "FabricDesignTests", suites: ["ThemeWindowRenders"],
             function: "twoMadeUpThemesDrawTheWholeWindow()", file: "ThemeWindowRenders.swift")
-        let audit = TestID(
-            module: "FabricDesignTests", suites: ["RevisionThreeAuditTests"],
-            function: "colourAuditFlagsColoursWithoutARoleAndRedOutsideFailure()", file: "RevisionThreeAuditTests.swift")
-        let design = SampleTests.design + [theme, audit]
+        let textRuns = TestID(
+            module: "FabricDesignTests", suites: ["TextViewRunsTests"],
+            function: "textViewRecordsEachFontRunOfItsText()", file: "TextViewRunsTests.swift")
+        let design = SampleTests.design + [theme, textRuns]
 
         let calls = try await RunnerCall.printed("design", extra: ["--filter", filter])
         let selections = calls.map(\.selection)
@@ -377,13 +377,12 @@ enum SampleTests {
     static let designRender = TestID(
         module: "FabricDesignTests", suites: ["DesignSceneTests"],
         function: "renderOfTodaysWindowIsNotBlank()", file: "DesignSceneTests.swift")
-    /// The design audits' writing test in FabricDesignTests, which only `design` runs.
-    static let designAudits = TestID(
-        module: "FabricDesignTests", suites: ["DesignAuditsWriteTests"],
-        function: "designAuditsWriteEveryAuditsFindings()", file: "DesignAuditsWriteTests.swift")
+    static let designContrast = TestID(
+        module: "FabricDesignTests", suites: ["RenderAuditTests"],
+        function: "contrastSamplerFlagsTheDarkModeTextBug()", file: "RenderAuditTests.swift")
 
     /// The design samples.
-    static let design = [designRender, designAudits]
+    static let design = [designRender, designContrast]
 
     /// GlassScreenCheck's light half on the probe shell, which only `platform --opt-in` runs: it captures the screen.
     static let glassScreenCheck = TestID(

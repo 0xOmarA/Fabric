@@ -33,7 +33,7 @@ struct ProfileVariantRenders {
 
         let state = offersMessage ? "person-panel-narrow-message" : "person-panel-narrow-no-message"
         var outputs: [RenderOutput] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             panel.show(content)
             let before = try RenderKey(surface: "s13", state: state, appearance: appearance, size: size)
             outputs.append(try WindowRenderer.render(window, RenderRequest(key: before), into: folder))
@@ -133,9 +133,9 @@ struct ProfileVariantRenders {
             picture.frame.origin = CGPoint(x: popover.size.width + gap, y: height - menuSize.height)
             frame.addSubview(picture)
         }
-        return try RenderSet.a.appearances.map { appearance in
+        return try SnapshotAppearance.allCases.map { appearance in
             let key = try RenderKey(surface: "s13", state: state, appearance: appearance, size: size)
-            return try WindowRenderer.render(window, RenderRequest(key: key, menus: menu.map { [$0] } ?? []), into: folder)
+            return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
         }
     }
 

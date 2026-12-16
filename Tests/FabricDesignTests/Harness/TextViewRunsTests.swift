@@ -19,7 +19,7 @@ struct TextViewRunsTests {
         let snapshot = ViewSnapshotter.snapshot(of: window)
         window.close()
 
-        let record = try #require(snapshot.views.first { $0.className == "NSTextView" })
+        let record = try #require(snapshot.first { $0.className == "NSTextView" })
         #expect(record.textRuns.map(\.text) == ["Bold", " plain"], "\(record.textRuns)")
         #expect(record.textRuns.map(\.font) == [NSFont.boldSystemFont(ofSize: 13).fontName, NSFont.systemFont(ofSize: 13).fontName])
     }

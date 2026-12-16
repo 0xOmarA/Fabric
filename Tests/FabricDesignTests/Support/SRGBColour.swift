@@ -1,4 +1,3 @@
-package import FabricJSON
 internal import Foundation
 
 /// A colour in the sRGB space with straight (not premultiplied) alpha: every colour a sidecar records, every pixel
@@ -7,33 +6,33 @@ internal import Foundation
 /// Renders are converted to sRGB before anything is read from them, because the raw cached bitmap is in the
 /// display's space (`systemBlue` reads as (62, 143, 247) there instead of its sRGB value), so one space serves the
 /// pixels, the sidecars and the tokens alike.
-package struct SRGBColour: Sendable, Hashable {
+struct SRGBColour: Sendable, Hashable {
     /// Red, 0 to 1.
-    package let red: Double
+    let red: Double
     /// Green, 0 to 1.
-    package let green: Double
+    let green: Double
     /// Blue, 0 to 1.
-    package let blue: Double
+    let blue: Double
     /// Opacity, 0 to 1.
-    package let alpha: Double
+    let alpha: Double
 
     /// A colour from components between 0 and 1; values outside are clamped, as a display would, and channels are
     /// kept at 8 bits and alpha at hundredths, the precision of PNG pixels and sidecars, so a colour read back from a
     /// sidecar equals the one written.
-    package init(red: Double, green: Double, blue: Double, alpha: Double = 1) {
+    init(red: Double, green: Double, blue: Double, alpha: Double = 1) {
         self.red = Self.eightBit(Self.clamped(red))
         self.green = Self.eightBit(Self.clamped(green))
         self.blue = Self.eightBit(Self.clamped(blue))
-        self.alpha = DesignJSON.hundredths(Self.clamped(alpha))
+        self.alpha = hundredths(Self.clamped(alpha))
     }
 
     /// An opaque colour from 8-bit channels, as `#RRGGBB` writes them.
-    package init(red8: UInt8, green8: UInt8, blue8: UInt8, alpha8: UInt8 = 255) {
+    init(red8: UInt8, green8: UInt8, blue8: UInt8, alpha8: UInt8 = 255) {
         self.init(red: Double(red8) / 255, green: Double(green8) / 255, blue: Double(blue8) / 255, alpha: Double(alpha8) / 255)
     }
 
     /// The colour of a `#RRGGBB` hex string, or `nil` when `hex` is not one.
-    package init?(hex: String, alpha: Double = 1) {
+    init?(hex: String, alpha: Double = 1) {
         let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
         guard digits.utf8.count == 6, let value = UInt32(digits, radix: 16) else {
             return nil
@@ -43,7 +42,7 @@ package struct SRGBColour: Sendable, Hashable {
     }
 
     /// `#RRGGBB` of the colour's channels, rounded to 8 bits; alpha is not part of it.
-    package var hex: String {
+    var hex: String {
         "#" + [red, green, blue].map { component in
             let byte = Int((component * 255).rounded())
             let text = String(byte, radix: 16, uppercase: true)
@@ -52,7 +51,7 @@ package struct SRGBColour: Sendable, Hashable {
     }
 
     /// The colour seen when it is drawn over the opaque `background` with source-over blending.
-    package func composited(over background: SRGBColour) -> SRGBColour {
+    func composited(over background: SRGBColour) -> SRGBColour {
         let a = alpha
         return SRGBColour(
             red: red * a + background.red * (1 - a), green: green * a + background.green * (1 - a),
@@ -60,20 +59,20 @@ package struct SRGBColour: Sendable, Hashable {
     }
 
     /// The WCAG 2 relative luminance of the colour's opaque channels.
-    package var relativeLuminance: Double {
+    var relativeLuminance: Double {
         0.2126 * Self.linear(red) + 0.7152 * Self.linear(green) + 0.0722 * Self.linear(blue)
     }
 
     /// The WCAG 2 contrast ratio between this colour and `other`, both taken as opaque: 1 for equal luminance, 21
     /// for black on white.
-    package func contrastRatio(against other: SRGBColour) -> Double {
+    func contrastRatio(against other: SRGBColour) -> Double {
         let lighter = Swift.max(relativeLuminance, other.relativeLuminance)
         let darker = Swift.min(relativeLuminance, other.relativeLuminance)
         return (lighter + 0.05) / (darker + 0.05)
     }
 
     /// The colour in CIE L*a*b* (D65), the space `deltaE(to:)` measures in.
-    package var lab: LabColour {
+    var lab: LabColour {
         let r = Self.linear(red)
         let g = Self.linear(green)
         let b = Self.linear(blue)
@@ -88,7 +87,7 @@ package struct SRGBColour: Sendable, Hashable {
 
     /// The CIEDE2000 colour difference between this colour and `other`, opaque channels only: 1 is about the smallest
     /// difference a person sees side by side, the tolerance of `ColourAudit` (DESIGN.md 5.5).
-    package func deltaE(to other: SRGBColour) -> Double {
+    func deltaE(to other: SRGBColour) -> Double {
         LabColour.ciede2000(lab, other.lab)
     }
 
@@ -114,16 +113,16 @@ package struct SRGBColour: Sendable, Hashable {
 }
 
 /// A colour in CIE L*a*b* under D65.
-package struct LabColour: Sendable, Hashable {
+struct LabColour: Sendable, Hashable {
     /// L*, 0 (black) to 100 (white).
-    package let lightness: Double
+    let lightness: Double
     /// a*, green to red.
-    package let a: Double
+    let a: Double
     /// b*, blue to yellow.
-    package let b: Double
+    let b: Double
 
     /// The CIEDE2000 difference of two colours (Sharma, Wu and Dalal's formulation, weights 1).
-    package static func ciede2000(_ first: LabColour, _ second: LabColour) -> Double {
+    static func ciede2000(_ first: LabColour, _ second: LabColour) -> Double {
         let c1 = (first.a * first.a + first.b * first.b).squareRoot()
         let c2 = (second.a * second.a + second.b * second.b).squareRoot()
         let meanC = (c1 + c2) / 2
@@ -185,23 +184,5 @@ package struct LabColour: Sendable, Hashable {
     /// Degrees as radians.
     private static func radians(_ degrees: Double) -> Double {
         degrees * Double.pi / 180
-    }
-}
-
-/// Colours in JSON: `{"srgb":"#RRGGBB","alpha":…}`, readable by the critic and exact to 8 bits.
-extension SRGBColour: JSONCodable {
-    /// Reads a colour.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        let text = try json.decode(String.self, at: "srgb")
-        let alpha = try DesignJSON.decimal(at: "alpha", of: json)
-        guard let colour = SRGBColour(hex: text, alpha: alpha) else {
-            throw JSONDecodingError(path: [.key("srgb")], failure: .constraint(JSONConstraintViolation(rule: "design.srgb")))
-        }
-        self = colour
-    }
-
-    /// Writes the colour.
-    package func jsonValue() -> JSONValue {
-        ["srgb": .string(hex), "alpha": DesignJSON.decimal(alpha)]
     }
 }

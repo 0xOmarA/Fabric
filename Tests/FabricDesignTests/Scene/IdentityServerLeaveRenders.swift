@@ -29,7 +29,7 @@ struct IdentityServerLeaveRenders {
         let state = IdentityServerLeaveState(server: "id.example.org", addresses: ["noor@example.org", "447700900123"])
         let view = IdentityServerLeaveSheet(model: form, state: state)
         var outputs: [RenderOutput] = []
-        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+        for appearance in [SnapshotAppearance.light, .dark] {
             outputs.append(try SecurityRender.render(view, surface: "s24-sheets", state: "identity-server-leave", appearance: appearance, into: folder))
         }
         let host = NSHostingView(rootView: view)
@@ -84,7 +84,7 @@ struct IdentityServerLeaveRenders {
         let after = IdentityServerLeaveSheet(model: form, state: partial)
         var sampled: [([String], [String])] = []
 
-        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+        for appearance in [SnapshotAppearance.light, .dark] {
             let pendingRender = try SecurityRender.render(busy, surface: "s24-sheets", state: "leaving-pending", appearance: appearance, into: folder)
             let partialRender = try SecurityRender.render(after, surface: "s24-sheets", state: "leaving-partial", appearance: appearance, into: folder)
             sampled.append((RenderedText.texts(in: pendingRender.sidecar), RenderedText.texts(in: partialRender.sidecar)))

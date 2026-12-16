@@ -54,7 +54,7 @@ struct OutgoingStandingRenders {
             }
             await scene.advanceFromRest(by: .seconds(3))
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let renderKey = try RenderKey(surface: "s8", state: "outgoing-waiting-suspended", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: renderKey), into: folder))
@@ -98,7 +98,7 @@ struct OutgoingStandingRenders {
             }
             await scene.advanceFromRest(by: .seconds(3))
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let renderKey = try RenderKey(surface: "s8", state: "outgoing-removal-refused", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: renderKey), into: folder))
@@ -141,7 +141,7 @@ struct OutgoingStandingRenders {
             await scene.show(other, in: session)
             await scene.advanceFromRest(by: .seconds(1))
             var outputs: [(RenderOutput, Bool)] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let renderKey = try RenderKey(surface: "s8", state: "draft-in-the-list", appearance: appearance)
                 outputs.append((try await scene.render(RenderRequest(key: renderKey), into: folder), false))
@@ -151,7 +151,7 @@ struct OutgoingStandingRenders {
                 throw CorpusFailure.fabric("the window shows no composer for Design Review again")
             }
             try await scene.settle("the draft put back") { reopened.textView.string == Self.draft }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let renderKey = try RenderKey(surface: "s8", state: "draft-restored", appearance: appearance)
                 outputs.append((try await scene.render(RenderRequest(key: renderKey), into: folder), true))

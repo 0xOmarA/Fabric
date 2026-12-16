@@ -26,7 +26,7 @@ struct AdministrationFormRenders {
         let widths: [CGFloat] = [320, 480]
         var samples: [Sample] = []
 
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             for width in widths {
                 for fixture in fixtures {
                     let controller = ServerAdministrationSheet(content: fixture.content, parentHeight: 480, parentWidth: width)
@@ -48,7 +48,7 @@ struct AdministrationFormRenders {
                     let switches = mounted.compactMap { $0 as? FormToggle }
                     let viewport = mounted.compactMap { $0 as? AppKitFormViewport }.first
                     let connection = mounted.compactMap { $0 as? AppKitFormMetadataView }.first
-                    let words = RenderedText.texts(in: render.sidecar) + render.sidecar.views.compactMap { $0.accessibility?.label }
+                    let words = RenderedText.texts(in: render.sidecar) + render.sidecar.views.compactMap { $0.accessibilityLabel }
                     samples.append(Sample(fixture: fixture, words: words, width: width, size: size, switches: switches.count,
                                           enabled: switches.filter(\.isEnabled).count, skeletons: mounted.filter { $0 is SkeletonPlaceholderView }.count,
                                           viewport: viewport?.visibleHeight, fullAddress: connection?.heading.toolTip, fullAgent: connection?.detail?.toolTip,

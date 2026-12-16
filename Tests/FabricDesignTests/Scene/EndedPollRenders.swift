@@ -24,7 +24,7 @@ struct EndedPollRenders {
             await scene.show(room, at: .around(ended), in: corpus.session)
             var outputs: [RenderOutput] = []
             var lines: [[String]] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: "poll-ended", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -34,7 +34,7 @@ struct EndedPollRenders {
         }
 
         let (outputs, lines) = run.value
-        #expect(outputs.count == RenderSet.a.appearances.count)
+        #expect(outputs.count == SnapshotAppearance.allCases.count)
         #expect(lines.allSatisfy { $0.contains { $0.contains("Ship the sidebar this week?") } }, "\(lines.first ?? [])")
     }
 }

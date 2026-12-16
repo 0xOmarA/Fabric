@@ -54,7 +54,7 @@ struct NotificationPaneStateRenders {
             if state.name == "notifications-saving" {
                 savingLines = DrawnTextReader.texts(of: window.window).filter { $0.text == NotificationCopy.saving }.count
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: state.name, appearance: appearance, size: state.size)
                 outputs.append(try WindowRenderer.render(window.window, RenderRequest(key: key), into: folder))
             }
@@ -62,7 +62,7 @@ struct NotificationPaneStateRenders {
         }
 
         #expect(savingLines == 2)
-        #expect(outputs.count == states.count * RenderSet.a.appearances.count)
+        #expect(outputs.count == states.count * SnapshotAppearance.allCases.count)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
     }
 }

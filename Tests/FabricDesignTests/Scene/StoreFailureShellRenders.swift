@@ -45,7 +45,7 @@ struct StoreFailureShellRenders {
                 && !window.split.isRightCardShown && window.shell.rail.showsOnlyTheAccount
             var outputs: [RenderOutput] = []
             for size in [DesignSize.small, .standard] {
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: name, appearance: appearance, size: size)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -64,7 +64,7 @@ struct StoreFailureShellRenders {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(labels.filter { $0 == reason }.count == 1, "\(output.sidecar.render)")
             #expect(labels.filter { $0 == result.value.headline }.count == 1, "\(output.sidecar.render)")
-            #expect(shown.contains { $0.accessibility?.label == action || $0.textRuns.map(\.text).joined() == action }, "\(output.sidecar.render)")
+            #expect(shown.contains { $0.accessibilityLabel == action || $0.textRuns.map(\.text).joined() == action }, "\(output.sidecar.render)")
             #expect(shown.filter { $0.identifier == ShellIdentifier.railTile.rawValue }.count == 1, "\(output.sidecar.render)")
             #expect(!shown.contains { $0.identifier == ShellIdentifier.railTab.rawValue || $0.identifier == ShellIdentifier.railSpace.rawValue })
         }

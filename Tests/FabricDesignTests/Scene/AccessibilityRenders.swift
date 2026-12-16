@@ -47,7 +47,6 @@ struct AccessibilityRenders {
                 window.threadCard.timeline.displayed.count >= 5 && AssembledWindowRenders.messagesShowTheirText(in: window.threadCard.timeline)
             }
             outputs += try await Self.renderBoth("design-review-thread", variant: variant, scale: scale, in: scene, into: folder)
-            _ = try DesignAudits.write(outputs, surface: "a11y-text-\(variant)", context: .other, into: folder)
             return (outputs, window.textLayout.style.textSize.points)
         }
 
@@ -81,7 +80,7 @@ struct AccessibilityRenders {
             TextClipCheck.view(8, 6, "FabricUI.MessageTextView", nil, DesignRect(x: 470, y: 220, width: 1100, height: 20)),
             TextClipCheck.view(9, 1, "NSTextField", nil, DesignRect(x: 420, y: 400, width: 40, height: 20), text: run("A header's topic", DesignRect(x: 420, y: 400, width: 40, height: 20))),
         ]
-        let sidecar = RenderSidecar(render: key, set: .e, scale: 2, displayOptions: .standard, transcriptTextSize: 30, media: .ready, views: views, menus: [])
+        let sidecar = RenderSidecar(render: key, displayOptions: .standard, transcriptTextSize: 30, views: views, drawnText: [])
 
         let findings = TextClipCheck.findings(in: sidecar)
 
@@ -98,11 +97,11 @@ struct AccessibilityRenders {
         _ state: String, variant: String, scale: TranscriptScale, in scene: DesignScene, into folder: RenderRunFolder
     ) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s32", state: state, appearance: appearance, variant: variant)
             outputs.append(
-                try await scene.render(RenderRequest(key: key, set: .e, transcriptTextSize: Double(scale.bodyPointSize)), into: folder))
+                try await scene.render(RenderRequest(key: key, transcriptTextSize: Double(scale.bodyPointSize)), into: folder))
         }
         return outputs
     }
@@ -220,8 +219,8 @@ enum TextClipCheck {
         _ id: Int, _ parent: Int?, _ className: String, _ region: DesignRegion?, _ frame: DesignRect, text: SidecarTextRun? = nil
     ) -> SidecarView {
         SidecarView(
-            id: id, parent: parent, className: className, origin: .system(framework: "AppKit"), identifier: nil, region: region, frame: frame,
-            visibility: .shown, alpha: 1, glass: .notGlass, colours: [], textRuns: text.map { [$0] } ?? [], symbols: [], accessibility: nil,
-            nextKeyView: nil, bubble: nil)
+            id: id, parent: parent, className: className, isSystem: true, identifier: nil, region: region, frame: frame,
+            visibility: .shown, alpha: 1, glass: .notGlass, colours: [], textRuns: text.map { [$0] } ?? [], symbols: [], accessibilityLabel: nil,
+            control: .notAControl, glassContainer: nil, straySubviews: 0, hasBorder: false, row: .notARow)
     }
 }

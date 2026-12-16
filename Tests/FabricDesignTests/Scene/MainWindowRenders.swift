@@ -7,11 +7,8 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The production main window over the design corpus, rendered with its sidecars, every sidecar and pixel audit of
-/// DESIGN.md 5.5: the harness proven end to end on the deterministic scene before the redrawn shell exists. The window
-/// predates revision 3, so its audits report findings; the test checks that every render shows what it is of (the shown
-/// room's rows, words, name and media, or with nothing selected the list alone), and that every sidecar and findings
-/// file is written.
+/// Render the production main window. Check the selected room's messages, title, media and
+/// sidecar, or just the room list when nothing is selected.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MainWindowRenders {
@@ -38,9 +35,9 @@ struct MainWindowRenders {
     /// Each case renders in light and dark at 1440 x 900 (set A) through `DesignScene`, each PNG beside its sidecar; a
     /// conversation's renders have timeline rows, the room's own words among them, its name drawn and each medium it
     /// holds read by its own ID and answered 200; with nothing selected, the window has no timeline table and the list
-    /// pane shows its rows. The audits of its renders are written to `findings/s3-<state>.json`.
+    /// pane shows its rows.
     @Test(arguments: MainWindowRenders.conversations)
-    func mainWindowRendersTheCorpusWithAudits(_ conversation: MainWindowConversation) async throws {
+    func mainWindowRendersTheCorpus(_ conversation: MainWindowConversation) async throws {
         let folder = try DesignRenders.folder(named: "main-window")
 
         let run = try await DesignScene.run(seeding: conversation.parts) { scene, corpus in
@@ -50,23 +47,21 @@ struct MainWindowRenders {
             if case .room(let shown, _, let anchor) = conversation.shown {
                 await scene.show(try #require(manifest.rooms[shown]), at: try anchor.timeline(in: manifest), in: session)
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: conversation.state, appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
-            _ = try DesignAudits.write(outputs, surface: "s3-\(conversation.state)", context: .other, into: folder)
             return MainWindowRun(outputs: outputs, manifest: manifest, mediaReads: scene.mediaReads(), interest: scene.mediaInterestReport())
         }
 
         let outputs = run.value.outputs
-        #expect(outputs.count == RenderSet.a.appearances.count)
+        #expect(outputs.count == SnapshotAppearance.allCases.count)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) && FileManager.default.fileExists(atPath: $0.sidecarURL.path) })
         #expect(run.value.mediaReads.allSatisfy { $0.answer == .answered(200) }, "\(run.value.mediaReads)")
         for output in outputs {
             let problems = conversation.shown.problems(of: output.sidecar, manifest: run.value.manifest, reads: run.value.mediaReads)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems); media interest \(run.value.interest)")
         }
-        #expect(FileManager.default.fileExists(atPath: folder.url.appending(path: "findings/s3-\(conversation.state).json").path))
     }
 }
 

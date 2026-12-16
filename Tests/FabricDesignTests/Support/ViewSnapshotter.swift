@@ -1,7 +1,6 @@
 import AppKit
 import CoreText
 import FabricComponents
-import FabricTestHarness
 import FabricTestViews
 import FabricTextLayout
 import FabricUI
@@ -9,123 +8,49 @@ import Foundation
 
 /// Reads a window's view tree into sidecar records (DESIGN.md 5.4 step 6): for every view its class and origin, frame
 /// in window points from the top-left corner, visibility, alpha, glass, resolved colours in sRGB with their roles, text
-/// runs, symbols, accessibility element and next key view.
+/// runs, symbols, and accessibility labels.
 ///
 /// Colours resolve in each view's own effective appearance, the way AppKit draws them, so a colour captured in the
 /// wrong appearance (a `CGColor` taken from a dynamic colour while the window was light) shows up as the value it
 /// draws, not as its role's correct value.
 @MainActor
 enum ViewSnapshotter {
-    /// The records of every view of `window` and the index of its initial first responder.
-    static func snapshot(of window: NSWindow) -> WindowSnapshot {
-        guard let root = FrameView.of(window) else {
-            return WindowSnapshot(views: [], initialKeyView: nil, indices: [:])
-        }
+    static func snapshot(of window: NSWindow) -> [SidecarView] {
+        guard let root = FrameView.of(window) else { return [] }
         var walk = TreeWalk(windowHeight: root.bounds.height)
         walk.visit(root, parent: nil)
-        return WindowSnapshot(
-            views: walk.records(resolvingKeyViews: true), initialKeyView: window.initialFirstResponder.flatMap(walk.index(of:)), indices: walk.indices)
-    }
-
-    /// The menus `menus` as sidecar records, validated first so each item's enabled state is what a click would see.
-    static func menus(_ menus: [NSMenu]) -> [SidecarMenu] {
-        menus.map(record(of:))
-    }
-
-    /// One menu's record.
-    private static func record(of menu: NSMenu) -> SidecarMenu {
-        menu.update()
-        return SidecarMenu(
-            title: menu.title,
-            items: menu.items.map { item in
-                SidecarMenuItem(
-                    title: item.isSeparatorItem ? "" : item.title, key: keyText(of: item), enabled: item.isEnabled ? .enabled : .disabled,
-                    symbol: item.image.flatMap(SymbolNames.name(of:)), submenu: item.submenu.map { [record(of: $0)] } ?? [])
-            })
-    }
-
-    /// An item's key equivalent with its modifier glyphs (`⌥⌘F`), or `nil`.
-    private static func keyText(of item: NSMenuItem) -> String? {
-        guard !item.keyEquivalent.isEmpty else {
-            return nil
-        }
-        let flags = item.keyEquivalentModifierMask
-        let modifiers = [(NSEvent.ModifierFlags.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
-            .filter { flags.contains($0.0) }.map(\.1).joined()
-        return modifiers + item.keyEquivalent.uppercased()
+        return walk.views
     }
 }
 
-/// A window's view records and where its key-view loop starts.
-struct WindowSnapshot {
-    /// The records, the frame view first.
-    let views: [SidecarView]
-    /// The index of the window's initial first responder, when it names one in the tree.
-    let initialKeyView: Int?
-    /// Each walked view's index.
-    let indices: [ObjectIdentifier: Int]
-
-    /// The index of `view` in the records, when it was walked.
-    func index(of view: NSView) -> Int? {
-        indices[ObjectIdentifier(view)]
-    }
-}
-
-/// One depth-first walk over a view tree.
 @MainActor
 private struct TreeWalk {
-    /// The window's height in points, to turn AppKit's bottom-left window coordinates into top-left ones.
     let windowHeight: CGFloat
-    /// The records so far, by index.
-    private var collected: [Partial] = []
-    /// Each visited view's index.
-    private(set) var indices: [ObjectIdentifier: Int] = [:]
+    var views: [SidecarView] = []
 
-    /// A walk over a window of `windowHeight` points.
-    init(windowHeight: CGFloat) {
-        self.windowHeight = windowHeight
-    }
-
-    /// Records `view` and its subviews; `container` is the index of the nearest glass container around `view`.
     mutating func visit(_ view: NSView, parent: Int?, container: Int? = nil) {
-        let id = collected.count
-        indices[ObjectIdentifier(view)] = id
-        collected.append(Partial(view: view, record: record(of: view, id: id, parent: parent, container: container)))
+        let id = views.count
+        views.append(record(of: view, id: id, parent: parent, container: container))
         let inner = view is NSGlassEffectContainerView ? id : container
         for subview in view.subviews {
             visit(subview, parent: id, container: inner)
         }
     }
 
-    /// The index of `view` in the walk, when it was visited.
-    func index(of view: NSView) -> Int? {
-        indices[ObjectIdentifier(view)]
-    }
-
-    /// The records with each next key view resolved to its index when it lies in the walked tree.
-    func records(resolvingKeyViews: Bool) -> [SidecarView] {
-        collected.map { partial in
-            let next = ViewTreeIsland.nextKeyView(of: partial.view).flatMap { indices[ObjectIdentifier($0)] }
-            let record = partial.record
-            return SidecarView(
-                id: record.id, parent: record.parent, className: record.className, origin: record.origin, identifier: record.identifier,
-                region: record.region, frame: record.frame, visibility: record.visibility, alpha: record.alpha, glass: record.glass,
-                colours: record.colours, textRuns: record.textRuns, symbols: record.symbols, accessibility: record.accessibility,
-                nextKeyView: next, control: record.control, bubble: record.bubble, glassFacts: record.glassFacts, layer: record.layer, row: record.row)
-        }
-    }
-
-    /// The record of one view, its next key view still unresolved.
     private func record(of view: NSView, id: Int, parent: Int?, container: Int?) -> SidecarView {
         let className = NSStringFromClass(type(of: view))
         let identifier = view.identifier?.rawValue
+        let glass = view as? NSGlassEffectView
+        let stray = glass.map { host in
+            host.subviews.filter { $0 !== host.contentView && !NSStringFromClass(type(of: $0)).hasPrefix("_") }.count
+        } ?? 0
         return SidecarView(
-            id: id, parent: parent, className: className, origin: ClassOrigin.of(type(of: view)), identifier: identifier,
+            id: id, parent: parent, className: className, isSystem: className.hasPrefix("_NS") || Bundle(for: type(of: view)).bundlePath.hasPrefix("/System/"), identifier: identifier,
             region: identifier.flatMap(DesignRegion.init(identifier:)) ?? Self.systemRegion(of: view, className: className),
             frame: windowRect(of: view.bounds, in: view), visibility: view.isHidden ? .hidden : view.isHiddenOrHasHiddenAncestor ? .hiddenByAncestor : .shown,
             alpha: Double(view.alphaValue), glass: Self.glass(of: view), colours: colours(of: view), textRuns: textRuns(of: view),
-            symbols: symbols(of: view), accessibility: Self.accessibility(of: view), nextKeyView: nil,
-            control: Self.control(of: view), bubble: nil, glassFacts: Self.glassFacts(of: view, container: container), layer: Self.layerFacts(of: view),
+            symbols: symbols(of: view), accessibilityLabel: Self.accessibilityLabel(of: view), control: Self.control(of: view),
+            glassContainer: container, straySubviews: stray, hasBorder: (view.layer?.borderWidth ?? 0) > 0,
             row: Self.row(of: view))
     }
 
@@ -135,64 +60,6 @@ private struct TreeWalk {
             return .notARow
         }
         return row.isSelected ? .selected : .unselected
-    }
-
-    /// The glass facts of `view` (DESIGN.md 5.4 step 6) when it is a glass view, container or bezel.
-    private static func glassFacts(of view: NSView, container: Int?) -> SidecarGlassFacts? {
-        if let glass = view as? NSGlassEffectView {
-            let stray = glass.subviews.filter { $0 !== glass.contentView && !NSStringFromClass(type(of: $0)).hasPrefix("_") }.count
-            return SidecarGlassFacts(
-                cornerRadius: Double(glass.cornerRadius), container: container, interactivity: interactivity(of: glass),
-                tintColour: glass.tintColor.flatMap { Resolved.record($0, slot: .tint, in: glass.effectiveAppearance)?.colour },
-                subviewsBesideContent: stray)
-        }
-        if view is NSGlassEffectContainerView {
-            return SidecarGlassFacts(cornerRadius: 0, container: container, interactivity: .passive)
-        }
-        if let button = view as? NSButton, button.bezelStyle == .glass, button.isBordered {
-            let prominence: GlassTintProminence =
-                switch button.tintProminence {
-                case .none: .none
-                case .primary: .primary
-                case .secondary: .secondary
-                default: .automatic
-                }
-            return SidecarGlassFacts(
-                cornerRadius: Double(view.layer?.cornerRadius ?? 0), container: container, interactivity: .interactive, tintProminence: prominence,
-                bezelRole: button.bezelColor.flatMap { Resolved.record($0, slot: .tint, in: button.effectiveAppearance)?.role })
-        }
-        return nil
-    }
-
-    /// Whether `glass` responds to interaction: `effectIsInteractive` is macOS 27 API, and before it no glass does.
-    private static func interactivity(of glass: NSGlassEffectView) -> GlassInteractivity {
-        if #available(macOS 27.0, *) {
-            return glass.effectIsInteractive ? .interactive : .passive
-        }
-        return .passive
-    }
-
-    /// The shadow, border and filters of `view`'s own layer, its vibrancy and whether it is a material.
-    private static func layerFacts(of view: NSView) -> SidecarLayerFacts {
-        var effects: [LayerEffect] = []
-        if let layer = view.layer {
-            if layer.shadowOpacity > 0, layer.shadowColor != nil {
-                effects.append(.shadow)
-            }
-            if layer.borderWidth > 0 {
-                effects.append(.border)
-            }
-            if !(layer.backgroundFilters ?? []).isEmpty {
-                effects.append(.backgroundFilters)
-            }
-            if layer.compositingFilter != nil {
-                effects.append(.compositingFilter)
-            }
-        }
-        let radius = view.layer.map { Double($0.cornerRadius) }.flatMap { $0 > 0 ? $0 : nil }
-        return SidecarLayerFacts(
-            effects: effects, vibrancy: view.allowsVibrancy ? .allows : .refused, material: view is NSVisualEffectView ? .visualEffectView : .none,
-            cornerRadius: radius)
     }
 
     /// `rect` of `view` in window points from the top-left corner.
@@ -227,8 +94,8 @@ private struct TreeWalk {
 
     /// Whether `view` is glass.
     private static func glass(of view: NSView) -> GlassKind {
-        if let glass = view as? NSGlassEffectView {
-            return .effectView(style: glass.style == .clear ? "clear" : "regular")
+        if view is NSGlassEffectView {
+            return .effectView
         }
         if view is NSGlassEffectContainerView {
             return .container
@@ -408,36 +275,25 @@ private struct TreeWalk {
         guard let image, let name = SymbolNames.name(of: image) else {
             return []
         }
-        let exists: SymbolPresence = NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil ? .missing : .present
         let recorded = (tint ?? (image.isTemplate ? NSColor.labelColor : nil)).flatMap { Resolved.record($0, slot: .tint, in: appearance) }
-        return [SidecarSymbol(name: name, exists: exists, frame: windowRect(of: view.bounds, in: view), colour: recorded?.colour, colourRole: recorded?.role)]
+        return [SidecarSymbol(name: name, frame: windowRect(of: view.bounds, in: view), colour: recorded?.colour)]
     }
 
-    /// The accessibility element `view` is, when it is one: the view itself, or for a control its cell, which carries
-    /// the control's role while the control forwards its label and actions to it.
-    private static func accessibility(of view: NSView) -> SidecarAccessibility? {
+    /// Include a label only if the view or its cell is an accessibility element.
+    private static func accessibilityLabel(of view: NSView) -> String? {
         let cell = (view as? NSControl)?.cell
         let element = view.isAccessibilityElement() || (cell?.isAccessibilityElement() ?? false)
         let ownRole = view.accessibilityRole().flatMap { $0 == .unknown ? nil : $0 }
-        guard element, let role = ownRole ?? cell?.accessibilityRole() else {
+        guard element, (ownRole ?? cell?.accessibilityRole()) != nil else {
             return nil
         }
-        let label = view.accessibilityLabel().flatMap { $0.isEmpty ? nil : $0 }
-        return SidecarAccessibility(role: role.rawValue, label: label, actions: (view.accessibilityCustomActions() ?? []).map(\.name))
+        return view.accessibilityLabel().flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// A font's weight trait, -1 to 1.
     private static func weight(of font: NSFont) -> Double {
         let traits = font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any]
         return Double((traits?[.weight] as? CGFloat) ?? (traits?[.weight] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0)
-    }
-
-    /// A visited view and its record.
-    private struct Partial {
-        /// The view.
-        let view: NSView
-        /// Its record without its next key view.
-        let record: SidecarView
     }
 }
 
@@ -473,47 +329,6 @@ enum Resolved {
         return SRGBColour(
             red: Double(components[0]), green: Double(components[1]), blue: Double(components[2]),
             alpha: Double(components.count >= 4 ? components[3] : 1))
-    }
-}
-
-/// Where a view class comes from: a framework under `/System`, or the app's own code (DESIGN.md 5.5
-/// `CustomViewAudit`).
-enum ClassOrigin {
-    /// The origin of `type`.
-    static func of(_ type: AnyClass) -> ViewOrigin {
-        let name = NSStringFromClass(type)
-        if let module = swiftModule(of: name) {
-            if module == "SwiftUI" || module == "AppKit" {
-                return .system(framework: module)
-            }
-            let bundle = Bundle(for: type)
-            return bundle.bundlePath.hasPrefix("/System/") ? .system(framework: framework(of: bundle)) : .app(module: module)
-        }
-        let bundle = Bundle(for: type)
-        return bundle.bundlePath.hasPrefix("/System/") || name.hasPrefix("NS") || name.hasPrefix("_NS")
-            ? .system(framework: framework(of: bundle)) : .app(module: "ObjC")
-    }
-
-    /// The Swift module of a class name: the prefix of `Module.Class`, or the module of a mangled `_TtC…`/`_TtGC…`
-    /// name; `nil` for an Objective-C name.
-    static func swiftModule(of name: String) -> String? {
-        for prefix in ["_TtGC", "_TtC"] where name.hasPrefix(prefix) {
-            let rest = name.dropFirst(prefix.utf8.count)
-            let digits = rest.prefix { $0.isNumber }
-            guard let length = Int(digits), length > 0 else {
-                return nil
-            }
-            return String(rest.dropFirst(digits.count).prefix(length))
-        }
-        guard let dot = name.firstIndex(of: "."), !name.hasPrefix("_") else {
-            return nil
-        }
-        return String(name[..<dot])
-    }
-
-    /// The framework name of a system bundle (`AppKit`).
-    private static func framework(of bundle: Bundle) -> String {
-        bundle.bundleURL.deletingPathExtension().lastPathComponent
     }
 }
 

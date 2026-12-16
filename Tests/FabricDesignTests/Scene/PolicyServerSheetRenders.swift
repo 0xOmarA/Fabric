@@ -24,7 +24,7 @@ extension SettingsSheetRenders {
         var outputs: [(state: String, words: [String], expected: [String], offersUse: Bool, expectedUse: Bool, shown: [String])] = []
 
         for entry in cases {
-            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            for appearance in [SnapshotAppearance.light, .dark] {
                 let held = HeldReportCalls()
                 let sheet = PolicyServerSheet()
                 sheet.check = { _ in
@@ -49,7 +49,7 @@ extension SettingsSheetRenders {
                     surface: "s24-sheets", state: entry.state, appearance: appearance,
                     size: DesignSize(width: Int(size.width.rounded(.up)), height: Int(size.height.rounded(.up))))
                 let output = try WindowRenderer.render(window, RenderRequest(key: renderKey), into: folder)
-                let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
+                let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }
                 outputs.append((entry.state, words, entry.words, sheet.offersUse, entry.offersUse, sheet.resultWords))
                 window.close()
                 await held.release()

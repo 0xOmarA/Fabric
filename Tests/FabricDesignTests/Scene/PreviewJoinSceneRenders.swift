@@ -61,7 +61,7 @@ extension FormsRenders {
                 world.server.parked.contains { $0.request.path.contains("/join/") } && !page.actionButton.isEnabled
             }
             var outputs: [(String, RenderOutput)] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s16", state: "preview-join-joining", appearance: appearance)
                 outputs.append(("joining", try await scene.render(RenderRequest(key: key), into: folder)))
@@ -82,7 +82,7 @@ extension FormsRenders {
                     "no retry; the page says \(Self.texts(in: page.view)), model \(page.model.state), Join enabled \(page.actionButton.isEnabled)",
                     parked: world.server.parked.map(\.request.path), "\(error)")
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s16", state: "preview-join-retrying", appearance: appearance)
                 outputs.append(("retrying", try await scene.render(RenderRequest(key: key), into: folder)))
@@ -98,7 +98,7 @@ extension FormsRenders {
             try await scene.settle("the refusal said at the Join") {
                 Self.texts(in: page.view).contains { $0.contains("limit") }
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s16", state: "preview-join-refused-limit", appearance: appearance)
                 outputs.append(("refused", try await scene.render(RenderRequest(key: key), into: folder)))
@@ -109,11 +109,11 @@ extension FormsRenders {
         }
 
         let (outputs, first, total, joinOffered) = run.value
-        #expect(outputs.count == 3 * RenderSet.a.appearances.count)
+        #expect(outputs.count == 3 * SnapshotAppearance.allCases.count)
         #expect(first == 1 && total == 2, "joins sent: \(first), then \(total)")
         #expect(!joinOffered, "Join offered again after the limit refusal")
         for (state, output) in outputs {
-            let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
+            let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }
             #expect(RenderedText.contains("Open Studio", in: words), "\(state): \(words)")
             switch state {
             case "refused":

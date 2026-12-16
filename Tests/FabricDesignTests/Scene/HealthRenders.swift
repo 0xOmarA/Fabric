@@ -13,7 +13,7 @@ import Testing
 /// The renders of health and status (DESIGN.md 3.20, [S20]) in the production main window over the design corpus: the
 /// tier-3 card in the conversation card's status slot, the footer lines at the foot of the list pane and the locked
 /// account's two views, each fact injected through the process's own health board and restriction board, light and
-/// dark, with the window's audits beside the renders.
+/// dark.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HealthRenders {
@@ -85,7 +85,6 @@ struct HealthRenders {
             let tile = try #require(spaces.tiles.first { $0.kind == .space(space) })
             #expect(!tile.isChosen && !tile.isEnabled && tile.alphaValue == RailView.lockedAlpha)
             outputs += try await Self.renders("locked", in: scene, into: folder)
-            _ = try DesignAudits.write(outputs, surface: "s20-health", context: .other, into: folder)
 
             process.restrictions.apply(.lifted(key))
             try await scene.settle("the lock lifted") { window.lockedSlots.state == .active }
@@ -157,7 +156,6 @@ struct HealthRenders {
                 }
                 outputs += try await Self.renders(state, in: scene, into: folder)
             }
-            _ = try DesignAudits.write(outputs, surface: "s20-limit-footer", context: .other, into: folder)
             return HealthRun(outputs: outputs, cards: cards, lines: [health.footer.lines.map(\.text)])
         }
 
@@ -188,7 +186,7 @@ struct HealthRenders {
             let quit = QuitAlert(model: model)
             let window = quit.window
             buttons.append(quit.buttons.map(\.title))
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 window.appearance = NSAppearance(named: RenderAppearance.name(for: appearance, contrast: .standard))
                 window.contentView?.layoutSubtreeIfNeeded()
                 window.setContentSize(quit.preferredContentSize)
@@ -238,7 +236,7 @@ struct HealthRenders {
             let window = entry.sheet.window
             _ = entry.sheet.view
             words.append([entry.sheet.sheet?.titleLabel.stringValue ?? ""] + [entry.sheet.detailLabel?.stringValue].compactMap { $0 } + entry.sheet.buttons.map(\.title))
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 window.appearance = NSAppearance(named: RenderAppearance.name(for: appearance, contrast: .standard))
                 window.contentView?.layoutSubtreeIfNeeded()
                 window.setContentSize(entry.sheet.preferredContentSize)
@@ -267,7 +265,7 @@ struct HealthRenders {
     /// The window rendered light and dark as `state` of [S20].
     static func renders(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s20", state: state, appearance: appearance)
             outputs.append(try await scene.render(RenderRequest(key: key), into: folder))

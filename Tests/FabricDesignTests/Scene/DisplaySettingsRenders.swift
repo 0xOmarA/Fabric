@@ -27,7 +27,7 @@ struct DisplaySettingsRenders {
             await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
             var outputs: [(name: String, output: RenderOutput)] = []
             for setting in Self.settings {
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: "shell-\(setting.name)", appearance: appearance)
                     outputs.append((setting.name, try await scene.render(RenderRequest(key: key, displayOptions: setting.options), into: folder)))
@@ -37,7 +37,7 @@ struct DisplaySettingsRenders {
         }
 
         let outputs = run.value
-        #expect(outputs.count == Self.settings.count * RenderSet.a.appearances.count)
+        #expect(outputs.count == Self.settings.count * SnapshotAppearance.allCases.count)
         for (name, output) in outputs {
             let wanted = try #require(Self.settings.first { $0.name == name }).options
             #expect(FileManager.default.fileExists(atPath: output.png.path))

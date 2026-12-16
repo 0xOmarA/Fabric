@@ -35,7 +35,7 @@ struct SettingsSheetRenders {
         var written: [URL] = []
 
         for (state, sheet) in states {
-            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            for appearance in [SnapshotAppearance.light, .dark] {
                 let model = AccountFormModel(facts: facts) { _ in }
                 model.showPasswordSheet(sheet)
                 let host = NSHostingController(rootView: ChangePasswordSheet(model: model))
@@ -66,7 +66,7 @@ struct SettingsSheetRenders {
         var outputs: [(String?, Int, [String], String, String, Int)] = []
 
         for (state, target, name, message, title, identifyingWords, width) in cases {
-            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            for appearance in [SnapshotAppearance.light, .dark] {
                 let model = ReportModel(target: target, reporter: QuietReporter(), time: ManualTimeSource().timeSource)
                 let subject = ReportSubject(target: target, server: server, name: name, preview: message)
                 let controller = FormHosting.report(model, subject: subject) {}
@@ -76,7 +76,7 @@ struct SettingsSheetRenders {
                 window.setContentSize(size)
                 let key = try RenderKey(surface: "s24-sheets", state: state, appearance: appearance, size: DesignSize(width: Int(size.width), height: Int(size.height.rounded(.up))))
                 let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-                let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
+                let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }
                 outputs.append((controller.title, Int(size.width), words, title, identifyingWords, width))
                 window.close()
             }
@@ -116,7 +116,7 @@ struct SettingsSheetRenders {
         var outputs: [(RenderOutput, [String], String)] = []
 
         for (state, make, words) in sheets {
-            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            for appearance in [SnapshotAppearance.light, .dark] {
                 let window = FormsRenderFixtures.sheetWindow(make())
                 window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
                 window.setContentSize(window.contentView?.fittingSize ?? .zero)
@@ -129,7 +129,7 @@ struct SettingsSheetRenders {
 
         #expect(outputs.count == sheets.count * 2)
         for (output, words, state) in outputs {
-            let labels = output.sidecar.views.compactMap { $0.accessibility?.label }
+            let labels = output.sidecar.views.compactMap { $0.accessibilityLabel }
             let texts = RenderedText.texts(in: output.sidecar) + labels
             for word in words {
                 #expect(RenderedText.contains(word, in: texts), "\(state): \(word) not drawn in \(texts)")
@@ -161,7 +161,7 @@ struct SettingsSheetRenders {
         ]
         var written: [(RenderOutput, String)] = []
 
-        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+        for appearance in [SnapshotAppearance.light, .dark] {
             for (state, failure) in failures {
                 let facts = AccountFormFacts(
                     account: account, server: "example.org", displayName: "Noor Haddad", nameEditable: true, showOnline: true, shareTimeZone: nil,
@@ -199,7 +199,7 @@ struct SettingsSheetRenders {
         ]
         var written: [(RenderOutput, String, Bool)] = []
 
-        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+        for appearance in [SnapshotAppearance.light, .dark] {
             for (state, overview, line, offersCreate) in states {
                 let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: .read(overview)) { _ in }
                 let view = FailurePane { PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil) }
@@ -228,7 +228,7 @@ struct SettingsSheetRenders {
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         var written: [(RenderOutput, SharingPolicy)] = []
 
-        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+        for appearance in [SnapshotAppearance.light, .dark] {
             for (policy, _) in PrivacyCopy.sharingPolicies {
                 let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: .listed([]), sharingPolicy: policy)
                 let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: .loading) { _ in }
@@ -273,7 +273,7 @@ extension SettingsSheetRenders {
         var green: [String: Int] = [:]
         var outputs: [RenderOutput] = []
         for (state, frame) in [("photo-crop-1x", ProfilePhotoFrame?.none), ("photo-crop-4x", zoomed)] {
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let view = ProfilePhotoSheet(draft: draft, frame: frame) { _ in }
                 let output = try SecurityRender.render(view, surface: "s24-sheets", state: state, appearance: appearance, into: folder)
                 outputs.append(output)
@@ -612,7 +612,7 @@ extension SettingsSheetRenders {
         await actions.settled()
         let view = FailurePane { PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil) }
         var outputs: [RenderOutput] = []
-        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+        for appearance in [SnapshotAppearance.light, .dark] {
             outputs.append(try SecurityRender.render(view, surface: "s24", state: "recovery-key-not-saved", appearance: appearance, into: folder))
         }
         let host = NSHostingView(rootView: view)

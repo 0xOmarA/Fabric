@@ -33,7 +33,7 @@ struct ImagePackRenders {
     /// Renders the window in light and dark as `state`.
     static func renderWindow(_ state: String, size: DesignSize = .standard, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s11", state: state, appearance: appearance, size: size)), into: folder))
         }
@@ -147,7 +147,6 @@ struct ImagePackRenders {
                 sheetWindow.contentView = sheet
                 sheetController.done.performClick(nil)
             }
-            _ = try DesignAudits.write(outputs, surface: "s11-image-packs", context: .other, into: folder)
             return (outputs, menu, rows, sheetRows, placements)
         }
 

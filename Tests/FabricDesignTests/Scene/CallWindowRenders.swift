@@ -93,13 +93,12 @@ struct CallWindowRenders {
                 window.setContentSize(contentSize)
             }
             let size = window.frame.size
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(
                     surface: "s25", state: shown.name, appearance: appearance, size: DesignSize(width: Int(size.width), height: Int(size.height)))
                 outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
             }
         }
-        _ = try DesignAudits.write(outputs, surface: "s25-call-window", context: .other, into: folder)
 
         #expect(outputs.count == Self.states.count * 2)
         for output in outputs {
@@ -132,12 +131,11 @@ struct CallWindowRenders {
 
         for (name, content) in mirrors {
             let window = RingMirrorBackdrop.window(showing: content)
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s25", state: name, appearance: appearance, size: RingMirrorBackdrop.size)
                 outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
             }
         }
-        _ = try DesignAudits.write(outputs, surface: "s25-ring-mirror", context: .other, into: folder)
 
         #expect(outputs.count == mirrors.count * 2)
         for output in outputs {
@@ -169,7 +167,7 @@ struct CallWindowRenders {
             backdrop.addSubview(panel.row)
             return frame
         }
-        let outputs = try RenderSet.a.appearances.map { appearance in
+        let outputs = try SnapshotAppearance.allCases.map { appearance in
             let key = try RenderKey(surface: "s25", state: "ring-simultaneous", appearance: appearance, size: size)
             return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
         }
@@ -214,7 +212,7 @@ struct CallWindowRenders {
             if state.showingFailure {
                 #expect(controller.titleShown && controller.controlsShown)
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
                 let key = try RenderKey(surface: "s25", state: state.name, appearance: appearance, size: size)
                 outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
@@ -272,9 +270,9 @@ struct CallWindowRenders {
             picture.frame.origin = CGPoint(x: menuTop.x, y: 0)
             sheet.addSubview(picture)
             example.circle.setOpen(true, example.segment)
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s25", state: "mini-\(example.name)-menu-anchor", appearance: appearance, size: size)
-                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key, menus: [example.menu]), into: folder))
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
             }
             example.circle.setOpen(false, example.segment)
             stage.removeFromSuperview()
@@ -299,7 +297,7 @@ struct CallWindowRenders {
         keypadView.frame.origin = keypadOrigin
         sheet.addSubview(keypadView)
         more.setOpen(true, .main)
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             let key = try RenderKey(surface: "s25", state: "mini-keypad-anchor", appearance: appearance, size: size)
             outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
         }

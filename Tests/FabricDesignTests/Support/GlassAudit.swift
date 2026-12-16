@@ -13,17 +13,27 @@
 /// The audit reads regions, not class names: a view names its region through its identifier (`DesignRegion.identifier`),
 /// and the snapshot gives the system's toolbar and table rows theirs, so a component that moves into the wrong container
 /// is caught wherever it moves. The toolbar's glass is the system's, so the container rule skips it.
-package enum GlassAudit {
+enum GlassAudit {
+    enum Problem: Sendable, Equatable {
+        case glassInContent(className: String, region: DesignRegion)
+        case glassOutsideHost(className: String)
+        case glassOnGlass(className: String)
+        case glassNotInOneContainer(className: String, host: DesignRegion)
+        case glassHoldsStraySubviews(className: String, count: Int)
+        case glassWithoutControl(className: String)
+        case retiredRegion(className: String, region: DesignRegion)
+    }
+
     /// The classes whose glass carries no control by design: C70's toast.
-    package static let transientHosts: Set<String> = ["FabricUI.ToastView"]
+    static let transientHosts: Set<String> = ["FabricUI.ToastView"]
 
     /// The findings of `sidecar`, in view order.
-    package static func findings(in sidecar: RenderSidecar, transientHosts: Set<String> = GlassAudit.transientHosts) -> [DesignFinding] {
+    static func findings(in sidecar: RenderSidecar, transientHosts: Set<String> = GlassAudit.transientHosts) -> [Problem] {
         let tree = SidecarTree(sidecar)
-        var findings: [DesignFinding] = []
+        var findings: [Problem] = []
         for view in sidecar.views where view.visibility == .shown {
             if let region = view.region, region.kind == .retired {
-                findings.append(finding(sidecar, view, .retiredRegion(className: view.className, region: region)))
+                findings.append(.retiredRegion(className: view.className, region: region))
             }
             guard view.glass.isShape else {
                 continue
@@ -31,22 +41,22 @@ package enum GlassAudit {
             let ancestors = sidecar.ancestors(of: view)
             switch sidecar.nearestRegion(of: view)?.region?.kind {
             case .none:
-                findings.append(finding(sidecar, view, .glassOutsideHost(className: view.className)))
+                findings.append(.glassOutsideHost(className: view.className))
             case .content:
                 if let region = sidecar.nearestRegion(of: view)?.region {
-                    findings.append(finding(sidecar, view, .glassInContent(className: view.className, region: region)))
+                    findings.append(.glassInContent(className: view.className, region: region))
                 }
             case .host, .retired:
                 break
             }
             if ancestors.contains(where: { if case .effectView = $0.glass { true } else { false } }) {
-                findings.append(finding(sidecar, view, .glassOnGlass(className: view.className)))
+                findings.append(.glassOnGlass(className: view.className))
             }
-            if let stray = view.glassFacts?.subviewsBesideContent, stray > 0 {
-                findings.append(finding(sidecar, view, .glassHoldsStraySubviews(className: view.className, count: stray)))
+            if view.straySubviews > 0 {
+                findings.append(.glassHoldsStraySubviews(className: view.className, count: view.straySubviews))
             }
             if case .effectView = view.glass, !tree.holdsEnabledControl(view), !ancestors.contains(where: { transientHosts.contains($0.className) }) {
-                findings.append(finding(sidecar, view, .glassWithoutControl(className: view.className)))
+                findings.append(.glassWithoutControl(className: view.className))
             }
         }
         return findings + containerFindings(in: sidecar)
@@ -54,34 +64,29 @@ package enum GlassAudit {
 
     /// Rule 2: within each host (the nearest host region's view), every glass shape has the container of the host's
     /// first shape; the toolbar is the system's and is skipped.
-    private static func containerFindings(in sidecar: RenderSidecar) -> [DesignFinding] {
+    private static func containerFindings(in sidecar: RenderSidecar) -> [Problem] {
         var firstContainer: [Int: Int?] = [:]
-        var findings: [DesignFinding] = []
+        var findings: [Problem] = []
         for view in sidecar.views where view.visibility == .shown && view.glass.isShape {
             guard let host = sidecar.nearestRegion(of: view), let region = host.region, region.kind == .host, region != .toolbar else {
                 continue
             }
-            let container = view.glassFacts?.container
+            let container = view.glassContainer
             guard let first = firstContainer[host.id] else {
                 firstContainer[host.id] = .some(container)
                 continue
             }
             if first != container || container == nil {
-                findings.append(finding(sidecar, view, .glassNotInOneContainer(className: view.className, host: region)))
+                findings.append(.glassNotInOneContainer(className: view.className, host: region))
             }
         }
         return findings
-    }
-
-    /// A finding of this audit.
-    private static func finding(_ sidecar: RenderSidecar, _ view: SidecarView, _ problem: AuditProblem) -> DesignFinding {
-        DesignFinding(audit: .glass, render: sidecar.render, view: view.id, problem: problem)
     }
 }
 
 extension GlassKind {
     /// Whether the view draws a glass shape: a glass effect view or a glass bezel (a container draws none itself).
-    package var isShape: Bool {
+    var isShape: Bool {
         switch self {
         case .effectView, .bezel: true
         case .notGlass, .container: false
@@ -90,14 +95,14 @@ extension GlassKind {
 }
 
 /// A sidecar's views by parent, for the audits that look down the tree.
-package struct SidecarTree: Sendable {
+struct SidecarTree: Sendable {
     /// The sidecar.
-    package let sidecar: RenderSidecar
+    let sidecar: RenderSidecar
     /// Each view's children's indices.
     private let children: [Int: [Int]]
 
     /// The tree of `sidecar`.
-    package init(_ sidecar: RenderSidecar) {
+    init(_ sidecar: RenderSidecar) {
         self.sidecar = sidecar
         var children: [Int: [Int]] = [:]
         for view in sidecar.views {
@@ -109,7 +114,7 @@ package struct SidecarTree: Sendable {
     }
 
     /// Every view under `view`, depth first, `view` excluded.
-    package func descendants(of view: SidecarView) -> [SidecarView] {
+    func descendants(of view: SidecarView) -> [SidecarView] {
         var found: [SidecarView] = []
         var pending = children[view.id] ?? []
         var seen: Set<Int> = [view.id]
@@ -124,7 +129,7 @@ package struct SidecarTree: Sendable {
     }
 
     /// Whether a shown, enabled control lies under `view`.
-    package func holdsEnabledControl(_ view: SidecarView) -> Bool {
+    func holdsEnabledControl(_ view: SidecarView) -> Bool {
         descendants(of: view).contains { $0.control == .enabled && $0.visibility == .shown }
     }
 }

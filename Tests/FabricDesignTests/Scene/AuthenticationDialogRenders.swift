@@ -47,7 +47,7 @@ struct AuthenticationDialogRenders {
         var written: [DialogSheetRender] = []
 
         for entry in stages {
-            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            for appearance in [SnapshotAppearance.light, .dark] {
                 let activity = Activity.tracked()
                 let model = UIAStageModel(time: ManualTimeSource().timeSource)
                 let request = entry.request
@@ -83,7 +83,7 @@ struct AuthenticationDialogRenders {
         var closedOnce: Bool?
 
         for entry in states {
-            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            for appearance in [SnapshotAppearance.light, .dark] {
                 let model = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
                 let controller = FormHosting.reauthentication(model, options: .fixed(.standard), account: "@noor:example.org") { closes.count += 1 }
                 let page = try #require(controller as? SetupReauthenticationController)
@@ -133,7 +133,7 @@ struct AuthenticationDialogRenders {
             let onParent = form.sheetParent === parent && controller.session === corpus.session
             let size = DesignSize(width: Int(form.window.frame.width.rounded()), height: Int(form.window.frame.height.rounded()))
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s22-dialogs", state: "add-account-\(route)", appearance: appearance, size: size)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: form.window, into: folder))
             }
@@ -289,7 +289,7 @@ struct AuthenticationDialogRenders {
     /// Renders `controller` in the sheet window the app begins (`FormHosting.dialogWindow`) in `appearance` and reads
     /// what the checks need.
     private static func render(
-        _ controller: NSViewController, state: String, title: String, said: String, appearance: FabricTestHarness.DesignAppearance,
+        _ controller: NSViewController, state: String, title: String, said: String, appearance: SnapshotAppearance,
         into folder: RenderRunFolder
     ) throws -> DialogSheetRender {
         let window = FormHosting.dialogWindow(controller)

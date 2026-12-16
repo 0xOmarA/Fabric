@@ -52,7 +52,7 @@ struct ActionsRenders {
                 let host = NSWindow(contentRect: NSRect(origin: .zero, size: fitted), styleMask: [.borderless], backing: .buffered, defer: true)
                 host.isReleasedWhenClosed = false
                 host.contentViewController = content
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     await scene.operate("why.appearance") {
                         host.appearance = NSAppearance(named: RenderAppearance.name(for: appearance, contrast: .standard))
                         content.view.wantsLayer = true
@@ -94,12 +94,12 @@ struct ActionsRenders {
             window.recentReactions.oneClick = true
             let stored = try await session.surface.readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot).recent }.value
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: "reactions-and-replies", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 try await scene.settle("the conversation's rows") { TimelineItem.contains(row: .item(.event(reacted)), in: window.timeline.displayed) }
                 await scene.operate("scene.hover") {
@@ -122,7 +122,7 @@ struct ActionsRenders {
             let host = NSWindow(contentRect: NSRect(origin: .zero, size: listSize), styleMask: [.borderless], backing: .buffered, defer: true)
             host.isReleasedWhenClosed = false
             host.contentViewController = list
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(
                     surface: "s8", state: "reactions-list", appearance: appearance,
@@ -145,7 +145,7 @@ struct ActionsRenders {
             let sheetHost = NSWindow(contentRect: NSRect(origin: .zero, size: sheetSize), styleMask: [.borderless], backing: .buffered, defer: true)
             sheetHost.isReleasedWhenClosed = false
             sheetHost.contentViewController = sheet
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(
                     surface: "s8", state: "seen-by-sheet", appearance: appearance,
@@ -162,7 +162,7 @@ struct ActionsRenders {
             try await scene.settle("the thread card's root and replies") {
                 TimelineItem.contains(row: .item(.event(root)), in: window.threadCard.timeline.displayed) && window.threadCard.timeline.displayed.count >= 5
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s9", state: "thread-card", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -172,7 +172,7 @@ struct ActionsRenders {
                 window.closeThread()
             }
             await scene.show(room, at: .liveEnd, in: session)
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: "rich-reply", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -188,13 +188,12 @@ struct ActionsRenders {
                     guard !typingLine.isHidden, let words = typingLine.text else { return false }
                     return people.count == 1 ? words.contains(CorpusPerson.ben.displayName) : !words.contains(" is typing")
                 }
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s8", state: state, appearance: appearance)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
                 }
             }
-            _ = try DesignAudits.write(outputs, surface: "s9-actions", context: .other, into: folder)
             return ActionsRun(outputs: outputs, threadRows: threadRows, storedRecentEmoji: stored)
         }
 
@@ -223,7 +222,8 @@ struct ActionsRenders {
         let bars = MessageActionsSidecar.threadRootBars(in: sidecar)
         #expect(bars.count == 1, "\(sidecar.render)")
         let appearance: FabricUI.DesignAppearance = sidecar.render.appearance == .dark ? .dark : .light
-        let expected = ColourPalettes.srgb(FabricColor.resolved(.threadRootBar, in: appearance))
+        let value = FabricColor.resolved(.threadRootBar, in: appearance)
+        let expected = SRGBColour(red: Double(value.red), green: Double(value.green), blue: Double(value.blue), alpha: Double(value.alpha))
         for (bar, row) in bars {
             #expect(row?.className.hasSuffix("TimelineRowView") == true, "\(String(describing: row?.className))")
             #expect(bar.frame.width == 3 && bar.frame.x == row?.frame.x && bar.frame.height == row?.frame.height, "\(bar.frame)")

@@ -37,7 +37,7 @@ struct ProfileIdentityChangeRenders {
 
         var outputs: [(verified: RenderOutput, changed: RenderOutput)] = []
         var slots: [(verified: [CGRect], changed: [CGRect])] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             panel.show(page(.verified))
             let verified = try WindowRenderer.render(
                 window, RenderRequest(key: try RenderKey(surface: "s13", state: "person-panel-verified", appearance: appearance, size: size)), into: folder)

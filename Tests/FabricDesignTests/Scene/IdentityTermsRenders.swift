@@ -30,9 +30,9 @@ struct IdentityTermsRenders {
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
 
-        let outputs = try [RenderSet.a, .c].flatMap { set in
-            try set.appearances.map { appearance in
-                try SecurityRender.render(view, surface: "c-identity-terms", state: "same-translation", appearance: appearance, contrast: set.contrast, into: folder)
+        let outputs = try DesignContrast.allCases.flatMap { contrast in
+            try SnapshotAppearance.allCases.map { appearance in
+                try SecurityRender.render(view, surface: "c-identity-terms", state: "same-translation", appearance: appearance, contrast: contrast, into: folder)
             }
         }
         let first = try #require(TestViews.descendants(NSButton.self, of: host).first { $0.accessibilityLabel() == "\(shared) (privacy, v2)" })

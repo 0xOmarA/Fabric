@@ -31,7 +31,7 @@ struct MessageLinkRenders {
         let names = TimelineMentionNames()
         var outputs: [RenderOutput] = []
 
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             let (window, view, _) = try Self.window(showing: item, dark: appearance == .dark, names: names, previews: cards)
             defer { window.close() }
             let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
@@ -67,7 +67,7 @@ struct MessageLinkRenders {
         var outputs: [RenderOutput] = []
         var seen: [(drawn: String, label: String, pills: Int)] = []
         for row in rows {
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let item = try Self.message(html: row.html)
                 let (window, view, prepared) = try Self.window(showing: item, dark: appearance == .dark, names: names)
                 let key = try RenderKey(surface: "s8", state: row.state, appearance: appearance)
@@ -78,11 +78,11 @@ struct MessageLinkRenders {
             }
         }
 
-        #expect(outputs.count == rows.count * RenderSet.a.appearances.count)
+        #expect(outputs.count == rows.count * SnapshotAppearance.allCases.count)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
         for (index, row) in rows.enumerated() {
-            for appearance in RenderSet.a.appearances.indices {
-                let drawn = seen[index * RenderSet.a.appearances.count + appearance]
+            for appearance in SnapshotAppearance.allCases.indices {
+                let drawn = seen[index * SnapshotAppearance.allCases.count + appearance]
                 #expect(drawn.drawn == row.drawn)
                 #expect(drawn.label.contains(row.label), "\(drawn.label)")
                 #expect(drawn.pills == 1)
@@ -91,8 +91,8 @@ struct MessageLinkRenders {
     }
 
     /// A list row with a chip still draws the following word's glyphs in the body colour.
-    @Test(arguments: [FabricTestHarness.DesignAppearance.light, .dark])
-    func aWordAfterInlineCodeRendersInTheBodyColour(_ appearance: FabricTestHarness.DesignAppearance) throws {
+    @Test(arguments: [SnapshotAppearance.light, .dark])
+    func aWordAfterInlineCodeRendersInTheBodyColour(_ appearance: SnapshotAppearance) throws {
         let folder = try DesignRenders.folder(named: "message-inline-code")
         let item = try Self.message(html: "<ul><li>before <code>code</code> after</li></ul>")
         let (window, row, text) = try Self.window(showing: item, dark: appearance == .dark, names: TimelineMentionNames())

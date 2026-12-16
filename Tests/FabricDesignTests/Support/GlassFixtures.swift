@@ -28,23 +28,4 @@ enum GlassFixtures {
         glass.contentView = content
         return glass
     }
-
-    /// A glass bezel button (`bezelStyle = .glass`), tinted at `prominence` with `bezelColor` when one is given.
-    static func bezel(frame: NSRect, prominence: NSTintProminence = .none, bezelColor: NSColor? = nil) -> NSButton {
-        let button = NSButton(title: "", image: NSImage(systemSymbolName: "arrow.up", accessibilityDescription: "Send") ?? NSImage(), target: nil, action: nil)
-        button.bezelStyle = .glass
-        button.frame = frame
-        button.tintProminence = prominence
-        button.bezelColor = bezelColor
-        return button
-    }
-}
-
-/// A material subclass of Fabric's own, which `MaterialAudit` refuses (2.9.5: Fabric creates no `NSVisualEffectView`).
-final class FabricMaterialFixture: NSVisualEffectView {}
-
-/// A view that asks for vibrancy, which nothing under the list pane may (2.9.5).
-final class VibrantFixtureView: NSView {
-    /// Asks for vibrancy.
-    override var allowsVibrancy: Bool { true }
 }

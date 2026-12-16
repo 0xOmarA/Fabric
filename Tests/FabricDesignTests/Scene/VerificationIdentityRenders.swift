@@ -31,11 +31,11 @@ struct VerificationIdentityRenders {
             let model = VerificationSheetModel(
                 flow: flow, gateway: NoVerificationWrites(), languages: ["en"], time: ManualTimeSource().timeSource, subject: entry.subject)
             let view = VerificationSheetView(model: model, cameras: AbsentQRCodeCameras(), avatars: nil, resolve: nil, close: {})
-            return try [RenderSet.a, .c].flatMap { set in
-                try set.appearances.map { appearance in
+            return try DesignContrast.allCases.flatMap { contrast in
+                try SnapshotAppearance.allCases.map { appearance in
                     let result = try SecurityRender.render(
-                        view.environment(\.fabricContrast, set.contrast == .high ? .increased : .standard),
-                        surface: "c-verification", state: entry.state, appearance: appearance, contrast: set.contrast, into: folder)
+                        view.environment(\.fabricContrast, contrast == .high ? .increased : .standard),
+                        surface: "c-verification", state: entry.state, appearance: appearance, contrast: contrast, into: folder)
                     return (sidecar: result.sidecar, title: entry.title, identifier: entry.identifier)
                 }
             }

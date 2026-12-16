@@ -36,7 +36,7 @@ struct CallCorpusRenders {
             var outputs: [RenderOutput] = []
             var ringing: [RenderOutput] = []
             let callWindow = try #require(session.calls.coordinator.window(for: alice)?.window)
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let callSize = DesignSize(width: Int(callWindow.frame.width), height: Int(callWindow.frame.height))
                 let key = try RenderKey(surface: "s25", state: "row23-call-window", appearance: appearance, size: callSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: callWindow, into: folder))
@@ -45,7 +45,7 @@ struct CallCorpusRenders {
             let shell = try #require(scene.composition.window?.shell)
             try await scene.settle("the docked call bar at the window's foot") { shell.dockBar is CallCapsuleView }
             var placed: [CGRect] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let mirror = try Self.mirror(in: window, session: session, ringing: ben)
                 defer { mirror.restore() }
@@ -53,12 +53,11 @@ struct CallCorpusRenders {
                 let key = try RenderKey(surface: "s25", state: "row23-alice-call", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
-            _ = try DesignAudits.write(outputs, surface: "s25-row23", context: .other, into: folder)
             await scene.show(ben, in: session)
             try await scene.settle("Ben's header offers Join") {
                 scene.composition.window?.header.content?.call == .join(JoinItem(purpose: .answer, enablement: .enabled))
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s25", state: "row23-ben-ringing", appearance: appearance)
                 ringing.append(try await scene.render(RenderRequest(key: key), into: folder))

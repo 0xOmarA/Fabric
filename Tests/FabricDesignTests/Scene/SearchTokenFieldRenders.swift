@@ -45,7 +45,7 @@ struct SearchTokenFieldRenders {
     @Test func tokenFieldRendersEveryState() throws {
         let folder = try DesignRenders.folder(named: "search-token-field")
         let three = "budget from:@ava in:#design before:2026-11-01"
-        let appearances: [(FabricTestHarness.DesignAppearance, DesignContrast, NSAppearance.Name)] = [
+        let appearances: [(SnapshotAppearance, DesignContrast, NSAppearance.Name)] = [
             (.light, .standard, .aqua), (.dark, .standard, .darkAqua),
             (.light, .high, .accessibilityHighContrastAqua), (.dark, .high, .accessibilityHighContrastDarkAqua),
         ]

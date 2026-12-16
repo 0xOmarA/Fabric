@@ -49,7 +49,7 @@ struct FormsRenders {
         var outputs: [(RenderOutput, [String])] = []
 
         for entry in cases {
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let model = CreateRoomModel(
                     creator: FormsRenderFixtures.Creator(outcome: entry.outcome ?? .created(FormsRenderFixtures.room("!new:example.org"))),
                     offer: RoomCreationOffer(spaceMembers: .offered, coCreators: .notOffered), time: ManualTimeSource().timeSource)
@@ -94,7 +94,7 @@ struct FormsRenders {
         let title = InviteTitle(name: "design-review", glyph: .lock)
         var outputs: [(RenderOutput, [String])] = []
 
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             for state in ["add-people-suggestions", "add-people-chips", "add-people-results"] {
                 let model = InviteModel(
                     room: FormsRenderFixtures.room("!design:example.org"), inviter: FormsRenderFixtures.Inviter(), people: FormsRenderFixtures.People(),
@@ -142,8 +142,8 @@ struct FormsRenders {
         let query = "unmatched"
 
         var outputs: [RenderOutput] = []
-        for set in [RenderSet.a, .c] {
-            for appearance in set.appearances {
+        for contrast in DesignContrast.allCases {
+            for appearance in SnapshotAppearance.allCases {
                 let model = InviteModel(
                     room: FormsRenderFixtures.room("!design:example.org"), inviter: FormsRenderFixtures.Inviter(), people: FormsRenderFixtures.People(),
                     time: ManualTimeSource().timeSource)
@@ -152,8 +152,8 @@ struct FormsRenders {
                 sheet.prefill([], typing: query)
                 model.suggestions.search(query)
                 await model.suggestions.settled()
-                let key = try RenderKey(surface: "s17", state: "add-people-empty-search", appearance: appearance, contrast: set.contrast)
-                let output = try WindowRenderer.render(window, RenderRequest(key: key, set: set), into: folder)
+                let key = try RenderKey(surface: "s17", state: "add-people-empty-search", appearance: appearance, contrast: contrast)
+                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
                 outputs.append(output)
             }
         }
@@ -166,7 +166,7 @@ struct FormsRenders {
             let hint = try #require(output.sidecar.views.first { $0.textRuns.contains { $0.text.hasPrefix("No one found.") } })
             #expect(hint.frame.height <= 19 && hint.textRuns.first?.size == 13)
             let add = try #require(output.sidecar.views.first { view in
-                view.control != .notAControl && (view.accessibility?.label == FormsCopy.add || view.textRuns.contains { $0.text == FormsCopy.add })
+                view.control != .notAControl && (view.accessibilityLabel == FormsCopy.add || view.textRuns.contains { $0.text == FormsCopy.add })
             })
             #expect(add.control == .disabled)
         }
@@ -185,7 +185,7 @@ struct FormsRenders {
         let rules: [JoinRuleKind] = [.invite, .knock, .publicRoom]
         var outputs: [(RenderOutput, [String])] = []
 
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             for (state, shown, capabilities) in [("settings-admin", settings, LiveCapabilities(.member)), ("settings-read-only", plain, guest)] {
                 let model = RoomSettingsModel(
                     room: room, settings: shown, joinRules: rules, editor: FormsRenderFixtures.Editor(), capabilities: capabilities, time: ManualTimeSource().timeSource)
@@ -257,7 +257,7 @@ struct FormsRenders {
                     window.slots.fill(.overlay, with: page)
                 }
                 await model.settled()
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s16", state: entry.state, appearance: appearance)
                     outputs.append((try await scene.render(RenderRequest(key: key), into: folder), entry.words, absent[entry.state] ?? []))
@@ -302,7 +302,7 @@ struct FormsRenders {
             try await scene.settle("the space's first page") { model.state.activity == .idle && !model.state.children.isEmpty }
             var outputs: [(RenderOutput, [String])] = []
             func draw(_ state: String, _ words: [String]) async throws {
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s16", state: state, appearance: appearance)
                     outputs.append((try await scene.render(RenderRequest(key: key), into: folder), words))
@@ -354,7 +354,7 @@ struct FormsRenders {
         ]
         var outputs: [(RenderOutput, String, [String], [String])] = []
 
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             for (state, summary, asking, words, absent) in cases {
                 let question = AppCopy.previewQuestion(summary, asking: asking, account: asking ? try UserId("@noor:example.org") : nil)
                 let sheet = asking
@@ -389,7 +389,7 @@ struct FormsRenders {
         let folder = try DesignRenders.folder(named: "forms")
         var outputs: [(RenderOutput, [String])] = []
 
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             for (state, message) in [("ask-popover", ""), ("ask-popover-typed", "Hi, I climb on weekends")] {
                 let ask = AskToJoinPopoverController { _ in }
                 let popover = CardPopover(content: ask)

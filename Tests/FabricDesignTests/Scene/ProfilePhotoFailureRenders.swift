@@ -41,14 +41,14 @@ struct ProfilePhotoFailureRenders {
 
         var outputs: [(state: String, output: RenderOutput)] = []
         for (state, facts, _) in states {
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let model = AccountFormModel(facts: facts) { _ in }
                 let view = SettingsColumn(title: "Account information") { AccountInformationTab(model: model, settings: nil) }
                 outputs.append((state, try SecurityRender.render(view, surface: "s24-account", state: state, appearance: appearance, into: folder)))
             }
         }
 
-        #expect(outputs.count == states.count * RenderSet.a.appearances.count)
+        #expect(outputs.count == states.count * SnapshotAppearance.allCases.count)
         for (state, _, phrase) in states {
             for output in outputs where output.state == state {
                 let words = RenderedText.texts(in: output.output.sidecar)

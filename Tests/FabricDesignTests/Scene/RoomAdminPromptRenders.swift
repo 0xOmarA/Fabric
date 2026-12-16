@@ -68,9 +68,9 @@ struct RoomAdminPromptRenders {
 
     /// Draws the same AppKit sheet in light and dark at both contrast levels.
     private static func render(_ window: NSWindow, to folder: RenderRunFolder, state: String) throws -> [RenderOutput] {
-        try [RenderSet.a, .c].flatMap { set in
-            try set.appearances.map { appearance in
-                let key = try RenderKey(surface: "c-room-admin-prompts", state: state, appearance: appearance, contrast: set.contrast)
+        try DesignContrast.allCases.flatMap { contrast in
+            try SnapshotAppearance.allCases.map { appearance in
+                let key = try RenderKey(surface: "c-room-admin-prompts", state: state, appearance: appearance, contrast: contrast)
                 return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
             }
         }

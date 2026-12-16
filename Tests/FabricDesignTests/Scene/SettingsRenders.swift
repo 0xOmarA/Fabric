@@ -79,7 +79,7 @@ struct SettingsRenders {
                     sizes.append((state + "-whole", Self.wholeForm))
                 }
                 for (name, size) in sizes {
-                    for appearance in RenderSet.a.appearances {
+                    for appearance in SnapshotAppearance.allCases {
                         let key = try RenderKey(surface: "s24", state: name, appearance: appearance, size: size)
                         let output = try await scene.render(RenderRequest(key: key), of: window, into: folder)
                         outputs.append((output, window.title))
@@ -123,14 +123,14 @@ struct SettingsRenders {
             await scene.operate("devices.choose") { sessions.chosenDevice.value = other.id }
             await scene.rest()
             var outputs: [(state: String, output: RenderOutput)] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: "devices-other-chosen", appearance: appearance, size: Self.size)
                 outputs.append(("chosen", try await scene.render(RenderRequest(key: key), of: window, into: folder)))
             }
             scene.worlds.org.server.enqueue(.response(.ok(["devices": []])), for: devices)
             await scene.operate("devices.load") { sessions.load() }
             try await scene.settle("the empty list") { sessions.state.listing == .listed([]) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: "devices-empty", appearance: appearance, size: Self.size)
                 outputs.append(("empty", try await scene.render(RenderRequest(key: key), of: window, into: folder)))
             }
@@ -158,7 +158,7 @@ struct SettingsRenders {
             let model = try #require(scene.composition.window?.settings?.model)
             try await scene.settle("the Privacy & Security dot") { model.badges.macUnverified }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: "privacy-and-security-unverified-mac", appearance: appearance, size: Self.size)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: window, into: folder))
             }
@@ -187,7 +187,7 @@ struct SettingsRenders {
             await scene.operate("scene.showOffline") { form.perform(.showOnline(false)) }
             try await scene.settle("the checkbox off") { form.facts.showOnline == false }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let renderKey = try RenderKey(surface: "s24", state: "account-information-offline-whole", appearance: appearance, size: Self.wholeForm)
                 outputs.append(try await scene.render(RenderRequest(key: renderKey), of: window, into: folder))
             }
@@ -225,7 +225,7 @@ struct SettingsRenders {
             let list = settings.columns.list
             await scene.operate("scene.downOntoAddAccount") { list.table.keyDown(with: down) }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let renderKey = try RenderKey(surface: "s24", state: "add-account-keyboard", appearance: appearance, size: Self.size)
                 outputs.append(try await scene.render(RenderRequest(key: renderKey), of: window, into: folder))
             }
@@ -276,7 +276,7 @@ struct SettingsRenders {
             let chosen = facts
             await scene.operate("scene.chooseApp") { agents.show(chosen) }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: "agents-chosen-app-whole", appearance: appearance, size: Self.wholeForm)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: window, into: folder))
             }
@@ -290,7 +290,7 @@ struct SettingsRenders {
                 sheet.setContentSize(host.fittingSize)
             }
             defer { sheet.close() }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: "agents-activity-sheet", appearance: appearance, size: Self.size)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: sheet, into: folder))
             }

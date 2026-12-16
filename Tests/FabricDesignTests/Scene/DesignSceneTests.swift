@@ -241,7 +241,7 @@ struct DesignSceneTests {
         #expect(picture.shareOfMostCommonColour < 0.95, "\(picture)")
         #expect(messages.distinctColours > 16, "\(messages)")
         #expect(messages.shareOfMostCommonColour < 0.98, "\(messages)")
-        let drawn = run.value.sidecar.views.flatMap { view in view.textRuns.map(\.text) + [view.accessibility?.label].compactMap(\.self) }
+        let drawn = run.value.sidecar.views.flatMap { view in view.textRuns.map(\.text) + [view.accessibilityLabel].compactMap(\.self) }
         #expect(drawn.contains { $0.contains(CorpusPerson.alice.displayName) }, "\(drawn)")
     }
 
@@ -292,7 +292,7 @@ struct DesignSceneTests {
             let room = try #require(manifest.rooms[.aliceDirect])
             await scene.show(room, in: session)
             var outputs: [RenderOutput] = []
-            for appearance in [FabricTestHarness.DesignAppearance.dark, .light] {
+            for appearance in [SnapshotAppearance.dark, .light] {
                 outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "dark-text", appearance: appearance)), into: folder))
             }
             return outputs
@@ -454,25 +454,19 @@ enum DarkInk {
     /// `sidecar` with every run containing `text` declaring `ink`, and how many runs it changed.
     static func plant(_ ink: SRGBColour, onRunsContaining text: String, in sidecar: RenderSidecar) -> PlantedInk {
         var changed = 0
-        let views = sidecar.views.map { view in
-            view.replacing(
-                textRuns: view.textRuns.map { run in
-                    guard run.text.contains(text) else {
-                        return run
-                    }
-                    changed += 1
-                    return SidecarTextRun(
-                        text: run.text, font: run.font, size: run.size, weight: run.weight, ink: .declared(ink), colourRole: run.colourRole, frame: run.frame)
-                })
+        var sample = sidecar
+        for i in sample.views.indices {
+            for j in sample.views[i].textRuns.indices where sample.views[i].textRuns[j].text.contains(text) {
+                sample.views[i].textRuns[j].ink = .declared(ink)
+                changed += 1
+            }
         }
-        return PlantedInk(sidecar: sidecar.replacing(views: views), changed: changed)
+        return PlantedInk(sidecar: sample, changed: changed)
     }
 
     /// The texts the contrast sampler flags in `sidecar` over `pixels`.
     static func lowContrastTexts(in sidecar: RenderSidecar, pixels: RenderPixels) -> [String] {
-        ContrastSampler.findings(in: sidecar, pixels: pixels).compactMap { finding -> String? in
-            if case .lowContrast(let text, _, _, _, _) = finding.problem { text } else { nil }
-        }
+        ContrastSampler.findings(in: sidecar, pixels: pixels).map(\.text)
     }
 }
 

@@ -28,9 +28,9 @@ struct RoomAdminPeopleRenders {
         window.contentView = card
         let folder = try DesignRenders.folder(named: "room-admin")
 
-        let outputs = try [RenderSet.a, .c].flatMap { set in
-            try set.appearances.map { appearance in
-                let key = try RenderKey(surface: "c-room-admin", state: "creator-available-pending", appearance: appearance, contrast: set.contrast)
+        let outputs = try DesignContrast.allCases.flatMap { contrast in
+            try SnapshotAppearance.allCases.map { appearance in
+                let key = try RenderKey(surface: "c-room-admin", state: "creator-available-pending", appearance: appearance, contrast: contrast)
                 return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
             }
         }

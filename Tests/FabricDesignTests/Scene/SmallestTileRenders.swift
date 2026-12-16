@@ -51,7 +51,7 @@ struct SmallestTileRenders {
                 }
             }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: "smallest-tile", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))

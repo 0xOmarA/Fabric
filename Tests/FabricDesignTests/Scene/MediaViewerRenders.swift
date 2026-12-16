@@ -92,7 +92,7 @@ struct MediaViewerRenders {
                 brightViewer.view.update(.failed(reason: Self.permanentReason, canRetry: false))
             }
             for contrast in [DesignContrast.standard, .high] {
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     brightViewer.view.increasesContrast = contrast == .high
                     let key = try RenderKey(surface: "c71", state: "failed-bright-permanent", appearance: appearance, contrast: contrast, size: .small)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -136,7 +136,7 @@ struct MediaViewerRenders {
         }
 
         let outputs = run.value
-        #expect(outputs.count == 9 * RenderSet.a.appearances.count)
+        #expect(outputs.count == 9 * SnapshotAppearance.allCases.count)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             let views = output.sidecar.views
@@ -186,7 +186,7 @@ struct MediaViewerRenders {
     /// Renders the window in each appearance of set A as `c71`'s `state`.
     static func render(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "c71", state: state, appearance: appearance)), into: folder))
         }

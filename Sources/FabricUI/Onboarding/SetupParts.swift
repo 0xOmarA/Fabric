@@ -246,7 +246,7 @@ enum SetupNoticeRow {
     }
 }
 
-/// A method button of the setup window (DESIGN 3.22.2, registered with `CustomViewAudit`), Slack's provider button
+/// A method button of the setup window (DESIGN 3.22.2), Slack's provider button
 /// (`states/002`, measured at 2x): 44 pt, the column's width, radius 12, a 2 pt `controlEdge` on `cardBackground`
 /// (`rowHover` on hover and while pressed), or in the prominent form filled `signInPrimary` with its label in
 /// `onPrimary`; its server tile at 16 pt, 8 pt, then the label in 18 pt Bold, the pair centred on one line. In a narrow page

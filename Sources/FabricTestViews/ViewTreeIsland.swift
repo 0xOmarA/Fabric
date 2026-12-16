@@ -1,36 +1,15 @@
 package import AppKit
 
-/// Shared view tests' unsafe island (BB 1.6): AppKit declares a view's key-view links as `assign` properties, which
-/// Swift imports as `unowned(unsafe)`, and `NSAttributedString` hands out its attribute runs only through a block with
-/// a stop pointer; strict memory safety refuses both outside an island. (A text view's runs are read through
-/// `attributedString()`, which returns the same storage object as its `assign` `textStorage` and needs no island.) The
-/// sidecar records each view's next key view and the runs of text it draws (DESIGN.md 5.4 step 6), so these reads, and
-/// the one write a fixture makes to build a key-view loop, happen here and nowhere else; so do the read of a view's
-/// `assign` window and superview, the menu pictures' bitmap contexts, whose initializer takes a data pointer, the menu pictures' read
-/// of a title's paragraph style, the one message that asks hosted SwiftUI for its accessibility elements
-/// (`perform(_:with:)` hands back an unmanaged reference), and the text fit audit's read of where a field editor laid
-/// out its line (`firstRect(forCharacterRange:actualRange:)` takes a range pointer).
-///
-/// Safety: the `assign` properties are read and written on the main actor while the test holds the window and every
-/// view it reads or links, so none of them names a freed object; the bitmap context gets no data pointer and owns its
-/// memory; the unmanaged result of `perform(_:with:)` is discarded unread; range pointers are passed as nil; and the
-/// enumeration's stop pointer is never written.
+/// AppKit imports a view's window and superview as `unowned(unsafe)`. Read them on the
+/// main actor while the test holds the window and views. Bitmap contexts own their memory,
+/// the unmanaged result of `perform(_:with:)` is discarded unread, range pointers are nil,
+/// and attribute enumeration never writes through the stop pointer.
 @MainActor
 package enum ViewTreeIsland {
     /// Turns on the application's enhanced user interface, the attribute VoiceOver sets, so hosted SwiftUI builds its
     /// accessibility elements: AppKit answers the message but declares no Swift API for it.
     package static func enableEnhancedUserInterface() {
         _ = unsafe NSApplication.shared.perform(NSSelectorFromString("accessibilitySetEnhancedUserInterfaceAttribute:"), with: NSNumber(value: true))
-    }
-
-    /// `view.nextKeyView`.
-    package static func nextKeyView(of view: NSView) -> NSView? {
-        unsafe view.nextKeyView
-    }
-
-    /// Sets `view.nextKeyView` to `next`.
-    package static func setNextKeyView(of view: NSView, to next: NSView) {
-        unsafe view.nextKeyView = next
     }
 
     /// The window `view` is in (`NSView.window` is imported as `unowned(unsafe)`).

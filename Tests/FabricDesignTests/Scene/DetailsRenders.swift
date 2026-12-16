@@ -49,23 +49,23 @@ struct DetailsRenders {
             var outputs: [RenderOutput] = []
             var tabs: [[DetailsTab]] = []
             tabs.append(sheet.content.tabs)
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-about", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
             }
             await scene.operate("scene.membersTab") { sheet.select(.members) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-members", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
             }
             await scene.operate("scene.memberHover") { sheet.members.showHover(atRow: 3) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-members-hover", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
             }
             await scene.operate("scene.findMissingMember") { Self.find("Outside the fixture", in: sheet.members) }
             try await scene.settle("the completed member search") { sheet.members.noMatches != nil }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-members-no-matches", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
             }
@@ -73,7 +73,7 @@ struct DetailsRenders {
             try await scene.settle("the full Members tab again") { (window.details.feed?.shown?.count ?? 0) >= 8 }
             let bob = try UserId(CorpusPerson.bob.userID)
             await scene.operate("scene.personPage") { sheet.handle(.member(bob)) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "person-page", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
             }
@@ -99,7 +99,7 @@ struct DetailsRenders {
             let aboutKey = try RenderKey(surface: "s13", state: "group-about-admin", appearance: .light, size: Self.sheetSize)
             outputs.append(try await scene.render(RenderRequest(key: aboutKey), of: adminWindow, into: folder))
             await scene.operate("scene.settingsTab") { adminSheet.select(.settings) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-settings", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
             }
@@ -110,7 +110,7 @@ struct DetailsRenders {
             try await scene.settle("Sam's request on the Members tab") {
                 (window.details.feed?.shown?.groups ?? []).contains { group in group.members.contains { $0.request != nil } }
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-members-request", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
             }
@@ -133,7 +133,7 @@ struct DetailsRenders {
             }
             for (state, title) in [("group-settings-permissions-roles", L10n.roomAdminPermissionsTitle()), ("group-settings-banned", L10n.roomAdminBannedTitle())] {
                 await scene.operate("scene.scrollToAdminCard") { Self.scrollToTop(of: title, in: adminWindow.contentView) }
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     let key = try RenderKey(surface: "s13", state: state, appearance: appearance, size: Self.sheetSize)
                     outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
                 }
@@ -144,7 +144,7 @@ struct DetailsRenders {
             try await scene.settle("the space's sheet") { window.details.sheet != nil }
             let spaceWindow = try #require(window.details.sheetWindow)
             tabs.append(try #require(window.details.sheet).content.tabs)
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "space-about", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: spaceWindow, into: folder))
             }
@@ -154,7 +154,7 @@ struct DetailsRenders {
             try await scene.settle("Alice's facts") { window.headerFacts != nil && window.conversation != .none }
             await scene.operate("scene.openProfile") { window.perform(.toggleInspector) }
             try await scene.settle("Alice's profile panel") { window.details.panel != nil }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s13", state: "person-panel", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -164,7 +164,7 @@ struct DetailsRenders {
                 _ = panel.body.cardViews.flatMap(\.rowViews).first { $0.rowCommand == command }?.accessibilityPerformPress()
             }
             await scene.operate("scene.encryptionPage") { press(.encryption) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s13", state: "person-panel-encryption", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -174,7 +174,7 @@ struct DetailsRenders {
             try await scene.settle("Alice's shared conversations") {
                 panel.pages.last?.cards?.cards.flatMap(\.rows).contains { if case .conversation = $0 { true } else { false } } == true
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s13", state: "person-panel-shared", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -245,7 +245,7 @@ struct DetailsRenders {
                 cards.show(content)
                 cards.showLoadingRow(loading)
             }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s13", state: "person-panel-shared-\(state.name)", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -309,7 +309,7 @@ extension DetailsRenders {
             var outputs: [(String, RenderOutput)] = []
             await scene.rest()
             await scene.operate("scene.scrollToDirectory") { Self.scrollToTop(of: title, in: sheetWindow.contentView) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-settings-directory-unreadable", appearance: appearance, size: Self.sheetSize)
                 outputs.append(("unreadable", try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder)))
             }
@@ -320,7 +320,7 @@ extension DetailsRenders {
                     && Self.texts(in: sheetWindow.contentView).contains(FormsCopy.listingReading)
             }
             await scene.operate("scene.scrollToDirectory") { Self.scrollToTop(of: title, in: sheetWindow.contentView) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-settings-directory-reading", appearance: appearance, size: Self.sheetSize)
                 outputs.append(("reading", try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder)))
             }
@@ -339,7 +339,7 @@ extension DetailsRenders {
                     && Self.texts(in: sheetWindow.contentView).contains(FormsCopy.unblockPending)
             }
             await scene.operate("scene.scrollToBlocked") { Self.scrollToTop(of: L10n.roomAdminBlockedServersTitle(), in: sheetWindow.contentView) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-settings-acl-unblocking", appearance: appearance, size: Self.sheetSize)
                 outputs.append(("unblocking", try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder)))
             }
@@ -381,7 +381,7 @@ extension DetailsRenders {
                     && Self.texts(in: oldWindow.contentView).contains(FormsCopy.upgradePending)
             }
             await scene.operate("scene.scrollToUpgrade") { Self.scrollToTop(of: L10n.roomUpgradeTitle(), in: oldWindow.contentView) }
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-settings-upgrade-waiting", appearance: appearance, size: Self.sheetSize)
                 outputs.append(("upgrading", try await scene.render(RenderRequest(key: key), of: oldWindow, into: folder)))
             }
@@ -393,9 +393,9 @@ extension DetailsRenders {
         }
 
         let (outputs, words, unblockOffered, upgradeOffered) = run.value
-        #expect(outputs.count == 4 * RenderSet.a.appearances.count)
+        #expect(outputs.count == 4 * SnapshotAppearance.allCases.count)
         for (state, output) in outputs {
-            let shown = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
+            let shown = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }
             let expected: [String] =
                 switch state {
                 case "reading": [L10n.roomAdminDirectoryTitle(), FormsCopy.listingReading]

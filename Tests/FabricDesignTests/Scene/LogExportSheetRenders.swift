@@ -31,7 +31,7 @@ struct LogExportSheetRenders {
         ]
         var renders: [(RenderOutput, [String], String, Bool)] = []
 
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             for (state, facts, expected, chooseAnother) in samples {
                 let model = LogExportModel(exporter: RecordedExports(), time: ManualTimeSource().timeSource)
                 model.move(to: facts)
@@ -40,7 +40,7 @@ struct LogExportSheetRenders {
                 window.isReleasedWhenClosed = false
                 defer { window.close() }
                 let output = try render(window, state: state, appearance: appearance, size: sheet.sheetFittingSize, into: folder)
-                let accessibility = output.sidecar.views.compactMap { $0.accessibility?.label }
+                let accessibility = output.sidecar.views.compactMap { $0.accessibilityLabel }
                 renders.append((output, RenderedText.texts(in: output.sidecar) + accessibility, expected, chooseAnother))
             }
         }
@@ -70,7 +70,7 @@ struct LogExportSheetRenders {
         ]
         var renders: [(RenderOutput, [String], [String])] = []
 
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             for (state, facts, expected) in samples {
                 let model = LogExportModel(exporter: RecordedExports(), time: ManualTimeSource().timeSource)
                 model.move(to: facts)
@@ -81,7 +81,7 @@ struct LogExportSheetRenders {
                 window.isReleasedWhenClosed = false
                 defer { window.close() }
                 let output = try render(window, state: state, appearance: appearance, size: sheet.sheetFittingSize, into: folder)
-                let accessibility = output.sidecar.views.compactMap { $0.accessibility?.label }
+                let accessibility = output.sidecar.views.compactMap { $0.accessibilityLabel }
                 renders.append((output, RenderedText.texts(in: output.sidecar) + accessibility, expected))
             }
         }
@@ -106,7 +106,7 @@ struct LogExportSheetRenders {
         let location = URL(filePath: "/Users/Shared/fabric-gallery").appending(path: "Fabric report.txt")
 
         var outputs: [RenderOutput] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             let model = LogExportModel(exporter: RecordedExports(), time: ManualTimeSource().timeSource)
             let sheet = ExportLogsSheet(
                 model: model, chooser: ChosenFile(url: location), purpose: .report, report: LogReportActions(email: { _ in }, reveal: { _ in })
@@ -149,7 +149,7 @@ struct LogExportSheetRenders {
             window.isReleasedWhenClosed = false
             defer { window.close() }
             let output = try render(window, state: state, appearance: .light, size: controller.sheetFittingSize, into: folder)
-            renders.append((output, RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }))
+            renders.append((output, RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }))
         }
 
         #expect(renders.count == 2)
@@ -162,7 +162,7 @@ struct LogExportSheetRenders {
 
     /// Captures the fitted host without presenting a real log or file panel.
     private func render(
-        _ window: NSWindow, state: String, appearance: FabricTestHarness.DesignAppearance, size: CGSize, into folder: RenderRunFolder
+        _ window: NSWindow, state: String, appearance: SnapshotAppearance, size: CGSize, into folder: RenderRunFolder
     ) throws -> RenderOutput {
         let key = try RenderKey(surface: "c-export-logs", state: state, appearance: appearance,
                                 size: DesignSize(width: Int(size.width.rounded()), height: Int(size.height.rounded())))

@@ -62,7 +62,7 @@ struct RailPreviewRenders {
     static func render(spaces: Int, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder, copyingTo previews: URL)
         async throws -> Int
     {
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s3", state: "rail-\(spaces)-spaces", appearance: appearance)
             let output = try await scene.render(RenderRequest(key: key), into: folder)

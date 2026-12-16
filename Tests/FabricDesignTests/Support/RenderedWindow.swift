@@ -21,7 +21,7 @@ enum RenderedTranscript {
     /// What VoiceOver reads for `row`, a room row or a section header of `sidecar`: its press target's label. A row with
     /// no name fails the test that asked (`named`), so an empty reading never passes for a list that reads fine.
     static func spoken(_ row: SidecarView, in sidecar: RenderSidecar, sourceLocation: SourceLocation = #_sourceLocation) -> String {
-        let label = sidecar.views.first { $0.parent == row.id && $0.className == pressTargetClass }?.accessibility?.label ?? ""
+        let label = sidecar.views.first { $0.parent == row.id && $0.className == pressTargetClass }?.accessibilityLabel ?? ""
         return named([label], of: "\(row.className) #\(row.id)", sourceLocation: sourceLocation)[0]
     }
 
@@ -55,7 +55,7 @@ enum RenderedTranscript {
         guard let table = table(in: sidecar) else {
             return []
         }
-        return sidecar.views.filter { table.frame.contains($0.frame) }.compactMap { $0.accessibility?.label }
+        return sidecar.views.filter { table.frame.contains($0.frame) }.compactMap { $0.accessibilityLabel }
     }
 
     /// The timeline's rows in `sidecar`: table rows inside the timeline table's frame.
@@ -68,7 +68,7 @@ enum RenderedTranscript {
 
     /// Every text run and accessibility label the render drew.
     static func drawn(in sidecar: RenderSidecar) -> [String] {
-        sidecar.views.flatMap { view in view.textRuns.map(\.text) + [view.accessibility?.label].compactMap(\.self) }
+        sidecar.views.flatMap { view in view.textRuns.map(\.text) + [view.accessibilityLabel].compactMap(\.self) }
     }
 
     /// The short texts the timeline's row views of `window` draw themselves (sender and time headers, an echo's send

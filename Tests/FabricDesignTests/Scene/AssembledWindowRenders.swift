@@ -70,7 +70,6 @@ struct AssembledWindowRenders {
             try await scene.settle("design-review's message box") { window.pane.composer != nil }
             await ComposerRenders.type(Self.typed, in: scene, window: window)
             renders += try await Self.renderBoth("composer-text", room: .designReview, in: scene, window: window, into: folder)
-            _ = try DesignAudits.write(renders.map(\.output), surface: "s3-assembled", context: .other, into: folder)
             return AssembledWindowRun(renders: renders, manifest: manifest)
         }
 
@@ -109,7 +108,7 @@ struct AssembledWindowRenders {
         _ state: String, room: CorpusRoom, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder
     ) async throws -> [AssembledWindowRender] {
         var renders: [AssembledWindowRender] = []
-        for appearance in RenderSet.a.appearances {
+        for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s3", state: "assembled-\(state)", appearance: appearance)
             let output = try await scene.render(RenderRequest(key: key), into: folder)

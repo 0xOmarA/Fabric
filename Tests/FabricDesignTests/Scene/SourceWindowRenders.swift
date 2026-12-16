@@ -34,7 +34,7 @@ struct SourceWindowRenders {
                 let window = try #require(controller.window)
                 controller.show(reading)
                 texts.append(controller.text)
-                for appearance in RenderSet.a.appearances {
+                for appearance in SnapshotAppearance.allCases {
                     await scene.operate("source.appearance") {
                         window.appearance = NSAppearance(named: RenderAppearance.name(for: appearance, contrast: .standard))
                         window.contentView?.layoutSubtreeIfNeeded()

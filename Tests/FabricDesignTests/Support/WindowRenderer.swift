@@ -11,7 +11,7 @@ import QuartzCore
 /// window's appearance and size explicitly, lays it out, renders the frame view (`contentView.superview`, so the
 /// titlebar and toolbar are included) with `cacheDisplay(in:to:)`, applies the known offscreen artefact corrections,
 /// converts the bitmap to sRGB and writes `<run>/<surface>/<state>.<appearance>.<contrast>.<size>[.<variant>].png`
-/// and the sidecar JSON beside it.
+/// and the index metadata beside it. The view tree is kept in memory.
 ///
 /// No window is ever ordered onto the screen and nothing reads the screen: a render of a window that is visible fails
 /// before and after drawing, and the pixels come only from the window's own views.
@@ -40,9 +40,8 @@ enum WindowRenderer {
         OverlayScrollers.apply(in: frameView)
         settle(window, frameView)
         let key = try drawnKey(request.key, of: window)
-        let liveEdges = WindowFacts.scrollEdges(of: window)
-        let forced = WindowFacts.forceHard(liveEdges)
-        defer { WindowFacts.restore(forced) }
+        let restoreEdges = WindowFacts.forceHardEdges(of: window)
+        defer { restoreEdges() }
         settle(window, frameView)
         let hidden = OffscreenDecorations.hide(in: frameView)
         defer { OffscreenDecorations.restore(hidden) }
@@ -62,22 +61,11 @@ enum WindowRenderer {
         else {
             throw .conversion
         }
-        let snapshot = ViewSnapshotter.snapshot(of: window)
-        let drawnText = DrawnTextReader.texts(of: window)
-        let accessibility = RenderAccessibility.findings(of: window, render: key)
-        let edges = liveEdges.map { edge in
-            let index = snapshot.index(of: edge.view)
-            let region = edge.view.identifier.flatMap { DesignRegion(identifier: $0.rawValue) }
-                ?? index.flatMap { id in snapshot.views.indices.contains(id) ? snapshot.views[id].region : nil }
-            return SidecarScrollEdge(view: index, region: region, accessory: edge.accessory, style: edge.style)
-        }
         let sidecar = RenderSidecar(
-            render: key, set: request.set, scale: scale, displayOptions: request.displayOptions, transcriptTextSize: request.transcriptTextSize,
-            media: request.media, views: snapshot.views, menus: ViewSnapshotter.menus(request.menus), initialKeyView: snapshot.initialKeyView,
-            keyState: request.keyState, scrollEdges: edges, field: WindowFacts.field(of: window), toolbarTints: WindowFacts.toolbarTints(of: window),
-            drawnText: drawnText)
+            render: key, displayOptions: request.displayOptions, transcriptTextSize: request.transcriptTextSize,
+            views: ViewSnapshotter.snapshot(of: window), drawnText: DrawnTextReader.texts(of: window))
         let png = key.pngURL(in: run.url)
-        let sidecarURL = key.sidecarURL(in: run.url)
+        let sidecarURL = png.deletingPathExtension().appendingPathExtension("json")
         guard let data = srgb.representation(using: .png, properties: [:]) else {
             throw .encoding
         }
@@ -85,7 +73,7 @@ enum WindowRenderer {
             try FileManager.default.createDirectory(at: png.deletingLastPathComponent(), withIntermediateDirectories: true)
             /* The sidecar first: a suite sharing the run folder (several shards' processes side by side) that lists
                the PNGs of a surface finds each one's sidecar already there. */
-            try Data(sidecar.jsonValue().encoded()).write(to: sidecarURL, options: .atomic)
+            try Data(key.metadata.encoded()).write(to: sidecarURL, options: .atomic)
             try data.write(to: png, options: .atomic)
         } catch {
             throw .write(png.path, "\(error)")
@@ -97,7 +85,7 @@ enum WindowRenderer {
         else {
             throw .unreadable(png.path)
         }
-        return RenderOutput(png: png, sidecarURL: sidecarURL, sidecar: sidecar, pixels: pixels, criticPixels: critic, accessibility: accessibility)
+        return RenderOutput(png: png, sidecarURL: sidecarURL, sidecar: sidecar, pixels: pixels, criticPixels: critic)
     }
 
     /// `key` with the size `window` has once settled: the requested size, or the size a form fitted its window to.
@@ -172,38 +160,17 @@ enum FrameView {
 struct RenderRequest {
     /// Where the render goes.
     let key: RenderKey
-    /// The set that asked for it.
-    let set: RenderSet
     /// The display options injected into Fabric's drawing.
     let displayOptions: DesignDisplayOptions
     /// The transcript text size.
     let transcriptTextSize: Double
-    /// Whether the media had loaded.
-    let media: MediaReadiness
-    /// The menus the surface offers, read into the sidecar.
-    let menus: [NSMenu]
-    /// Whether the window is drawn as the key window (set I draws it not key).
-    let keyState: DesignKeyState
 
-    /// A request for `key` of `set` with standard options (Increase Contrast for a high-contrast key, set C's), the
-    /// default text size, media loaded, no menus and the window key.
-    init(
-        key: RenderKey, set: RenderSet = .a, displayOptions: DesignDisplayOptions? = nil, transcriptTextSize: Double = 15, media: MediaReadiness = .ready,
-        menus: [NSMenu] = [], keyState: DesignKeyState = .key
-    ) {
+    init(key: RenderKey, displayOptions: DesignDisplayOptions? = nil, transcriptTextSize: Double = 15) {
         self.key = key
-        self.set = set
         self.displayOptions = displayOptions ?? Self.options(for: key)
         self.transcriptTextSize = transcriptTextSize
-        self.media = media
-        self.menus = menus
-        self.keyState = keyState
     }
-}
 
-extension RenderRequest {
-    /// The options a request for `key` takes unless it names its own: Increase Contrast on for a high-contrast key, as
-    /// set C injects it with the high-contrast appearance names (DESIGN.md 5.3), every other flag off.
     static func options(for key: RenderKey) -> DesignDisplayOptions {
         DesignDisplayOptions(
             reduceTransparency: .off, increaseContrast: key.contrast == .high ? .on : .off, reduceMotion: .off, differentiateWithoutColour: .off)
@@ -223,9 +190,6 @@ struct RenderOutput {
     let pixels: RenderPixels
     /// The critic pass's pixels, what the PNG holds: glass emulated, the window drawn active, the corners clipped.
     let criticPixels: RenderPixels
-    /// What the accessibility audit found in the live window at the render (`RenderAccessibility`), which a sidecar
-    /// cannot hold: the tree AppKit builds, tooltips and whether the field is exposed.
-    let accessibility: [DesignFinding]
 }
 
 /// Why a render failed.
@@ -303,7 +267,7 @@ enum OverlayScrollers {
 /// The `NSAppearance` names of the four render appearances.
 enum RenderAppearance {
     /// The appearance name for `appearance` at `contrast`.
-    static func name(for appearance: DesignAppearance, contrast: DesignContrast) -> NSAppearance.Name {
+    static func name(for appearance: SnapshotAppearance, contrast: DesignContrast) -> NSAppearance.Name {
         switch (appearance, contrast) {
         case (.dark, .standard): .darkAqua
         case (.light, .standard): .aqua

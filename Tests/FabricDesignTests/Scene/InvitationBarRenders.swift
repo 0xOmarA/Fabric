@@ -53,7 +53,7 @@ struct InvitationBarRenders {
             await scene.show(try #require(corpus.manifest.rooms[.bookClub]), in: corpus.session)
             try await scene.settle("the invite bar") { window.pane.composerSurface.replacement != nil }
             var outputs: [(RenderOutput, [String], CGFloat)] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 for (state, caption, words) in states {
                     await scene.rest()
@@ -93,7 +93,7 @@ struct InvitationBarRenders {
             native.setContentSize(CGSize(width: size.width, height: size.height))
             var outputs: [RenderOutput] = []
             var placedBelow = true
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 await scene.rest()
                 window.pane.showStanding(.bar(StandingBarContent(line: instruction, buttons: [.decline])))
@@ -133,7 +133,7 @@ struct InvitationBarRenders {
                 world.server.parked.contains { $0.request.path.contains("/join") } && (window.pane.standingBar?.isAccepting ?? false)
             }
             var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s15", state: "invitation-joining", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
@@ -144,7 +144,7 @@ struct InvitationBarRenders {
         }
 
         let (outputs, acceptEnabled) = run.value
-        #expect(outputs.count == RenderSet.a.appearances.count)
+        #expect(outputs.count == SnapshotAppearance.allCases.count)
         #expect(!acceptEnabled, "Join still enabled while the join waits")
         for output in outputs {
             let lines = RenderedText.texts(in: output.sidecar)
@@ -178,7 +178,7 @@ struct InvitationBarRenders {
             await scene.show(try #require(corpus.manifest.rooms[.oldOffice]), in: corpus.session)
             try await scene.settle("the held room's bar") { window.pane.composerSurface.replacement != nil }
             var outputs: [(RenderOutput, [String], CGFloat)] = []
-            for appearance in RenderSet.a.appearances {
+            for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 for (state, pane, words) in held {
                     await scene.rest()
@@ -191,7 +191,7 @@ struct InvitationBarRenders {
             return outputs
         }
 
-        #expect(run.value.count == held.count * RenderSet.a.appearances.count)
+        #expect(run.value.count == held.count * SnapshotAppearance.allCases.count)
         for (output, words, height) in run.value {
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
