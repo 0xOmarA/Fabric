@@ -11,8 +11,7 @@ struct RunnerBuildScopeTests {
     /// is missing from the build folder does not stop it.
     @Test func unitFilteredToATargetBuildsAndLaunchesOnlyThatTarget() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests"], targets: UnitBundles.unit)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
 
@@ -32,8 +31,7 @@ struct RunnerBuildScopeTests {
     /// (the capability tests start FabricHost), never the whole package.
     @Test func integrationBuildsItsBundlesAndTheHostItsTestsStart() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(
             in: repository, named: ["FabricIntegrationTests", "FabricCapabilityTests"], targets: SideBySide.bundles)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
@@ -52,8 +50,7 @@ struct RunnerBuildScopeTests {
     /// `all` builds the whole package with every test target, as lint's L6 reads the symbol graphs of every module.
     @Test func allBuildsEverything() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: SideBySide.bundles)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
 

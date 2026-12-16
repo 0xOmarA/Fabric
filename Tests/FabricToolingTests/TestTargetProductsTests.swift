@@ -38,7 +38,7 @@ struct TestTargetProductsTests {
     @Test func everyStartedExecutableIsBuiltWithItsTarget() async throws {
         // Arrange
         let started = try Self.started()
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
 
         // Act
         let result = try await Tooling.run(

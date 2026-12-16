@@ -14,7 +14,6 @@ struct RunnerPrebuiltTests {
     @Test func suitesAfterAPrebuildBuildAndAssembleNothing() async throws {
         // Arrange
         let rig = try await Rig.make()
-        defer { rig.remove() }
         let prebuild = try await rig.prebuild(withBundle: true)
         let buildsBefore = try rig.builds().count
         let assembliesBefore = try rig.assemblies().count
@@ -38,7 +37,6 @@ struct RunnerPrebuiltTests {
     @Test func defaultPrebuildLeavesTheBundleToSystem() async throws {
         // Arrange
         let rig = try await Rig.make()
-        defer { rig.remove() }
         let prebuild = try await rig.prebuild()
 
         // Act
@@ -64,7 +62,6 @@ struct RunnerPrebuiltTests {
     func aRecordThatNoLongerHoldsBuildsAgainAndSaysWhy(_ breakage: Breakage) async throws {
         // Arrange
         let rig = try await Rig.make()
-        defer { rig.remove() }
         _ = try await rig.prebuild()
         try await rig.break(breakage)
         let buildsBefore = try rig.builds().count
@@ -82,7 +79,6 @@ struct RunnerPrebuiltTests {
     @Test func prebuiltOnlyFailsInsteadOfBuilding() async throws {
         // Arrange
         let rig = try await Rig.make()
-        defer { rig.remove() }
         _ = try await rig.prebuild()
         try await rig.break(.buildSince)
         let buildsBefore = try rig.builds().count
@@ -101,7 +97,6 @@ struct RunnerPrebuiltTests {
     @Test func noRecordBuildsAsWithoutTheOption() async throws {
         // Arrange
         let rig = try await Rig.make()
-        defer { rig.remove() }
 
         // Act
         let run = try await rig.suite("unit", "--prebuilt")
@@ -118,7 +113,6 @@ struct RunnerPrebuiltTests {
     func aFailedPrebuildLeavesNoRecord(_ failure: PrebuildFailure) async throws {
         // Arrange
         let rig = try await Rig.make()
-        defer { rig.remove() }
         _ = try await rig.prebuild()
         var environment: [String: String] = [:]
         switch failure {
@@ -138,7 +132,6 @@ struct RunnerPrebuiltTests {
     @Test func reportGoesToTheFolderTheEnvironmentNames() async throws {
         // Arrange
         let rig = try await Rig.make()
-        defer { rig.remove() }
         let folder = rig.repository.appending(path: "build/reports-unit", directoryHint: .isDirectory)
 
         // Act
@@ -174,20 +167,18 @@ struct RunnerPrebuiltTests {
         let database: URL
         let assemblyLog: URL
 
-        var repository: URL { standIns.runner.deletingLastPathComponent().deletingLastPathComponent() }
+        var repository: URL { standIns.repositoryRoot }
         var record: URL { scratchPath.appending(path: "prebuilt/record") }
 
         static func make() async throws -> Rig {
-            let standIns = try await RunnerStandIns.make()
-            let repository = standIns.runner.deletingLastPathComponent().deletingLastPathComponent()
+            let standIns = try await RunnerStandIns()
+            let repository = standIns.repositoryRoot
             let scratchPath = repository.appending(path: ".build/b", directoryHint: .isDirectory)
             return Rig(
                 standIns: standIns, scratchPath: scratchPath,
                 database: scratchPath.appending(path: "out/Intermediates.noindex/XCBuildData/build.db"),
                 assemblyLog: standIns.scratch.appending(path: "assembly.log"))
         }
-
-        func remove() { try? FileManager.default.removeItem(at: standIns.scratch) }
 
         private func environment(_ extra: [String: String]) -> [String: String] {
             standIns.environment

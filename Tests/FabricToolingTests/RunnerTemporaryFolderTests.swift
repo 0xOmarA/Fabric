@@ -15,7 +15,7 @@ struct RunnerTemporaryFolderTests {
     /// `--print-calls` prints for the run, so the selection tests that read the printed calls read what runs.
     @Test func runnerGivesEveryToolATemporaryFolderOfItsRunInsideTheRepositoryAndDeletesIt() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let testTmp = Self.testTmp(of: repository)
         let printed = try await RunnerCalls.printed("all", runner: repository.runner, environment: repository.environment)
 
@@ -48,7 +48,7 @@ struct RunnerTemporaryFolderTests {
     /// free goes even when its name holds the pid of a live process (pids are reused).
     @Test func runnerKeepsTheFolderOfAKilledRunWhileItsProcessesLiveAndDeletesItAfterwards() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let testTmp = Self.testTmp(of: repository)
         let orphanedTool = testTmp.appending(path: "run-orphaned", directoryHint: .isDirectory)
         let orphanedTest = testTmp.appending(path: "run-testing", directoryHint: .isDirectory)
@@ -88,7 +88,7 @@ struct RunnerTemporaryFolderTests {
     /// to delete the folder, as it would on a real mount.
     @Test func runnerDetachesAStandInVolumeAndDeletesItsFolder() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let abandoned = Self.testTmp(of: repository).appending(path: "run-killed", directoryHint: .isDirectory)
         let volume = abandoned.appending(path: "test-scratch/4242-0000beef/disk/volume", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: abandoned.appending(path: "tmp"), withIntermediateDirectories: true)
@@ -120,7 +120,7 @@ struct RunnerTemporaryFolderTests {
     /// A run that fails in its preflight still deletes its temporary folder.
     @Test func runnerDeletesItsTemporaryFolderWhenThePreflightFails() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging(["FABRIC_TUWUNEL": "/nonexistent/tuwunel"]) { _, new in new }
 
         // Act
@@ -136,7 +136,7 @@ struct RunnerTemporaryFolderTests {
 
     /// `.build/test-tmp` of the stand-ins' throwaway repository.
     private static func testTmp(of repository: RunnerStandIns) -> URL {
-        repository.runner.deletingLastPathComponent().deletingLastPathComponent()
+        repository.repositoryRoot
             .appending(path: ".build/test-tmp", directoryHint: .isDirectory)
     }
 }

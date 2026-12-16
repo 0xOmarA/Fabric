@@ -10,8 +10,7 @@ struct RunnerScratchPathTests {
     /// checked in ``RunnerPreflightTests``).
     @Test func runnerPassesTheScratchPathOptionToEverySwiftCall() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let folder = repository.scratch.appending(path: "build-here").path()
 
         // Act
@@ -31,8 +30,7 @@ struct RunnerScratchPathTests {
     /// The environment value is the default for the option, so scripts that wrap the runner need no flag.
     @Test func runnerUsesTheScratchPathEnvironmentValueWhenNoOptionIsGiven() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let folder = repository.scratch.appending(path: "from-environment").path()
         let environment = repository.environment.merging(["FABRIC_SCRATCH_PATH": folder]) { _, new in new }
 
@@ -49,8 +47,7 @@ struct RunnerScratchPathTests {
     /// Without the option nothing is added, so the default `.build` folder stays the default.
     @Test func runnerLeavesTheBuildFolderAloneWhenNoScratchPathIsGiven() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
 
         // Act
         let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
@@ -82,8 +79,7 @@ struct RunnerScratchPathTests {
     /// merely named for a report and a fixture's report suite stay out.
     @Test func reportRunsTheReportSuitesFromATestableReleaseBuildThenTheBenchReport() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         try ReportSuiteFiles.write(into: repository.repositoryRoot)
         let folder = repository.scratch.appending(path: "build-here").path()
         let release = "-c release -Xswiftc -enable-testing --scratch-path \(folder)/report-release"
@@ -121,8 +117,7 @@ struct RunnerScratchPathTests {
     /// name avoids the word the unit suite skips opt-in tests by, so `unit` runs it.
     @Test func reportFilterNarrowsTheReportSuitesAndOptInAddsTheOwnerAttendedOnes() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         try ReportSuiteFiles.write(into: repository.repositoryRoot)
 
         // Act
@@ -147,8 +142,7 @@ struct RunnerScratchPathTests {
     /// ended partway, as one that calls `exit(0)` does) fails, naming the test.
     @Test func reportRunWhoseProcessEndedBeforeTheRunFinishedFails() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         try ReportSuiteFiles.write(into: repository.repositoryRoot)
         let stream = repository.scratch.appending(path: "cut-report-stream.jsonl")
         try [
@@ -172,8 +166,7 @@ struct RunnerScratchPathTests {
     /// never runs: a report without its suites' figures would look complete.
     @Test func reportWithoutAnyReportSuiteFailsBeforeItBuilds() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
 
         // Act
         let result = try await Tooling.run(repository.runner, arguments: ["report"], environment: repository.environment)
@@ -191,8 +184,7 @@ struct RunnerScratchPathTests {
     /// skipped for a wall-clock budget.
     @Test func unitSuiteSkipsEveryTestNamedForAnotherSuite() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let owned = [
             "FabricIntegrationTests", "FabricCapabilityTests", "FabricInteropTests", "FabricSystemTests", "FabricUITests",
             "FabricDesignTests", "FabricAppRoleTests", "Keychain", "FabricPlatformChecks", "Gui", "CallsTests(/|$)", "WireBytes",

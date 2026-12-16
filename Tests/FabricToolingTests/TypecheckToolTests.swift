@@ -83,7 +83,7 @@ struct TypecheckToolTests {
         let left = try FileManager.default.contentsOfDirectory(atPath: temporary.path(percentEncoded: false))
 
         // Assert
-        let output = result.standardOutput + result.standardError
+        let output = result.output
         #expect(result.status == 1, "\(output)")
         #expect(output.contains("typecheck-tests: FabricCoreTests: ") && output.contains(", failed"), "\(output)")
         #expect(left.filter { $0.hasPrefix("typecheck-tests") } == [], "\(left)")
@@ -280,7 +280,7 @@ struct TypecheckToolTests {
         let result = try await Tooling.run(
             URL(filePath: "/bin/bash"),
             arguments: [Tooling.script("typecheck-tests.sh").path(percentEncoded: false), "--no-build", "--scratch-path", scratchPath, "--slots", "4"] + arguments)
-        return (result.status, result.standardOutput + result.standardError)
+        return (result.status, result.output)
     }
 
     /// A package description of three library targets and four test targets: `Base` at the bottom, `Middle` on it,

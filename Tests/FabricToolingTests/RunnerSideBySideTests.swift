@@ -16,8 +16,7 @@ struct RunnerSideBySideTests {
     /// runner's clock gives.
     @Test func allRunsItsSuitesSideBySideAndKeepsEachSuitesCalls() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: SideBySide.bundles)
         let meeting = try await SideBySide.fifo(in: repository)
         let clock = try UnitBundles.clock(in: repository, readings: ["suite start system": 10, "suite end system": 50])
@@ -52,8 +51,7 @@ struct RunnerSideBySideTests {
     /// A suite that fails fails the side-by-side run and is named, while the other suites still run to their end.
     @Test func aFailedSuiteFailsTheSideBySideRunAndIsNamed() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: SideBySide.bundles)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
             .merging(["FAKE_HELPER_STATUS_FabricSystemTests": "1"]) { _, new in new }
@@ -73,8 +71,7 @@ struct RunnerSideBySideTests {
     /// after every launch of the suite before it.
     @Test func suiteWidthOneRunsTheSuitesOneAfterAnother() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: SideBySide.bundles)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
             .merging(["FABRIC_SUITE_WIDTH": "1"]) { _, new in new }

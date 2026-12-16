@@ -15,8 +15,7 @@ struct RunnerDriverStartTests {
     /// never replaced), names the holder, and stays in place.
     @Test func secondRunIsRefusedWhileAnotherLiveRunHoldsTheMachineWideLock() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let holder = String(ProcessInfo.processInfo.processIdentifier)
         try FileManager.default.createDirectory(at: repository.platformState, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(atPath: repository.platformLock.path(percentEncoded: false), withDestinationPath: holder)
@@ -37,7 +36,7 @@ struct RunnerDriverStartTests {
     /// released; nothing is built.
     @Test func untrustedDriverRefusalNamesEveryJournaledSettingAndQuitsTheDriver() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let journal = #"{"entries":{"settings":[{"focus":{"state":"doNotDisturb"}},{"loginItem":{"name":"Fabric Platform Test","state":"on"}}]}}"#
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "notGranted", "FAKE_DRIVER_JOURNAL": journal,
@@ -64,7 +63,7 @@ struct RunnerDriverStartTests {
     /// Without the grant and with nothing journaled, only the grant instruction is shown, and the driver still quits.
     @Test func untrustedDriverRefusalWithNothingJournaledNamesOnlyTheGrant() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "notGranted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
         ]) { _, new in new }
@@ -85,7 +84,7 @@ struct RunnerDriverStartTests {
     /// refused right after its hello, before any restore, and quit; nothing is built and the lock is released.
     @Test func driverJournalingElsewhereIsRefusedAfterItsHelloAndQuit() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let elsewhere = repository.scratch.appending(path: "repo/build/Fabric Test Driver.journal.jsonl").path(percentEncoded: false)
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "granted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
@@ -109,7 +108,7 @@ struct RunnerDriverStartTests {
     /// the lock: hello, restore and quit take one tick each.
     @Test func failedStartOfRunRestoreRefusesTheRunNamingTheJournaledSettings() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         try FileManager.default.createDirectory(at: repository.platformState, withIntermediateDirectories: true)
         try #"{"focus":{"state":"doNotDisturb"}}"#.appending("\n")
             .write(to: repository.platformState.appending(path: "settings-journal.jsonl"), atomically: true, encoding: .utf8)
@@ -137,7 +136,7 @@ struct RunnerDriverStartTests {
     /// the run with a FAILURE line and records the restore as incomplete in the summary; the driver still quits.
     @Test func finalRestoreWithoutTheGrantFailsTheRunAndRecordsAnIncompleteRestore() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "granted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
             "FAKE_DRIVER_RESTORES": #"""
@@ -166,7 +165,7 @@ struct RunnerDriverStartTests {
     /// tick, signals nothing and never pauses.
     @Test func grantedRunRestoresEverySettingInExactDriverTicks() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "granted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
         ]) { _, new in new }
@@ -193,7 +192,7 @@ struct RunnerDriverStartTests {
     /// none needed a signal. The replacement says hello and answers the restore in one tick, so the run takes four.
     @Test func replacementDriverAnswersTheFinalRestoreAndQuitAndNoDriverOutlivesTheRun() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "granted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
             "FAKE_DRIVER_EXIT_AFTER_RESTORES": "1", "FAKE_SWIFT_RESTARTS_DRIVER": "1",
@@ -222,7 +221,7 @@ struct RunnerDriverStartTests {
     /// forgotten. Run on scripts/lib/platform-driver.sh directly, since no ordinary run reaches it.
     @Test func driverThatAnswersQuitButLingersIsKilledAfterFiftyTicks() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging([
             "FAKE_DRIVER_ACCESSIBILITY": "granted", "FAKE_DRIVER_JOURNAL": #"{"entries":{"settings":[]}}"#,
             "FAKE_DRIVER_LINGERS": "1", "FAKE_DRIVER_IGNORES_TERM": "1",
@@ -248,7 +247,7 @@ struct RunnerDriverStartTests {
     /// and fails; a driver that honours SIGTERM then needs no SIGKILL.
     @Test func requestNobodyAnswersIsGivenUpAfterTenTicksPerSecondOfItsDeadline() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging(["FAKE_DRIVER_MUTE": "1"]) { _, new in new }
 
         // Act

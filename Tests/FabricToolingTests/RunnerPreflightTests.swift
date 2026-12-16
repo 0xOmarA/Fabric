@@ -12,8 +12,7 @@ struct RunnerPreflightTests {
     @Test(arguments: [["unit"], ["unit", "--", "--filter", "RunnerPreflightTests"]])
     func suiteRunStartsNoLint(arguments: [String]) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
 
         // Act
         let result = try await Tooling.run(repository.runner, arguments: arguments, environment: repository.environment)
@@ -30,8 +29,7 @@ struct RunnerPreflightTests {
     /// per locale) and leaves the release report out: neither its release build nor `scripts/bench.sh` runs.
     @Test func allRunLintsAllButL6BeforeTheBuildAndL6OnItsGraphsAfterItAndLeavesTheBenchOut() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let folder = repository.scratch.appending(path: "build-here").path()
         var root = repository.repositoryRoot.resolvingSymlinksInPath().path(percentEncoded: false)
         if root.hasSuffix("/") { root.removeLast() }
@@ -58,8 +56,7 @@ struct RunnerPreflightTests {
     /// graphs of the build) fails, the run ends with `lint failed (L6, L49)` before any suite's `swift test` starts.
     @Test func allRunFailsBeforeAnySuiteWhenOnlyTheL6LintAfterTheBuildFails() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging(["FAKE_LINT_L6_STATUS": "1"]) { _, new in new }
 
         // Act
@@ -79,8 +76,7 @@ struct RunnerPreflightTests {
     /// arguments after `--`, and builds nothing.
     @Test func lintRunLintsWithTheRunsBuildFolderAndArgumentsAndBuildsNothing() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let folder = repository.scratch.appending(path: "build-here").path()
 
         // Act
@@ -100,8 +96,7 @@ struct RunnerPreflightTests {
     /// Without a build folder the lint run leaves the build folder to lint's default, as `all` does.
     @Test func lintRunLeavesTheBuildFolderAloneWhenNoScratchPathIsGiven() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
 
         // Act
         let result = try await Tooling.run(repository.runner, arguments: ["lint"], environment: repository.environment)
@@ -114,8 +109,7 @@ struct RunnerPreflightTests {
     /// A `--filter` narrows a `swift test` suite; given to `lint` it is refused, not dropped, and nothing runs.
     @Test func lintRunRefusesAFilter() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
 
         // Act
         let result = try await Tooling.run(
@@ -137,8 +131,7 @@ struct RunnerPreflightTests {
     ])
     func runUnderAProxyProfileIsRefusedBeforeAnythingStarts(run: ProfileRun) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging(["FABRIC_PROXY_PROFILE": run.value]) { _, new in new }
 
         // Act

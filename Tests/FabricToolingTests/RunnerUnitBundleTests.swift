@@ -15,8 +15,7 @@ struct RunnerUnitBundleTests {
     /// long bundles first in the runner's order (Search before Runtime), then the others by name.
     @Test func unitLaunchesEveryUnitBundleAsItsOwnTestProcessWithTheSuiteSelection() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: UnitBundles.unit + UnitBundles.others)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 4)
         let printed = try await RunnerCalls.printed("unit", extra: ["--filter", "Alpha"], runner: repository.runner)
@@ -57,8 +56,7 @@ struct RunnerUnitBundleTests {
     ])
     func eachBundleGetsTheExtraArgumentsInTheHelpersSpelling(spelling: HelperSpelling) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests"])
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
 
@@ -81,8 +79,7 @@ struct RunnerUnitBundleTests {
     /// instead of bundles that would ignore it.
     @Test func anExtraArgumentWithoutAHelperSpellingKeepsUnitOneSwiftTestCall() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests"])
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
 
@@ -102,8 +99,7 @@ struct RunnerUnitBundleTests {
     /// build of another branch) is never launched, and the run names it; the current targets' bundles still run.
     @Test func unitLeavesOutABundleOfNoCurrentTestTargetAndNamesIt() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(
             in: repository, named: ["RecorderAlphaTests", "RecorderGoneTests", "FabricIntegrationTests"],
             targets: ["RecorderAlphaTests", "FabricIntegrationTests"])
@@ -127,8 +123,7 @@ struct RunnerUnitBundleTests {
     @Test(arguments: [nil, "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"])
     func everyBundleGetsTheSelectedDeveloperDirectorysSDKWhateverSDKRootTheRunInherited(inherited: String?) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests"])
         let sdkLog = repository.scratch.appending(path: "helper-sdk.log")
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
@@ -154,8 +149,7 @@ struct RunnerUnitBundleTests {
     @Test(arguments: [MissingTargets.bundleMissing, .manifestMissing])
     func unitFailsWhenAUnitTargetHasNoBundleOrTheTargetsCannotBeRead(run: MissingTargets) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(
             in: repository, named: ["RecorderAlphaTests"], targets: ["RecorderAlphaTests", "RecorderBetaTests"])
         if run == .manifestMissing {
@@ -181,8 +175,7 @@ struct RunnerUnitBundleTests {
     /// empty place, and a third place in the FIFO lets Gamma take place 2 before any give-back.
     @Test func unitBundlesTakeAndGiveBackNumberedPlacesWithinTheWidth() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bundles = ["RecorderAlphaTests", "RecorderBetaTests", "RecorderGammaTests"]
         let bin = try UnitBundles.make(in: repository, named: bundles)
         let meeting = repository.scratch.appending(path: "meeting").path(percentEncoded: false)
@@ -216,8 +209,7 @@ struct RunnerUnitBundleTests {
     /// fails while that descendant still waits. It names the bundles it never started and never launches them.
     @Test func aRunWhoseRunningBundlesAllEndWithoutGivingTheirPlacesBackFailsAndNamesTheUnstarted() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests", "RecorderGammaTests"])
         let descendant = try await AbandonedBundleDescendant(in: repository)
         defer { descendant.release() }
@@ -250,8 +242,7 @@ struct RunnerUnitBundleTests {
     /// call's start and end are set to, so the result holds whatever order the bundles ended in.
     @Test func theUnitTotalCountsBundlesThatRanAtOnceOnce() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests", "RecorderGammaTests"])
         let clock = try UnitBundles.clock(in: repository, readings: [
             "start unit-RecorderAlphaTests": 0, "end unit-RecorderAlphaTests": 30,
@@ -274,8 +265,7 @@ struct RunnerUnitBundleTests {
     /// A bundle that fails fails the unit run, which names it, while the other bundles still run to their end.
     @Test func aFailingBundleFailsTheUnitRunAndIsNamed() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: UnitBundles.unit)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
             .merging(["FAKE_HELPER_STATUS_RecorderBetaTests": "1"]) { _, new in new }
@@ -299,8 +289,7 @@ struct RunnerUnitBundleTests {
     /// and no hang is reported.
     @Test func aHangingBundleIsStoppedByItsOwnWatchdogWithItsPendingWaitsWhileTheOtherBundlesFinish() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: UnitBundles.unit)
         let hanging = try await HangingBundle(in: repository, bin: bin)
         defer { hanging.release() }
@@ -348,8 +337,7 @@ struct RunnerUnitBundleTests {
     @Test(arguments: [NoMatchCase.nothingStarted, .testsStarted])
     func aBundleExitingWithNoTestsFoundPassesOnlyWhenItStartedNoTest(run: NoMatchCase) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: ["RecorderBetaTests"])
         var environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
             .merging(["FAKE_HELPER_STATUS_RecorderBetaTests": "69"]) { _, new in new }
@@ -376,8 +364,7 @@ struct RunnerUnitBundleTests {
     ])
     func unitIsOneSwiftTestCallWhenItMustNotSplitIntoBundles(run: SerialUnitRun) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: UnitBundles.unit)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: run.width)
 
@@ -407,8 +394,7 @@ struct RunnerUnitBundleTests {
     @Test(arguments: ["0", "two", "-1"])
     func unitBundleWidthMustBeAPositiveWholeNumber(width: String) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging(["FABRIC_UNIT_BUNDLE_WIDTH": width]) { _, new in new }
 
         // Act

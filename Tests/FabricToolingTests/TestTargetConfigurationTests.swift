@@ -12,7 +12,7 @@ struct TestTargetConfigurationTests {
     /// after building both the test target and its host, then stop before running any test.
     @Test func everyBuildOfTheScriptTakesTheConfiguration() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let scratch = repository.scratch.appending(path: "release build").path(percentEncoded: false)
 
         // Act

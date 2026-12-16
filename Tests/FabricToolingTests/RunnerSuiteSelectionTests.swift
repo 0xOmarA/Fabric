@@ -109,8 +109,7 @@ struct RunnerSuiteSelectionTests {
     /// any other unknown suite instead of building and running nothing.
     @Test func longSuiteIsRefusedAsAnUnknownSuite() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
 
         // Act
         let result = try await Tooling.run(repository.runner, arguments: ["long"], environment: repository.environment)
@@ -190,8 +189,7 @@ struct RunnerSuiteSelectionTests {
     /// `report`), so asking for it is refused like any other unknown suite instead of building or running anything.
     @Test func benchSuiteIsRefusedAsAnUnknownSuite() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
 
         // Act
         let result = try await Tooling.run(repository.runner, arguments: ["bench"], environment: repository.environment)

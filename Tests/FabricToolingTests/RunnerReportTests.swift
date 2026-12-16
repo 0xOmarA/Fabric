@@ -428,8 +428,7 @@ struct RunnerEventStreamTests {
     /// the run folder, and the run writes its own reports even when an enclosing run has a report destination.
     @Test func everySwiftTestCallGetsItsOwnStreamAndXUnitReport() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let enclosing = try Tooling.makeScratchDirectory()
         let enclosingReport = enclosing.appending(path: "test-report.md")
         let enclosingContents = "Enclosing run report\n"
@@ -460,8 +459,7 @@ struct RunnerEventStreamTests {
     @Test(arguments: [["locale"], ["cost", "unit"]])
     func everySwiftTestCallEnablesTheCaseFieldsOfTheStream(arguments: [String]) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
 
         // Act
         let result = try await Tooling.run(repository.runner, arguments: arguments, environment: repository.environment)
@@ -477,8 +475,7 @@ struct RunnerEventStreamTests {
     /// `cost` without a suite measures every suite of `all` but lint, each serially and labelled as a cost call.
     @Test func costWithoutASuiteMeasuresEverySuiteOfAll() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
 
         // Act
         let result = try await Tooling.run(repository.runner, arguments: ["cost"], environment: repository.environment)
@@ -500,8 +497,7 @@ struct RunnerEventStreamTests {
     @Test(arguments: [StreamCase.failedTest, .noStream, .emptyStream])
     func runFailsOnTheStreamEvenWhenSwiftExitedZero(stream: StreamCase) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let events = try stream.events(in: repository.scratch)
 
         // Act
@@ -517,8 +513,7 @@ struct RunnerEventStreamTests {
     /// stream from an ordinary `unit` run, which runs in parallel, passes.
     @Test func costRunsSeriallyAndFailsOnACeilingThatAParallelRunIgnores() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         try repository.classify("RecorderBetaTests", as: "unit")
         let slow = repository.scratch.appending(path: "slow.jsonl")
         try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
@@ -913,7 +908,7 @@ struct ReportRun {
             throw ToolingError.runnerCallsUnexpected("the report refused its inputs: \(result.standardError)")
         }
         return ReportRun(
-            status: result.status, output: result.standardOutput + result.standardError,
+            status: result.status, output: result.output,
             report: try JSONDecoder().decode(Report.self, from: Data(contentsOf: folder.appending(path: "report.json"))),
             workItems: try JSONDecoder().decode([WorkItem].self, from: Data(contentsOf: folder.appending(path: "work-items.json"))),
             markdown: try String(contentsOf: folder.appending(path: "report.md"), encoding: .utf8))

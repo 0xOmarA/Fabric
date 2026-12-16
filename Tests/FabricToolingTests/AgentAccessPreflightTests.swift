@@ -11,7 +11,7 @@ struct AgentAccessPreflightTests {
     /// newly written script on its first run, which costs several tenths of a second, so no script a test writes may
     /// run while the gate holds.
     private static func repository() async throws -> RunnerStandIns {
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         try FileManager.default.removeItem(at: repository.runner)
         try FileManager.default.createSymbolicLink(at: repository.runner, withDestinationURL: Tooling.script("test.sh"))
         return repository
@@ -65,7 +65,6 @@ struct AgentAccessPreflightTests {
     @Test func allRunStopsBeforeLintWhenTheMcpSdkIsMissing() async throws {
         // Arrange
         let repository = try await Self.repository()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let environment = Self.environment(of: repository, reportingSDK: nil)
 
         // Act
@@ -85,7 +84,6 @@ struct AgentAccessPreflightTests {
     @Test func allRunStopsBeforeLintWhenTheMcpSdkIsNotThePinnedVersion() async throws {
         // Arrange
         let repository = try await Self.repository()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let environment = Self.environment(of: repository, reportingSDK: "2.2.0")
 
         // Act

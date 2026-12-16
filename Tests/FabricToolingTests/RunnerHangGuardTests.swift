@@ -35,8 +35,7 @@ struct RunnerHangGuardTests {
     /// the run fails.
     @Test func swiftThatNeverExitsIsKilledAndItsInFlightTestsAreHangItemsWithTheirPendingWaits() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let hang = try await HangingSwift(in: repository, mode: "ignoring-term")
 
         // Act
@@ -68,8 +67,7 @@ struct RunnerHangGuardTests {
     /// (the injected grace is a day) and sends no SIGKILL, and the run still fails with the hang.
     @Test func swiftThatHonoursSigtermIsStoppedBySigtermAlone() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let hang = try await HangingSwift(in: repository, mode: "honouring-term", graceSeconds: 86400)
 
         // Act
@@ -87,8 +85,7 @@ struct RunnerHangGuardTests {
     @Test(arguments: [DefaultInterval(suite: "unit", seconds: 300), DefaultInterval(suite: "design", seconds: 900)])
     func watchdogIntervalDefaultsToFiveMinutesAndFifteenMinutesForDesign(expected: DefaultInterval) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let hang = try await HangingSwift(in: repository, mode: "honouring-term", intervalSeconds: nil)
 
         // Act
@@ -112,8 +109,7 @@ struct RunnerWatchdogProgressTests {
     @Test(arguments: ["testEnded", "testCaseEnded"])
     func endedTestBeforeEveryTickKeepsTheWatchdogQuietPastItsInterval(kind: String) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let ticking = try await TickingSwift(in: repository, ticks: 4, progress: kind, stream: .own, intervalTicks: 2)
 
         // Act
@@ -136,8 +132,7 @@ struct RunnerWatchdogProgressTests {
     /// its own mask on would leave `swift test` deaf to the SIGTERM that stops it.
     @Test func runStartedWithTheTickBlockedWakesTheWatchdogForEveryTickAndHandsSwiftTestThatMask() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let ticking = try await TickingSwift(in: repository, ticks: 4, progress: "testEnded", stream: .own, intervalTicks: 2)
 
         // Act
@@ -171,8 +166,7 @@ struct RunnerWatchdogProgressTests {
     ])
     func ticksWithoutATestEndingFireTheWatchdogOnTheIntervalsTick(noProgress: NoProgress) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let ticking = try await TickingSwift(
             in: repository, ticks: 5, progress: noProgress.kind, stream: noProgress.stream, intervalTicks: 3)
 

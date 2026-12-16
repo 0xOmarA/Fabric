@@ -10,7 +10,7 @@ struct TestRunnerScriptTests {
     @Test("testScriptFailsWhenAToolIsMissing")
     func runnerScriptFailsNamingTheMissingTuwunel() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging(["FABRIC_TUWUNEL": "/nonexistent/tuwunel"]) { _, new in new }
 
         // Act
@@ -28,7 +28,7 @@ struct TestRunnerScriptTests {
     /// silent skip, and nothing runs after it. The stand-in Python lacks only `nio`.
     @Test func runnerScriptFailsNamingAMissingPythonModule() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let python = repository.scratch.appending(path: "python-without-nio")
         try "#!/bin/sh\n[ \"$2\" = \"import nio\" ] && exit 1\nexit 0\n".write(to: python, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: python.path(percentEncoded: false))
@@ -47,7 +47,7 @@ struct TestRunnerScriptTests {
     /// A missing interpreter fails the preflight with its path, and nothing runs after it.
     @Test func runnerScriptFailsNamingAMissingPython() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let environment = repository.environment.merging(["FABRIC_PYTHON": "/nonexistent/python"]) { _, new in new }
 
         // Act
@@ -143,7 +143,7 @@ struct TestRunnerScriptTests {
     @Test(arguments: [["gui-notify"], ["profile"], ["report"], ["platform", "--opt-in"], ["lint"]])
     func runnerScriptRefusesPrintCallsForASubcommandThatRunsMoreThanSwiftTest(invocation: [String]) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
+        let repository = try await RunnerStandIns()
         let dispatchLog = repository.scratch.appending(path: "dispatch.log")
         let scripts = repository.runner.deletingLastPathComponent()
         for name in ["profile.sh", "gui-automation.sh"] {

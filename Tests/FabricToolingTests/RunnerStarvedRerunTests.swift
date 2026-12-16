@@ -29,13 +29,12 @@ struct RunnerStarvedRerunTests {
     /// outcome.
     @Test func aStarvedCallRunsItsUnfinishedTestsOnceMoreOnceTheLoadAllowsAndTheRerunJudgesThem() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let starving = try await StarvingSwift(in: repository, starves: 1, idles: ["2.5", "4.0", "31.0"])
 
         // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: starving.environment)
-        let said = run.standardOutput + run.standardError
+        let said = run.output
         let report = try StarvedReport.latest(in: repository)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let readings = try repository.lines(of: starving.readings)
@@ -62,13 +61,12 @@ struct RunnerStarvedRerunTests {
     /// not judged.
     @Test func aRerunThatStarvesAgainIsNotRunAThirdTimeAndFailsTheRun() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let starving = try await StarvingSwift(in: repository, starves: 2, idles: ["2.5"], waitSeconds: 30)
 
         // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: starving.environment)
-        let said = run.standardOutput + run.standardError
+        let said = run.output
         let report = try StarvedReport.latest(in: repository)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let readings = try repository.lines(of: starving.readings)
@@ -88,13 +86,12 @@ struct RunnerStarvedRerunTests {
     @Test(arguments: ["busy", "parked", "slow"])
     func aCallStoppedForAnyOtherVerdictStaysAHangAndRunsNoMore(verdict: String) async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let stalled = try await StarvingSwift(in: repository, starves: 1, idles: ["50.0"], verdict: verdict)
 
         // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: stalled.environment)
-        let said = run.standardOutput + run.standardError
+        let said = run.output
         let report = try StarvedReport.latest(in: repository)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
 
@@ -110,8 +107,7 @@ struct RunnerStarvedRerunTests {
     /// starved test goes unjudged.
     @Test func aRerunThatLeavesAStarvedTestUnjudgedFailsTheRunNamingIt() async throws {
         // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let repository = try await RunnerStandIns()
         let starving = try await StarvingSwift(in: repository, starves: 1, idles: ["50.0"], rerunBundle: "RecorderBetaTests")
 
         // Act

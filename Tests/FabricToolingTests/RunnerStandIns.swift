@@ -93,7 +93,7 @@ import Foundation
 /// `unterminated`, the same without a line's newline; `earlier`, a folder the run's `swift build` made, so it existed
 /// before the watchdog started.
 struct RunnerStandIns {
-    /// Scratch folder removed by the caller.
+    /// The case’s scratch scope owns this repository, including a partially prepared one.
     let scratch: URL
     /// The runner under test.
     let runner: URL
@@ -155,8 +155,7 @@ struct RunnerStandIns {
 
     /// The folder holding the runner's run folders (`.tools/run` of the throwaway repository).
     var runRoot: URL {
-        runner.deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: ".tools/run", directoryHint: .isDirectory)
+        repositoryRoot.appending(path: ".tools/run", directoryHint: .isDirectory)
     }
 
     /// Registers `bundle` under `identifier` with the stand-in LaunchServices and returns the path it registered.
@@ -187,11 +186,12 @@ struct RunnerStandIns {
     }
 
     /// Builds the throwaway repository.
-    static func make() async throws -> RunnerStandIns {
-        let scratch = try Tooling.makeScratchDirectory()
+    init() async throws {
+        scratch = try Tooling.makeScratchDirectory()
         let scripts = scratch.appending(path: "repo/scripts", directoryHint: .isDirectory)
+        runner = scripts.appending(path: "test.sh")
         let bin = scratch.appending(path: "bin", directoryHint: .isDirectory)
-        let home = scratch.appending(path: "home", directoryHint: .isDirectory)
+        home = scratch.appending(path: "home", directoryHint: .isDirectory)
         try [scripts, bin, home].forEach { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
         for name in ["test.sh", "prebuild.sh", "test-report.py", "test-classes.txt", "test-budgets.txt", "design-shards.txt", "expected-skips.txt"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
@@ -207,55 +207,55 @@ struct RunnerStandIns {
         try FileManager.default.createDirectory(at: packaging, withIntermediateDirectories: true)
         try FileManager.default.copyItem(
             at: Tooling.repositoryRoot.appending(path: "Packaging/Identity.plist"), to: packaging.appending(path: "Identity.plist"))
-        try writeExecutable(
+        try Self.writeExecutable(
             "#!/bin/sh\n[ -n \"${ASSEMBLY_LOG-}\" ] && echo \"$*\" >> \"$ASSEMBLY_LOG\"\n"
                 + "while [ $# -gt 0 ]; do case \"$1\" in --output) mkdir -p \"$2/Fabric.app\"; shift 2 ;; *) shift ;; esac; done\n",
             to: scripts.appending(path: "bundle.sh"))
-        let swiftLog = scratch.appending(path: "swift.log")
-        let lintLog = scratch.appending(path: "lint.log")
-        let environmentLog = scratch.appending(path: "environment.log")
-        let eventFieldsLog = scratch.appending(path: "event-fields.log")
-        let widthLog = scratch.appending(path: "width.log")
-        let benchLog = scratch.appending(path: "bench.log")
-        let helperLog = scratch.appending(path: "helper.log")
-        let reportEnvironmentLog = scratch.appending(path: "report-environment.log")
-        let bundleLog = scratch.appending(path: "bundle.log")
-        let driverLog = scratch.appending(path: "driver.log")
-        let hangLog = scratch.appending(path: "hang.log")
-        let lsregisterLog = scratch.appending(path: "lsregister.log")
-        let launchServicesDatabase = scratch.appending(path: "launch-services.tsv")
-        let sleepLog = scratch.appending(path: "sleep.log")
-        let lsofLog = scratch.appending(path: "lsof.log")
-        let hdiutilLog = scratch.appending(path: "hdiutil.log")
-        let mounts = scratch.appending(path: "mounts.txt")
-        let driverState = scratch.appending(path: "driver-state", directoryHint: .isDirectory)
-        let driverOverrides = scratch.appending(path: "driver-overrides.sh")
+        swiftLog = scratch.appending(path: "swift.log")
+        lintLog = scratch.appending(path: "lint.log")
+        environmentLog = scratch.appending(path: "environment.log")
+        eventFieldsLog = scratch.appending(path: "event-fields.log")
+        widthLog = scratch.appending(path: "width.log")
+        benchLog = scratch.appending(path: "bench.log")
+        helperLog = scratch.appending(path: "helper.log")
+        reportEnvironmentLog = scratch.appending(path: "report-environment.log")
+        bundleLog = scratch.appending(path: "bundle.log")
+        driverLog = scratch.appending(path: "driver.log")
+        hangLog = scratch.appending(path: "hang.log")
+        lsregisterLog = scratch.appending(path: "lsregister.log")
+        launchServicesDatabase = scratch.appending(path: "launch-services.tsv")
+        sleepLog = scratch.appending(path: "sleep.log")
+        lsofLog = scratch.appending(path: "lsof.log")
+        hdiutilLog = scratch.appending(path: "hdiutil.log")
+        mounts = scratch.appending(path: "mounts.txt")
+        driverState = scratch.appending(path: "driver-state", directoryHint: .isDirectory)
+        driverOverrides = scratch.appending(path: "driver-overrides.sh")
         try FileManager.default.createDirectory(at: driverState, withIntermediateDirectories: true)
-        try writeExecutable(
+        try Self.writeExecutable(
             """
             #!/bin/sh
             if [ $# -gt 0 ]; then printf '%s\\t%s\\n' "${FABRIC_SCRATCH_PATH-unset}" "$*"; else echo "${FABRIC_SCRATCH_PATH-unset}"; fi \\
                 >> "$LINT_LOG"
-            \(recordEnvironment("lint"))
+            \(Self.recordEnvironment("lint"))
             status="${FAKE_LINT_STATUS:-0}"
             case " $* " in *" --rules L6,L49 "*) status="${FAKE_LINT_L6_STATUS:-$status}" ;; esac
             exit "$status"
             """,
             to: scripts.appending(path: "lint.sh"))
-        try writeExecutable("#!/bin/sh\nexit 0\n", to: scripts.appending(path: "fetch-webrtc.sh"))
-        try writeExecutable("#!/bin/sh\necho \"$*\" >> \"$BENCH_LOG\"\n", to: scripts.appending(path: "bench.sh"))
-        try writeExecutable(
+        try Self.writeExecutable("#!/bin/sh\nexit 0\n", to: scripts.appending(path: "fetch-webrtc.sh"))
+        try Self.writeExecutable("#!/bin/sh\necho \"$*\" >> \"$BENCH_LOG\"\n", to: scripts.appending(path: "bench.sh"))
+        try Self.writeExecutable(
             "#!/bin/sh\necho \"$*\" >> \"$BUNDLE_LOG\"\necho \"/stand-in/Fabric Test Driver.app\"\n",
             to: scripts.appending(path: "bundle-test-driver.sh"))
-        try writeExecutable("#!/bin/sh\nexit 0\n", to: bin.appending(path: "tuwunel"))
-        try writeExecutable(
+        try Self.writeExecutable("#!/bin/sh\nexit 0\n", to: bin.appending(path: "tuwunel"))
+        try Self.writeExecutable(
             "#!/bin/sh\ncase \"$*\" in *importlib.metadata*) echo 2.3.0; exit 0 ;; *mcp-spec.py*) exit 0 ;; esac\n"
                 + "case \"$1\" in -c) exit 0 ;; esac\nexec /usr/bin/python3 \"$@\"\n", to: bin.appending(path: "python"))
-        try writeExecutable(
+        try Self.writeExecutable(
             """
             #!/bin/bash
             echo "$*" >> "$SWIFT_LOG"
-            \(recordEnvironment("swift"))
+            \(Self.recordEnvironment("swift"))
             case "$*" in *--show-bin-path*) echo "${FAKE_SWIFT_BIN_PATH:-/nonexistent/bin}" ;; esac
             if [[ "$1" == build && "$*" != *--show-bin-path* ]]; then
                 # As the build system rewrites its database on every build, even one with nothing to do.
@@ -346,7 +346,7 @@ struct RunnerStandIns {
 
             """,
             to: bin.appending(path: "swift"))
-        try writeExecutable(
+        try Self.writeExecutable(
             """
             #!/bin/bash
             bundle=""; stream=""; previous=""
@@ -400,11 +400,11 @@ struct RunnerStandIns {
 
             """,
             to: bin.appending(path: "swiftpm-testing-helper"))
-        try writeExecutable(Self.scriptedDriver, to: driverOverrides)
-        try writeExecutable("#!/bin/sh\necho \"$1\" >> \"$SLEEP_LOG\"\n", to: bin.appending(path: "sleep"))
-        try writeExecutable("#!/bin/sh\necho \"$*\" >> \"$LSOF_LOG\"\nexit 1\n", to: bin.appending(path: "lsof"))
-        try writeExecutable("#!/bin/sh\ncat \"$MOUNTS\" 2>/dev/null\nexit 0\n", to: bin.appending(path: "mount"))
-        try writeExecutable(
+        try Self.writeExecutable(Self.scriptedDriver, to: driverOverrides)
+        try Self.writeExecutable("#!/bin/sh\necho \"$1\" >> \"$SLEEP_LOG\"\n", to: bin.appending(path: "sleep"))
+        try Self.writeExecutable("#!/bin/sh\necho \"$*\" >> \"$LSOF_LOG\"\nexit 1\n", to: bin.appending(path: "lsof"))
+        try Self.writeExecutable("#!/bin/sh\ncat \"$MOUNTS\" 2>/dev/null\nexit 0\n", to: bin.appending(path: "mount"))
+        try Self.writeExecutable(
             """
             #!/bin/bash
             echo "$*" >> "$HDIUTIL_LOG"
@@ -417,7 +417,7 @@ struct RunnerStandIns {
 
             """,
             to: bin.appending(path: "hdiutil"))
-        try writeExecutable(
+        try Self.writeExecutable(
             """
             #!/bin/bash
             echo "$*" >> "$LSREGISTER_LOG"
@@ -444,43 +444,34 @@ struct RunnerStandIns {
         try FileManager.default.copyItem(
             at: Tooling.repositoryRoot.appending(path: ".gitignore"), to: scripts.deletingLastPathComponent().appending(path: ".gitignore"))
         let path = "\(bin.path()):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
-        let standIns = RunnerStandIns(
-            scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog,
-            lintLog: lintLog,
-            environmentLog: environmentLog, eventFieldsLog: eventFieldsLog, widthLog: widthLog, benchLog: benchLog,
-            helperLog: helperLog, reportEnvironmentLog: reportEnvironmentLog,
-            bundleLog: bundleLog, driverLog: driverLog, hangLog: hangLog,
-            lsregisterLog: lsregisterLog, sleepLog: sleepLog, lsofLog: lsofLog, hdiutilLog: hdiutilLog, mounts: mounts,
-            driverState: driverState, driverOverrides: driverOverrides,
-            launchServicesDatabase: launchServicesDatabase, home: home,
-            environment: [
-                "PATH": path, "SWIFT_LOG": swiftLog.path(),
-                "LINT_LOG": lintLog.path(),
-                "ENVIRONMENT_LOG": environmentLog.path(percentEncoded: false),
-                "EVENT_FIELDS_LOG": eventFieldsLog.path(percentEncoded: false), "BENCH_LOG": benchLog.path(),
-                "WIDTH_LOG": widthLog.path(percentEncoded: false),
-                "HELPER_LOG": helperLog.path(percentEncoded: false),
-                "REPORT_ENV_LOG": reportEnvironmentLog.path(percentEncoded: false),
-                "FABRIC_UNIT_BUNDLE_WIDTH": "1",
-                "FABRIC_TESTING_HELPER": bin.appending(path: "swiftpm-testing-helper").path(percentEncoded: false),
-                "BUNDLE_LOG": bundleLog.path(),
-                "DRIVER_LOG": driverLog.path(), "HANG_LOG": hangLog.path(percentEncoded: false), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
-                "LAUNCH_SERVICES_DATABASE": launchServicesDatabase.path(percentEncoded: false),
-                "FABRIC_LSREGISTER": bin.appending(path: "lsregister").path(percentEncoded: false),
-                "HOME": home.path(percentEncoded: false).trimmingSuffix("/"), "FABRIC_TUWUNEL": bin.appending(path: "tuwunel").path(),
-                "FABRIC_PYTHON": bin.appending(path: "python").path(),
-                "FABRIC_SLEEP": bin.appending(path: "sleep").path(percentEncoded: false),
-                "SLEEP_LOG": sleepLog.path(percentEncoded: false), "LSOF_LOG": lsofLog.path(percentEncoded: false),
-                "FABRIC_MOUNT": bin.appending(path: "mount").path(percentEncoded: false),
-                "FABRIC_HDIUTIL": bin.appending(path: "hdiutil").path(percentEncoded: false),
-                "MOUNTS": mounts.path(percentEncoded: false), "HDIUTIL_LOG": hdiutilLog.path(percentEncoded: false),
-                "FABRIC_DRIVER_TEST_OVERRIDES": driverOverrides.path(percentEncoded: false),
-                "FAKE_DRIVER_STATE": driverState.path(percentEncoded: false),
-            ])
-        try await standIns.git(["init", "-q", "-b", "develop"])
-        try await standIns.git(["add", "-A"])
-        try await standIns.git(["commit", "-q", "-m", "The throwaway repository"])
-        return standIns
+        environment = [
+            "PATH": path, "SWIFT_LOG": swiftLog.path(),
+            "LINT_LOG": lintLog.path(),
+            "ENVIRONMENT_LOG": environmentLog.path(percentEncoded: false),
+            "EVENT_FIELDS_LOG": eventFieldsLog.path(percentEncoded: false), "BENCH_LOG": benchLog.path(),
+            "WIDTH_LOG": widthLog.path(percentEncoded: false),
+            "HELPER_LOG": helperLog.path(percentEncoded: false),
+            "REPORT_ENV_LOG": reportEnvironmentLog.path(percentEncoded: false),
+            "FABRIC_UNIT_BUNDLE_WIDTH": "1",
+            "FABRIC_TESTING_HELPER": bin.appending(path: "swiftpm-testing-helper").path(percentEncoded: false),
+            "BUNDLE_LOG": bundleLog.path(),
+            "DRIVER_LOG": driverLog.path(), "HANG_LOG": hangLog.path(percentEncoded: false), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
+            "LAUNCH_SERVICES_DATABASE": launchServicesDatabase.path(percentEncoded: false),
+            "FABRIC_LSREGISTER": bin.appending(path: "lsregister").path(percentEncoded: false),
+            "HOME": home.path(percentEncoded: false).trimmingSuffix("/"), "FABRIC_TUWUNEL": bin.appending(path: "tuwunel").path(),
+            "FABRIC_PYTHON": bin.appending(path: "python").path(),
+            "FABRIC_SLEEP": bin.appending(path: "sleep").path(percentEncoded: false),
+            "SLEEP_LOG": sleepLog.path(percentEncoded: false), "LSOF_LOG": lsofLog.path(percentEncoded: false),
+            "FABRIC_MOUNT": bin.appending(path: "mount").path(percentEncoded: false),
+            "FABRIC_HDIUTIL": bin.appending(path: "hdiutil").path(percentEncoded: false),
+            "MOUNTS": mounts.path(percentEncoded: false), "HDIUTIL_LOG": hdiutilLog.path(percentEncoded: false),
+            "FABRIC_DRIVER_TEST_OVERRIDES": driverOverrides.path(percentEncoded: false),
+            "FAKE_DRIVER_STATE": driverState.path(percentEncoded: false),
+
+        ]
+        try await git(["init", "-q", "-b", "develop"])
+        try await git(["add", "-A"])
+        try await git(["commit", "-q", "-m", "The throwaway repository"])
     }
 
     /// The scripted platform driver (see the type's comment), sourced by the runner after scripts/lib/platform-driver.sh
