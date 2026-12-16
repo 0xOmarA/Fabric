@@ -3,11 +3,11 @@ package import AppKit
 /// Lays out the New Message title, recipients and optional feedback above the conversation (DESIGN 3.17.1).
 package enum NewMessageHeader {
     /// The fixed title band, down to its rule.
-    nonisolated package static let titleHeight: CGFloat = 47
+    nonisolated private static let titleHeight: CGFloat = 47
     /// Where the title's centre stands below the band's top.
     nonisolated private static let titleCentre: CGFloat = 22
-    /// A one-line recipient field has this pitch before it grows.
-    nonisolated package static let recipientHeight: CGFloat = PeopleTokenLayout.compactHeight + 2 * recipientInset
+    /// The title and one recipient line, before any notice or wrapping chips.
+    nonisolated package static let minimumHeight = titleHeight + PeopleTokenLayout.compactHeight + 2 * recipientInset
     /// Space above and below the recipient chips.
     nonisolated private static let recipientInset: CGFloat = 12
     /// The title and text align with the conversation.
@@ -19,11 +19,11 @@ package enum NewMessageHeader {
 
     /// Installs the header and leaves the caller the constraint that collapses a hidden notice.
     package static func attach(
-        header: NSView, to overlay: NSView, title: NSView, titleRule: NSView, cancel: NSView, recipientLabel: NSView, recipients: NSView, divider: NSView,
+        header: NSView, to overlay: NSView, title: NSView, titleRule: NSView, cancel: NSView, recipientLabel: NSView, recipients: NSView,
         notice: NSView, suggestions: NSView, suggestionsGap: CGFloat, suggestionsOverhang: CGFloat
     ) -> NSLayoutConstraint {
         overlay.addSubview(header)
-        for view in [title, titleRule, cancel, recipientLabel, recipients, divider, notice] {
+        for view in [title, titleRule, cancel, recipientLabel, recipients, notice] {
             view.translatesAutoresizingMaskIntoConstraints = false
             header.addSubview(view)
         }
@@ -51,13 +51,8 @@ package enum NewMessageHeader {
             recipients.leadingAnchor.constraint(equalTo: recipientLabel.trailingAnchor, constant: recipientGap),
             recipients.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
             recipients.topAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight + recipientInset),
-            divider.topAnchor.constraint(equalTo: recipients.bottomAnchor, constant: recipientInset),
-            divider.leadingAnchor.constraint(equalTo: header.leadingAnchor),
-            divider.trailingAnchor.constraint(equalTo: header.trailingAnchor),
-            // Slack draws no rule under the To row; the divider only ends the row.
-            divider.heightAnchor.constraint(equalToConstant: 0),
-            divider.bottomAnchor.constraint(lessThanOrEqualTo: header.bottomAnchor),
-            notice.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: feedbackInset),
+            header.bottomAnchor.constraint(greaterThanOrEqualTo: recipients.bottomAnchor, constant: recipientInset),
+            notice.topAnchor.constraint(equalTo: recipients.bottomAnchor, constant: recipientInset + feedbackInset),
             notice.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: inset),
             notice.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
             noticeBottom,
@@ -65,7 +60,7 @@ package enum NewMessageHeader {
             suggestions.topAnchor.constraint(equalTo: recipients.bottomAnchor, constant: suggestionsGap),
             suggestions.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -(inset + suggestionsOverhang)),
         ])
-        return header.bottomAnchor.constraint(equalTo: divider.bottomAnchor)
+        return header.bottomAnchor.constraint(equalTo: recipients.bottomAnchor, constant: recipientInset)
     }
 }
 

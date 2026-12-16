@@ -183,8 +183,12 @@ struct ComposerRenders {
                 outputs += try await Self.renderBoth(state, size: .small, hasRows: false, in: scene, window: window, into: folder)
                 let visibleNotice = state == "new-message-invalid" || state == "new-message-suspended"
                 #expect(pane.notice.isHidden != visibleNotice)
-                let base = NewMessagePaneController.titleRowHeight + NewMessagePaneController.toRowHeight + 1
-                #expect(visibleNotice ? pane.headerHeight > base : pane.headerHeight == base)
+                let height = pane.headerHeight
+                if visibleNotice {
+                    #expect(height > NewMessageHeader.minimumHeight)
+                } else {
+                    #expect(height == NewMessageHeader.minimumHeight)
+                }
                 if state == "new-message-empty" {
                     let entry = pane.field.input
                     #expect(entry.placeholder.string == L10n.newMessageToPlaceholder())
@@ -225,8 +229,8 @@ struct ComposerRenders {
             let chip = try #require(window.pane.composerSurface.chips.first)
             var outputs = try await Self.renderBoth("chip-remove-rest", in: scene, window: window, into: folder)
             let inside = chip.convert(CGPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: nil)
-            let remove = chip.remove.frame
-            let target = chip.convert(CGPoint(x: remove.midX, y: remove.midY), to: nil)
+            let remove = chip.remove.bounds
+            let target = chip.remove.convert(CGPoint(x: remove.midX, y: remove.midY), to: nil)
             let entry = try Self.attachmentPointer(at: inside)
             let move = try Self.attachmentPointer(at: target)
             let exit = try Self.attachmentPointer(at: .zero)
@@ -234,7 +238,7 @@ struct ComposerRenders {
                 chip.mouseEntered(with: entry)
                 chip.mouseMoved(with: move)
             }
-            let reached = chip.remove.alphaValue == 1
+            let reached = chip.removeOverlay.alphaValue == 1
             outputs += try await Self.renderBoth("chip-remove-hover", in: scene, window: window, into: folder)
             await scene.operate("scene.holdAttachmentRemove") { chip.remove.isHighlighted = true }
             outputs += try await Self.renderBoth("chip-remove-held", in: scene, window: window, into: folder)
@@ -242,10 +246,10 @@ struct ComposerRenders {
                 chip.remove.isHighlighted = false
                 chip.mouseExited(with: exit)
             }
-            let released = chip.remove.alphaValue == 0 && window.pane.composer?.attachments.count == 1
+            let released = chip.removeOverlay.alphaValue == 0 && window.pane.composer?.attachments.count == 1
             outputs += try await Self.renderBoth("chip-remove-release-away", in: scene, window: window, into: folder)
             await scene.operate("scene.focusAttachmentRemove") { window.window?.makeFirstResponder(chip.remove) }
-            let focused = chip.remove.alphaValue == 1 && window.window?.firstResponder === chip.remove
+            let focused = chip.removeOverlay.alphaValue == 1 && window.window?.firstResponder === chip.remove
             outputs += try await Self.renderBoth("chip-remove-focus", in: scene, window: window, into: folder)
             return (outputs, reached, released, focused)
         }
@@ -253,7 +257,9 @@ struct ComposerRenders {
         // Assert
         let (outputs, reached, released, focused) = run.value
         #expect(outputs.count == 10)
-        #expect(reached && released && focused)
+        #expect(reached)
+        #expect(released)
+        #expect(focused)
     }
 
     /// Supplies coordinates to the offscreen chip's direct pointer callbacks.

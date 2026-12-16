@@ -25,14 +25,12 @@ struct NewMessageHeaderGalleryTests {
         input.font = font
         input.placeholderString = "Name or Matrix ID"
         label.font = .systemFont(ofSize: 13)
-        let divider = NSBox()
-        divider.boxType = .separator
         let notice = NSTextField(labelWithString: "")
         notice.isHidden = true
         let suggestions = NSView()
         suggestions.heightAnchor.constraint(equalToConstant: 0).isActive = true
         let end = NewMessageHeader.attach(
-            header: header, to: overlay, title: title, titleRule: NSBox(), cancel: cancel, recipientLabel: label, recipients: input, divider: divider, notice: notice,
+            header: header, to: overlay, title: title, titleRule: NSBox(), cancel: cancel, recipientLabel: label, recipients: input, notice: notice,
             suggestions: suggestions, suggestionsGap: 0, suggestionsOverhang: 0)
         end.isActive = true
         input.heightAnchor.constraint(equalToConstant: PeopleTokenLayout.compactHeight).isActive = true

@@ -35,10 +35,6 @@ nonisolated package enum NewMessageRequest: Sendable, Equatable {
 /// ```
 @MainActor
 package final class NewMessagePaneController: ProgrammaticViewController {
-    /// The title row's height.
-    package static let titleRowHeight = NewMessageHeader.titleHeight
-    /// The To row's height with one line of chips.
-    package static let toRowHeight = NewMessageHeader.recipientHeight
     /// The people token field and its suggestions.
     package let picker: PeoplePicker
     /// Closes the draft and returns to the previous conversation.
@@ -49,7 +45,7 @@ package final class NewMessagePaneController: ProgrammaticViewController {
     package var onRequest: ((NewMessageRequest) -> Void)?
     /// Called when the header's height changed (a line of chips more or less).
     package var onHeaderHeightChange: (() -> Void)?
-    /// The header: the title row, the To row and its hard edge, and the notice when it shows.
+    /// The title and recipient rows, plus any visible notice.
     private let header = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
     /// The header's last height.
     private var lastHeight: CGFloat = 0
@@ -78,11 +74,10 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         field.tokens.compactMap(\.user)
     }
 
-    /// The height the pane's header covers at the top of the card: the title row, the To row as many lines as its chips
-    /// take, the hard edge, and the notice when it shows.
+    /// The laid-out header includes wrapped recipient chips and any visible notice.
     package var headerHeight: CGFloat {
         guard isViewLoaded else {
-            return Self.titleRowHeight + Self.toRowHeight
+            return NewMessageHeader.minimumHeight
         }
         view.layoutSubtreeIfNeeded()
         return header.frame.height
@@ -101,10 +96,9 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         to.hideFromVoiceOver()
         cancelButton.target = self
         cancelButton.action = #selector(cancelPressed)
-        let edge = FormSurfaceView(fill: .newMessageRule, edge: nil, radius: 0)
         let titleRule = FormSurfaceView(fill: .newMessageRule, edge: nil, radius: 0)
         noticeHeight = NewMessageHeader.attach(
-            header: header, to: pane, title: title, titleRule: titleRule, cancel: cancelButton, recipientLabel: to, recipients: field, divider: edge, notice: notice, suggestions: picker.panel,
+            header: header, to: pane, title: title, titleRule: titleRule, cancel: cancelButton, recipientLabel: to, recipients: field, notice: notice, suggestions: picker.panel,
             suggestionsGap: PeopleSuggestionsView.attachGap, suggestionsOverhang: PeopleSuggestionsView.overhang)
         picker.panel.onRoom = { [weak self] room in
             self?.picker.hideSuggestions()
@@ -123,13 +117,10 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         pane.setAccessibilityElement(true)
         pane.setAccessibilityRole(.group)
         pane.setAccessibilityLabel(L10n.newMessagePaneTitle())
-        self.edge = edge
         view = pane
     }
 
-    /// The hard edge under the To row.
-    private var edge: NSView?
-    /// Ends the header at the hard edge while no notice shows.
+    /// Ends the header below the recipients while the notice is hidden.
     private var noticeHeight: NSLayoutConstraint?
 
     /// The line that stays under the To row while the account cannot start conversations (a suspended account), shown
