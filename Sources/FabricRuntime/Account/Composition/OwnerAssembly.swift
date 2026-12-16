@@ -178,7 +178,6 @@ package struct OwnerAssembly: Sendable {
                         limit: StoredPolicyFacts(readers: lease.readers, access: context.account.access))))
             try SendPipeline(context: send, profile: context.access).register(into: &kinds)
             try roomAdmin(context: context, lease: lease, identity: identity).register(into: &kinds)
-            try PusherRemoval(device: own, sender: sender).register(into: &kinds)
         } catch {
             throw .kinds(error)
         }
@@ -257,7 +256,6 @@ package struct OwnerAssembly: Sendable {
         do throws(CommandRegistrationError) {
             try SendPipeline(context: send, profile: context.access).register(into: &handlers, kinds: kinds)
             try roomAdmin(context: context, lease: lease, identity: identity).register(into: &handlers, kinds: kinds)
-            try PusherRemoval(device: context.own, sender: context.sender).register(into: &handlers, kinds: kinds)
             try HistoryFills.register(into: &handlers, kinds: kinds)
             try MarkerImport(account: context.user, kinds: kinds, publication: context.access.markers).register(into: &handlers)
             try OwnEphemeralImport(kinds: kinds, publication: context.access.ephemeral).register(into: &handlers)

@@ -30,23 +30,13 @@ package struct DirectoryReader: Sendable {
         self.versions = versions
     }
 
-    /// One page of a server's public room directory. A search text or a bridged network uses the filtered `POST` (the
-    /// `GET` carries neither), a plain listing of Matrix rooms the `GET`; a page of another server's directory is asked
-    /// of that server through the user's homeserver.
+    /// List rooms with `GET`. Only the filtered `POST` accepts a search term.
     package func publicRooms(_ query: PublicRoomsQuery, trace: TraceID = .random()) async throws(NetworkFailure) -> PublicRoomsPage {
         let options = Self.options(trace: trace, remote: query.server, caching: query.server.map { .key(.publicRooms($0)) } ?? .off)
         let response: PublicRoomsResponse
-        let search = query.search.flatMap { $0.isEmpty ? nil : $0 }
-        if search != nil || query.network != .matrixOnly {
-            let (all, instance): (Bool?, String?) =
-                switch query.network {
-                case .matrixOnly: (nil, nil)
-                case .allNetworks: (true, nil)
-                case .instance(let id): (nil, id)
-                }
+        if let search = query.search, !search.isEmpty {
             let request = QueryPublicRoomsRequest(
-                limit: query.limit, since: query.since, filter: search.map { QueryPublicRoomsRequestFilter(genericSearchTerm: $0) }, includeAllNetworks: all,
-                thirdPartyInstanceId: instance)
+                limit: query.limit, since: query.since, filter: QueryPublicRoomsRequestFilter(genericSearchTerm: search))
             response = try await sender.read(QueryPublicRooms(server: query.server, request: request), scope: device.scope, options: options).value
         } else {
             response = try await sender.read(GetPublicRooms(limit: query.limit, since: query.since, server: query.server), scope: device.scope, options: options).value
@@ -64,11 +54,6 @@ package struct DirectoryReader: Sendable {
             throw Self.missing("directory.alias.room_id")
         }
         return ResolvedAlias(room: room, servers: response.servers ?? [])
-    }
-
-    /// The aliases the user's homeserver holds for `room`.
-    package func localAliases(of room: RoomId, trace: TraceID = .random()) async throws(NetworkFailure) -> [RoomAlias] {
-        try await sender.read(GetLocalAliases(roomId: room), scope: device.scope, options: Self.options(trace: trace, remote: nil, caching: .off)).value.aliases
     }
 
     /// Whether the user's homeserver lists `room` in its public directory.

@@ -25,7 +25,7 @@ enum AccountActionWitness: Sendable, Equatable {
             .variesByAccount(falseBy: .serverRewrite)
         case .setProfilePhoto, .sendAttachment, .report, .startDirectChat, .createRoom, .knock, .forget, .setRoomPhoto, .editRoomAddresses,
             .upgradeRoom, .tagRoom, .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
-            .thirdPartyLookup, .jumpToDate, .editOtherProfileFields, .removeOtherDevices, .crossSigning, .recoveryAndBackup, .pushers, .integrations,
+            .jumpToDate, .editOtherProfileFields, .removeOtherDevices, .crossSigning, .recoveryAndBackup, .integrations,
             .receiptsAndTyping, .linkPreviews, .pushRules, .invitationPermissions, .chooseActivityLines:
             .variesByAccount(falseBy: .guestAccount)
         }

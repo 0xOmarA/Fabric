@@ -69,23 +69,6 @@ package struct PaginationToken: ByteIdentified, JSONCodable {
     }
 }
 
-/// A server-assigned filter ID. Opaque.
-package struct FilterID: ByteIdentified, JSONCodable {
-    /// The filter ID text.
-    package let rawValue: String
-
-    /// Validates a filter ID.
-    package init(_ rawValue: String) throws(IdentifierError) {
-        try OpaqueText.validate(rawValue)
-        self.rawValue = rawValue
-    }
-
-    /// Decodes a filter ID from a JSON string.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        self = try IdentifierDecoding.decode(json, kind: "filterId") { text throws(IdentifierError) in try FilterID(text) }
-    }
-}
-
 /// The transaction ID of an idempotent `PUT` (backbone 4.5): Fabric's own are `fab` followed by 22
 /// URL-safe base64 characters of 16 random bytes, generated once and stored with the payload so every
 /// retry, by either process, resends the same ID.

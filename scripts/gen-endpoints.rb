@@ -43,7 +43,7 @@ REPOSITORY = File.expand_path('..', __dir__)
 # not by the key_backup row of ES 3.1, which lumps the file as idempotent.
 NON_IDEMPOTENT = %w[
   createRoom register login refresh uploadContent createContent claimKeys upgradeRoom generateLoginToken
-  requestOpenIdToken defineFilter requestTokenTo3PIDEmail requestTokenTo3PIDMSISDN
+  requestOpenIdToken requestTokenTo3PIDEmail requestTokenTo3PIDMSISDN
   requestTokenToResetPasswordEmail requestTokenToResetPasswordMSISDN requestTokenToRegisterEmail
   requestTokenToRegisterMSISDN reportRoom reportEvent reportUser postRoomKeysVersion
   identity.registerAccount identity.emailRequestTokenV2 identity.msisdnRequestTokenV2
@@ -138,7 +138,7 @@ PARAMETER_TYPES = {
 # Swift type of a path or query parameter whose schema is a plain string, by name.
 PARAMETER_NAME_TYPES = {
   'txnId' => 'TransactionId', 'eventType' => 'EventType', 'stateKey' => 'StateKey', 'deviceId' => 'DeviceId',
-  'filterId' => 'FilterID', 'roomIdOrAlias' => 'RoomOrAlias', 'userId' => 'UserId', 'roomId' => 'RoomId',
+  'roomIdOrAlias' => 'RoomOrAlias', 'userId' => 'UserId', 'roomId' => 'RoomId',
   'eventId' => 'EventId', 'roomAlias' => 'RoomAlias', 'serverName' => 'ServerName',
   'version' => 'BackupVersionID'
 }.freeze
@@ -229,12 +229,12 @@ SWIFT_KEYWORDS = %w[
 # Names the generator gives shared definitions when the file name would clash with a hand-written type or a
 # Swift keyword.
 SHARED_RENAMES = {
-  'Protocol' => 'ThirdPartyProtocol', 'Tag' => 'RoomTagEntry', 'PushRule' => 'PushRuleEntry',
+  'Tag' => 'RoomTagEntry', 'PushRule' => 'PushRuleEntry',
   'PushRuleset' => 'PushRulesetEntry', 'PushCondition' => 'PushConditionEntry',
   'OpenidToken' => 'OpenIdTokenResponse', 'RoomSummary' => 'RoomSummaryEntry',
   'DeviceKeys' => 'DeviceKeysEntry', 'CrossSigningKey' => 'CrossSigningKeyEntry',
   'OneTimeKeys' => 'OneTimeKeysEntry', 'EncryptedFile' => 'EncryptedFileEntry',
-  'User' => 'ThirdPartyUser', 'Location' => 'ThirdPartyLocation', 'Homeserver' => 'WellKnownHomeserver',
+  'Homeserver' => 'WellKnownHomeserver',
   'IdentityServer' => 'WellKnownIdentityServer'
 }.freeze
 
@@ -242,15 +242,9 @@ SHARED_RENAMES = {
 # JSON's range (`WireNumber.integer`, lint L48).
 WIRE_COUNT_KEY = /(\A|_)count\z|\Anum_|_count_estimate\z|\Acount\z/.freeze
 
-# Properties the specification requires but its own examples (or servers) leave out; decoded as optional so
-# one missing member never fails a whole response. Keyed by the model name then the JSON key.
-OPTIONAL_OVERRIDES = {
-  'ThirdPartyProtocol' => %w[icon]
-}.freeze
-
 # Swift types that conform to `ByteIdentified`, so their text is `rawValue`.
 IDENTIFIER_TYPES = %w[
-  RoomId UserId EventId RoomAlias ServerName MxcUri DeviceId TransactionId EventType StateKey FilterID
+  RoomId UserId EventId RoomAlias ServerName MxcUri DeviceId TransactionId EventType StateKey
   SyncToken PaginationToken RoomOrAlias BackupVersionID
 ].to_set.freeze
 
@@ -410,22 +404,22 @@ OPERATIONS = %w[
   getContentAuthed getContentOverrideNameAuthed getContentThumbnailAuthed getUrlPreviewAuthed getConfigAuthed
   ban unban getCapabilities uploadContent uploadContentToMXC createContent getContent getContentOverrideName
   getContentThumbnail getUrlPreview createRoom uploadCrossSigningKeys uploadCrossSigningSignatures getDevices
-  getDevice updateDevice deleteDevices setRoomAlias getRoomIdByAlias deleteRoomAlias getLocalAliases
-  getEventContext defineFilter getFilter inviteUser joinRoomById joinRoom postRoomKeysVersion
+  getDevice updateDevice deleteDevices setRoomAlias getRoomIdByAlias deleteRoomAlias
+  getEventContext inviteUser joinRoomById joinRoom postRoomKeysVersion
   getRoomKeysVersionCurrent putRoomKeysVersion deleteRoomKeysVersion getRoomKeyBySessionId
   getRoomKeysByRoomId putRoomKeys uploadKeys queryKeys claimKeys getKeysChanges kick knockRoom leaveRoom
   forgetRoom getJoinedRooms getRoomVisibilityOnDirectory setRoomVisibilityOnDirectory getPublicRooms
   queryPublicRooms getLoginFlows login generateLoginToken logout logout_all getRoomEvents getMutualRooms
   getNotifications getAuthMetadata requestOpenIdToken changePassword requestTokenToResetPasswordEmail
   requestTokenToResetPasswordMSISDN peekEvents getWellknownPolicy setPresence getPresence setProfileField
-  deleteProfileField getUserProfile getPushers postPusher getPushRulesGlobal deletePushRule setPushRule
+  deleteProfileField getUserProfile getPushRulesGlobal deletePushRule setPushRule
   setPushRuleEnabled setPushRuleActions setReadMarker postReceipt redactEvent refresh register
   requestTokenToRegisterEmail requestTokenToRegisterMSISDN checkUsernameAvailability
   registrationTokenValidity getRelatingEvents reportRoom reportEvent reportUser getEventByTimestamp
   roomInitialSync sendMessage setRoomStateWithKey getRoomSummary upgradeRoom getOneRoomEvent
   getRoomStateWithKey getRoomState getMembersByRoom search getSpaceHierarchy redirectToSSO redirectToIdP
-  getWellknownSupport sync getRoomTags setRoomTag deleteRoomTag getProtocols getProtocolMetadata
-  queryLocationByProtocol queryUserByProtocol queryLocationByAlias queryUserByID inviteBy3PID getThreadRoots
+  getWellknownSupport sync getRoomTags setRoomTag deleteRoomTag
+  inviteBy3PID getThreadRoots
   sendToDevice setTyping searchUserDirectory getVersions getTurnServer getWellknown getTokenOwner
   identity.registerAccount identity.getAccount identity.logout identity.emailRequestTokenV2
   identity.emailSubmitTokenPostV2 identity.getHashDetails identity.lookupUsersV2
@@ -742,7 +736,7 @@ class TypeResolver
     describe_nested(type, json_key, parent)
     Property.new(
       json_key: json_key, name: property_name(json_key), type: type,
-      required: flat[:required].include?(json_key) && !OPTIONAL_OVERRIDES.fetch(parent, []).include?(json_key),
+      required: flat[:required].include?(json_key),
       doc: node.is_a?(Hash) ? node['description'] : nil
     )
   end
@@ -957,7 +951,7 @@ class SwiftEmitter
   end
 
   CORE_TYPES = %w[
-    RoomId UserId EventId RoomAlias ServerName MxcUri DeviceId TransactionId EventType StateKey FilterID SyncToken
+    RoomId UserId EventId RoomAlias ServerName MxcUri DeviceId TransactionId EventType StateKey SyncToken
     PaginationToken AccessToken RefreshToken Passphrase RoomVersionId ErrorCode UserText IdentityAccessToken
   ].freeze
 

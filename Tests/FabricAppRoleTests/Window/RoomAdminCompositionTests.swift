@@ -274,28 +274,6 @@ struct RoomAdminCompositionTests {
             ])
     }
 
-    /// A guest is not offered the directory's bridged networks (`thirdPartyLookup` is not on `guest_access.md`'s list,
-    /// ES 1.4.7), while the account's own full-account capabilities are.
-    @Test func bridgedNetworksAreOfferedToAFullAccountOnly() async throws {
-        let open = try await OpenWindow.launch(rooms: 1)
-        let forms = open.session.surface.forms
-        let member = open.session.capabilities.current
-        let guest = AccountCapabilities(access: .guest, versions: member.versions)
-
-        let offered = forms.bridgedNetworks(for: member)
-        let guests = forms.bridgedNetworks(for: guest)
-        await open.close()
-
-        guard case .available = offered else {
-            Issue.record("the full account was answered \(offered)")
-            return
-        }
-        guard case .needsFullAccount = guests else {
-            Issue.record("the guest was answered \(guests)")
-            return
-        }
-    }
-
     /// A topic another client wrote far over the entry limit is read whole into Room Settings (the limit is about entry;
     /// the display caps it by lines, ES 1.8.1), and saving another setting of that room records that setting alone, never
     /// refused over the topic it did not touch.

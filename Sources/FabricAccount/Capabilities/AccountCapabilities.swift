@@ -220,8 +220,6 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case browseSpace
     /// Mutual rooms.
     case mutualRooms
-    /// Third-party networks.
-    case thirdPartyLookup
     /// Jump to a date.
     case jumpToDate
     /// Calls in two-member rooms, without a relay (`m.call.*` events, v1.2 for a guest).
@@ -260,8 +258,6 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case crossSigning
     /// Recovery and key backup.
     case recoveryAndBackup
-    /// Pushers.
-    case pushers
     /// Integrations and widgets (OpenID).
     case integrations
     /// "Notifications on this Mac", notification privacy, background delivery.
@@ -301,9 +297,9 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
         case .removeDisplayName:
             .fromVersion(MatrixVersion(major: 1, minor: 16))
         case .sendAttachment, .report, .startDirectChat, .createRoom, .knock, .forget, .setRoomPhoto, .editRoomAddresses, .upgradeRoom, .tagRoom,
-            .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms, .thirdPartyLookup,
+            .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
             .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses,
-            .signOutEverywhere, .deactivate, .crossSigning, .recoveryAndBackup, .pushers, .integrations, .receiptsAndTyping, .linkPreviews,
+            .signOutEverywhere, .deactivate, .crossSigning, .recoveryAndBackup, .integrations, .receiptsAndTyping, .linkPreviews,
             .pushRules, .invitationPermissions, .chooseActivityLines:
             .needsFullAccount
         }

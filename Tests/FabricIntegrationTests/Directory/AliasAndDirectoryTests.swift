@@ -14,8 +14,8 @@ import Testing
 /// intents write them and Fabric's reader reads them back, and the server's own answers are the judge.
 @Suite(.scratchDirectory)
 struct AliasAndDirectoryTests {
-    /// An alias is published and resolves to its room with the server that holds it, is listed among the room's
-    /// local aliases, publishing it again is done without a second claim, another room claiming it is refused
+    /// An alias is published and resolves to its room with the server that holds it.
+    /// Publishing it again is done without a second claim, another room claiming it is refused
     /// (tuwunel answers 409 `M_UNKNOWN`, not the specification's `M_ROOM_IN_USE`, and the intent keeps the code the
     /// server gave), and removing it leaves nothing to resolve. The alias is the tenant's own name, which no other test
     /// on the shared server claims.
@@ -32,7 +32,6 @@ struct AliasAndDirectoryTests {
             let outcome = try await owner.running(sync: .off) { _ in
                 let published = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.publishAlias(alias, room: room)), lane: .independent))
                 let resolved = try await reader.resolve(alias)
-                let aliases = try await reader.localAliases(of: room)
                 let again = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.publishAlias(alias, room: room)), lane: .independent))
                 let clashing = try await owner.submit(RoomAdminCommand(.publishAlias(alias, room: other)), lane: .independent)
                 let clashed = try await owner.settledOnCommits(clashing)
@@ -40,7 +39,7 @@ struct AliasAndDirectoryTests {
                 let removed = try await owner.settledOnCommits(try await owner.submit(RoomAdminCommand(.removeAlias(alias, room: room)), lane: .independent))
                 let afterRemoval = await Self.failure { () async throws(NetworkFailure) in _ = try await reader.resolve(alias) }
                 return AliasOutcome(
-                    published: published, resolved: resolved, aliases: aliases, again: again, clashed: clashed, clash: clash, removed: removed,
+                    published: published, resolved: resolved, again: again, clashed: clashed, clash: clash, removed: removed,
                     afterRemoval: afterRemoval)
             }
             await owner.release()
@@ -48,7 +47,6 @@ struct AliasAndDirectoryTests {
             #expect(outcome.published == .succeeded)
             #expect(outcome.resolved.room == room)
             #expect(outcome.resolved.servers == [try ServerName(fixture.net.server.serverName)])
-            #expect(outcome.aliases == [alias])
             #expect(outcome.again == .succeeded)
             #expect(outcome.clashed == .failed)
             #expect(outcome.clash == .some(.known(.rejected(unknown))))
@@ -109,8 +107,6 @@ private struct AliasOutcome: Sendable {
     let published: IntentSettlement
     /// What the alias resolved to.
     let resolved: ResolvedAlias
-    /// The room's local aliases.
-    let aliases: [RoomAlias]
     /// How publishing it again ended.
     let again: IntentSettlement
     /// How another room's claim ended.

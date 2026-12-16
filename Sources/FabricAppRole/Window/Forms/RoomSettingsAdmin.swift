@@ -31,7 +31,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
     let readers: ReaderPool
     /// Follows queued commands.
     let follower: IntentFollower
-    /// The directory reader of the account's device: local aliases, directory visibility, alias resolution.
+    /// The directory reader of the account's device: directory visibility and alias resolution.
     let directory: DirectoryReader
     /// The request coordinator, which asks a policy server's well-known.
     let sender: any RequestSender
@@ -91,15 +91,6 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
     package func addresses(of room: RoomId) async -> AdminStoreReading<RoomAddresses> {
         let user = user
         return await read { snapshot throws(StoreFailure) in try RoomAddresses.read(of: room, for: user, in: snapshot) }
-    }
-
-    /// The aliases the user's homeserver holds for the room (`GET /rooms/{roomId}/aliases`).
-    package func localAliases(of room: RoomId) async -> Result<[RoomAlias], NetworkFailure> {
-        do {
-            return .success(try await directory.localAliases(of: room))
-        } catch {
-            return .failure(error)
-        }
     }
 
     /// Publishes `alias` for the room in the server's directory (`PUT /directory/room/{roomAlias}`, `sync.roomAdmin`).

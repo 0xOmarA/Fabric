@@ -155,9 +155,9 @@ struct GuestRefusedAttempts {
     /// oracle the capabilities are compared with).
     static let needsFullAccount: Set<AccountAction> = [
         .sendAttachment, .report, .startDirectChat, .createRoom, .knock, .forget, .setRoomPhoto, .editRoomAddresses, .upgradeRoom, .tagRoom,
-        .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms, .thirdPartyLookup,
+        .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms,
         .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses, .signOutEverywhere,
-        .deactivate, .crossSigning, .recoveryAndBackup, .pushers, .integrations, .receiptsAndTyping, .linkPreviews, .pushRules,
+        .deactivate, .crossSigning, .recoveryAndBackup, .integrations, .receiptsAndTyping, .linkPreviews, .pushRules,
         .invitationPermissions, .chooseActivityLines,
     ]
 
@@ -332,15 +332,6 @@ struct GuestRefusedAttempts {
                     return RefusedEnd(error)
                 }
             }
-        case .thirdPartyLookup:
-            return .read {
-                do throws(NetworkFailure) {
-                    _ = try await directory.thirdPartyNetworks()
-                    return .other("the protocols answered")
-                } catch {
-                    return RefusedEnd(error)
-                }
-            }
         case .jumpToDate:
             return .read {
                 do throws(NetworkFailure) {
@@ -384,19 +375,11 @@ struct GuestRefusedAttempts {
                     return RefusedEnd(error)
                 }
             }
-        case .pushers:
-            return .read {
-                do throws(NetworkFailure) {
-                    _ = try await directory.pushers()
-                    return .other("the pushers answered")
-                } catch {
-                    return RefusedEnd(error)
-                }
-            }
         case .integrations:
             return .read {
                 do throws(NetworkFailure) {
-                    _ = try await directory.requestOpenIdToken()
+                    _ = try await sender.send(
+                        RequestOpenIdToken(userId: device.user, content: JSONObject()), scope: scope, options: SendOptions(trace: .random()))
                     return .other("an OpenID token was issued")
                 } catch {
                     return RefusedEnd(error)

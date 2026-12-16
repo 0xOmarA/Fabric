@@ -307,32 +307,6 @@ struct DirectoryReaderTests {
         #expect(peek.end == "t9")
     }
 
-    /// The pushers list shows what other clients registered and keeps each push key, which its removal names, as an
-    /// opaque handle that never prints, since it identifies a device.
-    @Test func pusherSummaryNeverPrintsThePushkey() async throws {
-        let server = AdminServer()
-        server.script(
-            GetPushers.self,
-            always: .json(
-                """
-                {"pushers":[{"pushkey":"secret-device-key","kind":"http","app_id":"org.example.app","app_display_name":"Example",\
-                "device_display_name":"Omar's phone","lang":"en","data":{"url":"https://push.example.org/_matrix/push/v1/notify"}}]}
-                """))
-        let reader = DirectoryReader(device: Self.device, sender: server)
-
-        let pushers = try await reader.pushers()
-
-        #expect(
-            pushers == [
-                PusherSummary(
-                    identity: PusherIdentity(appId: "org.example.app", pushkey: PusherKey("secret-device-key")), kind: "http",
-                    appName: UserText("Example"), deviceName: UserText("Omar's phone"), language: "en")
-            ])
-        #expect(pushers.first?.identity.pushkey.revealForRequest() == "secret-device-key")
-        #expect(!String(reflecting: pushers).contains("secret-d"))
-        #expect(!"\(pushers)".contains("secret-device-key"))
-    }
-
     /// The support document lists administrators and security contacts and the support page.
     @Test func supportContactsMapRolesAndPage() async throws {
         let server = AdminServer()
@@ -385,80 +359,6 @@ struct DirectoryReaderTests {
         _ = try await DirectoryReader(device: device, sender: server).supportContacts()
 
         #expect(server.scopes(of: GetWellknownSupport.self) == [.anonymous(try HomeserverURL(validating: "https://example.org"))])
-    }
-
-    /// Third-party networks are listed by protocol ID in order, and a location query sends its fields as a map.
-    @Test func thirdPartyNetworksAreSortedAndLocationFieldsTravelAsAMap() async throws {
-        let protocolBody = #"{"user_fields":["nick"],"location_fields":["channel"],"field_types":{},"instances":[]}"#
-        let server = AdminServer()
-        server.script(GetProtocols.self, always: .json(#"{"slack":\#(protocolBody),"irc":\#(protocolBody)}"#))
-        server.script(
-            QueryLocationByProtocol.self, always: .json(##"[{"alias":"#irc_swift:example.org","protocol":"irc","fields":{"channel":"#swift"}}]"##))
-        let reader = DirectoryReader(device: Self.device, sender: server)
-
-        let networks = try await reader.thirdPartyNetworks()
-        let locations = try await reader.thirdPartyLocations(in: "irc", matching: ["channel": "#swift"])
-
-        #expect(networks.map(\.id) == ["irc", "slack"])
-        #expect(locations.map(\.alias) == ["#irc_swift:example.org"])
-        #expect(locations.first?.`protocol` == "irc")
-    }
-
-    /// The reverse lookups by third-party alias and by third-party user ID send the identifier as the query and decode
-    /// every entry the server lists, with its fields (the specification's examples; tuwunel answers both with empty
-    /// lists, so this is the oracle for their non-empty answers).
-    @Test func thirdPartyReverseLookupsDecodeEveryListedEntry() async throws {
-        let server = AdminServer()
-        server.script(QueryLocationByAlias.self) { request in
-            request.alias == "#freenode_#matrix:matrix.org"
-                ? .json(##"[{"alias":"#freenode_#matrix:matrix.org","protocol":"irc","fields":{"network":"freenode","channel":"#matrix"}}]"##)
-                : .failure(.cancelled)
-        }
-        server.script(QueryUserByID.self) { request in
-            request.userid == "@_gitter_jim:matrix.org"
-                ? .json(##"[{"userid":"@_gitter_jim:matrix.org","protocol":"gitter","fields":{"user":"jim"}}]"##) : .failure(.cancelled)
-        }
-        let reader = DirectoryReader(device: Self.device, sender: server)
-
-        let locations = try await reader.thirdPartyLocations(forAlias: "#freenode_#matrix:matrix.org")
-        let users = try await reader.thirdPartyUsers(forUserId: "@_gitter_jim:matrix.org")
-
-        #expect(locations.map(\.alias) == ["#freenode_#matrix:matrix.org"])
-        #expect(locations.map(\.`protocol`) == ["irc"])
-        #expect(locations.first?.fields["channel"] == .string("#matrix"))
-        #expect(users.map(\.userid) == ["@_gitter_jim:matrix.org"])
-        #expect(users.first?.fields["user"] == .string("jim"))
-    }
-
-    /// An OpenID token request is addressed to the account's own user, and the answer is the token with its lifetime.
-    @Test func openIdTokenRequestIsAddressedToTheAccountsUser() async throws {
-        let server = AdminServer()
-        let asked = AskedUsers()
-        server.script(RequestOpenIdToken.self) { request in
-            asked.record(request.userId)
-            return .json(#"{"access_token":"openid-token","token_type":"Bearer","matrix_server_name":"example.org","expires_in":3600}"#)
-        }
-        let reader = DirectoryReader(device: Self.device, sender: server)
-
-        let token = try await reader.requestOpenIdToken()
-
-        #expect(asked.users == [AdminHarness.me])
-        #expect(token.expiresIn == 3600)
-        #expect(token.matrixServerName == "example.org")
-    }
-
-    /// A stored filter is named by the ID the server gives, and the same ID reads it back.
-    @Test func definedFilterIsReadBackByItsId() async throws {
-        let server = AdminServer()
-        server.script(DefineFilter.self, always: .json(#"{"filter_id":"filter-7"}"#))
-        server.script(GetFilter.self) { request in request.filterId.rawValue == "filter-7" ? .json(#"{"room":{"timeline":{"limit":5}}}"#) : .failure(.cancelled) }
-        let reader = DirectoryReader(device: Self.device, sender: server)
-
-        let identifier = try await reader.defineFilter(DefineFilterRequest())
-        let filter = try await reader.filter(identifier)
-
-        #expect(identifier.rawValue == "filter-7")
-        #expect(filter.room != nil)
     }
 
     /// A policy server is looked up at the typed name over `https` under the anonymous scope of that server, and

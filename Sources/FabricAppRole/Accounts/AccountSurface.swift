@@ -108,8 +108,6 @@ nonisolated package struct AccountSurface: Sendable {
     /// The account's identity features through its owner: the identity question, lookups, invitations by address and
     /// the validation before a bind (EI 1.37; W14.9, W14.10).
     package let identity: AccountIdentity
-    /// Settings › Notifications' list of other clients' pushers and the removal of one (PN pusher removal, DC 12.1).
-    package let pushers: PusherSettings
     /// The process's clocks (backbone 3.7): what the window's composers measure keystrokes with and the account's
     /// typing ledger times pauses on, so a test's manual clock moves them.
     package let time: TimeSource
@@ -226,7 +224,7 @@ nonisolated package struct AccountSurface: Sendable {
                                                   inbox: inbox, followed: followedEdits),
                 followedEdits: followedEdits,
                 packEditor: ImagePackEditorBackend(device: device, readers: readers, commands: commands, coordinator: process.runtime.coordinator),
-                identity: AccountIdentity(owner: owner, commands: commands), pushers: PusherSettings(directory: directory, commands: commands),
+                identity: AccountIdentity(owner: owner, commands: commands),
                 time: environment.time, location: process.system.location,
                 closing: SurfaceClosing(inbox: inbox, live: environment.resources.counter(Self.liveSurfaces))))
     }

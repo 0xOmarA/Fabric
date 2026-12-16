@@ -1,6 +1,5 @@
 package import FabricAPI
-package import FabricAccount
-package import FabricPresentation
+internal import FabricPresentation
 package import FabricCore
 internal import FabricE2EE
 internal import FabricJSON
@@ -108,16 +107,6 @@ nonisolated package struct RoomFormBackends: Sendable {
         }
     }
 
-    /// The directory's bridged networks for an account of `capabilities` (W12.2, R048): a guest is not offered them
-    /// (`thirdPartyLookup` is not on `guest_access.md`'s list, ES 1.4.7).
-    package func bridgedNetworks(for capabilities: AccountCapabilities) -> BridgedNetworksAccess {
-        switch capabilities.availability(of: .thirdPartyLookup) {
-        case .offered: .available(BridgedNetworksModel(directory: directory))
-        case .needsFullAccount: .needsFullAccount
-        case .notOfferedByServer(let refusal): .notOfferedByServer(refusal)
-        }
-    }
-
     /// The join rules Room Settings may offer for `room`: its version's (`RoomJoinAccess.offered`); none beyond the rule
     /// in effect while the room's state cannot be read.
     package func joinRules(of room: RoomId) async -> [JoinRuleKind] {
@@ -209,16 +198,6 @@ nonisolated package struct RoomFormBackends: Sendable {
         }
         return (try? view.decode(String.self, at: JSONKey(member))) ?? ""
     }
-}
-
-/// Whether an account is offered the directory's bridged networks.
-nonisolated package enum BridgedNetworksAccess: Sendable {
-    /// The networks, through the account's directory reader.
-    case available(BridgedNetworksModel)
-    /// A guest is not offered them (ES 1.4.7).
-    case needsFullAccount
-    /// The server's policy does not offer them.
-    case notOfferedByServer(ServerRefusal)
 }
 
 /// What reading a room's settings found.

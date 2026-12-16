@@ -86,14 +86,8 @@ package enum OperationID: String, Sendable, Hashable {
     case getRoomIdByAlias
     /// `DELETE /_matrix/client/v3/directory/room/{roomAlias}`.
     case deleteRoomAlias
-    /// `GET /_matrix/client/v3/rooms/{roomId}/aliases`.
-    case getLocalAliases
     /// `GET /_matrix/client/v3/rooms/{roomId}/context/{eventId}`.
     case getEventContext
-    /// `POST /_matrix/client/v3/user/{userId}/filter`.
-    case defineFilter
-    /// `GET /_matrix/client/v3/user/{userId}/filter/{filterId}`.
-    case getFilter
     /// `POST /_matrix/client/v3/rooms/{roomId}/invite`.
     case inviteUser
     /// `POST /_matrix/client/v3/rooms/{roomId}/join`.
@@ -180,10 +174,6 @@ package enum OperationID: String, Sendable, Hashable {
     case deleteProfileField
     /// `GET /_matrix/client/v3/profile/{userId}`.
     case getUserProfile
-    /// `GET /_matrix/client/v3/pushers`.
-    case getPushers
-    /// `POST /_matrix/client/v3/pushers/set`.
-    case postPusher
     /// `GET /_matrix/client/v3/pushrules/global/`.
     case getPushRulesGlobal
     /// `DELETE /_matrix/client/v3/pushrules/global/{kind}/{ruleId}`.
@@ -258,18 +248,6 @@ package enum OperationID: String, Sendable, Hashable {
     case setRoomTag
     /// `DELETE /_matrix/client/v3/user/{userId}/rooms/{roomId}/tags/{tag}`.
     case deleteRoomTag
-    /// `GET /_matrix/client/v3/thirdparty/protocols`.
-    case getProtocols
-    /// `GET /_matrix/client/v3/thirdparty/protocol/{protocol}`.
-    case getProtocolMetadata
-    /// `GET /_matrix/client/v3/thirdparty/location/{protocol}`.
-    case queryLocationByProtocol
-    /// `GET /_matrix/client/v3/thirdparty/user/{protocol}`.
-    case queryUserByProtocol
-    /// `GET /_matrix/client/v3/thirdparty/location`.
-    case queryLocationByAlias
-    /// `GET /_matrix/client/v3/thirdparty/user`.
-    case queryUserByID
     /// `POST /_matrix/client/v3/rooms/{roomId}/invite`.
     case inviteBy3PID
     /// `GET /_matrix/client/v1/rooms/{roomId}/threads`.
