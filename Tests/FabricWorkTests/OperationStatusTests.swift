@@ -313,23 +313,13 @@ struct StatusRig {
 }
 
 /// The test send's success: the room it was sent to.
-struct ProbeSent: KindSuccess {
+struct ProbeSent: KindSuccess, SingleRoomPayload {
     /// The room.
     let room: RoomId
 
     /// A success in `room`.
     init(room: RoomId) {
         self.room = room
-    }
-
-    /// Decodes `{"room"}`.
-    init(json: JSONView) throws(JSONDecodingError) {
-        room = try json.decode(RoomId.self, at: "room")
-    }
-
-    /// Encodes `{"room"}`.
-    func jsonValue() -> JSONValue {
-        ["room": room.jsonValue()]
     }
 }
 

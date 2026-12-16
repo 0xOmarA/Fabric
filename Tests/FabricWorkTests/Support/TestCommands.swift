@@ -7,8 +7,6 @@ import FabricWork
 struct SendCommand: CommandPayload {
     /// `test.send`.
     static let kind = CommandKindID("test.send")
-    /// One version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     let room: RoomId
@@ -53,8 +51,6 @@ struct SendHandler: CommandHandler {
 struct CreateRoomCommand: CommandPayload {
     /// `test.createRoom`.
     static let kind = CommandKindID("test.createRoom")
-    /// One version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room's idempotency key.
     let key: String

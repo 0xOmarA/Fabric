@@ -47,8 +47,6 @@ struct VersionedCommand: CommandPayload {
 struct VersionOneCommand: CommandPayload {
     /// `test.versionedCommand`.
     static let kind = VersionedCommand.kind
-    /// Version 1 only.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     let room: RoomId
@@ -69,7 +67,7 @@ struct VersionOneCommand: CommandPayload {
 
 /// A command of the same kind written at version 1 without the text version 1 needs: the mistake the per-payload
 /// versions must never make, so tests can show what an importer does with it.
-struct MiswrittenCommand: CommandPayload {
+struct MiswrittenCommand: CommandPayload, SingleRoomPayload {
     /// `test.versionedCommand`.
     static let kind = VersionedCommand.kind
     /// Versions 1 and 2, as the newer build declares them.
@@ -86,16 +84,6 @@ struct MiswrittenCommand: CommandPayload {
     /// A command in `room`.
     init(room: RoomId) {
         self.room = room
-    }
-
-    /// Decodes `{room}`.
-    init(json: JSONView) throws(JSONDecodingError) {
-        room = try json.decode(RoomId.self, at: "room")
-    }
-
-    /// Encodes `{room}`.
-    func jsonValue() -> JSONValue {
-        ["room": room.jsonValue()]
     }
 }
 

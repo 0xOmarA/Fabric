@@ -22,8 +22,6 @@ internal import os
 package struct SharingPolicyCommand: CommandPayload {
     /// `e2ee.sharingPolicy`.
     package static let kind = CommandKindID("e2ee.sharingPolicy")
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// What to set.
     package let change: SharingPolicyChange

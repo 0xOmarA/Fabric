@@ -40,8 +40,6 @@ package struct NotificationGapFillKind: ReplayableIntentKind {
     package static var userParking: UserParking { .never }
     /// Independent of every lane.
     package static var permittedLanes: Set<LaneKind> { [.independent] }
-    /// One payload encoding so far.
-    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
 
     /// Page requests and commits.
     private let exchange: PageExchange

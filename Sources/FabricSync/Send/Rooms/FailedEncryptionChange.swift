@@ -1,5 +1,4 @@
 package import FabricCore
-package import FabricJSON
 package import FabricStore
 package import FabricWork
 
@@ -57,11 +56,9 @@ package enum FailedEncryptionChange {
 /// Try Again on a failed change of a room's encryption: the change is sent again and the room stays held.
 ///
 /// JSON form `{"room"}`.
-package struct RetryEncryptionChangeCommand: CommandPayload {
+package struct RetryEncryptionChangeCommand: CommandPayload, SingleRoomPayload {
     /// `sync.retryEncryptionChange`.
     package static let kind = CommandKindID("sync.retryEncryptionChange")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
@@ -69,16 +66,6 @@ package struct RetryEncryptionChangeCommand: CommandPayload {
     /// The command for `room`.
     package init(room: RoomId) {
         self.room = room
-    }
-
-    /// Decodes `{"room"}`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        room = try json.decode(RoomId.self, at: "room")
-    }
-
-    /// Encodes `{"room"}`.
-    package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue()]
     }
 }
 
@@ -88,11 +75,9 @@ package struct RetryEncryptionChangeCommand: CommandPayload {
 /// encrypted.
 ///
 /// JSON form `{"room"}`.
-package struct KeepUnencryptedCommand: CommandPayload {
+package struct KeepUnencryptedCommand: CommandPayload, SingleRoomPayload {
     /// `sync.keepUnencrypted`.
     package static let kind = CommandKindID("sync.keepUnencrypted")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
@@ -100,16 +85,6 @@ package struct KeepUnencryptedCommand: CommandPayload {
     /// The command for `room`.
     package init(room: RoomId) {
         self.room = room
-    }
-
-    /// Decodes `{"room"}`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        room = try json.decode(RoomId.self, at: "room")
-    }
-
-    /// Encodes `{"room"}`.
-    package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue()]
     }
 }
 

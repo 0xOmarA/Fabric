@@ -309,8 +309,6 @@ private enum VersionOneUserDocuments: SharedDocumentClass {
 private struct VersionOneEditCommand: CommandPayload {
     /// `sync.editSharedDocument`.
     static var kind: CommandKindID { EditSharedDocumentCommand.kind }
-    /// Version 1 only.
-    static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
 
     /// The command as the new build decodes it.
     let command: EditSharedDocumentCommand

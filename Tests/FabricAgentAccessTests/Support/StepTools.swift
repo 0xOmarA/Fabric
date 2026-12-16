@@ -165,8 +165,6 @@ enum StepProbeTwin: CommandTool {
 struct ConsentedProbe: RegisteredCommandPayload {
     /// `test.consented`.
     static let kind = CommandKindID("test.consented")
-    /// One encoding.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// A label.
     let label: String

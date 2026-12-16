@@ -17,8 +17,6 @@ package import FabricWork
 package struct RoomAdminCommand: CommandPayload {
     /// `sync.roomAdmin`.
     package static let kind = CommandKindID("sync.roomAdmin")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// What to do.
     package let action: RoomAdminAction

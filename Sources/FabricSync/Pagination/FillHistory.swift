@@ -19,8 +19,6 @@ package import FabricWork
 package struct FillHistoryCommand: CommandPayload {
     /// `sync.fillHistory`.
     package static let kind = CommandKindID("sync.fillHistory")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
@@ -106,8 +104,6 @@ package struct FillHistoryKind: ReplayableIntentKind {
     package static let userParking = UserParking.never
     /// Independent.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The owner's pagination controller.
     private let controller: PaginationController

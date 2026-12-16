@@ -8,11 +8,9 @@ internal import os
 /// The user opened a room for display (DC 16 "rooms not opened for 30 days"): the receipt gate's driver reports each
 /// showing (PN 1.11.3), and the UI role submits this command beside the marked-unread reset, so the owner records the
 /// opening in `room_opened` on the homeserver's clock. Eviction compares that time with the policy's window.
-package struct RoomOpenedCommand: CommandPayload {
+package struct RoomOpenedCommand: CommandPayload, SingleRoomPayload {
     /// `sync.roomOpened`.
     package static let kind = CommandKindID("sync.roomOpened")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
@@ -21,16 +19,6 @@ package struct RoomOpenedCommand: CommandPayload {
     package init(room: RoomId) {
         self.room = room
     }
-
-    /// Decodes `{room}`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        room = try json.decode(RoomId.self, at: "room")
-    }
-
-    /// Encodes `{room}`.
-    package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue()]
-    }
 }
 
 /// The user changed the account's storage settings (DC 16): the store budget and "Keep all encrypted history on this
@@ -38,8 +26,6 @@ package struct RoomOpenedCommand: CommandPayload {
 package struct SetStorageSettingsCommand: CommandPayload {
     /// `sync.setStorageSettings`.
     package static let kind = CommandKindID("sync.setStorageSettings")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The settings.
     package let settings: StorageSettings

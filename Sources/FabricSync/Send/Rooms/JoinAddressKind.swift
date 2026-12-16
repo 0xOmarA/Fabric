@@ -13,8 +13,6 @@ package import FabricWork
 package struct JoinAddressCommand: CommandPayload {
     /// `sync.joinAddress`.
     package static let kind = CommandKindID("sync.joinAddress")
-    /// The first version.
-    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 1)
 
     /// The address, as the program gave it.
     package let address: RoomAlias
@@ -111,8 +109,6 @@ package struct JoinAddressKind: IntentKind {
     }
     /// Its own lane: the room is not known before the answer.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// The first version.
-    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 1)
     /// Kept so the joined room can be read once it succeeded.
     package static let succeededRetention = SucceededRetention.keepForDisplay
 

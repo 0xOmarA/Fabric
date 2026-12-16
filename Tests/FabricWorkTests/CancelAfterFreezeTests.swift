@@ -211,8 +211,6 @@ struct HookedSendKind: IntentKind {
     static let userParking = UserParking.never
     /// Room lanes only.
     static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The send whose steps this kind runs.
     let send: SendKind

@@ -31,8 +31,6 @@ package struct SetStateKind: IntentKind {
     }
     /// The room's lane; a change of the room's encryption runs on no lane at all (`lane(for:)`).
     package static let permittedLanes: Set<LaneKind> = [.room, .independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The device the request is sent for.
     private let device: OwnDevice

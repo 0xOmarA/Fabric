@@ -18,8 +18,6 @@ package import FabricWork
 package struct SendRoomEventCommand: CommandPayload {
     /// `sync.sendRoomEvent`.
     package static let kind = CommandKindID("sync.sendRoomEvent")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId

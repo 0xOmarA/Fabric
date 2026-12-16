@@ -18,8 +18,6 @@ struct DocumentKind: IntentKind {
     static let userParking = UserParking.mayPark
     /// Independent.
     static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The server.
     let server: FakeServer
@@ -193,8 +191,6 @@ struct CheckedWriteKind: IntentKind {
     static let userParking = UserParking.never
     /// Independent.
     static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The server.
     let server: FakeServer

@@ -55,8 +55,6 @@ package struct EditSharedDocumentCommand: CommandPayload {
 package struct ReplaceUndecodableEntryCommand: CommandPayload {
     /// `sync.replaceUndecodableEntry`.
     package static let kind = CommandKindID("sync.replaceUndecodableEntry")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The parked edit.
     package let intent: IntentID

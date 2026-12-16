@@ -114,6 +114,9 @@ package enum StaleDisposal: Sendable, Equatable {
 }
 
 extension IntentKind {
+    /// Accept only the original encoding unless the kind declares a wider range.
+    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
+
     /// Treat rejections as failures unless the kind recognizes one as proof the effect already holds.
     package func interpret(_ rejection: ErrorCode, at step: Step) -> RejectionMeaning { .failure }
 

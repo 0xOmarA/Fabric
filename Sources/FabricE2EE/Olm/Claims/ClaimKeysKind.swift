@@ -36,8 +36,6 @@ package struct ClaimKeysKind: ReplayableIntentKind {
     package static let userParking = UserParking.never
     /// Independent (EI 1.34).
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The first pause before claiming again for devices that got no key.
     package static let firstOwedPause = Duration.seconds(2)

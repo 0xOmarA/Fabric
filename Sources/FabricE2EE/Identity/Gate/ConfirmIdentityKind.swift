@@ -38,8 +38,6 @@ package struct ConfirmIdentityKind: IntentKind {
     package static let userParking = UserParking.never
     /// The identity gate's own lane.
     package static let permittedLanes: Set<LaneKind> = [.identityGate]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// DC's editor and merge rule for this device's marker.
     private let marker: any RollbackMarkerEditing

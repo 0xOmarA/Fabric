@@ -133,8 +133,6 @@ enum DeleteBehaviour: Sendable {
 struct FutureCommand: CommandPayload {
     /// `test.future`.
     static let kind = CommandKindID("test.future")
-    /// One version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     let room: RoomId

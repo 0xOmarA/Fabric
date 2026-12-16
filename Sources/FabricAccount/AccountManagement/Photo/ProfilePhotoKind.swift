@@ -37,8 +37,6 @@ package struct ProfilePhotoKind: IntentKind {
     package static let userParking = UserParking.never
     /// `.serial(.profile)` only.
     package static let permittedLanes: Set<LaneKind> = [.profile]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The crash point between the recorded upload and the `avatar_url` write.
     package static let afterUpload = CrashPoint("profilePhoto.afterUpload")

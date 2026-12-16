@@ -30,8 +30,6 @@ package struct RepairChannelKind: ReplayableIntentKind {
     package static let userParking = UserParking.never
     /// Independent (EI 1.34).
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
     /// The `m.dummy` event type.
     package static let dummyType = "m.dummy"
 

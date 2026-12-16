@@ -36,8 +36,6 @@ package struct PublishTypingKind: IntentKind {
     package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
         ConnectivityBounds.typing
     }
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
     /// How long the server shows the user as typing after a `typing: true`, in the wire's milliseconds (DC 12.1).
     package static let serverTimeoutMilliseconds: Int64 = 10_000
 

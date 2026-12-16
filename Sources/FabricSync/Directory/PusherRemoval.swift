@@ -15,8 +15,6 @@ package import FabricWork
 package struct RemovePusherCommand: CommandPayload {
     /// `sync.removePusher`.
     package static let kind = CommandKindID("sync.removePusher")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The pusher to remove.
     package let pusher: PusherIdentity
@@ -55,8 +53,6 @@ package struct RemovePusherKind: ReplayableIntentKind {
     package static let userParking = UserParking.never
     /// Independent.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
     /// Kept so Settings can follow the removal to its end (`IntentFollower`): a deletion leaves no other trace in the
     /// store.
     package static let succeededRetention = SucceededRetention.keepForDisplay

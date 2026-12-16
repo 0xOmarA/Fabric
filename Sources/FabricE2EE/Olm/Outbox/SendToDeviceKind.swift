@@ -40,8 +40,6 @@ package struct SendToDeviceKind: ReplayableIntentKind {
     package static let userParking = UserParking.never
     /// Independent (EI 1.34).
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The sending device.
     private let device: OwnDevice

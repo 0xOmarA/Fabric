@@ -11,8 +11,6 @@ package import FabricWork
 package struct FixtureCompareCommand: CommandPayload, Hashable {
     /// `fixture.access.compare`.
     package static let kind = CommandKindID("fixture.access.compare")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// A comparison.
     package init() {}
@@ -159,8 +157,6 @@ struct FixtureCompareKind: IntentKind {
     static let userParking = UserParking.mayPark
     /// The independent lane, which may wait for the user.
     static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One encoding so far.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The account's clocks.
     let time: TimeSource

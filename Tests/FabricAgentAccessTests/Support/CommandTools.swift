@@ -18,8 +18,6 @@ import FabricWork
 struct ProbeCommand: RegisteredCommandPayload {
     /// `test.probe`.
     static let kind = CommandKindID("test.probe")
-    /// One encoding.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// What the value does.
     let effect: ProbeEffect
@@ -380,8 +378,6 @@ typealias AccountProbe = ProbeTool<AccountMarker>
 struct LocalProbe: RegisteredCommandPayload {
     /// `test.localProbe`.
     static let kind = CommandKindID("test.localProbe")
-    /// One encoding.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The class the value acts in.
     let acts: ActionClass

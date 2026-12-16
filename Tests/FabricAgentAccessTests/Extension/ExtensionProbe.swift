@@ -24,11 +24,9 @@ struct ExtensionProbeRoomRead: AgentRoomReadable {
 
 /// A test-only command payload with its whole registration (AA-T21): its class, its status, its own success type, a
 /// failure reason and a preview, declared beside the tool that uses it and nowhere else.
-struct ExtensionProbeCommand: RegisteredCommandPayload {
+struct ExtensionProbeCommand: RegisteredCommandPayload, SingleRoomPayload {
     /// `test.extensionProbe`.
     static let kind = CommandKindID("test.extensionProbe")
-    /// One encoding.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room the probe names.
     let room: RoomId
@@ -38,34 +36,14 @@ struct ExtensionProbeCommand: RegisteredCommandPayload {
         self.room = room
     }
 
-    /// Decodes `{"room"}`.
-    init(json: JSONView) throws(JSONDecodingError) {
-        room = try json.decode(RoomId.self, at: "room")
-    }
-
-    /// Encodes `{"room"}`.
-    func jsonValue() -> JSONValue {
-        ["room": room.jsonValue()]
-    }
-
     /// The extension's own success: the room.
-    struct Success: KindSuccess {
+    struct Success: KindSuccess, SingleRoomPayload {
         /// The room.
         let room: RoomId
-
-        /// Decodes `{"room"}`.
-        init(json: JSONView) throws(JSONDecodingError) {
-            room = try json.decode(RoomId.self, at: "room")
-        }
 
         /// A success of `room`.
         init(room: RoomId) {
             self.room = room
-        }
-
-        /// Encodes `{"room"}`.
-        func jsonValue() -> JSONValue {
-            ["room": room.jsonValue()]
         }
     }
 

@@ -45,8 +45,6 @@ package struct RoomAdminKind: IntentKind {
     }
     /// No ordering with the room's sends.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
     /// Kept so the producer can read the replacement room of an upgrade after its handle resolved.
     package static let succeededRetention = SucceededRetention.keepForDisplay
 

@@ -314,8 +314,6 @@ private struct ProbedSendKind: IntentKind {
     static let userParking = UserParking.never
     /// Room lanes only.
     static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The server.
     let server: SuspendingServer

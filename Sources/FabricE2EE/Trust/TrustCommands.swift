@@ -17,8 +17,6 @@ internal import os
 package struct PinCommand: CommandPayload {
     /// `e2ee.pin`.
     package static let kind = CommandKindID("e2ee.pin")
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// What to do with the pin.
     package let action: PinAction

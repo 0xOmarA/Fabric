@@ -42,8 +42,6 @@ package struct UnignoreMembershipKind: ReplayableIntentKind {
     package static var userParking: UserParking { .never }
     /// Independent of every lane.
     package static var permittedLanes: Set<LaneKind> { [.independent] }
-    /// One payload encoding so far.
-    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
 
     /// The rooms one `check` step asks about.
     package static let batch = 8

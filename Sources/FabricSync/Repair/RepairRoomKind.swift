@@ -36,8 +36,6 @@ package struct RepairRoomKind: IntentKind {
     package static var userParking: UserParking { .never }
     /// Independent of every lane.
     package static var permittedLanes: Set<LaneKind> { [.independent] }
-    /// One payload encoding so far.
-    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
 
     /// The snapshot steps.
     private let steps: StateSnapshotSteps

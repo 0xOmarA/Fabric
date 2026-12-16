@@ -17,8 +17,6 @@ struct ReplyKind: IntentKind {
     static let userParking = UserParking.mayPark
     /// Room lanes only.
     static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
     /// The code a refused reply fails with.
     static let forbidden = try! ErrorCode("M_FORBIDDEN")
 

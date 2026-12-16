@@ -17,8 +17,6 @@ struct SendKind: IntentKind {
     static let userParking = UserParking.never
     /// Room lanes only.
     static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The server.
     let server: FakeServer
@@ -164,8 +162,6 @@ struct CreateRoomKind: IntentKind {
     static let userParking = UserParking.never
     /// Independent.
     static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The server.
     let server: FakeServer
@@ -235,8 +231,6 @@ struct PolicyKind: IntentKind {
     static let userParking = UserParking.mayPark
     /// Room lanes.
     static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// Local.
     func placement(of step: PolicyStep) -> StepPlacement {
@@ -304,8 +298,6 @@ struct ParkingIdentityGateKind: IntentKind {
     static let userParking = UserParking.mayPark
     /// A user-interactive and an automatic lane.
     static let permittedLanes: Set<LaneKind> = [.accountSecurity, .identityGate]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// Local.
     func placement(of step: PolicyStep) -> StepPlacement {
@@ -355,23 +347,13 @@ struct ParkingIdentityGateKind: IntentKind {
 }
 
 /// A payload naming one room.
-struct RoomPayload: IntentPayload {
+struct RoomPayload: IntentPayload, SingleRoomPayload {
     /// The room.
     let room: RoomId
 
     /// A payload for a room.
     init(room: RoomId) {
         self.room = room
-    }
-
-    /// Decodes `{room}`.
-    init(json: JSONView) throws(JSONDecodingError) {
-        room = try json.decode(RoomId.self, at: "room")
-    }
-
-    /// Encodes `{room}`.
-    func jsonValue() -> JSONValue {
-        ["room": room.jsonValue()]
     }
 }
 

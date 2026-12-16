@@ -18,8 +18,6 @@ package import FabricWork
 package struct MarkReadCommand: CommandPayload {
     /// `sync.markRead`.
     package static let kind = CommandKindID("sync.markRead")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
@@ -68,8 +66,6 @@ package struct MarkReadCommand: CommandPayload {
 package struct MarkRoomReadCommand: CommandPayload {
     /// `sync.markRoomRead`.
     package static let kind = CommandKindID("sync.markRoomRead")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
@@ -117,8 +113,6 @@ package struct MarkRoomReadCommand: CommandPayload {
 package struct SetFullyReadCommand: CommandPayload {
     /// `sync.setFullyRead`.
     package static let kind = CommandKindID("sync.setFullyRead")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
@@ -150,14 +144,12 @@ package struct SetFullyReadCommand: CommandPayload {
 package struct SetMarkedUnreadCommand: CommandPayload {
     /// `sync.setMarkedUnread`.
     package static let kind = CommandKindID("sync.setMarkedUnread")
-    /// One encoding so far; `from` is optional in it, so a command stored before it existed decodes unchanged.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
     /// The flag.
     package let flag: MarkedUnread
-    /// The message the room is unread from, for a flag set from a message; nil for the room-level flag.
+    /// The message the room is unread from, for a flag set from a message; nil for a room-level flag or a command stored before this field existed.
     package let from: EventId?
 
     /// A command from its parts; `from` is read only with `flag` `.yes`.

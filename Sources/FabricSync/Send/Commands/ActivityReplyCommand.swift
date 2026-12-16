@@ -6,8 +6,6 @@ package import FabricWork
 package struct ActivityReplyCommand: CommandPayload {
     /// The inbox import that records the outgoing reply and its private disposition together.
     package static let kind = CommandKindID("notify.activityReply")
-    /// The initial command encoding.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The send made by the existing composer.
     package let send: SendRoomEventCommand

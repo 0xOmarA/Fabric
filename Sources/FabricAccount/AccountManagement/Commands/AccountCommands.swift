@@ -17,8 +17,6 @@ internal import os
 package struct AccountOperationCommand<Operation: AccountOperation>: CommandPayload {
     /// The operation's kind as a command kind.
     package static var kind: CommandKindID { CommandKindID(Operation.kindID.rawValue) }
-    /// One payload encoding so far.
-    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
 
     /// The operation.
     package let operation: Operation
@@ -145,8 +143,6 @@ package struct DeviceManagementHandler: CommandHandler {
 package struct ThreePidCommand: CommandPayload {
     /// `edge.threePid`.
     package static let kind = CommandKindID("edge.threePid")
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The operation.
     package let operation: AdministrativeContactOperation
@@ -191,8 +187,6 @@ package struct ThreePidHandler: CommandHandler {
 package struct InteractiveAuthCommand: CommandPayload {
     /// `account.provideInteractiveAuth`.
     package static let kind = CommandKindID("account.provideInteractiveAuth")
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The parked intent.
     package let intent: IntentID

@@ -36,8 +36,6 @@ package struct CompleteSharesKind: IntentKind {
     package static let userParking = UserParking.never
     /// Independent.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// What the step reads and shares with the encryption service.
     private let context: EncryptionContext

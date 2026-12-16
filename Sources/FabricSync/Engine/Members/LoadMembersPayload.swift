@@ -90,11 +90,9 @@ package enum MemberLoadProgress: Sendable, Hashable, JSONCodable {
 /// ```swift
 /// _ = try await commands.submit(try Command(LoadMembersCommand(room: room), lane: .independent, origin: .ui))
 /// ```
-package struct LoadMembersCommand: CommandPayload {
+package struct LoadMembersCommand: CommandPayload, SingleRoomPayload {
     /// `sync.loadMembers`.
     package static let kind = CommandKindID("sync.loadMembers")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room whose members are wanted.
     package let room: RoomId
@@ -102,16 +100,6 @@ package struct LoadMembersCommand: CommandPayload {
     /// A request for `room`'s members.
     package init(room: RoomId) {
         self.room = room
-    }
-
-    /// Decodes `{room}`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        room = try json.decode(RoomId.self, at: "room")
-    }
-
-    /// Encodes `{room}`.
-    package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue()]
     }
 }
 

@@ -31,8 +31,6 @@ package struct BackupFetchKind: ReplayableIntentKind {
     package static let userParking = UserParking.never
     /// Independent (EI 1.34).
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// This device.
     private let device: OwnDevice

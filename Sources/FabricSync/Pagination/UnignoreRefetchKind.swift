@@ -45,8 +45,6 @@ package struct UnignoreRefetchKind: ReplayableIntentKind {
     package static var userParking: UserParking { .never }
     /// Independent of every lane.
     package static var permittedLanes: Set<LaneKind> { [.independent] }
-    /// One payload encoding so far.
-    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
 
     /// The most pages one refetch fetches (100 events each) before it leaves the rest to a gap.
     package static let pageLimit: Int64 = 20

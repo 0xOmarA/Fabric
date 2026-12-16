@@ -19,8 +19,6 @@ struct JoinKind: IntentKind {
     static let userParking = UserParking.never
     /// Room lanes.
     static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The server.
     let server: FakeServer

@@ -29,6 +29,11 @@ package protocol CommandPayload: WrittenVersionPayload, Sendable, Equatable, JSO
     static var payloadVersions: DeclaredPayloadVersions { get }
 }
 
+extension CommandPayload {
+    /// A command with one encoding is written and read at v1. Later versions require an explicit declaration.
+    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
+}
+
 /// A user or agent action as a producer submits it (backbone 4.1, 4.3).
 ///
 /// ```swift

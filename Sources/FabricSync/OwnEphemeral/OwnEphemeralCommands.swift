@@ -14,8 +14,6 @@ package import FabricWork
 package struct SetTypingCommand: CommandPayload {
     /// `sync.setTyping`.
     package static let kind = CommandKindID("sync.setTyping")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room the user types in.
     package let room: RoomId
@@ -54,12 +52,10 @@ package struct SetTypingCommand: CommandPayload {
 package struct SetPresenceCommand: CommandPayload {
     /// `sync.setPresence`.
     package static let kind = CommandKindID("sync.setPresence")
-    /// One encoding so far: the `status` member is optional, so a command written before it decodes as `unchanged`.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The chosen presence; nil keeps the one the outbox holds at import (a command that sets only the status).
     package let presence: OwnPresence?
-    /// What the choice does to the status message.
+    /// What the choice does to the status message. Older commands omit it, meaning `unchanged`.
     package let status: PresenceStatusChoice
 
     /// A command choosing `presence` and doing `status` to the status message.

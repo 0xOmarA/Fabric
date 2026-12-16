@@ -16,8 +16,6 @@ package import FabricStore
 package struct WithdrawCommand: CommandPayload {
     /// `work.withdrawCommand`.
     package static let kind = CommandKindID("work.withdrawCommand")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The command to withdraw.
     package let target: CommandID

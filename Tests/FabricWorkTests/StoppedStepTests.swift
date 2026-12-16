@@ -90,8 +90,6 @@ struct HeldUploadKind: IntentKind {
     static let userParking = UserParking.never
     /// Room lanes.
     static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// Where the request waits.
     let server: HeldRequest

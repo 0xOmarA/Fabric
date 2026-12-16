@@ -43,8 +43,6 @@ package struct AccountOperationKind<Operation: AccountOperation>: ReplayableInte
     }
     /// The operation's lane only (`AccountOperation.lane`).
     package static var permittedLanes: Set<LaneKind> { [Operation.lane.kind] }
-    /// One payload encoding so far.
-    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
 
     /// The account's coordinator, scope, user and homeserver.
     private let context: OperationContext

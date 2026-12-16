@@ -48,8 +48,6 @@ package struct SetRoomPhotoKind: ReplayableIntentKind {
     }
     /// The room's lane.
     package static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The send pipeline's dependencies.
     let context: SendContext
@@ -265,8 +263,6 @@ package struct SetRoomPhotoPayload: IntentPayload {
 package struct SetRoomPhotoCommand: CommandPayload {
     /// `sync.setRoomPhoto`.
     package static let kind = CommandKindID("sync.setRoomPhoto")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId

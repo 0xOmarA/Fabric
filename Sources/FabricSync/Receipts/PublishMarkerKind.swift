@@ -30,8 +30,6 @@ package struct PublishMarkerKind: IntentKind {
     package static let userParking = UserParking.never
     /// Independent only.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The account's user.
     private let account: UserId

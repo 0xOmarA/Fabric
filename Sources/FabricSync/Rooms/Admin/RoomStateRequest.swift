@@ -1,5 +1,4 @@
 package import FabricCore
-package import FabricJSON
 package import FabricStore
 package import FabricWork
 
@@ -15,11 +14,9 @@ package import FabricWork
 /// ```swift
 /// _ = try await commands.submit(try Command(RoomStateRequest(room: room), lane: .independent, origin: .ui))
 /// ```
-package struct RoomStateRequest: CommandPayload {
+package struct RoomStateRequest: CommandPayload, SingleRoomPayload {
     /// `sync.requestRoomState`.
     package static let kind = CommandKindID("sync.requestRoomState")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room whose state is wanted.
     package let room: RoomId
@@ -27,16 +24,6 @@ package struct RoomStateRequest: CommandPayload {
     /// A request for `room`'s complete state.
     package init(room: RoomId) {
         self.room = room
-    }
-
-    /// Decodes `{room}`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        room = try json.decode(RoomId.self, at: "room")
-    }
-
-    /// Encodes `{room}`.
-    package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue()]
     }
 }
 

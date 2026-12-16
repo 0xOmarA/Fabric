@@ -314,7 +314,7 @@ struct MiswrittenVersionedKind: IntentKind {
 }
 
 /// `{room}`, claimed to be version 1.
-struct RoomOnlyPayload: IntentPayload {
+struct RoomOnlyPayload: IntentPayload, SingleRoomPayload {
     /// The room.
     let room: RoomId
 
@@ -326,15 +326,5 @@ struct RoomOnlyPayload: IntentPayload {
     /// A payload in `room`.
     init(room: RoomId) {
         self.room = room
-    }
-
-    /// Decodes `{room}`.
-    init(json: JSONView) throws(JSONDecodingError) {
-        room = try json.decode(RoomId.self, at: "room")
-    }
-
-    /// Encodes `{room}`.
-    func jsonValue() -> JSONValue {
-        ["room": room.jsonValue()]
     }
 }

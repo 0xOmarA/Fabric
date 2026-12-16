@@ -63,23 +63,13 @@ package struct RoomEventSuccess: KindSuccess {
 }
 
 /// A room: the success of a command whose effect is the room itself.
-package struct RoomSuccess: KindSuccess {
+package struct RoomSuccess: KindSuccess, SingleRoomPayload {
     /// The room.
     package let room: RoomId
 
     /// A success in `room`.
     package init(room: RoomId) {
         self.room = room
-    }
-
-    /// Decodes `{"room"}`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        room = try json.decode(RoomId.self, at: "room")
-    }
-
-    /// Encodes `{"room"}`.
-    package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue()]
     }
 }
 

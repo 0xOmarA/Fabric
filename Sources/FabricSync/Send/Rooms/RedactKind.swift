@@ -46,8 +46,6 @@ package struct RedactKind: ReplayableIntentKind {
     }
     /// The room's lane.
     package static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The device the request is sent for.
     private let device: OwnDevice

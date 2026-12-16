@@ -39,8 +39,6 @@ package struct UploadKeysKind: ReplayableIntentKind {
     package static let userParking = UserParking.never
     /// Independent: one batch at a time by its idempotency key, not by a lane (EI 1.34).
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The device whose keys are published.
     private let device: OwnDevice

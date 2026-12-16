@@ -36,8 +36,6 @@ package struct QueryKeysKind: ReplayableIntentKind {
     package static let userParking = UserParking.never
     /// Independent only.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
     /// Users per request (EI 1.14).
     package static let batchLimit: Int64 = 250
 

@@ -34,8 +34,6 @@ package struct RequestKeyKind: IntentKind {
     package static let userParking = UserParking.never
     /// Independent (EI 1.34).
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
     /// How long the key may take to arrive by itself before anyone is asked (EI 1.22).
     package static let arrivalWait = Duration.seconds(10)
     /// How long the window says the key is being asked for after the request went out (EI 1.22): an own device that is

@@ -188,8 +188,6 @@ struct SnapshotStopKind: IntentKind {
     static let userParking = UserParking.never
     /// Independent.
     static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The kind whose steps this one runs.
     let fetch: RankedFetchKind

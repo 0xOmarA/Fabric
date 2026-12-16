@@ -39,8 +39,6 @@ package struct IdentityOperationsKind: IntentKind {
     package static let userParking = UserParking.mayPark
     /// The account-security lane only.
     package static let permittedLanes: Set<LaneKind> = [.accountSecurity]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// What the steps send through and record into.
     let context: IdentityOperationContext

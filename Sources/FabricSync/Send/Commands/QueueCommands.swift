@@ -16,8 +16,6 @@ package import FabricWork
 package struct EditOutgoingCommand: CommandPayload {
     /// `sync.editOutgoing`.
     package static let kind = CommandKindID("sync.editOutgoing")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
@@ -58,8 +56,6 @@ package struct EditOutgoingCommand: CommandPayload {
 package struct CancelOutgoingCommand: CommandPayload {
     /// `sync.cancelOutgoing`.
     package static let kind = CommandKindID("sync.cancelOutgoing")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
@@ -91,14 +87,12 @@ package struct CancelOutgoingCommand: CommandPayload {
 package struct RetryOutgoingCommand: CommandPayload {
     /// `sync.retryOutgoing`.
     package static let kind = CommandKindID("sync.retryOutgoing")
-    /// One encoding so far; `unencrypted` is absent when false.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
     /// The item.
     package let item: TransactionId
-    /// Whether the person said it may leave unencrypted (Send…, after its question).
+    /// Whether the person said it may leave unencrypted (Send…, after its question). Omitted when false.
     package let unencrypted: Bool
 
     /// A command from its parts.
@@ -126,8 +120,6 @@ package struct RetryOutgoingCommand: CommandPayload {
 package struct RedactCommand: CommandPayload {
     /// `sync.redact`.
     package static let kind = CommandKindID("sync.redact")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId

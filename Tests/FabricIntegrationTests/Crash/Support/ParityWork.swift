@@ -7,8 +7,6 @@ import FabricWork
 struct ParitySendCommand: CommandPayload {
     /// `parity.send`.
     static let kind = CommandKindID("parity.send")
-    /// One version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     let room: RoomId
@@ -62,8 +60,6 @@ struct ParitySendKind: IntentKind {
     static let userParking = UserParking.never
     /// Room lanes only.
     static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The server.
     let server: ParityServer

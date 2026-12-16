@@ -33,8 +33,6 @@ package struct ResolveSendersKind: ReplayableIntentKind {
     package static var userParking: UserParking { .never }
     /// Independent of every lane.
     package static var permittedLanes: Set<LaneKind> { [.independent] }
-    /// One payload encoding so far.
-    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
 
     /// The rooms whose member list is fetched whole rather than per sender.
     package static let wholeListLimit: Int64 = 500

@@ -11,8 +11,6 @@ package import FabricWork
 package struct FixtureStageCommand: CommandPayload, Hashable {
     /// `fixture.access.stage`.
     package static let kind = CommandKindID("fixture.access.stage")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The prepared file's facts.
     package let facts: FixtureStageSuccess
@@ -151,8 +149,6 @@ struct FixtureStageKind: IntentKind {
     static let userParking = UserParking.never
     /// The independent lane.
     static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One encoding so far.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// Local.
     func placement(of step: FixtureStagePhase) -> StepPlacement {

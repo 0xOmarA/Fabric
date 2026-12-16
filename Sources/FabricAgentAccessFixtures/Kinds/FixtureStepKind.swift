@@ -21,8 +21,6 @@ package import FabricWork
 package struct FixtureStepCommand: CommandPayload, Hashable {
     /// `fixture.access.step`.
     package static let kind = CommandKindID("fixture.access.step")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
     /// The longest run a fixture asks for.
     package static let maximumHoldSteps: Int64 = 20
 
@@ -257,8 +255,6 @@ struct FixtureStepKind: IntentKind {
     static let userParking = UserParking.never
     /// The independent lane.
     static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One encoding so far.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
     /// How long one held step lasts on the clock (agent access 7.2).
     static let stepLength = Duration.milliseconds(200)
 
@@ -358,8 +354,6 @@ struct FixtureStepHandler: CommandHandler {
 package struct FixtureCancelCommand: CommandPayload, Hashable {
     /// `fixture.access.cancelStep`.
     package static let kind = CommandKindID("fixture.access.cancelStep")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The run to withdraw.
     package let target: CommandID

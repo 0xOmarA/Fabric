@@ -12,7 +12,6 @@ package enum ActivityDisposition: String, Sendable {
 
 package struct ActivityAttentionCommand: CommandPayload {
     package static let kind = CommandKindID("notify.activityAttention")
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     package let disposition: ActivityDisposition
     package let ids: Set<String>

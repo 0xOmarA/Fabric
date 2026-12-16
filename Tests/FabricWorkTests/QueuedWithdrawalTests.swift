@@ -53,8 +53,6 @@ struct LaneRemoteKind: IntentKind {
     static let userParking = UserParking.never
     /// Room lanes.
     static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// An idempotent remote step.
     func placement(of step: LaneRemoteStep) -> StepPlacement {

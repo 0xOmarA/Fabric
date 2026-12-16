@@ -13,8 +13,6 @@ package import FabricWork
 package struct SetStateCommand: CommandPayload {
     /// `sync.setState`.
     package static let kind = CommandKindID("sync.setState")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId

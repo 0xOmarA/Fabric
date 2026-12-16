@@ -40,8 +40,6 @@ package struct MigrateRoomSettingsKind: IntentKind {
     package static let userParking = UserParking.never
     /// Independent.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// Where the join is awaited.
     private let context: RoomAdminContext
@@ -306,8 +304,6 @@ package struct MigrateRoomSettingsPayload: IntentPayload {
 package struct MigrateRoomSettingsCommand: CommandPayload {
     /// `sync.migrateRoomSettings`.
     package static let kind = CommandKindID("sync.migrateRoomSettings")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room that was replaced.
     package let predecessor: RoomId

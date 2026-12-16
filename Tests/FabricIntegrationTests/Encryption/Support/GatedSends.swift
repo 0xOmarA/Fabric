@@ -21,8 +21,6 @@ struct GatedSendKind: IntentKind {
     static let userParking = UserParking.mayPark
     /// Room lanes only.
     static let permittedLanes: Set<LaneKind> = [.room]
-    /// One payload version.
-    static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// Local.
     func placement(of step: GatedSendStep) -> StepPlacement {

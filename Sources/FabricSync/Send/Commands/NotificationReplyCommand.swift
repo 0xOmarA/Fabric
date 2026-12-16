@@ -20,8 +20,6 @@ internal import os
 package struct NotificationReplyCommand: CommandPayload {
     /// `sync.notificationReply`.
     package static let kind = CommandKindID("sync.notificationReply")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The notification's conversation.
     package let room: RoomNid
