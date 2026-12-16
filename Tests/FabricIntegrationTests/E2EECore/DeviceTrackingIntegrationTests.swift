@@ -87,7 +87,7 @@ struct DeviceTrackingIntegrationTests {
             try await scenario.device.settle()
             try await scenario.device.sync()
             try await scenario.device.settle()
-            let second = try await scenario.secondDevice()
+            let second = try await scenario.server.anotherDevice(of: scenario.alice)
             let nio = try await scenario.nio(second)
             let published: Ed25519PublicKey
             do {

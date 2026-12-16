@@ -39,7 +39,8 @@ struct DocumentFixture {
     /// Runs `body` with a fresh tenant, coordinator, store and second device.
     static func with(body: @Sendable (DocumentFixture) async throws -> Void) async throws {
         try await NetFixture.with { net in
-            try await body(try await make(net: net, secondDevice: try await secondDevice(of: net)))
+            let device = try await net.server.anotherDevice(of: net.alice, named: "second device")
+            try await body(try await make(net: net, secondDevice: device))
         }
     }
 
@@ -154,19 +155,6 @@ struct DocumentFixture {
     /// Creates a room as Alice and returns it.
     func createRoom(_ name: String) async throws -> RoomId {
         try await net.createRoom(name: name)
-    }
-
-    /// Logs Alice in on a second device with her password.
-    private static func secondDevice(of net: NetFixture) async throws -> TestAccount {
-        let body: JSONValue = [
-            "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(net.alice.userID.rawValue)],
-            "password": .string(net.alice.password), "initial_device_display_name": "second device",
-        ]
-        let root = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: body), as: nil)
-            .requiring(status: 200..<300, path: "login").document().root
-        return TestAccount(
-            userID: net.alice.userID, deviceID: try DeviceId(try root.decode(String.self, at: "device_id")),
-            accessToken: try root.decode(String.self, at: "access_token"), password: net.alice.password)
     }
 }
 

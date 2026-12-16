@@ -35,7 +35,7 @@ struct RepairIntegrationTests {
             let other = try await fixture.sharedRoom(name: "unaffected")
             try await fixture.syncer.sync(limit: 50)
             let readElsewhere = try await fixture.bobSends(5, prefix: "read elsewhere", in: room)
-            try await fixture.sendReadReceipt(as: try await fixture.secondDevice(), on: readElsewhere[4], in: room)
+            try await fixture.sendReadReceipt(as: try await fixture.net.server.anotherDevice(of: fixture.net.alice, named: "elsewhere"), on: readElsewhere[4], in: room)
             let mention = try await fixture.bobMentionsAlice(in: room)
             let unaffected = try await fixture.bobSends("still committed", in: other)
             await fixture.syncer.failRooms([room])
@@ -185,7 +185,8 @@ struct RepairIntegrationTests {
                 return
             }
             #expect(before.displayName == .named(UserText("Corrupted")))
-            #expect(Set(audit[room] ?? []) == [RoomSummary.name, UnreadCounts.name])
+            // The sidebar's alphabetical order depends on the corrupted display name too.
+            #expect(Set(audit[room] ?? []) == [RoomSummary.name, RoomListOrder.name, UnreadCounts.name])
             #expect(audit.filter { $0.key != room && !$0.value.isEmpty } == [:])
             guard case .degraded(let record) = degraded else {
                 Issue.record("the audit did not degrade the room: \(degraded)")

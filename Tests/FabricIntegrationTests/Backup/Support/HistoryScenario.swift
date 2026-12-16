@@ -1,7 +1,6 @@
 import FabricAPI
 import FabricCore
 import FabricE2EE
-import FabricJSON
 import FabricNet
 import FabricTestHarness
 import FabricTestTime
@@ -36,22 +35,6 @@ struct HistoryScenario: Sendable {
     /// Registers a user.
     func register(_ prefix: String) async throws -> TestAccount {
         try await server.registerUser(prefix: prefix)
-    }
-
-    /// Logs `account`'s user in again: another device of the same user.
-    func secondDevice(of account: TestAccount) async throws -> TestAccount {
-        let login = try await server.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/login",
-                body: [
-                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(account.userID.rawValue)],
-                    "password": .string(account.password),
-                ]),
-            as: nil
-        ).requiring(status: 200..<300, path: "login").document().root
-        return TestAccount(
-            userID: account.userID, deviceID: try login.decode(DeviceId.self, at: "device_id"),
-            accessToken: try login.decode(String.self, at: "access_token"), password: account.password)
     }
 
     /// A Fabric device of `account` talking to tuwunel through a coordinator of its own, with its keys published; the

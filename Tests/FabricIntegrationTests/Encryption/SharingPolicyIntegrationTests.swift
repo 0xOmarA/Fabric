@@ -29,7 +29,7 @@ struct SharingPolicyIntegrationTests {
             try await nio.syncOnce()
             _ = try await nio.peer.send("ext_ei_xsign_bootstrap", .object(JSONObject()))
             _ = try await nio.peer.send("ext_ei_xsign_sign_device", ["device_id": .string(bob.deviceID.rawValue)])
-            let unsigned = try await scenario.secondDevice(of: bob)
+            let unsigned = try await scenario.server.anotherDevice(of: bob)
             let unsignedNio = try await scenario.nio(unsigned)
             try await unsignedNio.syncOnce()
             let room = try await scenario.encryptedRoom(createdBy: nio)

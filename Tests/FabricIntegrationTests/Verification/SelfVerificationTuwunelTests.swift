@@ -25,7 +25,7 @@ struct SelfVerificationTuwunelTests {
         try await VerificationScenario.with { scenario in
             let alice = scenario.alice
             let device = scenario.device
-            let driver = try await scenario.driver(try await scenario.anotherDevice(of: alice))
+            let driver = try await scenario.driver(try await scenario.server.anotherDevice(of: alice))
             let identity = try await driver.identity()
             try await device.track([alice.userID])
             let started = try await device.write { service, txn throws(StoreFailure) in try service.start(.ownDevices, in: &txn) }

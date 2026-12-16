@@ -67,6 +67,17 @@ struct EngineFixture: Sendable {
     /// Alice's user.
     var alice: UserId { net.alice.userID }
 
+    /// Merges one edit into the latest server document and sends it once through Alice's coordinator.
+    func writeSharedDocument(_ edit: SharedDocumentEdit) async throws {
+        let editor = SharedDocumentEditor(account: alice, accountKey: net.account, sender: net.coordinator)
+        let keyed = try KeyedDocumentEdit(edit)
+        let latest = try await editor.fetchLatest(keyed.key, trace: .random())
+        guard case .write(let write) = SharedDocumentMerge.merge(keyed, onto: latest, policy: .waitForUser) else {
+            throw HarnessFailure.malformed(what: "shared document edit", reason: "no write after the merge")
+        }
+        try await editor.put(write, to: keyed.key, trace: .random())
+    }
+
     /// Creates a room as Alice directly on the server.
     func createRoom(name: String, encrypted: Bool = false, invite: [UserId] = []) async throws -> RoomId {
         var body: JSONValue = ["name": .string(name), "invite": .array(invite.map { .string($0.rawValue) })]

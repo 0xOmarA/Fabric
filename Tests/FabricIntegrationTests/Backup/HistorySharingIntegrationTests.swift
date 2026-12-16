@@ -25,7 +25,7 @@ struct HistorySharingIntegrationTests {
         try await HistoryScenario.with { scenario in
             let alice = try await scenario.register("alice")
             let bob = try await scenario.register("bob")
-            let bobFabric = try await scenario.secondDevice(of: bob)
+            let bobFabric = try await scenario.server.anotherDevice(of: bob)
             let sender = try await scenario.device(for: alice, key: "0123456789abcdef0123456789abcdef")
             let receiver = try await scenario.device(for: bobFabric, key: "fedcba9876543210fedcba9876543210")
             let nio = try await scenario.nio(bob)

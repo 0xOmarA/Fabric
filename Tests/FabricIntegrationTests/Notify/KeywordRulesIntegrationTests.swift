@@ -34,7 +34,6 @@ struct KeywordRulesIntegrationTests {
             try await bob.syncOnce()
             try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) == 1 }
             let alice = fixture.alice
-            let editor = SharedDocumentEditor(account: alice, accountKey: fixture.net.account, sender: fixture.net.coordinator)
             let keywords = [".net", "c/c++"]
 
             for keyword in keywords {
@@ -42,7 +41,7 @@ struct KeywordRulesIntegrationTests {
                     try NotificationRulesReading.edits(for: .addKeyword(keyword), of: alice, in: snapshot)
                 }
                 for edit in edits {
-                    try await Self.write(edit, with: editor)
+                    try await fixture.writeSharedDocument(edit)
                 }
             }
             let server = try await LedgerEngine.rules(fixture).content.map(\.ruleId.rawValue).filter { !$0.hasPrefix(".") }
@@ -85,16 +84,5 @@ struct KeywordRulesIntegrationTests {
             return []
         }
         return Set(PushRuleset(global, ownUserId: account).content.map(\.ruleId.rawValue))
-    }
-
-    /// Sends one keyword edit as `sync.editSharedDocument` does after its merge: read the latest ruleset, merge, send the
-    /// frozen request once (a refusal throws).
-    static func write(_ edit: SharedDocumentEdit, with editor: SharedDocumentEditor) async throws {
-        let keyed = try KeyedDocumentEdit(edit)
-        let latest = try await editor.fetchLatest(keyed.key, trace: .random())
-        guard case .write(let write) = SharedDocumentMerge.merge(keyed, onto: latest, policy: .waitForUser) else {
-            throw HarnessFailure.malformed(what: "keyword edit", reason: "no write after the merge")
-        }
-        try await editor.put(write, to: keyed.key, trace: .random())
     }
 }

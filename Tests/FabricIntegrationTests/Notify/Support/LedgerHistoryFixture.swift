@@ -43,7 +43,7 @@ struct LedgerHistoryFixture: Sendable {
             let bob = try await NioPeer.start(account: try await net.server.registerUser(prefix: "bob"), homeserver: net.server.serverURL)
             let elsewhere: NioPeer
             do {
-                elsewhere = try await NioPeer.start(account: try await secondDevice(of: net), homeserver: net.server.serverURL)
+                elsewhere = try await NioPeer.start(account: net.server.anotherDevice(of: net.alice, named: "nio"), homeserver: net.server.serverURL)
             } catch {
                 await bob.stop()
                 throw error
@@ -175,18 +175,5 @@ struct LedgerHistoryFixture: Sendable {
     /// Runs `body` on a reader snapshot.
     func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await readers.read(body).value
-    }
-
-    /// Logs Alice in on a second device with her password.
-    private static func secondDevice(of net: NetFixture) async throws -> TestAccount {
-        let body: JSONValue = [
-            "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(net.alice.userID.rawValue)],
-            "password": .string(net.alice.password), "initial_device_display_name": "nio",
-        ]
-        let root = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: body), as: nil)
-            .requiring(status: 200..<300, path: "login").document().root
-        return TestAccount(
-            userID: net.alice.userID, deviceID: try DeviceId(try root.decode(String.self, at: "device_id")),
-            accessToken: try root.decode(String.self, at: "access_token"), password: net.alice.password)
     }
 }

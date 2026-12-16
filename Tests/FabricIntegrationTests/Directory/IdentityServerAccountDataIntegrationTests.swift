@@ -3,7 +3,6 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
-import FabricTestHarness
 import FabricTestScratchTesting
 import Testing
 
@@ -19,15 +18,14 @@ struct IdentityServerAccountDataIntegrationTests {
     func identityServerChoiceAndNullRoundTripThroughTuwunel() async throws {
         try await LedgerEngine.with { fixture in
             let owner = try await LedgerEngine.acquire(fixture)
-            let editor = SharedDocumentEditor(account: fixture.alice, accountKey: fixture.net.account, sender: fixture.net.coordinator)
             let server = try IdentityServerURL(validating: "https://id.example.org")
             try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in try IdentityServerSelection.read(in: snapshot) != .notYetKnown }
             let first = try await owner.read { snapshot throws(StoreFailure) in try IdentityServerSelection.read(in: snapshot) }
 
-            try await Self.write(.identityServer(.use(server)), with: editor)
+            try await fixture.writeSharedDocument(.identityServer(.use(server)))
             try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in Self.baseURL(in: snapshot) == .string(server.baseText) }
             let chosen = try await owner.read { snapshot throws(StoreFailure) in try IdentityServerSelection.read(in: snapshot) }
-            try await Self.write(.identityServer(.disable), with: editor)
+            try await fixture.writeSharedDocument(.identityServer(.disable))
             try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in Self.baseURL(in: snapshot) == .null }
             let disabled = try await owner.read { snapshot throws(StoreFailure) in try IdentityServerSelection.read(in: snapshot) }
             await owner.release()
@@ -46,16 +44,5 @@ struct IdentityServerAccountDataIntegrationTests {
             return nil
         }
         return object["base_url"]
-    }
-
-    /// Sends one edit as `sync.editSharedDocument` does after its merge: read the latest document, merge, send the
-    /// frozen request once (a refusal throws).
-    private static func write(_ edit: SharedDocumentEdit, with editor: SharedDocumentEditor) async throws {
-        let keyed = try KeyedDocumentEdit(edit)
-        let latest = try await editor.fetchLatest(keyed.key, trace: .random())
-        guard case .write(let write) = SharedDocumentMerge.merge(keyed, onto: latest, policy: .waitForUser) else {
-            throw HarnessFailure.malformed(what: "identity server edit", reason: "no write after the merge")
-        }
-        try await editor.put(write, to: keyed.key, trace: .random())
     }
 }

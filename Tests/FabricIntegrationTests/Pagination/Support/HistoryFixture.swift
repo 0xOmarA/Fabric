@@ -259,19 +259,6 @@ struct HistoryFixture: RoomHistoryScenario {
         ).requiring(status: 200..<300, path: "send")
         return try EventId(try response.document().root.decode(String.self, at: "event_id"))
     }
-
-    /// Alice logged in on a second device with her password, as raw HTTP: the device that reads elsewhere.
-    func secondDevice() async throws -> TestAccount {
-        let body: JSONValue = [
-            "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(net.alice.userID.rawValue)],
-            "password": .string(net.alice.password), "initial_device_display_name": "elsewhere",
-        ]
-        let root = try await net.server.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: body), as: nil)
-            .requiring(status: 200..<300, path: "login").document().root
-        return TestAccount(
-            userID: net.alice.userID, deviceID: try DeviceId(try root.decode(String.self, at: "device_id")),
-            accessToken: try root.decode(String.self, at: "access_token"), password: net.alice.password)
-    }
 }
 
 /// The seeded pagination history (`PaginationHistory`) read as its Alice: her parts over the process's seeded server,

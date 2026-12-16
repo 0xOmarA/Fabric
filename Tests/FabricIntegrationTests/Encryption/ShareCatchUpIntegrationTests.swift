@@ -230,7 +230,7 @@ struct ShareCatchUpIntegrationTests {
         try await laptop.syncOnce()
         _ = try await laptop.peer.send("ext_ei_xsign_bootstrap", .object(JSONObject()))
         _ = try await laptop.peer.send("ext_ei_xsign_sign_device", ["device_id": .string(bob.deviceID.rawValue)])
-        let phoneAccount = try await scenario.secondDevice(of: bob)
+        let phoneAccount = try await scenario.server.anotherDevice(of: bob)
         let phone = try await scenario.nio(phoneAccount)
         try await phone.syncOnce()
         let room = try await scenario.encryptedRoom(createdBy: laptop)

@@ -60,23 +60,6 @@ struct E2EEScenario: Sendable {
         return try await NioPeer.start(account: account, homeserver: server.serverURL, extensions: [extensions])
     }
 
-    /// Logs alice in again straight on tuwunel: a second device of Fabric's user, without keys until a peer
-    /// started with it uploads them.
-    func secondDevice() async throws -> TestAccount {
-        let login = try await server.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/login",
-                body: [
-                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(alice.userID.rawValue)],
-                    "password": .string(alice.password),
-                ]),
-            as: nil
-        ).requiring(status: 200..<300, path: "login").document().root
-        return TestAccount(
-            userID: alice.userID, deviceID: try login.decode(DeviceId.self, at: "device_id"),
-            accessToken: try login.decode(String.self, at: "access_token"), password: alice.password)
-    }
-
     /// The Ed25519 key tuwunel publishes for `account`'s device, read with a `/keys/query` of its own.
     func publishedSigningKey(of account: TestAccount) async throws -> Ed25519PublicKey {
         let user = JSONKey(account.userID.rawValue)

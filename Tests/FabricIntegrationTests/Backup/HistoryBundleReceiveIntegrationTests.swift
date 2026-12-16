@@ -103,7 +103,7 @@ struct BundleParties: Sendable {
     static func prepare(in scenario: HistoryScenario) async throws -> BundleParties {
         let alice = try await scenario.register("alice")
         let bob = try await scenario.register("bob")
-        let bobFabric = try await scenario.secondDevice(of: bob)
+        let bobFabric = try await scenario.server.anotherDevice(of: bob)
         let sender = try await scenario.device(for: alice, key: "0123456789abcdef0123456789abcdef")
         let encrypted = RoomEncryptionFact.encrypted(
             RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .specDefault), downgrade: .none)

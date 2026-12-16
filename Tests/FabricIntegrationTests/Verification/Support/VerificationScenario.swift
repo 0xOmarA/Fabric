@@ -51,23 +51,6 @@ struct VerificationScenario: Sendable {
         try await server.registerUser(prefix: prefix)
     }
 
-    /// Logs `account`'s user in once more, creating another device of the same user.
-    func anotherDevice(of account: TestAccount) async throws -> TestAccount {
-        let response = try await server.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/login",
-                body: [
-                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(account.userID.rawValue)],
-                    "password": .string(account.password),
-                ]),
-            as: nil
-        ).requiring(status: 200..<300, path: "login")
-        let root = try response.document().root
-        return TestAccount(
-            userID: account.userID, deviceID: try root.decode(DeviceId.self, at: "device_id"),
-            accessToken: try root.decode(String.self, at: "access_token"), password: account.password)
-    }
-
     /// The signatures `/keys/query` lists for `device` of `user`, by signing key ID, as the server holds them.
     func serverSignatures(of user: UserId, device: DeviceId) async throws -> [String] {
         let response = try await server.request(

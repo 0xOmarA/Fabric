@@ -25,7 +25,7 @@ struct RecipientSetIntegrationTests {
             let first = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(try .text("to bob's first device"), to: room).sent()
             }
-            let bobsSecond = try await scenario.secondDevice(of: bob)
+            let bobsSecond = try await scenario.server.anotherDevice(of: bob)
             let secondNio = try await scenario.nio(bobsSecond)
             try await secondNio.syncOnce()
             try await EncryptionInspection.ageListValidation(of: bob.userID, byDays: 8, in: device.store)

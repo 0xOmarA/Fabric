@@ -165,6 +165,20 @@ enum ScenarioServer: Sendable {
         }
     }
 
+    /// A new device for this tenant's test account, signed in directly on the scenario server.
+    func anotherDevice(of account: TestAccount, named name: String? = nil) async throws -> TestAccount {
+        var body: JSONObject = [
+            "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(account.userID.rawValue)],
+            "password": .string(account.password),
+        ]
+        if let name { body["initial_device_display_name"] = .string(name) }
+        let login = try await request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: .object(body)), as: nil)
+            .requiring(status: 200..<300, path: "login").document().root
+        return TestAccount(
+            userID: account.userID, deviceID: try login.decode(DeviceId.self, at: "device_id"),
+            accessToken: try login.decode(String.self, at: "access_token"), password: account.password)
+    }
+
     /// The server's operator, the one account that is an administrator; a configuration without the admin room has
     /// none.
     func operatorAccount() async throws(HarnessFailure) -> TestAccount {

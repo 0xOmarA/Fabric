@@ -24,7 +24,7 @@ struct WronglyListedDeviceIntegrationTests {
             let bob = try await scenario.register("bob")
             let laptop = try await scenario.nio(bob)
             try await laptop.syncOnce()
-            let phoneAccount = try await scenario.secondDevice(of: bob)
+            let phoneAccount = try await scenario.server.anotherDevice(of: bob)
             let phone = try await scenario.nio(phoneAccount)
             try await phone.syncOnce()
             let query = try await scenario.server.request(

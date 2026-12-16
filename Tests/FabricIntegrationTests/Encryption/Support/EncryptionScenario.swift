@@ -121,22 +121,6 @@ struct EncryptionScenario: Sendable {
         return room
     }
 
-    /// Logs `account`'s user in again: a second device of the same user.
-    func secondDevice(of account: TestAccount) async throws -> TestAccount {
-        let login = try await server.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/login",
-                body: [
-                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(account.userID.rawValue)],
-                    "password": .string(account.password),
-                ]),
-            as: nil
-        ).requiring(status: 200..<300, path: "login").document().root
-        return TestAccount(
-            userID: account.userID, deviceID: try login.decode(DeviceId.self, at: "device_id"),
-            accessToken: try login.decode(String.self, at: "access_token"), password: account.password)
-    }
-
     /// Joins `room` as alice directly on the server.
     func joinAsAlice(_ room: RoomId) async throws {
         _ = try await server.request(
