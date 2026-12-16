@@ -22,8 +22,26 @@ import Testing
 struct PinsTabRenders {
     /// What the cases seed.
     nonisolated static let recipe = PinsTabTemplate.recipe
-    /// The words of the two pinned messages, in the pinned list's order.
-    static let pinnedWords = ["The toolbar items line up with the cards now.", "Here is the inset I used:"]
+    /// A covered transcript can contain the same messages. Each visible card must own the
+    /// expected text or the loading skeleton and leave room for the card that follows it.
+    private static func checkCards(_ sidecar: RenderSidecar, loading: Bool) throws {
+        var expected: [String?] = ["The toolbar items line up with the cards now.", "Here is the inset I used:"]
+        if loading { expected.insert(nil, at: 1) }
+        let tree = SidecarTree(sidecar)
+        let cards = sidecar.views.filter { $0.visibility == .shown && $0.className.hasSuffix(".PinCardView") }.sorted { $0.frame.y < $1.frame.y }
+        try #require(cards.count == expected.count, "\(sidecar.render)")
+        #expect(zip(cards, cards.dropFirst()).allSatisfy { $0.frame.maxY <= $1.frame.y }, "\(sidecar.render)")
+        for (card, words) in zip(cards, expected) {
+            let shown = tree.descendants(of: card).filter { $0.visibility == .shown }
+            let skeleton = shown.contains { $0.className.hasSuffix(".SkeletonView") }
+            #expect(skeleton == (words == nil), "\(sidecar.render), card \(card.id)")
+            if let words {
+                let text = try #require(shown.first { view in view.textRuns.contains { $0.text.contains(words) } }, "\(sidecar.render): \(words)")
+                #expect(card.frame.y <= text.frame.y && text.frame.maxY <= card.frame.maxY, "\(sidecar.render): \(text.frame)")
+            }
+        }
+    }
+
     /// A pin between the two whose event the store lacks, so the tab fetches it by ID.
     static let pendingPin = "$pending-pin:example.org"
     /// The fetch of one event by ID (`GET /rooms/{roomId}/event/{eventId}`), which the case holds on the world.
@@ -60,16 +78,8 @@ struct PinsTabRenders {
         #expect(outputs.count == RenderSet.a.appearances.count)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path) && FileManager.default.fileExists(atPath: output.sidecarURL.path))
-            let views = output.sidecar.views
-            let cards = views.filter { $0.className.hasSuffix(".PinCardView") }.sorted { $0.frame.y < $1.frame.y }
-            #expect(cards.count == 2, "\(output.sidecar.render)")
-            let tops = Self.pinnedWords.map { words in
-                views.first { view in view.textRuns.contains { $0.text.contains(words) } }?.frame.y
-            }
-            #expect(tops.allSatisfy { $0 != nil }, "\(output.sidecar.render): \(tops)")
-            if let first = tops[0], let second = tops[1] {
-                #expect(first < second, "\(output.sidecar.render)")
-            }
+            try Self.checkCards(output.sidecar, loading: false)
+            let views = output.sidecar.views.filter { $0.visibility == .shown }
             let pinsLabel = views.first { $0.className.hasSuffix(".HeaderTabButton") && $0.textRuns.map(\.text).joined().hasPrefix("Pins") }
             #expect(pinsLabel?.textRuns.map(\.text).joined() == "Pins\u{2009}2", "\(output.sidecar.render)")
         }
@@ -117,22 +127,7 @@ struct PinsTabRenders {
         let outputs = run.value
         #expect(outputs.count == RenderSet.a.appearances.count)
         for output in outputs {
-            let views = output.sidecar.views
-            let cards = views.filter { $0.className.hasSuffix(".PinCardView") }.sorted { $0.frame.y < $1.frame.y }
-            #expect(cards.count == 3, "\(output.sidecar.render)")
-            let tree = SidecarTree(output.sidecar)
-            let skeletonCards = cards.filter { card in
-                tree.descendants(of: card).contains { $0.className.hasSuffix(".SkeletonView") && $0.visibility == .shown }
-            }.map(\.id)
-            #expect(skeletonCards == cards.dropFirst().prefix(1).map(\.id), "\(output.sidecar.render): \(skeletonCards)")
-            let tops = Self.pinnedWords.map { words in
-                views.first { view in view.textRuns.contains { $0.text.contains(words) } }?.frame.y
-            }
-            if let first = tops[0], let second = tops[1], cards.count == 3 {
-                #expect(first < cards[1].frame.y && cards[1].frame.y < second, "\(output.sidecar.render): \(tops)")
-            } else {
-                Issue.record("\(output.sidecar.render): the pinned words are not drawn: \(tops)")
-            }
+            try Self.checkCards(output.sidecar, loading: true)
         }
     }
 }

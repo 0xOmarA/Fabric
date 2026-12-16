@@ -63,7 +63,7 @@ struct ThreadsTabRenders {
         #expect(outputs.count == RenderSet.a.appearances.count)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path) && FileManager.default.fileExists(atPath: output.sidecarURL.path))
-            let views = output.sidecar.views
+            let views = output.sidecar.views.filter { $0.visibility == .shown }
             func top(of words: String) -> Double? {
                 views.first { view in view.textRuns.contains { $0.text.contains(words) } }?.frame.y
             }
@@ -156,7 +156,7 @@ struct ThreadsTabRenders {
         // Assert
         #expect(outputs.count == RenderSet.a.appearances.count)
         for output in outputs {
-            let views = output.sidecar.views
+            let views = output.sidecar.views.filter { $0.visibility == .shown }
             let line = views.first { view in view.textRuns.contains { $0.text.contains(L10n.threadsTabEmptyLine()) } }
             let emoji = views.first { view in view.textRuns.contains { $0.text.contains(L10n.threadsTabEmptyEmoji()) } }
             #expect(line != nil && emoji != nil, "\(output.sidecar.render): line \(String(describing: line?.frame)), emoji \(String(describing: emoji?.frame))")
