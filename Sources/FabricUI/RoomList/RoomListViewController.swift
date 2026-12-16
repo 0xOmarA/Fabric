@@ -738,6 +738,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         let nextSpace = SidebarSpace(sections, locale: environment.locale)
         if !Self.sameView(scope, self.scope) {
             rememberSidebarPosition()
+            revealedRow = nil
             if (self.scope == .directMessages) != (scope == .directMessages), !rows.isEmpty {
                 // Moving the divider makes AppKit lay out the whole window synchronously. Retire the
                 // outgoing rows before that happens. The replacement still arrives in this same turn.
@@ -1078,8 +1079,8 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         selectedRoom = room
         if room != pendingJoinedReveal { pendingJoinedReveal = nil }
-        if room != joinedRoomInView { joinedRoomInView = nil }
         if moved {
+            revealedRow = nil
             focus(nil)
             finishSelection(from: previousSection, reveal: !resuming)
         } else if clearsCursor {
@@ -1108,8 +1109,8 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// The selected room whose joined row has yet to appear.
     private var pendingJoinedReveal: RoomId?
     private var joinedRevealScheduled = false
-    /// A visible joined row can receive newly paged conversations above it.
-    private var joinedRoomInView: RoomId?
+    /// Loading more rooms can insert rows between the top of the viewport and a jump target.
+    private var revealedRow: SidebarRowID?
 
     /// Scrolls after the joined rows, their viewport, and the unread capsule have been laid out.
     private func revealJoinedRoomIfReady() {
@@ -1123,7 +1124,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                   case .room(let item, let section) = self.rows[index], item.section != .invites, item.standing == .member else { return }
             self.pendingJoinedReveal = nil
             self.view.layoutSubtreeIfNeeded()
-            self.joinedRoomInView = room
+            self.revealedRow = self.rows[index].id
             self.revealSelectedRow(in: section)
         }
     }
@@ -1895,7 +1896,11 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     private func sidebarAnchors() -> [(id: SidebarRowID, offset: CGFloat)] {
         let top = scrollView.contentView.bounds.minY
         let visible = visibleRows.clamped(to: rows.indices)
-        let rooms = visible.filter { rows[$0].item != nil }
+        var rooms = visible.filter { rows[$0].item != nil }
+        if let revealedRow, let position = rooms.firstIndex(where: { rows[$0].id == revealedRow }),
+           listVisibleRect.contains(table.rect(ofRow: rooms[position])) {
+            rooms.insert(rooms.remove(at: position), at: 0)
+        }
         let other = visible.filter { rows[$0].item == nil }
         return (rooms + other).map { (rows[$0].id, table.rect(ofRow: $0).minY - top) }
     }
@@ -1929,10 +1934,6 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             case .yours, .outgoing: return (0, 0)
             default: break
             }
-        }
-        if let joinedRoomInView, let index = row(of: joinedRoomInView),
-           listVisibleRect.contains(table.rect(ofRow: index)), let row = next.firstIndex(where: { $0.id == rows[index].id }) {
-            return (row, table.rect(ofRow: index).minY - clip.bounds.minY)
         }
         for anchor in sidebarAnchors() {
             if let row = next.firstIndex(where: { $0.id == anchor.id }) {
@@ -2287,6 +2288,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             return
         }
         let clearance = target.direction == .above ? topCapsuleBand : mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
+        revealedRow = rows[row].id
         table.scrollToVisible(Self.revealRect(ofRow: table.rect(ofRow: row), clearing: clearance, toward: target.direction))
         updateMentionsCapsule()
     }

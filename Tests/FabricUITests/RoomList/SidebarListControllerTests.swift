@@ -1382,29 +1382,26 @@ struct SidebarListControllerTests {
         #expect(!offersMentionAfter)
     }
 
-    /// An unread conversation with no mention below the visible rows gets Slack's "Unread messages" capsule and a rule
-    /// at the list's foot; the capsule's click brings the row into view, and with the list's end in view both go (C-421).
-    /// The account's own messages, so these twenty rooms are read and only the waiting one is unread. The capsule lies in
-    /// a band below the rows, never on a row in view (the critic's window look at 760 × 480).
+    /// Clicking below the fold loads more rooms above the unread DM. It should still land on the DM.
     @Test func unreadMessagesBelowTheFoldGetTheCapsuleAndAFootRule() async throws {
         let store = try await ListsStore.make()
-        let rooms = (0..<20).map { Self.id("read\($0)") }
         let waiting = Self.id("waiting")
-        try await store.joinAll((rooms + [waiting]).map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
-        try await store.sync(
-            rooms.enumerated().map { ListsMessage("$r\($0)", in: $1, from: ListsStore.me, body: "hi", at: 1_700_000_200_000 + Int64($0) * 1_000) } + [
-                ListsMessage("$waiting", in: waiting, from: ListsStore.alice, body: "are you around", at: 1_700_000_100_000)
-            ])
+        try await store.joinAll((0..<(RoomListModel.pageRows + 16)).map {
+            ListsRoom(room: Self.id("read\($0)"), name: "Read \($0)")
+        } + [ListsRoom(room: waiting, name: "Alice", members: [ListsStore.alice])])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["\#(waiting.rawValue)"]}"#)
+        try await store.sync([ListsMessage("$waiting", in: waiting, from: ListsStore.alice, body: "are you around", at: 1_700_000_100_000)])
         let window = RoomListWindow(store: store)
         let list = window.list
-        await window.run { list.displayed.last?.id == waiting && list.displayed.last.map { if case .notify = $0.badge { true } else { false } } == true && window.scheduler.state == .paused }
-        let waitingRow = try #require(list.row(of: waiting))
+        await window.run { list.displayed.count >= RoomListModel.pageRows && window.scheduler.state == .paused }
+        let firstPageRow = try #require(list.row(of: waiting))
         let before = (list.mentionsCapsule.isHidden, list.mentionsCapsule.shownCaption, list.mentionsCapsule.direction, list.footEdge.isHidden)
         let rowsFrame = try #require(list.table.enclosingScrollView?.frame)
         let coversRows = list.mentionsCapsuleHost.frame.intersects(rowsFrame)
 
         list.mentionsCapsule.button.performClick(nil)
-        window.window.layoutIfNeeded()
+        await window.run { list.displayed.count > RoomListModel.pageRows && window.scheduler.state == .paused }
+        let waitingRow = try #require(list.row(of: waiting))
         let visible = list.table.rows(in: list.table.visibleRect)
         let after = (list.mentionsCapsule.isHidden, list.footEdge.isHidden)
         window.close()
@@ -1413,6 +1410,7 @@ struct SidebarListControllerTests {
         #expect(before.0 == false && before.1 == "Unread messages" && before.2 == .below)
         #expect(before.3 == false && list.footEdge.frame.height == 1)
         #expect(!coversRows, "the capsule lies on rows in view")
+        #expect(waitingRow > firstPageRow)
         #expect(NSLocationInRange(waitingRow, visible))
         #expect(after == (true, true))
     }
