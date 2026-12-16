@@ -106,8 +106,7 @@ extension HostController {
         }
     }
 
-    /// The first page of the search pane's message search for `text` over the whole account, through the account's
-    /// message search from the process's engines (`RuntimeEnvironment.search`) with the damage sink the window uses.
+    /// The host queries the account's blind index directly, using the window's damage sink.
     func searchMessages(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let account = try arguments.required(AccountKey.self, "account", of: "searchMessages")
         let text = try arguments.required(String.self, "text", of: "searchMessages")
@@ -115,14 +114,11 @@ extension HostController {
         guard case .readers(let readers) = await runtime.accounts.readers(for: account) else {
             throw .hostFailure("the account's store cannot be read")
         }
-        let own = try await ownDevice(of: account)
-        let search = environment.runtime.search.account(
-            AccountSearchParts(
-                account: account, user: own.user, readers: readers, damage: AccountSearchDamage(account: account, coordinator: runtime.coordinator),
-                searchFile: { [coordinator = runtime.coordinator] in await coordinator.runtime(of: account)?.searchFile }))
+        _ = try await ownDevice(of: account)
+        let search = SearchSession(readers: readers, damage: AccountSearchDamage(account: account, coordinator: runtime.coordinator))
         let outcome: SearchOutcome
         do throws(SearchFailure) {
-            outcome = try await search.view().firstPage(SearchQuery(text: UserText(text), scope: .account, sequence: 1))
+            outcome = try await search.firstPage(SearchQuery(text: UserText(text), scope: .account, sequence: 1))
         } catch {
             throw .hostFailure("the search failed: \(error)")
         }

@@ -83,7 +83,7 @@ package actor AccountRuntime {
         conditions: ProcessConditions, crashLoop: CrashLoopTracking
     ) async throws(AccountStartFailure) -> AccountRuntime {
         let composition: AccountComposition
-        let searchOwner = environment.search.owner(account: context.key, user: context.own.user)
+        let searchOwner = environment.search.map { SearchFileOwner(user: context.own.user, configuration: $0) }
         do {
             composition = try AccountComposition(context: context, census: environment.resources, searchStage: searchOwner?.stage)
         } catch {

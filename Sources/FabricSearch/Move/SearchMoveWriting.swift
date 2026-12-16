@@ -1,35 +1,15 @@
 package import FabricCore
 package import FabricStore
 
-/// What the move needs from the search file's writer (`docs/research/search-spec-proposal.md#the-search-engine-contract`, 2 and 7): the
-/// file's move state, the move's first transaction, and one batch at a time, each on the file's one serial writer
-/// (`SearchFileLiveIndex`), so a batch and a live drain never write the file at once.
-///
-/// ASSUMED until the writer's planner entry lands (`search-writer` has none at 6df1843ff); the writer's author confirms
-/// each:
-/// 1. `writeBatch` plans each event from what the store holds now, as `SearchOutboxDrain.planUpsert` plans an outbox
-///    row (an edit, a redaction, a key that arrived, all decided from the store's present state), analyses it, and
-///    writes its record, the batch's use facts, the conversation's `move_conversation` row and `buildCursor` in ONE
-///    search-file transaction.
-/// 2. `beginMove` writes the rows (`below_event` and `to_move` from each `SearchMoveStart`, `moved` 0, `done` 0) and the
-///    seeded use facts in ONE transaction, the first on the file; a batch adds its `events.count` to its row's `moved`.
-/// 3. Both run on the file's one serial writer (`SearchFileLiveIndex`, as `refreshForms` does), so no live drain
-///    writes the file between a batch's planning and its commit.
-/// 4. `moveState` reads the rows and the salt from the file, and `moved` from the store's `SearchStateKey.moved`; the
-///    move calls `finishMove` once every row is done, and the writer records `moved` after a checkpoint.
-/// 5. An event the batch names that the store no longer holds, or that is not searchable now, is skipped, not an
-///    error; an event already current in the file counts as `unchanged`.
-/// 6. A damaged page (`StoreFailure.io(code: 8202)`) fails the call; the caller starts a new file (new salt) and the
-///    move begins again.
-/// The tests drive the move through a stand-in of this protocol (`RecordingMoveWriter`), named as such.
+/// The durable operations of a history move. One batch is committed at a time.
 package protocol SearchMoveWriting: Sendable {
     /// What the file holds of the move now.
     func moveState() async throws(StoreFailure) -> SearchMoveState
     /// The move's first transaction on this file: one `move_conversation` row per conversation, nothing walked yet, and
     /// the use facts the store already knows (the person's openings, R7).
-    func beginMove(_ conversations: [SearchMoveStart], uses: [SearchMoveUse]) async throws(StoreFailure)
+    func beginMove(_ conversations: [SearchMoveStart], uses: [UseEvent]) async throws(StoreFailure)
     /// One batch of a conversation's walk, in one search-file transaction.
-    func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) -> SearchMoveBatchWork
+    func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure)
     /// Checkpoints the finished walk and records its salt. False means the step must retry.
     func finishMove() async throws(StoreFailure) -> Bool
 }
@@ -115,41 +95,14 @@ package struct SearchMoveBatch: Sendable, Equatable {
     /// Whether nothing is left below `below`.
     package let done: Bool
     /// The use facts of the batch's events: the person's newest own send among them (R7).
-    package let uses: [SearchMoveUse]
+    package let uses: [UseEvent]
 
     /// A batch from its parts.
-    package init(conversation: RoomId, events: [EventId], below: EventNid?, done: Bool, uses: [SearchMoveUse] = []) {
+    package init(conversation: RoomId, events: [EventId], below: EventNid?, done: Bool, uses: [UseEvent] = []) {
         self.conversation = conversation
         self.events = events
         self.below = below
         self.done = done
         self.uses = uses
-    }
-}
-
-/// A use fact the move seeds from what the store already holds (the lead's decision of 2026-11-17 12:26): the writer
-/// records each as its own `UseEvent` (`.openedConversation`, `.sent`). Declared here, beside the seam, because the move
-/// runs above the engine module and cannot name the engine's types (backbone G10).
-package enum SearchMoveUse: Sendable, Hashable {
-    /// The person opened the conversation at `atMs` (`room_opened.opened_ms`, DC 16).
-    case opened(RoomId, atMs: Int64)
-    /// The person sent a message in the conversation at `atMs` (its `origin_server_ts`).
-    case sent(RoomId, atMs: Int64)
-}
-
-/// What writing one batch cost and did.
-package struct SearchMoveBatchWork: Sendable, Hashable {
-    /// Records written or replaced.
-    package let written: Int
-    /// Events whose record was already current.
-    package let unchanged: Int
-    /// Virtual-machine steps of the batch's statements.
-    package let statementSteps: Int64
-
-    /// Work from its parts.
-    package init(written: Int, unchanged: Int, statementSteps: Int64) {
-        self.written = written
-        self.unchanged = unchanged
-        self.statementSteps = statementSteps
     }
 }

@@ -7,7 +7,6 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
-@testable import FabricSearchEngine
 
 /// The search file's index end to end: `SearchFileModule`'s tables over the FTS5 bridge, rows written with
 /// `SearchTextColumns`, queries planned by `MatchPlan`, each match's grade and positions read back through

@@ -1,7 +1,6 @@
 import FabricCore
 import FabricSQLite
-@testable import FabricSearchEngine
-import FabricSearch
+@testable import FabricSearch
 import FabricStore
 import FabricTestScratchTesting
 import Foundation

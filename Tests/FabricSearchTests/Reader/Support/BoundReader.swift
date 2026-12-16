@@ -1,6 +1,5 @@
 
 @testable import FabricSearch
-@testable import FabricSearchEngine
 
 /// The reader with one store and one authority held, for tests that read the same plain file page after page; the
 /// app hands the reader its snapshot on every read instead (`ReadTransaction` as both).

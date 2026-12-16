@@ -1,5 +1,4 @@
 package import FabricCore
-package import FabricSearch
 
 /// The search record of one message (`search_record`, search engine options 4.3): what search shows and what
 /// opening a result needs, kept when eviction deletes the event (part D).

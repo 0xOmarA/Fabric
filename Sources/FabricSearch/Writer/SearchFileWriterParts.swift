@@ -1,5 +1,4 @@
 package import FabricCore
-package import FabricSearch
 package import FabricStore
 
 /// The search file attached to a store connection of the writer's own, as the app writes it.
@@ -87,39 +86,23 @@ package struct SearchFileMoveWriter: SearchMoveWriting {
         let moved = try await readers.read { snapshot throws(StoreFailure) in
             try SearchMoveMirror.moved(in: snapshot)
         }.value == salt
-        var conversations: [RoomId: SearchMoveProgress] = [:]
-        for (room, row) in rows {
-            conversations[room] = SearchMoveProgress(
-                below: row.below.flatMap { try? EventNid($0) }, done: row.done > 0, toMove: Int(row.toMove), moved: Int(row.moved))
-        }
-        return SearchMoveState(salt: salt.bytes, conversations: conversations, moved: moved)
+        return SearchMoveState(salt: salt.bytes, conversations: rows.mapValues(\.progress), moved: moved)
     }
 
     /// The first transaction: each conversation's row at its start, and the seeded use facts.
-    package func beginMove(_ conversations: [SearchMoveStart], uses: [SearchMoveUse]) async throws(StoreFailure) {
-        try await live.beginMove(
-            conversations.map { SearchFileMoveStart(room: $0.room, toMove: Int64($0.toMove), below: $0.below.value) },
-            uses: uses.map(Self.use))
+    package func beginMove(_ conversations: [SearchMoveStart], uses: [UseEvent]) async throws(StoreFailure) {
+        try await live.beginMove(conversations, uses: uses)
     }
 
     /// One batch of the walk.
-    package func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) -> SearchMoveBatchWork {
-        let work = try await live.writeMoveBatch(
+    package func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) {
+        _ = try await live.writeMoveBatch(
             conversation: batch.conversation, events: batch.events, below: batch.below?.value, done: batch.done,
-            uses: batch.uses.map(Self.use))
-        return SearchMoveBatchWork(written: Int(work.written), unchanged: Int(work.unchanged), statementSteps: work.readerSteps)
+            uses: batch.uses)
     }
 
     /// Records the salt in the account store once the finished walk is durable.
     package func finishMove() async throws(StoreFailure) -> Bool {
         try await live.finishMove(salt: salt, store: store)
-    }
-
-    /// The writer's use event of a seeded fact.
-    static func use(_ fact: SearchMoveUse) -> UseEvent {
-        switch fact {
-        case .opened(let room, let atMs): .openedConversation(room, atMs: atMs)
-        case .sent(let room, let atMs): .sent(room, atMs: atMs)
-        }
     }
 }

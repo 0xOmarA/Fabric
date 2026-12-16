@@ -3,7 +3,6 @@ import FabricTestScratchTesting
 import Testing
 
 @testable import FabricSearch
-@testable import FabricSearchEngine
 
 /// `mentions:` (Q, M5): the index holds a mention pill's user ID in the text beside the name it shows, so the modifier
 /// is the phrase of that ID's words and needs no field of its own.

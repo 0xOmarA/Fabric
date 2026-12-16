@@ -36,7 +36,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     static let valueLimit = 8
 
     /// The account's message search.
-    let search: any AccountMessageSearch
+    let search: AccountMessageSearch
     /// The view's pages of messages, of files and of counts, each with its own sequence, so a page of one kind never
     /// supersedes a page of another.
     let messagePages: any MessageSearchPaging
@@ -65,7 +65,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// A source over the account's `search`, its directories and its store.
     package init(
-        search: any AccountMessageSearch, resolver: DirectoryValueResolver, directory: DirectorySearch, readers: ReaderPool, own: OwnDevice,
+        search: AccountMessageSearch, resolver: DirectoryValueResolver, directory: DirectorySearch, readers: ReaderPool, own: OwnDevice,
         locale: Locale, title: @escaping @Sendable (RoomTitle) -> String, dates: @escaping @Sendable () -> QueryDateContext
     ) {
         self.search = search

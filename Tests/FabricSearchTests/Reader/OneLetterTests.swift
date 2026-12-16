@@ -3,7 +3,6 @@ import FabricTestScratchTesting
 import Testing
 
 @testable import FabricSearch
-@testable import FabricSearchEngine
 
 /// The owner's report: "sometimes it would match if a letter is there" (M17, M24). A term of one letter finds the letter
 /// as a word and as a compound's part, never a message only because one of its words reads as the letter's form; a

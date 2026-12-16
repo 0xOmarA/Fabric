@@ -1,14 +1,13 @@
+import FabricNotify
 import FabricCore
 import FabricSQLite
-import FabricSearch
+@testable import FabricSearch
 import FabricStore
 import FabricTestScratchTesting
 import Foundation
 import Testing
-@testable import FabricSearchEngine
-@testable import FabricSearchWiring
 
-/// The search file's engine behind the seam (`FabricSearchWiring`, `docs/research/search-spec-proposal.md#the-search-engine-contract`), over a real sealed
+/// The search file's engine behind the seam (`FabricSearch`, `docs/research/search-spec-proposal.md#the-search-engine-contract`), over a real sealed
 /// file attached to a real account store: what the gate learns from the file's move rows, what a page answers from the
 /// file, and that a cursor of another file or none is told apart from a failure.
 @Suite(.scratchDirectory)
@@ -31,7 +30,7 @@ struct SearchFileEnginesTests {
         try #require(try await move.step(first: [room]) == .begun(conversations: 1))
         _ = try await move.step(first: [room])
         try #require(try await move.step(first: [room]) == .finished)
-        let search = MessageSearchEngines(choice: .shipped, searchFile: SearchFileEngines(now: { 1_735_689_600_000 })).account(file.parts)
+        let search = AccountMessageSearch(file.parts, configuration: SearchFileConfiguration(mentions: SearchMentions.self, now: { 1_735_689_600_000 }))
 
         let found = try await search.corrections(of: UserText("obsevatory"), visible: .everything)
         let restricted = try await search.corrections(of: UserText("obsevatory"), visible: .only([room]))
@@ -48,8 +47,8 @@ struct SearchFileEnginesTests {
         let file = try await OpenedSearchFile.make()
         let done = TestIDs.room("done")
         let walking = TestIDs.room("walking")
-        let search = SearchFileEngines(now: { 1_735_689_600_000 }).account(file.parts)
-        let noFile = SearchFileEngines(now: { 1_735_689_600_000 }).account(file.parts(withFile: false))
+        let search = FileSearch(parts: file.parts, configuration: SearchFileConfiguration(mentions: SearchMentions.self, now: { 1_735_689_600_000 }))
+        let noFile = FileSearch(parts: file.parts(withFile: false), configuration: SearchFileConfiguration(mentions: SearchMentions.self, now: { 1_735_689_600_000 }))
 
         let beforeMove = await search.covers(.account, visible: .everything)
         try file.execute(
@@ -71,7 +70,7 @@ struct SearchFileEnginesTests {
     @Test func thePreparingShareCountsEveryMessageTheFileHolds() async throws {
         let file = try await OpenedSearchFile.make()
         let walking = TestIDs.room("walking")
-        let pager = SearchFileEngines(now: { 1_735_689_600_000 }).account(file.parts).pager()
+        let pager = FileSearch(parts: file.parts, configuration: SearchFileConfiguration(mentions: SearchMentions.self, now: { 1_735_689_600_000 }))
         try file.execute("INSERT INTO search.move_conversation (room_id, below_event, to_move, moved, done) VALUES ('\(walking.rawValue)', 900, 1000, 0, 0)")
         let records = (0..<300).map { index in
             "(\(index + 1), '$live-\(index):example.org', '\(walking.rawValue)', '@bob:example.org', NULL, 0, x'00', 'live message \(index)', 0)"
@@ -94,9 +93,9 @@ struct SearchFileEnginesTests {
     /// with no file in this process is a failure to answer, and a next page of another file's cursor is expired.
     @Test func aPageIsTheFilesAnswerAndAForeignCursorExpires() async throws {
         let file = try await OpenedSearchFile.make()
-        let engines = SearchFileEngines(now: { 1_735_689_600_000 })
-        let pager = engines.account(file.parts).pager()
-        let noFile = engines.account(file.parts(withFile: false)).pager()
+        let configuration = SearchFileConfiguration(mentions: SearchMentions.self, now: { 1_735_689_600_000 })
+        let pager = FileSearch(parts: file.parts, configuration: configuration)
+        let noFile = FileSearch(parts: file.parts(withFile: false), configuration: configuration)
         let other = MessagePageCursor(engine: .searchFile, snapshot: MessagePageMoment(file: [1, 2, 3], mark: 0), token: [0] + Array(repeating: 0, count: 16))
 
         let outcome = try await pager.page(Self.request("pricing", sort: .oldest))
@@ -143,7 +142,7 @@ struct SearchFileEnginesTests {
             readers: file.store.readers,
             writer: SearchFileMoveWriter(live: live, readers: file.handle.file.readers, salt: file.salt, store: SearchStoreState(file.store)),
             me: SearchStore.alice)
-        let search = MessageSearchEngines(choice: .searchFile, searchFile: SearchFileEngines(now: { 1_735_689_600_000 })).account(file.parts)
+        let search = AccountMessageSearch(file.parts, configuration: SearchFileConfiguration(mentions: SearchMentions.self, now: { 1_735_689_600_000 }))
 
         let before = await search.answering(.rooms(SearchRooms(single: room)), visible: .everything)
         try #require(try await move.step(first: [room]) == .begun(conversations: 1))
@@ -183,8 +182,8 @@ struct SearchFileEnginesTests {
     /// file had written it, and the open page never showed it). The real owner runs with its drain held back (it hears
     /// of no store commit), a message is stored, and a search through the seam finds it at once.
     @Test func aSearchWaitsForTheWritesTheStoreAlreadyHolds() async throws {
-        let engines = SearchFileEngines(now: { 1_735_689_600_000 })
-        let owner = WiredFileOwner(user: SearchStore.alice, engines: engines)
+        let configuration = SearchFileConfiguration(mentions: SearchMentions.self, now: { 1_735_689_600_000 })
+        let owner = SearchFileOwner(user: SearchStore.alice, configuration: configuration)
         let file = try await OpenedSearchFile.make(stages: [owner.stage])
         let room = TestIDs.room("arriving")
         try await file.store.setRoom(room, own: .joined)
@@ -197,7 +196,7 @@ struct SearchFileEnginesTests {
         try await file.store.store([TestEvent.text("arrived", "the lapwing nests by the pond", at: 2_000)], in: room)
         let pending = try await file.store.read { txn throws(StoreFailure) in try txn.query(TestSearchSQL.outbox, NoBindings()) }
 
-        let outcome = try await engines.account(file.parts).pager().page(Self.request("lapwing", sort: .newest))
+        let outcome = try await FileSearch(parts: file.parts, configuration: configuration).page(Self.request("lapwing", sort: .newest))
         running.cancel()
         await running.value
         await file.close()
@@ -304,7 +303,7 @@ struct OpenedSearchFile {
     func parts(withFile: Bool = true, user: UserId = SearchStore.alice) -> AccountSearchParts {
         let handle = withFile ? handle : nil
         return AccountSearchParts(
-            account: store.location.account, user: user, readers: store.readers, damage: RecordingDamage(), searchFile: { handle })
+            user: user, readers: store.readers, damage: RecordingDamage(), searchFile: { handle })
     }
 
     /// The parts with the file.

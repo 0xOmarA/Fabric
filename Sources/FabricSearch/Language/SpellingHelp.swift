@@ -28,7 +28,7 @@ package enum SpellingOffer: Sendable, Hashable {
 ///
 /// ```swift
 /// var work = CorrectionWork()
-/// let correction = SpellingCorrector.correct(parsed, with: lexicon, work: &work)  // in FabricSearchEngine
+/// let correction = SpellingCorrector.correct(parsed, with: lexicon, work: &work)
 /// let found = correction.map { count($0.text) } ?? 0
 /// let offer = SpellingHelp.offer(typedFinds: typedFinds, correctedFinds: found, correction: correction)
 /// ```

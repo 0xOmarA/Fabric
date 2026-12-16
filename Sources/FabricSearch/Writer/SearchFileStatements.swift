@@ -608,27 +608,16 @@ enum MoveRowBindings: SQLBindable {
 
 /// One `move_conversation` row as read.
 struct MoveRow: SQLRowDecodable, Sendable {
-    /// The conversation.
     let room: RoomId
-    /// The position.
-    let below: Int64?
-    /// Its walk events, counted by the move at the start.
-    let toMove: Int64
-    /// Its walk events handed over so far.
-    let moved: Int64
-    /// 0 until its walk ended; then the move batch that ended it.
-    let done: Int64
+    let entry: SearchFileMoveRow
 
-    /// Decodes `room_id, below_event, to_move, moved, done`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         do {
             room = try RoomId(try row.text(0))
         } catch {
             throw row.failure(0, .outOfRange)
         }
-        below = try row.optionalInt64(1)
-        toMove = try row.int64(2)
-        moved = try row.int64(3)
-        done = try row.int64(4)
+        entry = try SearchFileMoveRow(
+            below: row.optionalInt64(1), toMove: row.int64(2), moved: row.int64(3), done: row.int64(4))
     }
 }

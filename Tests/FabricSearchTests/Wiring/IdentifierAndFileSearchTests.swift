@@ -1,12 +1,11 @@
+import FabricNotify
 import FabricCore
 import FabricJSON
-import FabricSearch
+@testable import FabricSearch
 import FabricStore
 import FabricTestScratchTesting
 import Testing
 
-@testable import FabricSearchEngine
-@testable import FabricSearchWiring
 
 /// Query rules over the real writer and the reader of the same sealed file.
 @Suite(.scratchDirectory)
@@ -151,7 +150,7 @@ struct IdentifierAndFileSearchTests {
 
     /// The shipped pager over the fixture's file.
     private static func pager(_ file: OpenedSearchFile) -> any MessageSearchPaging {
-        SearchFileEngines(now: { SearchStore.receiveLimit.milliseconds }).account(file.parts).pager()
+        FileSearch(parts: file.parts, configuration: SearchFileConfiguration(mentions: SearchMentions.self, now: { SearchStore.receiveLimit.milliseconds }))
     }
 
     /// A single-hit request so every accepted candidate must advance the cursor exactly once.

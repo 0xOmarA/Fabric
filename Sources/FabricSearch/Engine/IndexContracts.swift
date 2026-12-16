@@ -1,5 +1,4 @@
 package import FabricCore
-package import FabricSearch
 package import FabricStore
 
 /// The writer's and the reader's contracts over the search file (search engine options 4.4, 4.5, 4.7).

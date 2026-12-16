@@ -3,7 +3,6 @@ import FabricTestScratchTesting
 import Testing
 
 @testable import FabricSearch
-@testable import FabricSearchEngine
 
 /// Most Relevant: a message holding the typed word whole ranks before one holding it only as a part of a longer word,
 /// whatever their ages; age weighs inside each group (the lead's decision, 2026-11-19; R4). Runs the real analyser,

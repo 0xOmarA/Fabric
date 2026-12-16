@@ -3,7 +3,6 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
-@testable import FabricSearchEngine
 
 /// Spelling help's pure part (search spec T1 to T7, design SP1 to SP12 in `docs/research/search-spelling-help.md`):
 /// the word list, the bounded distance with neighbouring swaps, the counted and capped comparison, the corrected query

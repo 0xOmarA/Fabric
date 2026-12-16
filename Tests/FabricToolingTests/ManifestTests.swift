@@ -36,23 +36,6 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
         .init(target: "FabricAgentRole", dependency: "FabricStrings", expectedMessage: "FabricAgentRole reaches FabricStrings, which every new string changes"),
         .init(target: "FabricHostKit", dependency: "FabricStrings", expectedMessage: "FabricHostKit depends on FabricStrings, which every new string changes"),
 
-        .init(target: "FabricRuntime", dependency: "FabricSearchEngine",
-            expectedMessage: "FabricRuntime reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-        .init(target: "FabricPresentation", dependency: "FabricSearchEngine",
-            expectedMessage: "FabricPresentation reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-        .init(target: "FabricPlatform", dependency: "FabricSearchEngine",
-            expectedMessage: "FabricPlatform reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-        .init(target: "FabricAppRole", dependency: "FabricSearchEngine",
-            expectedMessage: "FabricAppRole depends on the search engine or its wiring; only the wiring depends on the engine, only the roles on the wiring"),
-        .init(target: "FabricAgentRole", dependency: "FabricSearchEngine",
-            expectedMessage: "FabricAgentRole depends on the search engine or its wiring; only the wiring depends on the engine, only the roles on the wiring"),
-        .init(target: "FabricAgentAccess", dependency: "FabricSearchWiring",
-            expectedMessage: "FabricAgentAccess reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-        .init(target: "FabricHostKit", dependency: "FabricSearchWiring",
-            expectedMessage: "FabricHostKit reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-        .init(target: "FabricPlatform", dependency: "FabricSearchWiring",
-            expectedMessage: "FabricPlatform reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-
         .init(target: "FabricHostKit", dependency: "FabricUI",
             expectedMessage: "FabricHostKit reaches FabricUI; the test host drives the sign-in and session models of FabricPresentation"),
 

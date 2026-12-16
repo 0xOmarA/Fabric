@@ -112,21 +112,23 @@ struct OwnershipRetryTests {
 
     /// Acquisition leaves no search file when using the blind index or when the selected search file engine is
     /// unavailable. In either case there is no search owner to use the file.
-    @Test(arguments: [SearchEngineChoice.blindIndex, .searchFile])
-    func acquisitionWithoutASearchFileOwnerLeavesNoSearchFile(choice: SearchEngineChoice) async throws {
-        let rig = try await RetryRig.start(role: .app, search: choice)
+    @Test func acquisitionWithoutASearchFileOwnerLeavesNoSearchFile() async throws {
+        let rig = try await RetryRig.start(role: .app, search: .blindIndex)
         let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
         let files = ["", "-wal", "-shm"].map { paths.searchFile.path(percentEncoded: false) + $0 }
 
         await rig.rest()
         let owned = await rig.state()
-        let handed = await rig.runtime.coordinator.runtime(of: rig.account)?.searchFile
+        let runtime = try #require(await rig.runtime.coordinator.runtime(of: rig.account))
+        let handed = runtime.searchFile
+        let registered = runtime.projectionNames.contains(SearchFileStage.name)
         await rig.quit()
         let present = files.filter { FileManager.default.fileExists(atPath: $0) }
 
         #expect(owned.isOwning, "\(owned)")
         #expect(present.isEmpty, "\(present)")
         #expect(handed == nil)
+        #expect(!registered)
     }
 
     /// A first launch with the search file chosen (`SearchEngineChoice.searchFile`) creates it beside the store once
@@ -136,12 +138,14 @@ struct OwnershipRetryTests {
     /// handed out no file.
     @Test
     func theFirstOwnedLaunchOnTheSearchFileCreatesItBesideTheStore() async throws {
-        let rig = try await RetryRig.start(role: .app, search: .searchFile, searchEngine: RecordingOwnerEngine())
+        let rig = try await RetryRig.start(role: .app, search: .searchFile)
         let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
 
         await rig.rest()
         let owned = await rig.state()
-        let handed = await rig.runtime.coordinator.runtime(of: rig.account)?.searchFile
+        let runtime = try #require(await rig.runtime.coordinator.runtime(of: rig.account))
+        let handed = runtime.searchFile
+        let registered = runtime.projectionNames.contains(SearchFileStage.name)
         var handedVersion: Int64?
         var readyForLiveMessages = false
         if let handed {
@@ -165,6 +169,7 @@ struct OwnershipRetryTests {
         #expect(owned.isOwning, "\(owned)")
         #expect(created)
         #expect(searchTablesInTheStore == .integer(0))
+        #expect(registered)
         #expect(handedVersion == 1)
         #expect(readyForLiveMessages)
     }
@@ -377,14 +382,13 @@ private struct RetryRig {
     /// `status` says, and launches the process.
     static func start(
         role: RuntimeRole, accountSet: UnitAccountSet = .registry, bindings: any BindingSource = StoreBindingReader(profile: .host),
-        store: StoreFault = .none, status: StatusFile = .none, search: SearchEngineChoice = .blindIndex,
-        searchEngine: (any SearchFileEngineMaking)? = nil
+        store: StoreFault = .none, status: StatusFile = .none, search: SearchEngineChoice = .blindIndex
     ) async throws -> RetryRig {
         let time = ManualTimeSource()
         let passes = CountingSafetyPasses()
         let unit = try await RuntimeUnit.make(
             role: role, time: time.timeSource, safetyPasses: passes, accountSet: accountSet, syncJitter: .none, bindings: bindings,
-            search: search, searchEngine: searchEngine)
+            search: search)
         let registered = try await unit.signIn()
         if case .agent = role {
             try await unit.writeAsOwner(of: registered.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
@@ -471,156 +475,3 @@ private struct RetryRig {
 /// The version.
 /// `user_version`.
 private let searchFileVersionQuery: some StoreQuery<NoBindings, Int64> = SearchFileModule.query("PRAGMA search.user_version")
-
-/// The runtime's half of the search file's running (`docs/research/search-spec-proposal.md#the-search-engine-contract`): with the switch on the
-/// search file and an engine linked, the owner registers the engine's stage with the store's projections and runs the
-/// engine's owner work with its own handle and every store commit, until the lease ends; with the shipped engine it
-/// makes no owner at all. The engine is a recording stand-in, so what the runtime hands it is what is seen.
-@Suite(.scratchDirectory, .serialized)
-struct SearchFileOwnerRuntimeTests {
-    /// The owned account's store runs the engine's stage, and the engine's work runs once with the owner's own search
-    /// file handle, wakes after a store commit the owner makes, and ends when the process quits. Fails if the stage
-    /// were not composed (outbox rows would never be written), if the work were not started or got another handle, if
-    /// its commits were not the lease's (no drain would follow a commit), or if the work outlived the lease.
-    @Test func theOwnerRunsTheEnginesWorkOnItsFileAndItsCommits() async throws {
-        let engine = RecordingOwnerEngine()
-        let rig = try await RetryRig.start(role: .app, search: .searchFile, searchEngine: engine)
-        await rig.rest()
-        let runtime = try #require(await rig.runtime.coordinator.runtime(of: rig.account))
-        let handle = try #require(runtime.searchFile)
-        let wakeupsBefore = engine.owner.wakeups
-
-        try await runtime.writer.write(
-            .job(JobName("test.searchFileCommit"), TraceID.random()),
-            context: CommitContext(attention: .none, now: rig.time.timeSource.continuousNow, receivedAt: rig.time.timeSource.continuousNow)
-        ) { txn throws(StoreFailure) in
-            try txn.execute(searchOwnerTestWrite, NoBindings(), effect: .bookkeeping)
-        }.value
-        await rig.rest()
-        let wakeupsAfter = engine.owner.wakeups
-        let names = runtime.projectionNames
-        let ranOn = engine.owner.handles
-        await rig.quit()
-
-        #expect(engine.accounts == [rig.account])
-        #expect(names.contains(RecordingStage.name))
-        #expect(ranOn.count == 1)
-        #expect(ranOn.first === handle)
-        #expect(wakeupsAfter > wakeupsBefore)
-        #expect(engine.owner.ended == 1)
-    }
-
-    /// With the blind index chosen, a linked search file engine is never asked for an owner: no stage,
-    /// no work. Fails if the owner were made whatever the switch says.
-    @Test func theBlindIndexMakesNoFileOwner() async throws {
-        let engine = RecordingOwnerEngine()
-        let rig = try await RetryRig.start(role: .app, search: .blindIndex, searchEngine: engine)
-
-        await rig.rest()
-        let names = await rig.runtime.coordinator.runtime(of: rig.account)?.projectionNames ?? []
-        await rig.quit()
-
-        #expect(engine.accounts.isEmpty)
-        #expect(!names.contains(RecordingStage.name))
-        #expect(engine.owner.handles.isEmpty)
-    }
-}
-
-/// A search file engine whose owner's side records what the runtime hands it.
-final class RecordingOwnerEngine: SearchFileEngineMaking {
-    /// The one owner it gives.
-    let owner = RecordingFileOwner()
-    /// The accounts it made an owner for.
-    private let made = Mutex<[AccountKey]>([])
-
-    /// The accounts it made an owner for, in order.
-    var accounts: [AccountKey] { made.withLock { $0 } }
-
-    /// A search that never covers a scope, so today's engine answers.
-    func account(_ parts: AccountSearchParts) -> any SearchFileSearch {
-        UncoveringSearch()
-    }
-
-    /// The recording owner.
-    func owner(account: AccountKey, user: UserId) -> (any SearchFileOwner)? {
-        made.withLock { $0.append(account) }
-        return owner
-    }
-}
-
-/// An owner's side that records its runs: the handle of each, the commits it woke for, and how many ended.
-final class RecordingFileOwner: SearchFileOwner {
-    /// What it saw.
-    private let seen = Mutex<(handles: [SearchFileHandle], wakeups: Int, ended: Int)>(([], 0, 0))
-    /// The stage.
-    let stage: any Projection = RecordingStage()
-
-    /// The handles of its runs.
-    var handles: [SearchFileHandle] { seen.withLock { $0.handles } }
-    /// The commits its runs woke for.
-    var wakeups: Int { seen.withLock { $0.wakeups } }
-    /// The runs that ended.
-    var ended: Int { seen.withLock { $0.ended } }
-
-    /// Records the handle, then each commit, until cancelled.
-    func run(_ work: SearchFileOwnerWork) async {
-        seen.withLock { $0.handles.append(work.handle) }
-        for await _ in work.commits.wakeups {
-            _ = work.commits.drain()
-            seen.withLock { $0.wakeups += 1 }
-        }
-        seen.withLock { $0.ended += 1 }
-    }
-
-    /// Nothing.
-    func signOut() async {}
-}
-
-/// A stage that derives nothing, so the test sees whether the composition registered it.
-struct RecordingStage: Projection {
-    /// `RecordingSearchStage`.
-    static let name = ProjectionName("RecordingSearchStage")
-    /// Where the writer's stage runs.
-    static let stage = ProjectionStage.deferredMarks
-    /// The timeline.
-    static let inputs: Set<InputKind> = [.timeline]
-    /// As the writer's stage.
-    static let output = InputKind.searchCoverage
-
-    /// Nothing.
-    func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {}
-    /// Nothing.
-    func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
-    /// An empty digest.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-    /// An empty digest.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-}
-
-/// A search file engine's search that covers nothing.
-struct UncoveringSearch: SearchFileSearch {
-    /// Never.
-    func covers(_ scope: SearchScope, visible: SearchVisibility) async -> Bool { false }
-    /// Not reached: nothing is covered.
-    func pager() -> any MessageSearchPaging { NoPages() }
-    /// No words.
-    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] { [] }
-}
-
-/// Pages that are never asked for.
-struct NoPages: MessageSearchPaging {
-    /// Superseded.
-    func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome { .superseded }
-    /// No counts.
-    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? { nil }
-}
-
-/// One bookkeeping write that changes no searchable input.
-/// A `search_state` row nothing reads.
-private let searchOwnerTestWrite: some StoreStatement<NoBindings> = SearchModule.statement(
-    "INSERT OR REPLACE INTO search_state (key, value) VALUES ('test.searchFileCommit', 1)"
-)

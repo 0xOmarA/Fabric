@@ -1,5 +1,4 @@
 internal import FabricCore
-internal import FabricSearch
 internal import FabricStore
 
 /// Checks for pending index work and record counts.
@@ -17,40 +16,11 @@ enum SearchWiringSQL {
     /// the file attached as `search`: one row per conversation of the move's starting set.
     /// All of them.
     /// One row per conversation the account had when the move began, a small table.
-    static let moveRows: some StoreQuery<NoBindings, WiredMoveRow> = SearchFileModule.query(
+    static let moveRows: some StoreQuery<NoBindings, MoveRow> = SearchFileModule.query(
         "SELECT room_id, below_event, to_move, moved, done FROM search.move_conversation"
     )
 
     /// The documents of the attached search file (`search_record`), read in the same snapshot as the move's rows: what a
     /// search reads now, for the share "Still preparing search" states.
     static let recordCount: some StoreQuery<NoBindings, Int64> = SearchFileModule.query("SELECT count(*) FROM search.search_record")
-}
-
-/// One `move_conversation` row as the gate reads it.
-struct WiredMoveRow: SQLRowDecodable, Sendable {
-    /// The conversation.
-    let room: RoomId
-    /// The row as the seam's move reads it.
-    let progress: SearchMoveProgress
-
-    /// Decodes `room_id, below_event, to_move, moved, done`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        do {
-            room = try RoomId(try row.text(0))
-        } catch {
-            throw row.failure(0, .outOfRange)
-        }
-        let below: EventNid?
-        if let raw = try row.optionalInt64(1) {
-            do {
-                below = try EventNid(raw)
-            } catch {
-                throw row.failure(1, .outOfRange)
-            }
-        } else {
-            below = nil
-        }
-        progress = SearchMoveProgress(
-            below: below, done: try row.int64(4) > 0, toMove: Int(try row.int64(2)), moved: Int(try row.int64(3)))
-    }
 }

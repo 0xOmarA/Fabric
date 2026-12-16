@@ -251,7 +251,7 @@ struct SeamResultsPageWindowTests {
     }
 
     /// Uses the app's production engine wiring with the suite's isolated root and a quiet presenter.
-    static func launchEngines(override: String? = nil, time: TimeSource) throws -> MessageSearchEngines {
+    static func launchEngines(override: String? = nil, time: TimeSource) throws -> SearchFileConfiguration? {
         let library = try AppLaunchRefusalTests.Library.make()
         let bundle = try AppLaunchRefusalTests.bundle(suite: "gui", build: String(repeating: "a", count: 32))
         var environment = ["FABRIC_DATA_ROOT": library.own.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": "search-window"]

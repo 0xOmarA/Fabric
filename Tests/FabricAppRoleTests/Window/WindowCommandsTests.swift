@@ -904,7 +904,7 @@ struct OpenWindow {
         state: [Int: [SceneState]] = [:], serverFacts: ServerFacts? = nil,
         time: ManualTimeSource? = nil, syncJitter: SyncJitter = .none, systemEvents: any SystemEvents = NoSystemEvents(),
         registration: RegistrationSetup = .skipped, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
-        search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex), attention: AttentionReading = .observed,
+        search: SearchFileConfiguration? = nil, attention: AttentionReading = .observed,
         prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene(

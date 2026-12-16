@@ -1,3 +1,4 @@
+import FabricSearch
 import FabricStore
 import Foundation
 import Testing

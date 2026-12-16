@@ -1,3 +1,4 @@
+import FabricSearch
 import FabricStore
 
 /// Sets an integer in `search_state`. Bind the key and value.

@@ -1,5 +1,4 @@
 package import FabricCore
-package import FabricSearch
 
 /// One term of the search file's word list with the number of messages that hold it (`fts5vocab` in `col` mode over
 /// column `t` of `search_text`, SP2): the term as stored, mark prefix included.

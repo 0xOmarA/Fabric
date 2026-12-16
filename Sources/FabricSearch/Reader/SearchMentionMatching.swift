@@ -3,6 +3,8 @@ package import FabricStore
 
 /// Account evidence for a mentions filter. The reader applies it inside the same snapshot as its key walk.
 package protocol SearchMentionMatching: Sendable {
+    init(account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+
     /// The bounded set of event IDs the Mentions tab can still show.
     var highlightIDs: Set<String> { get }
     /// Document keys strictly below this bound may use the older body match.

@@ -41,32 +41,6 @@ enum SeamRequests {
     }
 }
 
-/// A stand-in of the search file's engine: it records the accounts it was built for, and builds `StandInFileSearch`es
-/// that cover whatever `covering` says.
-final class StandInFileEngine: SearchFileEngineMaking {
-    /// The accounts built for, in order.
-    private let built = Mutex<[AccountKey]>([])
-    /// The engine handed out, shared so a test can turn its coverage.
-    let search: StandInFileSearch
-
-    /// An engine that covers every scope when `covering`, none otherwise, and answers before it covers when `answering`.
-    init(covering: Bool, answering: Bool = false) {
-        search = StandInFileSearch(covering: covering, answering: answering)
-    }
-
-    /// The accounts built for, in order.
-    var accounts: [AccountKey] { built.withLock { $0 } }
-
-    /// Records the account and hands out the stand-in.
-    func account(_ parts: AccountSearchParts) -> any SearchFileSearch {
-        built.withLock { $0.append(parts.account) }
-        return search
-    }
-}
-
-/// The search file's engine as a test drives it: whether it covers a scope is a switch the test turns, and every
-/// query is answered by two pages of fixed events (`firstEvents`, then `secondEvents`) with a coverage of its own that
-/// says the file is still being prepared.
 final class StandInFileSearch: SearchFileSearch {
     /// The first page's events.
     static let firstEvents = [TestIDs.event("file-1"), TestIDs.event("file-2")]
@@ -124,12 +98,6 @@ final class StandInFileSearch: SearchFileSearch {
         return covering.withLock { $0 }
     }
 
-    /// A pager answering for this stand-in.
-    func pager() -> any MessageSearchPaging {
-        StandInFilePager(search: self)
-    }
-
-    /// The word the file offers for any typed word.
     static let correction = SearchSuggestedWord(word: UserText("pricing"), messages: 70, distance: 1)
 
     /// One correction, whatever was typed.
@@ -140,25 +108,13 @@ final class StandInFileSearch: SearchFileSearch {
     /// The counts every query of the file has.
     static let counts = MessagePageCounts(conversations: [TestIDs.room("file-room"): 3], senders: [SearchStore.alice: 3], total: 3, exact: true)
 
-    /// Counts one answered page.
-    func countPage() {
-        answered.withLock { $0 += 1 }
-    }
-}
-
-/// The stand-in's pages: the first two events, then the third behind a cursor of the search file.
-struct StandInFilePager: MessageSearchPaging {
-    /// The stand-in.
-    let search: StandInFileSearch
-
-    /// The file's counts.
     func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? {
         StandInFileSearch.counts
     }
 
     /// A page of fixed events.
     func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome {
-        search.countPage()
+        answered.withLock { $0 += 1 }
         let snapshot = MessagePageMoment(file: [7, 7], mark: 99)
         let second = request.after != nil
         if let after = request.after, after.engine != .searchFile {

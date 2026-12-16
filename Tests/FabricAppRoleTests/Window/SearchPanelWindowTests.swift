@@ -144,9 +144,16 @@ struct SearchPanelWindowTests {
     /// The production panel completes Mentions Me only when its account's answering engine supports it.
     @Test(arguments: [SearchEngineChoice.searchFile, .blindIndex])
     func theAnsweringEngineControlsTheMentionsCompletion(_ choice: SearchEngineChoice) async throws {
-        let engines = MessageSearchEngines(choice: choice, searchFile: RecordingFileEngine())
-        let open = try await OpenWindow.launch(rooms: 2, search: engines)
+        let time = ManualTimeSource()
+        let configuration = try SeamResultsPageWindowTests.launchEngines(override: choice.rawValue, time: time.timeSource)
+        let open = try await OpenWindow.launch(rooms: 2, time: time, search: configuration)
         await open.waitUntilOwned()
+        let search = open.session.surface.messageSearch
+        for _ in 0..<120 {
+            if await search.answering == choice { break }
+            await time.advance(by: .seconds(1))
+            await open.scene.settled {}
+        }
         let field = open.window.searchField
         let capable = choice == .searchFile
 

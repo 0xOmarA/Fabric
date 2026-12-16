@@ -4,7 +4,6 @@ import FabricTestScratchTesting
 import Testing
 
 @testable import FabricSearch
-@testable import FabricSearchEngine
 
 /// `with:` resolved from the account store and the search file: a direct conversation with the person (from
 /// `m.direct`) or a thread they wrote in (a reply of theirs, or a message of theirs that has replies).

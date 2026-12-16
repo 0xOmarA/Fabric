@@ -1,3 +1,4 @@
+import FabricSearch
 import FabricStore
 
 /// Events, room facts and timeline positions for test scenarios.

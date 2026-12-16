@@ -6,7 +6,7 @@ internal import Foundation
 /// What the owner's search file loop runs with: the process's `SearchFileOwner` and the owner's parts it works over.
 struct SearchFileOwnerLoopParts: Sendable {
     /// The owner's side of the search file.
-    let owner: any SearchFileOwner
+    let owner: SearchFileOwner
     /// The owner's search file.
     let handle: SearchFileHandle
     /// The account store's readers.

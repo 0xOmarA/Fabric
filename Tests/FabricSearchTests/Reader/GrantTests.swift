@@ -3,7 +3,6 @@ import FabricTestScratchTesting
 import Testing
 
 @testable import FabricSearch
-@testable import FabricSearchEngine
 
 /// A program's grant (the seam's `visible`, the lead's decision of 2026-11-17): no hit, count or total of a hidden
 /// conversation leaves the reader, whether the grant is written into the index query (small) or applied to each match

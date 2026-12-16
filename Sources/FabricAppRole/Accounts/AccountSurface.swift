@@ -73,7 +73,7 @@ nonisolated package struct AccountSurface: Sendable {
     package let searches: AccountSearches
     /// The account's message search, from the process's engines (the switch read at launch), reporting damage to
     /// `searchDamage`: the window's only way to message search.
-    package let messageSearch: any AccountMessageSearch
+    package let messageSearch: AccountMessageSearch
     /// Where the searches report FTS5 damage: the rebuild request written through the account's owner (DC 14.8).
     package let searchDamage: AccountSearchDamage
     /// The server facts the store held when the surface opened: the first capabilities read their versions (ES 1.4.7).
@@ -194,10 +194,11 @@ nonisolated package struct AccountSurface: Sendable {
             account: account.key, user: account.userId, readers: readers, sender: environment.network.sender, damage: searchDamage)
         let coordinator = process.runtime.coordinator
         let key = account.key
-        let messageSearch = environment.search.account(
+        let messageSearch = AccountMessageSearch(
             AccountSearchParts(
-                account: account.key, user: account.userId, readers: readers, damage: searchDamage,
-                searchFile: { await coordinator.runtime(of: key)?.searchFile }))
+                user: account.userId, readers: readers, damage: searchDamage,
+                searchFile: { await coordinator.runtime(of: key)?.searchFile }),
+            configuration: environment.search)
         let admin = RoomAdminBackends(
             account: account.key, user: account.userId, commands: commands, readers: readers, feed: feed, sender: environment.network.sender,
             owner: owner, time: environment.time, searches: searches, directory: directory)

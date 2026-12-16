@@ -1,6 +1,4 @@
 internal import FabricCore
-internal import FabricSearch
-internal import FabricSearchEngine
 internal import FabricStore
 
 /// One view's pages of the search file: each page is one snapshot of the account store with the owner's file attached,
@@ -10,13 +8,7 @@ internal import FabricStore
 /// A cursor names the file's salt and the reader's own continuation; a cursor of another file (replaced since) or of
 /// another engine is `cursorExpired`. A damaged page asks the owner's handle for a new file, once for everyone who met
 /// it, and the query fails as `indexDamaged`.
-struct WiredFilePager: MessageSearchPaging {
-    /// The account's parts.
-    let parts: AccountSearchParts
-    /// The process's engines.
-    let engines: SearchFileEngines
-
-    /// One page of `request`.
+extension FileSearch {
     func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome {
         guard let handle = await parts.searchFile() else {
             throw request.after == nil ? SearchFailure.indexDamaged : SearchFailure.cursorExpired
@@ -38,8 +30,8 @@ struct WiredFilePager: MessageSearchPaging {
         } else {
             cursor = nil
         }
-        let now = engines.now()
-        let analyzer = engines.analyzer
+        let now = configuration.now()
+        let analyzer = configuration.analyzer
         let me = parts.user
         let outcome: Result<WiredRead, WiredFailure>
         do throws(StoreFailure) {
@@ -52,7 +44,7 @@ struct WiredFilePager: MessageSearchPaging {
                 } catch {
                     return .failure(.gap(error))
                 }
-                let mentions = query.mentionsMe ? try WiredMentions(account: me, in: snapshot) : nil
+                let mentions = query.mentionsMe ? try configuration.mentions.init(account: me, in: snapshot) : nil
                 let reader = SearchFileReader(clock: WiredClock(now: now), words: analyzer, mentions: mentions, cancelled: { Task.isCancelled })
                 let use = try UseFacts.read(me: me, at: now, in: snapshot)
                 let page: RankedPage
@@ -102,9 +94,9 @@ struct WiredFilePager: MessageSearchPaging {
         }
         if !request.interactive { await handle.catchUp() }
         let file = handle.file
-        let now = engines.now()
+        let now = configuration.now()
         let me = parts.user
-        let analyzer = engines.analyzer
+        let analyzer = configuration.analyzer
         let outcome: Result<MessagePageCounts, WiredFailure>
         do throws(StoreFailure) {
             outcome = try await file.readers.read { snapshot throws(StoreFailure) -> Result<MessagePageCounts, WiredFailure> in
@@ -116,7 +108,7 @@ struct WiredFilePager: MessageSearchPaging {
                 } catch {
                     return .failure(.gap(error))
                 }
-                let mentions = query.mentionsMe ? try WiredMentions(account: me, in: snapshot) : nil
+                let mentions = query.mentionsMe ? try configuration.mentions.init(account: me, in: snapshot) : nil
                 let reader = SearchFileReader(clock: WiredClock(now: now), words: analyzer, mentions: mentions, cancelled: { Task.isCancelled })
                 do throws(SearchReaderFailure) {
                     let total = try reader.total(query, upTo: WiredAnswer.countCap, store: snapshot)

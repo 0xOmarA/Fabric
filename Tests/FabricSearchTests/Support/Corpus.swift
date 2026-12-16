@@ -1,3 +1,4 @@
+import FabricSearch
 import FabricTestTime
 
 /// Random message text over a mixed alphabet: ASCII letters in both cases, digits, punctuation and operators,

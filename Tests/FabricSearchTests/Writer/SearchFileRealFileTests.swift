@@ -1,7 +1,6 @@
 import FabricCore
 import FabricSQLite
-@testable import FabricSearchEngine
-import FabricSearch
+@testable import FabricSearch
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -101,7 +100,7 @@ struct SearchFileRealFileTests {
         let writer = SearchFileMoveWriter(live: file.live, readers: file.store.readers, salt: salt, store: SearchStoreState(file.store))
         let move = SearchMove(readers: file.store.readers, writer: writer, me: SearchStore.alice)
         try #require(try await move.step(first: []) == .begun(conversations: 1))
-        guard case .walked(let batch, _) = try await move.step(first: []), batch.done else {
+        guard case .walked(let batch) = try await move.step(first: []), batch.done else {
             Issue.record("the last batch did not finish the walk")
             return
         }

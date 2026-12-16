@@ -72,8 +72,8 @@ package struct SearchMove: Sendable {
         let batch = try await readers.read { snapshot throws(StoreFailure) in
             try Self.batch(of: conversation, below: progress.below, me: me, in: snapshot)
         }.value
-        let work = try await writer.writeBatch(batch)
-        return .walked(batch, work)
+        try await writer.writeBatch(batch)
+        return .walked(batch)
     }
 
     /// Every conversation that holds events, in room-number order, with its walk events below the snapshot's bound
@@ -100,14 +100,14 @@ package struct SearchMove: Sendable {
     }
 
     /// The person's openings the store holds (`room_opened`, DC 16): the use facts R7 starts from.
-    static func openings(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SearchMoveUse] {
-        var uses: [SearchMoveUse] = []
+    static func openings(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UseEvent] {
+        var openings: [(RoomId, Int64)] = []
         for row in try snapshot.query(SearchMoveSQL.opened, NoBindings()) {
             if case .interned(let room) = try snapshot.identifier(of: row.room) {
-                uses.append(.opened(room, atMs: row.milliseconds))
+                openings.append((room, row.milliseconds))
             }
         }
-        return uses.sorted { $0.sortKey < $1.sortKey }
+        return openings.sorted { $0.0.rawValue + String($0.1) < $1.0.rawValue + String($1.1) }.map { .openedConversation($0, atMs: $1) }
     }
 
     /// The first of `rooms` in the walk's order: the newest opening first, then the newest activity, then the rest by
@@ -154,21 +154,11 @@ package struct SearchMove: Sendable {
                 events.append(id)
             }
         }
-        var uses: [SearchMoveUse] = []
+        var uses: [UseEvent] = []
         if case .interned(let own) = try snapshot.lookup(me), let newest = taken.filter({ $0.sender == own }).map(\.sent).max() {
             uses = [.sent(conversation, atMs: newest)]
         }
         return SearchMoveBatch(conversation: conversation, events: events, below: taken.last?.event ?? below, done: rows.count <= batchSize, uses: uses)
-    }
-}
-
-extension SearchMoveUse {
-    /// An order of use facts that does not depend on how the store listed them.
-    var sortKey: String {
-        switch self {
-        case .opened(let room, let atMs): "o\(room.rawValue)\(atMs)"
-        case .sent(let room, let atMs): "s\(room.rawValue)\(atMs)"
-        }
     }
 }
 
@@ -192,7 +182,7 @@ package enum SearchMoveStep: Sendable, Equatable {
     /// The first transaction on a new file listed this many conversations.
     case begun(conversations: Int)
     /// One batch of one conversation.
-    case walked(SearchMoveBatch, SearchMoveBatchWork)
+    case walked(SearchMoveBatch)
     /// The walk ended. Another step must confirm the checkpoint or record the current file's salt.
     case waitingForCheckpoint
     /// The store records this file's move as complete.

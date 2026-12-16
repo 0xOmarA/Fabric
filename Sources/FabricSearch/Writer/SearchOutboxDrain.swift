@@ -1,7 +1,6 @@
 package import FabricCore
 internal import FabricJSON
 internal import FabricRichText
-package import FabricSearch
 package import FabricStore
 internal import os
 internal import Synchronization
@@ -841,10 +840,8 @@ package actor SearchFileLiveIndex {
             let file = self.file
             let lastBatch = try await file.read { txn throws(StoreFailure) -> Int64? in
                 let rows = try txn.query(SearchFileSQL.moveRows, NoBindings())
-                guard rows.allSatisfy({ $0.done > 0 }) else {
-                    return nil
-                }
-                return rows.map(\.done).max()
+                guard rows.allSatisfy({ $0.entry.done > 0 }) else { return nil }
+                return rows.map(\.entry.done).max()
             }
             guard let lastBatch else {
                 return false
@@ -873,7 +870,7 @@ package actor SearchFileLiveIndex {
         try await file.read { txn throws(StoreFailure) in
             var rows: [RoomId: SearchFileMoveRow] = [:]
             for row in try txn.query(SearchFileSQL.moveRows, NoBindings()) {
-                rows[row.room] = SearchFileMoveRow(below: row.below, toMove: row.toMove, moved: row.moved, done: row.done)
+                rows[row.room] = row.entry
             }
             return rows
         }
@@ -881,7 +878,7 @@ package actor SearchFileLiveIndex {
 
     /// The move's first transaction on this file: a row per conversation (nothing walked yet) and the use facts the store
     /// already knows, through the shared gate.
-    package func beginMove(_ conversations: [SearchFileMoveStart], uses: [UseEvent]) async throws(StoreFailure) {
+    package func beginMove(_ conversations: [SearchMoveStart], uses: [UseEvent]) async throws(StoreFailure) {
         try await serially { () async throws(StoreFailure) in
             guard !self.damaged else {
                 throw .io(code: SearchFileFailure.pageDamageCode)
@@ -894,7 +891,7 @@ package actor SearchFileLiveIndex {
             let writer = self.writer
             let counts = try await self.guardedWrite { txn throws(StoreFailure) in
                 for start in conversations {
-                    try txn.execute(MoveConversationWrite.start, .start(start.room, below: start.below, toMove: start.toMove))
+                    try txn.execute(MoveConversationWrite.start, .start(start.room, below: start.below.value, toMove: Int64(start.toMove)))
                 }
                 return try writer.apply(set, in: &txn)
             }
@@ -1048,28 +1045,8 @@ package struct SearchFileMoveRow: Sendable, Hashable {
     /// which the store mirrors as moved once `checkpointedMoveBatch` reaches it.
     package let done: Int64
 
-    /// Whether the conversation is moved for good: its walk ended in a batch a checkpoint made durable
-    /// (`checkpointed`, the file's `checkpointedMoveBatch`), so no power cut can take it back.
-    package func isMoved(checkpointed: Int64) -> Bool {
-        done > 0 && done <= checkpointed
-    }
-}
-
-/// A conversation of the move's starting set.
-package struct SearchFileMoveStart: Sendable, Hashable {
-    /// The conversation.
-    package let room: RoomId
-    /// Its walk events, counted by the move when it began.
-    package let toMove: Int64
-    /// Where its walk starts: one past the newest event of the move's begin snapshot, so the walk never takes an event
-    /// newer than the start (the live drain's); nil walks from the top.
-    package let below: Int64?
-
-    /// A start from its parts.
-    package init(room: RoomId, toMove: Int64, below: Int64? = nil) {
-        self.room = room
-        self.toMove = toMove
-        self.below = below
+    var progress: SearchMoveProgress {
+        SearchMoveProgress(below: below.flatMap { try? EventNid($0) }, done: done > 0, toMove: Int(toMove), moved: Int(moved))
     }
 }
 

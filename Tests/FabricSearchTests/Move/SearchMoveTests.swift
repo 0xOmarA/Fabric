@@ -59,7 +59,7 @@ struct SearchMoveTests {
 
         _ = try await move.step(first: [room])
         var batches: [SearchMoveBatch] = []
-        while case .walked(let batch, _) = try await move.step(first: [room]), batch.conversation == room {
+        while case .walked(let batch) = try await move.step(first: [room]), batch.conversation == room {
             batches.append(batch)
             if batch.done {
                 break
@@ -247,8 +247,8 @@ struct SearchMoveTests {
         let walked = try await move.step(first: [])
         await store.close()
 
-        #expect(writer.seededUses == [.opened(room, atMs: 12_345)])
-        guard case .walked(let batch, _) = walked else {
+        #expect(writer.seededUses == [.openedConversation(room, atMs: 12_345)])
+        guard case .walked(let batch) = walked else {
             Issue.record("the second step walked nothing")
             return
         }
@@ -257,7 +257,7 @@ struct SearchMoveTests {
 
     /// The conversation a step walked.
     static func conversation(of step: SearchMoveStep) -> RoomId? {
-        guard case .walked(let batch, _) = step else {
+        guard case .walked(let batch) = step else {
             return nil
         }
         return batch.conversation
@@ -273,7 +273,7 @@ final class RecordingMoveWriter: SearchMoveWriting {
     /// The batches, in order.
     private let written = Mutex<[SearchMoveBatch]>([])
     /// The use facts the first transaction seeded.
-    private let seeded = Mutex<[SearchMoveUse]>([])
+    private let seeded = Mutex<[UseEvent]>([])
     /// The batch (counted from 0) that fails as a damaged page, if any.
     private let failingBatch: Int?
 
@@ -285,7 +285,7 @@ final class RecordingMoveWriter: SearchMoveWriting {
     /// The batches written, in order.
     var batches: [SearchMoveBatch] { written.withLock { $0 } }
     /// The use facts the first transaction seeded.
-    var seededUses: [SearchMoveUse] { seeded.withLock { $0 } }
+    var seededUses: [UseEvent] { seeded.withLock { $0 } }
 
     /// The rows; never moved.
     func moveState() async throws(StoreFailure) -> SearchMoveState {
@@ -293,7 +293,7 @@ final class RecordingMoveWriter: SearchMoveWriting {
     }
 
     /// One row per conversation, and the seeded use facts.
-    func beginMove(_ conversations: [SearchMoveStart], uses: [SearchMoveUse]) async throws(StoreFailure) {
+    func beginMove(_ conversations: [SearchMoveStart], uses: [UseEvent]) async throws(StoreFailure) {
         seeded.withLock { $0 = uses }
         rows.withLock { rows in
             for start in conversations {
@@ -306,7 +306,7 @@ final class RecordingMoveWriter: SearchMoveWriting {
     func finishMove() async throws(StoreFailure) -> Bool { true }
 
     /// Records the batch and moves its conversation's row.
-    func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) -> SearchMoveBatchWork {
+    func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) {
         if let failingBatch, written.withLock({ $0.count }) == failingBatch {
             throw .io(code: 8_202)
         }
@@ -316,7 +316,6 @@ final class RecordingMoveWriter: SearchMoveWriting {
             rows[batch.conversation] = SearchMoveProgress(
                 below: batch.below, done: batch.done, toMove: row?.toMove ?? 0, moved: (row?.moved ?? 0) + batch.events.count)
         }
-        return SearchMoveBatchWork(written: batch.events.count, unchanged: 0, statementSteps: 0)
     }
 }
 

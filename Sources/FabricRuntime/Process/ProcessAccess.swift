@@ -221,12 +221,9 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         environment.time
     }
 
-    /// The message search of `account` (agent access 15.17) through the process's one seam (`RuntimeEnvironment.search`,
-    /// `docs/research/search-spec-proposal.md#the-search-engine-contract`), built for each call over `readers`; damage a query meets reaches the
-    /// account's owner through the current episode's coordinator (`AccountSearchDamage`), the idle stand-in's while no
-    /// episode runs, which owns nothing, so the damage is logged and the owner finds it at its own next query.
-    package func messageSearch(of account: AccountKey, user: UserId, readers: ReaderPool) -> any AccountMessageSearch {
-        environment.search.account(AccountSearchParts(account: account, user: user, readers: readers, damage: searchDamage(of: account)))
+    /// Access requests only receive the restricted store readers, never a search-file handle.
+    package func messageSearch(of account: AccountKey, user: UserId, readers: ReaderPool) -> AccountMessageSearch {
+        AccountMessageSearch(AccountSearchParts(user: user, readers: readers, damage: searchDamage(of: account)), configuration: environment.search)
     }
 
     /// Where damage a search read of `account` meets is reported (DC 14.8): the account's owner, through the current

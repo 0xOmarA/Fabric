@@ -3,7 +3,6 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
-@testable import FabricSearchEngine
 
 /// Properties of the search analyser over random mixed-script texts and very large inputs: positions never decrease,
 /// every token is non-empty and folded, the same text gives the same tokens on any thread, a single letter never

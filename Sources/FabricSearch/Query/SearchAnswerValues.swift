@@ -1,6 +1,3 @@
-// The value types a search answer carries, kept in FabricSearch when the engine moved to FabricSearchEngine (backbone
-// G10): the seam (`Seam/`), the window and the tool read them, so they never depend on the engine module.
-
 /// How well a term matched, best last (spec R4, R10's quality points).
 package enum MatchGrade: Int, Sendable, Hashable, Comparable, CaseIterable {
     /// A corrected typing mistake (rule 8).

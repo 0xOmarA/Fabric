@@ -1,6 +1,4 @@
 internal import FabricCore
-internal import FabricSearch
-internal import FabricSearchEngine
 
 /// The reader's answers in the seam's terms (`docs/research/search-spec-proposal.md#the-search-engine-contract`).
 enum WiredAnswer {

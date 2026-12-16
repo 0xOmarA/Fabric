@@ -1,3 +1,4 @@
+import FabricSearch
 import FabricCore
 
 /// Identifiers from test literals; a literal that does not parse is a broken test.

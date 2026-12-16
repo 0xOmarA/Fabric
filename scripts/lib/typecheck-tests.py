@@ -195,10 +195,7 @@ def without_own_settings(arguments):
 
 
 def implicit_imports(package_root):
-    """Each target's implicit imports, from Package.swift's `implicitImportsByTarget`. A test target's own are flags its
-    check must carry and a template from another target's compile task has not (2026-11-23: FabricSearchTests imports
-    FabricSearchEngine implicitly; checked with another target's flags, every file of it naming IndexToken or
-    SearchTextColumns without its own import failed here while the real build passed)."""
+    """Read the implicit imports of the selected target even when the template comes from another target."""
     try:
         text = open(os.path.join(package_root, "Package.swift"), encoding="utf-8").read()
     except OSError:

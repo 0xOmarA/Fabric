@@ -1,3 +1,4 @@
+import FabricSearch
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting

@@ -1,7 +1,6 @@
+import FabricNotify
 import FabricCore
 import FabricSearch
-import FabricSearchEngine
-import FabricSearchWiring
 import FabricStore
 import FabricTestSearchQuality
 import Foundation
@@ -11,7 +10,7 @@ struct ShippedSearch {
     private let store: CorpusEventStore
     private let pager: any MessageSearchPaging
     /// The shipped account seam that supplies corrections to the results page.
-    private let search: any AccountMessageSearch
+    private let search: AccountMessageSearch
     private let directory: CorpusDirectory
     private let dates: QueryDateContext
 
@@ -25,12 +24,12 @@ struct ShippedSearch {
     static func withReader<Result>(_ corpus: Corpus, _ body: (ShippedSearch) async throws -> Result) async throws -> Result {
         let store = try await CorpusEventStore.make(corpus)
         do {
-            let engines = SearchFileEngines(now: { corpus.now })
+            let configuration = SearchFileConfiguration(mentions: SearchMentions.self, now: { corpus.now })
             let handle = try await open(store)
             let me = try UserId(corpus.viewer.userID)
             try await move(store, into: handle, me: me, now: corpus.now)
-            let parts = AccountSearchParts(account: store.account, user: me, readers: store.readers, damage: ShippedSearchDamage(), searchFile: { handle })
-            let search = MessageSearchEngines(choice: .shipped, searchFile: engines).account(parts)
+            let parts = AccountSearchParts(user: me, readers: store.readers, damage: ShippedSearchDamage(), searchFile: { handle })
+            let search = AccountMessageSearch(parts, configuration: configuration)
             guard await search.answering(.account, visible: .everything) == .searchFile else {
                 throw ShippedSearchFailure.fellBack
             }
@@ -43,7 +42,7 @@ struct ShippedSearch {
         }
     }
 
-    private init(store: CorpusEventStore, search: any AccountMessageSearch, corpus: Corpus) {
+    private init(store: CorpusEventStore, search: AccountMessageSearch, corpus: Corpus) {
         self.store = store
         self.search = search
         pager = search.pager()

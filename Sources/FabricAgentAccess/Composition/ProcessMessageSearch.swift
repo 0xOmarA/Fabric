@@ -28,7 +28,7 @@ struct ProcessMessageSearch: MessageSearchSource {
     /// The process's accounts: the seam, the damage sink, the clocks and the server search.
     let access: ProcessAccess
     /// The account's message search for this call.
-    let search: any AccountMessageSearch
+    let search: AccountMessageSearch
     /// Where damage the directories meet is reported (DC 14.8).
     let damage: any SearchDamageSink
 

@@ -198,8 +198,6 @@ struct TypecheckToolTests {
     }
 
     /// A test target is checked with its own implicit imports from Package.swift and with no other target's.
-    /// (2026-11-23: FabricSearchTests imports FabricSearchEngine implicitly; checked with another target's flags, its
-    /// files naming IndexToken or SearchTextColumns without their own import failed while the real build passed.)
     @Test func aTestTargetIsCheckedWithItsOwnImplicitImportsOnly() async throws {
         let program = """
             import importlib.util, json, sys
@@ -209,8 +207,8 @@ struct TypecheckToolTests {
             imports = tool.implicit_imports(sys.argv[2])
             other = ["swiftc", "-module-name", "FabricAPITests", "-Xfrontend", "-import-module", "-Xfrontend", "AppKit", "-g"]
             template = tool.without_own_settings(other)
-            print(json.dumps(tool.command_for(template, "FabricAPITests", "FabricSearchTests", "unused.SwiftFileList", 1, 1,
-                                              imports.get("FabricSearchTests", ()))))
+            print(json.dumps(tool.command_for(template, "FabricAPITests", "FabricUITests", "unused.SwiftFileList", 1, 1,
+                                              imports.get("FabricUITests", ()))))
             """
 
         let result = try await Tooling.run(
@@ -221,7 +219,7 @@ struct TypecheckToolTests {
         #expect(result.status == 0, "\(result.standardError)")
         #expect(
             result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
-                == #"["swiftc", "-module-name", "FabricSearchTests", "-g", "-Xfrontend", "-import-module", "-Xfrontend", "FabricSearchEngine", "-typecheck", "-j1", "-driver-batch-count", "1"]"#,
+                == #"["swiftc", "-module-name", "FabricUITests", "-g", "-Xfrontend", "-import-module", "-Xfrontend", "FabricComponents", "-typecheck", "-j1", "-driver-batch-count", "1"]"#,
             "\(result.standardOutput)\(result.standardError)")
     }
 

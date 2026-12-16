@@ -4,12 +4,10 @@ import FabricCrypto
 @testable import FabricE2EE
 import FabricJSON
 import FabricNotify
-import FabricSearch
+@testable import FabricSearch
 import FabricStore
 import FabricTestScratchTesting
 import Testing
-@testable import FabricSearchEngine
-@testable import FabricSearchWiring
 
 /// Self-mentions read from the real account store and the existing sealed search file.
 @Suite(.scratchDirectory)
@@ -185,7 +183,7 @@ struct SearchFileMentionsTests {
 
     /// A real search file pager, with ages from the fixture's clock.
     static func pager(_ file: OpenedSearchFile) -> any MessageSearchPaging {
-        SearchFileEngines(now: { SearchStore.receiveLimit.milliseconds }).account(file.parts(user: Self.account)).pager()
+        FileSearch(parts: file.parts(user: Self.account), configuration: SearchFileConfiguration(mentions: SearchMentions.self, now: { SearchStore.receiveLimit.milliseconds }))
     }
 
     /// The structured self-mentions query, optionally with extra filters and a continuation.

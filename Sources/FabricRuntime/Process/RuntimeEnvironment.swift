@@ -141,9 +141,8 @@ package struct RuntimeEnvironment: Sendable {
     /// When the launch's sweep of ended processes' decrypted files starts: at once in every composition root; a test
     /// holds it open to show that nothing of an account's ownership waits for it.
     package let plaintextSweep: PlaintextSweepStart
-    /// The message search engines of this process, from the switch its root read once at launch
-    /// (`SearchEngineChoice`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): every account's message search comes from here.
-    package let search: MessageSearchEngines
+    /// When absent the process uses only the blind index.
+    package let search: SearchFileConfiguration?
     /// Whether each owned account's history is synced: the launch's choice (`HistoryFetchChoice.shipped`, on, in
     /// production); off in an environment a test builds unless it chose otherwise.
     package let historyFetch: HistoryFetchChoice
@@ -177,7 +176,7 @@ package struct RuntimeEnvironment: Sendable {
         machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard,
         serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
         freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch,
-        attendanceSession: AttendanceSession = .followed, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped),
+        attendanceSession: AttendanceSession = .followed, search: SearchFileConfiguration? = nil,
         historyFetch: HistoryFetchChoice = .suiteDefault, searchMovePower: SearchMovePowerReading = .system,
         historyNetwork: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork(),
         historyPower: any HistoryFetchPower = SystemHistoryFetchPower(), historyDisk: (any HistoryFetchDisk)? = nil

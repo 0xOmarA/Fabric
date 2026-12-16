@@ -5,7 +5,6 @@ import Synchronization
 import Testing
 
 @testable import FabricSearch
-@testable import FabricSearchEngine
 
 /// R9: messages of the same millisecond come in the order they were stored (their tie), the same way under all three
 /// sorts, and paging through such a group neither repeats nor skips. The yardstick's pair "lychee" (two identical

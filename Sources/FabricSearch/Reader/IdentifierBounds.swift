@@ -1,4 +1,3 @@
-internal import FabricSearch
 
 /// Verifies complete identifier matches against the text retained with each result.
 extension MatchPlan {

@@ -164,7 +164,7 @@ final class AppScene {
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted)), registration: RegistrationSetup = .skipped,
         handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed,
-        plaintextSweep: PlaintextSweepStart = .atLaunch, search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex)
+        plaintextSweep: PlaintextSweepStart = .atLaunch, search: SearchFileConfiguration? = nil
     ) throws {
         keychain = MemoryKeychain(beforeRead: reads.wait)
         let wake = WakeSignal()

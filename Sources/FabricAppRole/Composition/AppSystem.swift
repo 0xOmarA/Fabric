@@ -5,7 +5,6 @@ package import FabricNotify
 package import FabricPlatform
 package import FabricRuntime
 package import FabricSearch
-internal import FabricSearchWiring
 package import FabricStore
 package import FabricSync
 package import Foundation
@@ -78,8 +77,7 @@ nonisolated package struct AppSystem: Sendable {
     /// Whose lock and sleep the presence attendance follows: the Mac's own, unless a test copy's stand-in person decides
     /// (`attendanceSession(for:)`), so that a copy's presence never depends on what the person at this Mac does.
     package var attendanceSession = AttendanceSession.followed
-    /// The message search engines selected by the launch options.
-    package var search = MessageSearchEngines(choice: .shipped)
+    package var search: SearchFileConfiguration?
     /// Whether the history sync runs: the launch options' choice (on in production); off in a system a test builds.
     package var historyFetch = HistoryFetchChoice.suiteDefault
     /// Where the search move reads the power: this Mac's in production; on battery, always, in a system a test builds.
@@ -181,7 +179,7 @@ nonisolated package struct AppSystem: Sendable {
             syncJitter: .random, location: options.location.source(time: time), census: census)
         system.attendanceSession = attendanceSession(for: attention)
         let mac = time.mac
-        system.search = MessageSearchEngines(choice: options.searchEngine, searchFile: SearchFileEngines(now: { mac.now().milliseconds }))
+        system.search = options.searchEngine == .searchFile ? SearchFileConfiguration(mentions: SearchMentions.self, now: { mac.now().milliseconds }) : nil
         system.historyFetch = options.historyFetch
         system.searchMovePower = .system
         system.historyNetwork = events

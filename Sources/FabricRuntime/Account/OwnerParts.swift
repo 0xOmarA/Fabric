@@ -86,9 +86,8 @@ struct OwnerParts: Sendable {
     /// reads the file and vouches from the store), and its replacement. Nil when the switch did not choose the search
     /// file, or it or its readers could not be opened.
     let searchFile: SearchFileHandle?
-    /// The owner's side of the search file (`SearchFileOwner`, from the process's engines), whose stage the composition
-    /// registered; nil unless the switch chose the search file. It runs with the owner's loops once the file opened.
-    let searchOwner: (any SearchFileOwner)?
+    /// The registered writer runs while we hold the account lease.
+    let searchOwner: SearchFileOwner?
 
     /// The language codes of the user's preferred languages, most preferred first, without repeats (`fr-CA` and `fr`
     /// are both `fr`).
@@ -106,7 +105,7 @@ struct OwnerParts: Sendable {
     /// `catchUpKeepsFailing` after three such retries (CR-W13-163).
     static func build(
         context: AccountContext, environment: RuntimeEnvironment, composition: AccountComposition, writer: FencedWriter, feed: ChangeFeed,
-        identity: BoundIdentity, conditions: ProcessConditions, crashLoop: CrashLoopTracking, searchOwner: (any SearchFileOwner)? = nil
+        identity: BoundIdentity, conditions: ProcessConditions, crashLoop: CrashLoopTracking, searchOwner: SearchFileOwner? = nil
     ) async throws(AccountStartFailure) -> OwnerParts {
         let role = context.role
         let readers: ReaderPool

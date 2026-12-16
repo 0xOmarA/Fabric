@@ -60,16 +60,11 @@ struct AgentRuntimesTests {
     @Test func episodeEnvironmentSearchesWithTheEngineTheLaunchRead() async throws {
         let chosen = try await AgentEpisodeFixture.parts(named: "search-chosen", time: ManualTimeSource().timeSource, searchEngine: .blindIndex)
         let unchosen = try await AgentEpisodeFixture.parts(named: "search-unchosen", time: ManualTimeSource().timeSource)
-        let account = try AccountKey("33333333333333333333333333333333")
-        let user = try UserId("@searcher:fabric.test")
-
         let chosenEnvironment = try AgentRuntimes.environment(of: chosen, safetyPasses: AgentEventFeed())
         let unchosenEnvironment = try AgentRuntimes.environment(of: unchosen, safetyPasses: AgentEventFeed())
 
-        #expect(chosenEnvironment.search.choice == .blindIndex)
-        #expect(unchosenEnvironment.search.choice == .searchFile)
-        #expect(chosenEnvironment.search.owner(account: account, user: user) == nil)
-        #expect(unchosenEnvironment.search.owner(account: account, user: user) != nil)
+        #expect(chosenEnvironment.search == nil)
+        #expect(unchosenEnvironment.search != nil)
     }
 
     /// The agent's launchd job is given the app's search switch, so a test copy's agent answers with the engine its app

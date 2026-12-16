@@ -1,6 +1,5 @@
 import FabricCore
-@testable import FabricSearchEngine
-import FabricSearch
+@testable import FabricSearch
 import FabricStore
 import FabricTestScratchTesting
 import Foundation
@@ -32,7 +31,7 @@ struct SearchFileMoveTests {
         try await harness.store.redact(redacted, in: Self.room)
         let unknown = TestIDs.event("move-never-stored")
         let events = [redacted.id, edit.id, edited.id, plain.id, unknown]
-        try await harness.live.beginMove([SearchFileMoveStart(room: Self.room, toMove: 5)], uses: [])
+        try await harness.live.beginMove([SearchMoveStart(room: Self.room, toMove: 5, below: EventNid(900))], uses: [])
 
         let first = try await harness.live.writeMoveBatch(conversation: Self.room, events: events, below: 41, done: false, uses: [])
         let rows = try await harness.live.moveRows()
@@ -62,14 +61,14 @@ struct SearchFileMoveTests {
         let other = TestIDs.room("move-other")
 
         try await harness.live.beginMove(
-            [SearchFileMoveStart(room: Self.room, toMove: 12, below: 900), SearchFileMoveStart(room: other, toMove: 0)],
+            [SearchMoveStart(room: Self.room, toMove: 12, below: EventNid(900)), SearchMoveStart(room: other, toMove: 0, below: EventNid(900))],
             uses: [.openedConversation(other, atMs: 1_700_000_000_000)])
 
         let rows = try await harness.live.moveRows()
         #expect(
             rows == [
                 Self.room: SearchFileMoveRow(below: 900, toMove: 12, moved: 0, done: 0),
-                other: SearchFileMoveRow(below: nil, toMove: 0, moved: 0, done: 0),
+                other: SearchFileMoveRow(below: 900, toMove: 0, moved: 0, done: 0),
             ])
         #expect(try await harness.uses().conversationOpenings == [1_700_000_000_000])
         await harness.close()
@@ -81,7 +80,7 @@ struct SearchFileMoveTests {
         let harness = try await SearchFileHarness.make()
         let messages = (0..<300).map { TestEvent.text("shared-\($0)", "shared message \($0)", at: 1_700_000_000_000 + Int64($0)) }
         try await harness.store.store(messages, in: Self.room)
-        try await harness.live.beginMove([SearchFileMoveStart(room: Self.room, toMove: 300)], uses: [])
+        try await harness.live.beginMove([SearchMoveStart(room: Self.room, toMove: 300, below: EventNid(900))], uses: [])
 
         async let moved = harness.live.writeMoveBatch(
             conversation: Self.room, events: messages.map(\.id), below: nil, done: true, uses: [])
@@ -127,7 +126,7 @@ struct SearchFileMoveTests {
         let salt = try await harness.store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn).salt }
         let store = SearchStoreState(harness.store)
         try await harness.live.beginMove(
-            [SearchFileMoveStart(room: Self.room, toMove: 0), SearchFileMoveStart(room: other, toMove: 0)], uses: [])
+            [SearchMoveStart(room: Self.room, toMove: 0, below: EventNid(900)), SearchMoveStart(room: other, toMove: 0, below: EventNid(900))], uses: [])
         _ = try await harness.live.writeMoveBatch(conversation: Self.room, events: [], below: nil, done: true, uses: [])
 
         let oneLeft = try await harness.live.finishMove(salt: salt, store: store)
@@ -147,8 +146,8 @@ struct SearchFileMoveTests {
         #expect(!oneLeft)
         #expect(!notCheckpointed)
         #expect(!firstOnly)
-        #expect(rows[Self.room]?.isMoved(checkpointed: 1) == true)
-        #expect(rows[other]?.isMoved(checkpointed: 1) == false)
+        #expect(rows[Self.room]?.done == 1)
+        #expect(rows[other]?.done == 2)
         #expect(movedBefore == nil)
         #expect(finished)
         #expect(movedAfter == salt.bytes)

@@ -69,7 +69,7 @@ final class RuntimeUnit: Sendable {
         host: any HostIdentitySource = FixedHost(), signals unitSignals: UnitSignals = .loopback,
         bindings: any BindingSource = StoreBindingReader(profile: .host), systemEvents: any SystemEvents = NoSystemEvents(),
         grantPresence: any AgentGrantPresence = NoAgentGrants(), search: SearchEngineChoice = .blindIndex,
-        searchEngine: (any SearchFileEngineMaking)? = nil, historyFetch: HistoryFetchChoice = .suiteDefault
+        historyFetch: HistoryFetchChoice = .suiteDefault
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {
@@ -123,7 +123,7 @@ final class RuntimeUnit: Sendable {
             deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
             safetyPasses: safetyPasses, migrations: migrations,
             accountSet: reading, creationRecoveries: creationRecoveries, syncJitter: syncJitter, grantPresence: grantPresence,
-            search: MessageSearchEngines(choice: search, searchFile: searchEngine), historyFetch: historyFetch)
+            search: search == .searchFile ? SearchFileConfiguration(mentions: SearchMentions.self, now: { time.mac.now().milliseconds }) : nil, historyFetch: historyFetch)
         return RuntimeUnit(
             paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
             logouts: try await PendingServerLogouts.open(paths, profile: .host), platform: platform, server: server, presenter: presenter,
