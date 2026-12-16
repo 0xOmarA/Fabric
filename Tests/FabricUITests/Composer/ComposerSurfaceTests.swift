@@ -232,7 +232,7 @@ struct ComposerPlaceholderTests {
     @Test func placeholderGlyphMatchesTheRoomRow() {
         // Arrange
         func header(_ kind: HeaderKind, notEncrypted: Bool) -> ConversationHeaderContent {
-            ConversationHeaderContent(name: "Room", kind: kind, star: .off, notEncrypted: notEncrypted, topic: nil, members: nil, alerts: .absent, tabs: .all)
+            ConversationHeaderContent(name: "Room", kind: kind, star: .off, notEncrypted: notEncrypted, members: nil, alerts: .absent, tabs: .all)
         }
 
         // Act

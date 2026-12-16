@@ -102,7 +102,7 @@ struct ShellIncreaseContrastTests {
         header.frame = CGRect(x: 0, y: 0, width: 1_000, height: ConversationHeaderView.height)
         header.show(
             ConversationHeaderContent(
-                name: "design-review", kind: .privateRoom, star: .off, notEncrypted: true, topic: "Weekly critique of the shell",
+                name: "design-review", kind: .privateRoom, star: .off, notEncrypted: true,
                 members: HeaderMembers(faces: ["@ava:example.org", "@ben:example.org"].map { AvatarContent.person($0) }, count: 12),
                 alerts: .alerting, tabs: .all, conversation: "!room"))
         header.layoutSubtreeIfNeeded()

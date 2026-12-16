@@ -126,14 +126,11 @@ struct WindowHeaderPeopleTests {
 
         // Assert
         #expect(before?.kind == .person(.defaultAvatar(userID: AppScene.alice)))
-        #expect(before?.topic == nil)
         #expect(before?.kindPresence == nil)
         #expect(before?.members == nil)
-        #expect(set?.topic == nil)
         #expect(set?.kindPresence == .online)
         #expect(!shownTexts.contains("In a meeting"))
         #expect(!shownTexts.contains("The room's own topic"))
-        #expect(cleared?.topic == nil)
         #expect(cleared?.kindPresence == .away)
     }
 
@@ -228,7 +225,7 @@ struct WindowHeaderPeopleTests {
     /// The header's parts from the stored facts of people: a one-to-one conversation's kind is the person's picture once
     /// decoded, else their named monogram, with their presence dot, which a guest is not shown, and no topic, neither
     /// the room's nor a status message; a room's facepile shows each face's picture or named monogram and counts the
-    /// requests to join; a room's topic is its own.
+    /// requests to join. The introduction owns the room topic.
     @Test func headerContentShowsThePeoplesNamesPicturesAndPresence() throws {
         // Arrange
         let room = try RoomId("!room:fabric.test")
@@ -264,17 +261,17 @@ struct WindowHeaderPeopleTests {
         let pictured = content(pair, .direct, images: [picture: image])
         let guestView = content(pair, .direct, guest)
         let room2 = content(crowd, .notDirect, images: [picture: image])
+        let header = ConversationHeaderView()
+        header.show(room2)
 
         // Assert
         #expect(named.kind == .person(.defaultAvatar(userID: alice)))
         #expect(named.kindPresence == .online)
-        #expect(named.topic == nil)
         #expect(named.members == nil)
         #expect(pictured.kind == .person(.photo(image)))
         #expect(guestView.kindPresence == nil)
-        #expect(guestView.topic == nil)
         #expect(room2.kind == .publicRoom)
-        #expect(room2.topic == "Room topic")
+        #expect(!TestViews.descendants(NSTextField.self, of: header).contains { $0.stringValue == "Room topic" })
         #expect(room2.kindPresence == nil)
         #expect(
             room2.members

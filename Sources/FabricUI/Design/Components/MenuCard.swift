@@ -1366,15 +1366,25 @@ package final class MenuCardView: FlippedProgrammaticView {
 /// moved. `NSAccessibilityElement` is not main-actor isolated, so neither is this subclass; assistive applications call
 /// it on the main thread, where pressing reaches the card.
 package nonisolated final class MenuCardElement: NSAccessibilityElement {
-    /// The card.
-    private weak var card: MenuCardView?
+    /// Read the current frame and invoke the row on the main actor, without keeping a dismissed card alive.
+    private let screenFrame: @MainActor () -> NSRect
+    /// A press after the card is gone has no target.
+    private let press: @MainActor () -> Bool
     /// The item's index in the card's menu.
     let index: Int
 
     /// The element of the item at `index` of `card`, titled `label`.
+    @MainActor
     init(card: MenuCardView, index: Int, label: String, enabled: Bool) {
-        self.card = card
         self.index = index
+        screenFrame = { [weak card] in
+            ViewDrawnFrame.onScreen(card?.drawnFrame(ofItem: index) ?? .zero, of: card)
+        }
+        press = { [weak card] in
+            guard let card else { return false }
+            card.choose(index)
+            return true
+        }
         super.init()
         setAccessibilityElement(true)
         setAccessibilityRole(.menuItem)
@@ -1385,20 +1395,11 @@ package nonisolated final class MenuCardElement: NSAccessibilityElement {
 
     /// Where the card draws the item's row now, on the screen.
     package override func accessibilityFrame() -> NSRect {
-        let card = card
-        let index = index
-        return MainActor.assumeIsolated {
-            ViewDrawnFrame.onScreen(card?.drawnFrame(ofItem: index) ?? .zero, of: card)
-        }
+        MainActor.assumeIsolated(screenFrame)
     }
 
     /// Pressing the row chooses it.
     package override func accessibilityPerformPress() -> Bool {
-        let card = card
-        let index = index
-        return MainActor.assumeIsolated {
-            card?.choose(index)
-            return card != nil
-        }
+        MainActor.assumeIsolated(press)
     }
 }

@@ -85,10 +85,10 @@ struct ShellAccessibilityNamesTests {
     @Test func plainHeaderTitleIsTheConversationsHeading() throws {
         // Arrange
         let invite = ConversationHeaderContent(
-            name: "Free Crypto", kind: .publicRoom, star: .absent, notEncrypted: true, topic: "Prices and more", members: nil, alerts: .alerting,
+            name: "Free Crypto", kind: .publicRoom, star: .absent, notEncrypted: true, members: nil, alerts: .alerting,
             tabs: .messagesOnly, conversation: "!invite", details: .none, find: false)
         let room = ConversationHeaderContent(
-            name: "design-review", kind: .privateRoom, star: .off, notEncrypted: false, topic: "Weekly critique", members: nil, alerts: .alerting,
+            name: "design-review", kind: .privateRoom, star: .off, notEncrypted: false, members: nil, alerts: .alerting,
             tabs: .all, conversation: "!room", encrypted: true)
         func header(showing content: ConversationHeaderContent) -> ConversationHeaderView {
             let header = ConversationHeaderView()

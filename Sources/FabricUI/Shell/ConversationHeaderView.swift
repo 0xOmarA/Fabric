@@ -20,9 +20,6 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     /// The verified seal after the name (3.14.5): in a one-to-one conversation with a person the account verified, their
     /// name for its tooltip and VoiceOver label; nil everywhere else.
     package let verifiedPerson: String?
-    /// The topic, shown on one line while the card is at least 600 pt wide: the room's topic; none in a one-to-one
-    /// conversation, as Slack's DM header (3.7.1 item 6).
-    package let topic: String?
     /// The joined members' facepile and count; absent in a one-to-one conversation and a preview.
     package let members: HeaderMembers?
     /// Whether the bell shows, and which (absent for a guest and over a held conversation).
@@ -31,7 +28,7 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     package let tabs: HeaderTabs
     /// Which conversation this is: showing another one selects its Messages tab (3.7.3).
     package let conversation: String
-    /// Whether the kind, name and chevron are one button that opens the details (absent for a preview or an invite).
+    /// Whether the kind and name form one button that opens the details (absent for a preview or an invite).
     package let details: HeaderDetails
     /// Whether Find in Conversation shows (absent for a preview or an invite).
     package let find: Bool
@@ -49,7 +46,7 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
 
     /// A header showing these parts.
     package init(
-        name: String, kind: HeaderKind, star: HeaderStar, notEncrypted: Bool, topic: String?, members: HeaderMembers?, alerts: HeaderAlerts,
+        name: String, kind: HeaderKind, star: HeaderStar, notEncrypted: Bool, members: HeaderMembers?, alerts: HeaderAlerts,
         tabs: HeaderTabs, conversation: String = "", details: HeaderDetails = .offered, find: Bool = true, call: CallToolbarItem = .hidden,
         callPeer: String? = nil, callPeerFace: AvatarContent? = nil, kindPresence: PresenceMark? = nil, verifiedPerson: String? = nil,
         held: HeaderHeldPlaces = .none, encrypted: Bool = false
@@ -62,7 +59,6 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
         self.star = star
         self.notEncrypted = notEncrypted
         self.encrypted = encrypted
-        self.topic = topic
         self.members = members
         self.alerts = alerts
         self.tabs = tabs
@@ -96,9 +92,9 @@ nonisolated package struct HeaderHeldPlaces: Sendable, Hashable {
 
 /// Whether the header's title opens the conversation's details (3.7.1 item 4).
 nonisolated package enum HeaderDetails: Sendable, Hashable {
-    /// Kind, name and chevron are one button with the chevron.
+    /// The kind and name open details together.
     case offered
-    /// Plain text, no chevron (a preview or an invite).
+    /// Plain text (a preview or an invite).
     case none
 }
 
@@ -208,14 +204,13 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
     case outline(IconOutline, side: CGFloat)
 }
 
-/// The conversation header (DESIGN.md C35) as Slack's channel header draws it: the card's 88 pt header, a 50 pt title
+/// The conversation header (DESIGN.md C35) as Slack's channel header draws it: the card's 87 pt header, a 50 pt title
 /// row and a 37 pt tab row whose last point is the 1 pt `hairline`.
 ///
 /// The title row holds, from the leading edge, the star as a bare 28 pt button, the kind (a room's "#" in
 /// the title's face or Slack's filled 13 x 15 pt padlock 5 pt before the name's ink, a person's 24 pt avatar with
-/// presence 6 pt before it, as owner/01), the name in 18 pt Black, Slack's 6.5 x 4 pt chevron 6 pt after the name's ink, the
-/// badge slot, and a room's topic on one line in 13 pt `headerSecondary` 12 pt after them on the
-/// name's baseline, truncated 12 pt before the buttons (channel-header/004, /005). Trailing, Slack's buttons 6 pt apart
+/// presence), the name in 18 pt Black and the privacy badge. The room topic belongs in the introduction.
+/// The trailing controls are 6 pt apart
 /// (`p-view_header__actions--gap-6px`): the facepile (rooms) and the call split button (where a call can be placed),
 /// 28 pt tall with no edge, as Slack's current header draws them (`p-avatar_stack--no-outline`,
 /// `p-huddle_channel_header_button__container--polish`), each filling 8 pt corners while hovered and keeping a 1 pt
@@ -273,10 +268,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     package static let underlineHeight = FabricMetric[.tabUnderline]
     /// A person's avatar to the name's ink, as Slack's DM header.
     package static let avatarToName: CGFloat = 8.5
-    /// The name's ink to the chevron's (owner/01).
-    package static let nameToChevron: CGFloat = 6
-    /// The narrowest topic worth showing; a narrower room leaves it out.
-    package static let topicMinimum: CGFloat = 40
     /// The green in-call button's height, as Slack's huddle button (`huddles/038`: y 59 to 90).
     package static let inCallHeight: CGFloat = 32
     /// The green in-call button's width with its chevron (`huddles/038`: x 1347 to 1414).
@@ -404,15 +395,9 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     private let kindAvatar = AvatarView(side: MetricToken.headerKindAvatar.numbers.first ?? 24, surface: .card)
     /// The name.
     private let name = ConversationHeaderChrome.label()
-    /// The chevron after the name.
-    private let chevron = ConversationHeaderChrome.symbol()
-    /// The chevron's ink: Slack's glyph is exactly its ink.
-    private let chevronInk = CGRect(origin: .zero, size: SlackGlyph.chevron.size)
-    /// The topic after the title.
-    package let topic = ConversationHeaderChrome.label()
-    /// The kind, name and chevron as one button that opens the details (3.7.1 item 4), drawn over them.
+    /// The kind and name as one button that opens the details (3.7.1 item 4), drawn over them.
     package let titleButton = HeaderTitleButton()
-    /// The title button's `rowHover` fill, behind the kind, the name and the chevron.
+    /// The title button's `rowHover` fill, behind the kind and name.
     private let titleHover = ButtonBackgroundView(frame: .zero)
     /// The "Not encrypted" badge.
     private let badge = PrivacyBadgeStyle.make()
@@ -598,17 +583,10 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         kindMark.font = FabricFont.font(.headerTitle)
         kindMark.hideFromVoiceOver()
         kindGlyph.hideFromVoiceOver()
-        chevron.image = SlackGlyph.chevron.image(label: "")
-        chevron.imageScaling = .scaleNone
-        topic.font = FabricFont.font(.headerTopic)
-        topic.lineBreakMode = .byTruncatingTail
-        topic.maximumNumberOfLines = 1
-        topic.cell?.truncatesLastVisibleLine = true
         titleButton.target = self
         titleButton.action = #selector(titleClicked(_:))
         memberCount.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
         memberCount.hideFromVoiceOver()
-        chevron.hideFromVoiceOver()
         // The bell opens the notification level menu (3.7.2); Hide Alerts is one of its levels, never a press of its own.
         bell.setVoiceOverLabel(L10n.tooltipEditNotifications())
         // Slack's bell only brightens under the pointer, with no plate.
@@ -666,7 +644,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         // ("Not encrypted" in its label), so it is not an element of its own that offers nothing.
         badge.passesClicks = true
         badge.setAccessibilityElement(false)
-        for view in [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, seal, badge, topic, facepileBox, callBox, bell, find, more, closeControl]
+        for view in [star, titleHover, kindGlyph, kindMark, kindAvatar, name, titleButton, seal, badge, facepileBox, callBox, bell, find, more, closeControl]
             as [NSView]
         {
             addSubview(view)
@@ -757,7 +735,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
 
     /// The parts the header places on its title and tab rows, each measured from its leading edge.
     private var parts: [NSView] {
-        [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, seal, badge, topic, facepileBox, callBox, bell, find, more, closeControl, underline] + tabs
+        [star, titleHover, kindGlyph, kindMark, kindAvatar, name, titleButton, seal, badge, facepileBox, callBox, bell, find, more, closeControl, underline] + tabs
     }
 
     /// The close glyph's point size, whose ink matches Slack's 16 pt close box.
@@ -786,9 +764,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             onTab(.messages)
         }
         name.stringValue = content.name
-        // Slack's header shows no topic; the room's intro says it.
-        topic.stringValue = ""
-        topic.toolTip = nil
         setAccessibilityValue(content.name)
         let kind: String
         switch content.kind {
@@ -1008,17 +983,15 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         let titleStart = kindView.frame.minX
         x = kindView.frame.maxX + nameGap
         let offersDetails = content.details == .offered
-        // Slack's header names a room or a person with no chevron; the name still opens the details.
         name.sizeToFit()
-        let chevronRoom: CGFloat = 0
         // The name keeps its whole width or the floor before the trailing controls do (A148): each level drops one
         // more control that has another place, the first level that leaves the name its room is the one drawn.
         let wanted = min(name.frame.width, ConversationHeaderChrome.nameFloor)
         var trailingStart = layoutTrailing(width: width, centre: centre, dropping: 0)
-        for level in 1...Self.droppingLevels where trailingStart - x - chevronRoom - ConversationHeaderChrome.titleGap < wanted {
+        for level in 1...Self.droppingLevels where trailingStart - x - ConversationHeaderChrome.titleGap < wanted {
             trailingStart = layoutTrailing(width: width, centre: centre, dropping: level)
         }
-        let room = trailingStart - x - chevronRoom - ConversationHeaderChrome.titleGap
+        let room = trailingStart - x - ConversationHeaderChrome.titleGap
         let badgeWidth = badge.fittingWidth + FabricMetric[.headerBadgeGap]
         // The seal never hides while it applies (3.14.5): the name gives up its room first.
         seal.isHidden = content.verifiedPerson == nil
@@ -1026,16 +999,11 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         // The badge is decided before the name takes its room: it shows only where it leaves the name its whole width or
         // at least 120 pt, so a narrow header (the thread card open, a result beside the search results) drops the badge
         // rather than truncating the name for a badge it would then hide.
-        badge.isHidden = !content.notEncrypted || room - sealWidth - badgeWidth < min(name.frame.width, 120)
+        badge.isHidden = !content.notEncrypted || room - sealWidth - badgeWidth < min(name.frame.width, ConversationHeaderChrome.minimumNameForBadge)
         let ownRoom = (badge.isHidden ? room : room - badgeWidth) - sealWidth
-        // A topic that shows keeps its reserve beside a long name, the name keeping its floor (C-414).
-        let topicShows = width >= ConversationHeaderChrome.topicCardMinimum && !topic.stringValue.isEmpty
-        let nameRoom = topicShows ? max(min(ownRoom, ConversationHeaderChrome.nameFloor), ownRoom - ConversationHeaderChrome.topicReserve) : ownRoom
-        let nameWidth = min(name.frame.width, max(nameRoom, 0))
+        let nameWidth = min(name.frame.width, max(ownRoom, 0))
         name.frame = CGRect(x: x, y: (centre - name.frame.height / 2).rounded(), width: nameWidth, height: name.frame.height)
-        let nameInkEnd = nameInkEnd()
-        chevron.isHidden = true
-        x = nameInkEnd
+        x = nameInkEnd()
         titleButton.isHidden = !offersDetails
         readTitle(asHeading: !offersDetails)
         titleButton.frame = CGRect(x: titleStart - 4, y: centre - 15, width: x - titleStart + 8, height: 30)
@@ -1051,7 +1019,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         if !badge.isHidden {
             x += FabricMetric[.headerBadgeGap]
             badge.frame = CGRect(x: x, y: centre - 10, width: badge.fittingWidth, height: 20)
-            x = badge.frame.maxX
             // The badge is part of the title (B-119): the title's button, its hover and its pointer reach over it, so a
             // click on the words opens the details where they are explained, as a click on the name does.
             if offersDetails {
@@ -1061,7 +1028,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             // With no title button (a preview offers no details) the badge says its words itself.
             badge.setAccessibilityElement(!offersDetails)
         }
-        layoutTopic(after: x, before: trailingStart, cardWidth: width)
         layoutTabs(content: content, width: width)
         hairline.frame = CGRect(x: 0, y: Self.height - 1, width: width, height: 1)
     }
@@ -1091,34 +1057,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         }
         let ink = HeaderTabCell.ink(of: text)
         return max(name.frame.minX, min(name.frame.minX + 2 + ink.start + ink.width, name.frame.maxX - 2))
-    }
-
-    /// `text` on one line, as Slack's header shows a topic: each run of line breaks and the spaces around it becomes one
-    /// space (a topic's text may hold line breaks, `m.room.topic`); the tooltip keeps the text as written.
-    package static func oneLine(_ text: String) -> String {
-        guard text.contains(where: \.isNewline) else {
-            return text
-        }
-        return text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
-    }
-
-    /// The topic (3.7.1 item 6) as Slack's channel-header/004 and /005 place it: its ink `headerTopicGap` after `start`
-    /// (the chevron's ink or the badge), on the name's baseline, truncated `headerTopicGap` before `end` (the trailing
-    /// buttons); left out while the card is under 600 pt, the conversation has no topic, or less than `topicMinimum`
-    /// is left for it.
-    private func layoutTopic(after start: CGFloat, before end: CGFloat, cardWidth: CGFloat) {
-        let gap = FabricMetric[.headerTopicGap]
-        topic.sizeToFit()
-        let leading = start + gap - Self.inkStart(of: topic)
-        let room = end - gap - leading
-        topic.isHidden = cardWidth < ConversationHeaderChrome.topicCardMinimum || topic.stringValue.isEmpty || room < Self.topicMinimum
-        guard !topic.isHidden else {
-            return
-        }
-        let baseline = name.frame.minY + name.firstBaselineOffsetFromTop
-        topic.frame = CGRect(
-            x: (leading * 2).rounded() / 2, y: (baseline - topic.firstBaselineOffsetFromTop).rounded(), width: min(topic.frame.width, room).rounded(.down),
-            height: topic.frame.height)
     }
 
     /// Lays the trailing buttons out from the trailing edge: More's glyph centred 26 pt from it, Find 6 pt before More,
@@ -1297,11 +1235,9 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             name.textColor = roleColour(.bodyText)
-            topic.textColor = roleColour(.headerSecondary)
             tabHover.show(roleColour(.headerTabHover))
             kindMark.textColor = roleColour(.bodyText)
             kindGlyph.contentTintColor = roleColour(.bodyText)
-            chevron.contentTintColor = roleColour(.bodyText)
             star.tint = content?.star == .on ? .favouriteStar : .bodyText
             memberCount.textColor = roleColour(.headerGlyph)
             callChevron.contentTintColor = roleColour(.headerGlyph)

@@ -31,8 +31,6 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     case directMessages
     /// The rail's DMs while chosen: the two bubbles filled.
     case directMessagesFilled
-    /// The header's chevron after the title: a thin open V, 6.5 x 4 pt of ink (owner/01).
-    case chevron
     /// The Messages tab at rest: Slack's round bubble outlined, its tail a corner at the bottom trailing side.
     case messages
     /// The Messages tab while selected: the bubble filled (channel-header/001).
@@ -89,7 +87,6 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .padlock: CGSize(width: 13, height: 15)
         case .headphones: CGSize(width: 17, height: 17.5)
         case .home, .homeFilled, .directMessages, .directMessagesFilled: CGSize(width: 17, height: 17)
-        case .chevron: CGSize(width: 6.5, height: 4)
         case .messages, .messagesFilled: CGSize(width: 14, height: 14)
         case .pin, .pinFilled: CGSize(width: 13.5, height: 13.5)
         case .channelSection: Self.channelSectionSize
@@ -187,7 +184,6 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .homeFilled: Self.drawHome(context, filled: true)
         case .directMessages: Self.drawBubbles(context, filled: false)
         case .directMessagesFilled: Self.drawBubbles(context, filled: true)
-        case .chevron: Self.drawChevron(context)
         case .messages: Self.drawMessageBubble(context, filled: false)
         case .messagesFilled: Self.drawMessageBubble(context, filled: true)
         case .pin: Self.drawPin(context, filled: false)
@@ -308,15 +304,6 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         context.restoreGState()
         context.addPath(frontPath)
         if filled { context.fillPath() } else { context.strokePath() }
-    }
-
-    /// The chevron: two strokes of 1.3 pt with round caps meeting at the bottom middle, the caps' outer edges on the
-    /// ink box.
-    private static func drawChevron(_ context: CGContext) {
-        let half: CGFloat = 0.65
-        context.setLineWidth(half * 2)
-        context.addLines(between: [CGPoint(x: half, y: half), CGPoint(x: 3.25, y: 4 - half), CGPoint(x: 6.5 - half, y: half)])
-        context.strokePath()
     }
 
     /// The Messages bubble (channel-header/001: 14 x 14 pt of ink): a circle 14 pt across whose bottom trailing sixth

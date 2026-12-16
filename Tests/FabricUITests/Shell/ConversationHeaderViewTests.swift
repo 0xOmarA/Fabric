@@ -17,7 +17,7 @@ struct ConversationHeaderViewTests {
         _ id: String, count: Int = 12, tabs: HeaderTabs = .all, call: CallToolbarItem = .hidden, alerts: HeaderAlerts = .alerting
     ) -> ConversationHeaderContent {
         ConversationHeaderContent(
-            name: "design-review", kind: .privateRoom, star: .off, notEncrypted: true, topic: "Weekly critique of the shell",
+            name: "design-review", kind: .privateRoom, star: .off, notEncrypted: true,
             members: HeaderMembers(
                 faces: ["@ava:example.org", "@ben:example.org", "@maya:example.org"].map { AvatarContent.person($0) }, count: count),
             alerts: alerts, tabs: tabs, conversation: id, details: tabs == .all ? .offered : .none, find: tabs == .all, call: call)
@@ -45,13 +45,13 @@ struct ConversationHeaderViewTests {
     @Test func heldPlacesKeepEveryPartWhereItStands() {
         // Arrange
         let reading = ConversationHeaderContent(
-            name: "design-review", kind: .privateRoom, star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .absent, tabs: .all,
+            name: "design-review", kind: .privateRoom, star: .absent, notEncrypted: false, members: nil, alerts: .absent, tabs: .all,
             conversation: "!a", details: .none, call: .menu(.enabled), held: HeaderHeldPlaces(star: true, bell: true))
         let unheld = ConversationHeaderContent(
-            name: "design-review", kind: .privateRoom, star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .absent, tabs: .all,
+            name: "design-review", kind: .privateRoom, star: .absent, notEncrypted: false, members: nil, alerts: .absent, tabs: .all,
             conversation: "!a", details: .none, call: .menu(.enabled))
         let read = ConversationHeaderContent(
-            name: "design-review", kind: .privateRoom, star: .off, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            name: "design-review", kind: .privateRoom, star: .off, notEncrypted: false, members: nil, alerts: .alerting, tabs: .all,
             conversation: "!a", details: .offered, call: .menu(.enabled))
 
         // Act
@@ -96,8 +96,7 @@ struct ConversationHeaderViewTests {
         // Arrange
         let room = Self.header(showing: Self.room("!room"))
         let person = ConversationHeaderContent(
-            name: "Ava Chen", kind: .person(.person("@ava:example.org")), star: .off, notEncrypted: false,
-            topic: nil, members: nil, alerts: .alerting, tabs: .all, conversation: "!dm", call: .menu(.enabled), callPeer: "Ava Chen")
+            name: "Ava Chen", kind: .person(.person("@ava:example.org")), star: .off, notEncrypted: false, members: nil, alerts: .alerting, tabs: .all, conversation: "!dm", call: .menu(.enabled), callPeer: "Ava Chen")
         let switched = Self.header(showing: Self.room("!first"))
 
         // Act
@@ -164,7 +163,7 @@ struct ConversationHeaderViewTests {
         let header = Self.header(showing: Self.room("!room"))
         let person = Self.header(
             showing: ConversationHeaderContent(
-                name: "Ava Chen", kind: .person(.person("@ava:example.org")), star: .off, notEncrypted: false, topic: nil,
+                name: "Ava Chen", kind: .person(.person("@ava:example.org")), star: .off, notEncrypted: false,
                 members: nil, alerts: .alerting, tabs: .all, conversation: "!dm"))
         // Act
         let ink = try Self.inkBounds(of: header.more)
@@ -276,7 +275,7 @@ struct ConversationHeaderViewTests {
             CGRect(x: 1_000 - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
         }
         func frames(_ header: ConversationHeaderView) -> [CGRect] {
-            [header.star, header.facepileBox, header.bell, header.find, header.more, header.topic, header.underline].map {
+            [header.star, header.facepileBox, header.bell, header.find, header.more, header.underline].map {
                 $0.convert($0.bounds, to: header)
             } + header.tabs.map(\.frame) + [header.nameFrame.frame]
         }
@@ -390,7 +389,7 @@ struct ConversationHeaderViewTests {
         // Arrange
         let ava = AvatarContent.person("@ava:example.org")
         let content = ConversationHeaderContent(
-            name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, members: nil, alerts: .alerting, tabs: .all,
             conversation: "!ava", call: .join(JoinItem(purpose: .answer, enablement: .enabled)), callPeer: "Ava Chen")
         let join = Self.header(showing: content)
         var pressed = 0
@@ -433,13 +432,13 @@ struct ConversationHeaderViewTests {
         let ben = AvatarContent.person("@ben:example.org")
         let ringing = CallToolbarItem.join(JoinItem(purpose: .answer, enablement: .enabled))
         let direct = ConversationHeaderContent(
-            name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, members: nil, alerts: .alerting, tabs: .all,
             conversation: "!ava", call: ringing, callPeer: "Ava Chen")
         let room = ConversationHeaderContent(
-            name: "pairing", kind: .privateRoom, star: .off, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            name: "pairing", kind: .privateRoom, star: .off, notEncrypted: false, members: nil, alerts: .alerting, tabs: .all,
             conversation: "!pair", call: ringing, callPeer: "@ben:example.org", callPeerFace: ben)
         let faceless = ConversationHeaderContent(
-            name: "pairing", kind: .publicRoom, star: .off, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            name: "pairing", kind: .publicRoom, star: .off, notEncrypted: false, members: nil, alerts: .alerting, tabs: .all,
             conversation: "!open", call: ringing, callPeer: "@cy:example.org")
         let header = Self.header(showing: direct)
 
@@ -481,7 +480,7 @@ struct ConversationHeaderViewTests {
         let headers = [ItemEnablement.enabled, .disabled].map { enablement in
             Self.header(
                 showing: ConversationHeaderContent(
-                    name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting,
+                    name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, members: nil, alerts: .alerting,
                     tabs: .all, conversation: "!ava", call: .join(JoinItem(purpose: .answer, enablement: enablement)), callPeer: "Ava Chen"))
         }
         var asked = 0
@@ -534,7 +533,7 @@ struct ConversationHeaderViewTests {
     @Test func theNotEncryptedBadgeIsPartOfTheTitle() throws {
         // Arrange
         let content = ConversationHeaderContent(
-            name: "glass-experiments", kind: .publicRoom, star: .off, notEncrypted: true, topic: nil,
+            name: "glass-experiments", kind: .publicRoom, star: .off, notEncrypted: true,
             members: HeaderMembers(faces: [.person("@ava:example.org")], count: 12), alerts: .alerting, tabs: .all,
             conversation: "!glass", details: .offered, find: true, call: .hidden)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1_000, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
@@ -574,7 +573,7 @@ struct ConversationHeaderViewTests {
     @Test func badgeGivesWayToTheWholeName() throws {
         // Arrange
         let content = ConversationHeaderContent(
-            name: "glass-experiments", kind: .publicRoom, star: .off, notEncrypted: true, topic: nil,
+            name: "glass-experiments", kind: .publicRoom, star: .off, notEncrypted: true,
             members: HeaderMembers(faces: [.person("@ava:example.org")], count: 12), alerts: .alerting, tabs: .all,
             conversation: "!glass", details: .offered, find: true, call: .hidden)
         let wide = Self.header(showing: content)
@@ -782,25 +781,6 @@ struct HeaderInkTests {
         #expect(abs(underline.minY - CGFloat(threadsFoot) / 2 - 12) <= 0.5, "\(underline) \(threadsFoot)")
     }
 
-    /// Editing a room topic to span several lines must leave the header and its hit targets still.
-    @Test func multilineTopicChangesLeaveTheTitleAndControlsInPlace() {
-        // Arrange
-        let header = ConversationHeaderViewTests.header(showing: HeaderSlackTitleTests.room(topic: "Weekly critique"))
-        let name = header.nameFrame.frame
-        let actions = header.trailingButtons.map(\.frame)
-
-        // Act
-        header.show(HeaderSlackTitleTests.room(topic: "Weekly critique\nof the shell\r\n\n  and its cards"))
-        header.layoutSubtreeIfNeeded()
-
-        // Assert
-        #expect(header.topic.stringValue.isEmpty)
-        #expect(header.topic.toolTip == nil)
-        #expect(header.topic.isHidden)
-        #expect(header.nameFrame.frame == name)
-        #expect(header.trailingButtons.map(\.frame) == actions)
-    }
-
     /// The bell, Find, More, the member count and the unselected tabs take Slack's grey `headerGlyph`, not the label
     /// colour or the body text's, and the bell and Find use the same 20 pt square.
     @Test func headerButtonsTakeSlacksGrey() throws {
@@ -862,10 +842,10 @@ struct HeaderInkTests {
 /// The title row, avatar spacing, tab glyphs and presence marks in channel and direct conversation headers.
 @MainActor
 struct HeaderSlackTitleTests {
-    /// A header for a room named `name` with `topic`, without the badge (a room with encryption).
-    static func room(name: String = "Product", topic: String?) -> ConversationHeaderContent {
+    /// A header for a room named `name` without the badge (a room with encryption).
+    static func room(name: String = "Product") -> ConversationHeaderContent {
         ConversationHeaderContent(
-            name: name, kind: .privateRoom, star: .off, notEncrypted: false, topic: topic,
+            name: name, kind: .privateRoom, star: .off, notEncrypted: false,
             members: HeaderMembers(faces: [.person("@ava:example.org")], count: 3), alerts: .alerting, tabs: .all, conversation: "!r")
     }
 
@@ -878,34 +858,23 @@ struct HeaderSlackTitleTests {
         }
         let photo: AvatarContent = rep?.cgImage.map(AvatarContent.photo) ?? .person("@alice:example.org")
         return ConversationHeaderContent(
-            name: name, kind: .person(photo), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            name: name, kind: .person(photo), star: .absent, notEncrypted: false, members: nil, alerts: .alerting, tabs: .all,
             conversation: "!dm", kindPresence: presence)
     }
 
-    /// Room topics belong in the introduction. A shorter title leaves the rest of the row free of ink and
-    /// even a long topic must leave the facepile and full name exactly where they would be in a room without one.
-    @Test func topicDoesNotCrowdTheTitleOrLeaveAChevron() throws {
+    /// Only the lock and the name draw in the title area of an encrypted room.
+    @Test func roomTitleDrawsOnlyTheLockAndName() throws {
         // Arrange
-        let content = Self.room(topic: "Reviews of the window shell")
-        let long = Self.room(topic: String(repeating: "Reviews of the window shell and its cards, ", count: 8))
-        let bare = ConversationHeaderViewTests.header(showing: Self.room(topic: nil))
+        let content = Self.room()
 
         // Act
         let (header, grid) = try HeaderInkTests.drawn(content)
         let from = header.star.convert(header.star.bounds, to: header).maxX + 2
         let runs = HeaderInkTests.inkRuns(grid, rows: 12...38, from: from, to: 600, gap: 2.5, threshold: 0.7)
-        let longHeader = ConversationHeaderViewTests.header(showing: long)
-        let narrow = ConversationHeaderView()
-        narrow.frame = CGRect(x: 0, y: 0, width: 560, height: ConversationHeaderView.height)
-        narrow.show(content)
-        narrow.layoutSubtreeIfNeeded()
 
         // Assert
         try #require(runs.count == 2, "\(runs)")
         #expect(header.nameFrame.frame.contains(CGPoint(x: runs[1].upperBound, y: header.nameFrame.frame.midY)))
-        #expect([header, longHeader, narrow, bare].allSatisfy { $0.topic.isHidden })
-        #expect(longHeader.nameFrame.frame == bare.nameFrame.frame)
-        #expect(longHeader.facepileBox.frame == bare.facepileBox.frame)
     }
 
     /// Only the name follows the avatar in a DM, with an 8.5 pt gap before its ink.
@@ -961,7 +930,7 @@ struct HeaderSlackTitleTests {
     /// tilted push-pin whose needle points there, and Bold labels selected or not, as channel-header/001.
     @Test func tabGlyphsAndLabelsAreSlacks() throws {
         // Arrange
-        let header = ConversationHeaderViewTests.header(showing: Self.room(topic: nil))
+        let header = ConversationHeaderViewTests.header(showing: Self.room())
         func ink(_ glyph: SlackGlyph) throws -> PixelGrid {
             let image = glyph.image(label: "")
             let host = NSImageView(frame: CGRect(origin: .zero, size: image.size))

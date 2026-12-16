@@ -136,12 +136,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case headerKindGap
     /// 2.3: the star to the kind glyph or avatar; the kind to the name (an avatar to the name 8); the name to the chevron
     case headerNameGap
-    /// 2.3: the star to the kind glyph or avatar; the kind to the name (an avatar to the name 8); the name to the chevron
-    case headerChevronGap
-    /// 2.3: the chevron (or name) to the badge slot; the badge slot to the topic, and the topic to the capsules
+    /// 2.3: The space before a privacy badge or seal.
     case headerBadgeGap
-    /// 2.3: the chevron (or name) to the badge slot; the badge slot to the topic, and the topic to the capsules
-    case headerTopicGap
     /// 2.3: between the header's buttons (C35): Slack's `p-view_header__actions--gap-6px`
     case headerCapsuleGap
     /// 2.3: between header tabs; a tab's symbol to its label; the tab dot or count 4 after the label
@@ -495,9 +491,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .headerTrailing: [12]
         case .headerKindGap: [10]
         case .headerNameGap: [6, 8]
-        case .headerChevronGap: [4]
         case .headerBadgeGap: [6]
-        case .headerTopicGap: [12]
         case .headerCapsuleGap: [6]
         case .tabGap: [20]
         case .tabSymbolGap: [6]

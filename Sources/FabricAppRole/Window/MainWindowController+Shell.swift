@@ -375,7 +375,7 @@ extension MainWindowController: MenuBarFacts {
     /// The header while the shown conversation's facts are read (3.7.1): the header never names a conversation other
     /// than the one whose messages and message box are shown, so another conversation's header gives way at once to one
     /// that names it as its list row does, with the row's kind and the person's face, the message box's placeholder with
-    /// it. Every part the facts decide (the star, the bell, the facepile, the topic, the details button, the seal and the
+    /// it. Every part the facts decide (the star, the bell, the facepile, the details button, the seal and the
     /// "Not encrypted" badge) is left out, so nothing can be pressed that would do nothing; the star's and the bell's
     /// places are held, empty, where the facts will bring them (a joined conversation on an account that may tag rooms
     /// and set alerts, a room for the star), so the title and Find do not move when they arrive. The call item is the
@@ -418,7 +418,7 @@ extension MainWindowController: MenuBarFacts {
             star: joined && item?.directPeer == nil && capabilities.availability(of: .tagRoom) == .offered,
             bell: joined && capabilities.availability(of: .setRoomNotificationLevel) == .offered)
         return ConversationHeaderContent(
-            name: name, kind: kind, star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .absent,
+            name: name, kind: kind, star: .absent, notEncrypted: false, members: nil, alerts: .absent,
             tabs: invited || creation != nil ? .messagesOnly : .all, conversation: room.rawValue, details: .none, find: creation == nil, call: call, held: held)
     }
 
@@ -473,17 +473,13 @@ extension MainWindowController: MenuBarFacts {
         }
         let kind: HeaderKind
         var kindPresence: PresenceMark?
-        let topic: String?
         if let direct {
             kind = .person(face(direct))
             kindPresence = PresenceMark(guest ? .guestAccount : .person(presence?.state))
-            topic = nil
         } else if stored == nil, let peer = creation?.peer {
             kind = .person(.defaultAvatar(userID: peer))
-            topic = nil
         } else {
             kind = stored?.access == .anyone || (stored == nil && creation?.publicJoin == true) ? .publicRoom : .privateRoom
-            topic = stored?.topic
         }
         let star: HeaderStar
         let alerts: HeaderAlerts
@@ -521,7 +517,7 @@ extension MainWindowController: MenuBarFacts {
         // joined member (a call can ring in any room of two joined members).
         let peerFace = direct.map(face) ?? peer.flatMap { peer in stored.map { face($0.profile(of: peer)) } }
         return ConversationHeaderContent(
-            name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: topic, members: members,
+            name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
             call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence,
             verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil, encrypted: stored?.encryption == .encrypted)
