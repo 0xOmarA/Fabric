@@ -24,7 +24,7 @@ package struct ParsedSearchQuery: Sendable, Hashable {
     }
 
     /// The query's meaning without where each clause stood in the text: two texts that read the same have equal
-    /// meanings (the canonical text's round trip compares these).
+    /// meanings.
     package var meaning: [[SearchClauseMeaning]] {
         groups.map { $0.clauses.map(\.meaning) }
     }

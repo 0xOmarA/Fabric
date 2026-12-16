@@ -281,6 +281,17 @@ struct SearchPageModelTests {
         #expect(shown.page.unresolved.map(\.value) == ["@avva"])
     }
 
+    @Test func filterEditsPreserveUnrelatedWordsAndAlternatives() {
+        let mixed = SearchFilterText("urgent OR has:link  résumé in:studio OR in:design")
+        #expect(mixed.clearingFilters().text == "urgent  résumé")
+        #expect(mixed.removing(.in, "studio").text == "urgent OR has:link  résumé in:design")
+        #expect(SearchFilterText("a OR has:link OR b").clearingFilters().text == "a OR b")
+        #expect(SearchFilterText("has:link OR in:general").clearingFilters().text.isEmpty)
+        #expect(SearchFilterText(#"from:"S Chen"plan"#).replacingValue(.from, "S Chen", with: "@sara").text == "from:@sara plan")
+        #expect(SearchFilterText("a OR").adding(.has, "link").text == "a has:link OR")
+        #expect(SearchFilterText(#"x "a plan"#).adding(.has, "link").text == #"x has:link "a plan"#)
+    }
+
     /// Mistake: the seam reading clauses its own way instead of through the parser: a quoted value, an excluded
     /// filter and a phrase with a colon inside.
     @Test func theTextIsReadByTheParsersClauses() {
