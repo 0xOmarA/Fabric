@@ -190,6 +190,14 @@ nonisolated package enum StoredMemberNames {
         }
         return StoredMemberProfile(row)
     }
+
+    /// Resolve a whole grid or recipient list in one statement, with the same room preference as a profile card.
+    package static func profiles(of users: [UserId], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UserId: StoredMemberProfile] {
+        guard !users.isEmpty else { return [:] }
+        let ids = JSONValue.array(users.map { .string($0.rawValue) })
+        let rows = try snapshot.query(memberProfilesQuery, String(decoding: ids.encoded(), as: UTF8.self))
+        return Dictionary(zip(users, rows.map(StoredMemberProfile.init)), uniquingKeysWith: { first, _ in first })
+    }
 }
 
 /// The name and photo of one stored member event.
@@ -254,6 +262,20 @@ nonisolated private let anyMemberEventQuery: some StoreQuery<UserNid, MemberProf
 /// Through `room_member_by_user` (user_nid, membership); membership 1 is `join`.
 nonisolated private let memberProfileQuery: some StoreQuery<UserNid, MemberProfileRow> = SyncModule.query(
     "SELECT display_name, avatar_mxc FROM room_member WHERE user_nid = ?1 AND (display_name IS NOT NULL OR avatar_mxc IS NOT NULL) ORDER BY membership LIMIT 1"
+)
+
+/// One row for each ID, including duplicates and unknown users, in the order of the bound array.
+nonisolated private let memberProfilesQuery: some StoreQuery<String, MemberProfileRow> = SyncModule.query(
+    """
+    SELECT m.display_name, m.avatar_mxc FROM json_each(?) AS ids
+    LEFT JOIN user_ref AS u ON u.user_id = ids.value
+    LEFT JOIN room_member AS m ON m.user_nid = u.user_nid AND m.room_nid = (
+        SELECT room_nid FROM room_member
+        WHERE user_nid = u.user_nid AND (display_name IS NOT NULL OR avatar_mxc IS NOT NULL)
+        ORDER BY membership LIMIT 1
+    )
+    ORDER BY ids.key
+    """
 )
 
 /// One member event's `display_name` and `avatar_mxc`.

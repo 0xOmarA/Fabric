@@ -754,6 +754,26 @@ struct RoomBrowserCompositionTests {
         #expect(!people.isEmpty && !people.contains(carol))
     }
 
+    /// A join updates the room list before the background index has necessarily filled in its people.
+    @Test func openPeopleFollowsJoinsAndLeavesOnAnotherDevice() async throws {
+        let open = try await Self.launch(incremental: true)
+        open.window.presentDirectory(tab: .people)
+        let page = try #require(open.window.directoryPage)
+        let carol = try UserId("@carol:fabric.test")
+        await open.scene.settle { page.people.people.contains { $0.user == AppScene.alice } }
+        let join = Self.joinedSync.replacingOccurrences(of: AppScene.alice.rawValue, with: carol.rawValue)
+        open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: join)
+        await open.scene.settle { page.people.people.contains { $0.user == carol } }
+
+        let me = AppScene.me.rawValue
+        let event = #"{"event_id":"$left:fabric.test","type":"m.room.member","state_key":"\#(me)","sender":"\#(me)","origin_server_ts":1700000600000,"content":{"membership":"leave"}}"#
+        let leave = #"{"next_batch":"s-left","rooms":{"leave":{"\#(Self.id)":{"timeline":{"events":[\#(event)],"limited":false}}}}}"#
+        open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: leave)
+        await open.scene.settle { !page.people.people.contains { $0.user == carol } }
+        #expect(page.people.people.contains { $0.user == AppScene.alice })
+        await open.close()
+    }
+
     /// When a new room joins the open space, its people and its row appear together. Removing the child
     /// again also removes people who are only in that room, without navigating away or repeating the search.
     @Test func anOpenDirectoryFollowsChangesToSpaceChildren() async throws {

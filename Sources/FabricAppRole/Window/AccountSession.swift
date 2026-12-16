@@ -702,20 +702,15 @@ package final class AccountSession {
         let read: [HeldConversationLine]
         do {
             read = try await readers.read { snapshot throws(StoreFailure) -> [HeldConversationLine] in
-                var lines: [HeldConversationLine] = []
-                for held in try HeldConversations.all(in: snapshot) {
-                    var names: [String] = []
-                    for person in held.people {
-                        let stored = try StoredMemberNames.profile(of: person, preferring: nil, in: snapshot)
-                        if case .named(let named) = stored.name, let name = RoomCopy.profileName(.found(named)) {
-                            names.append(name)
-                        } else {
-                            names.append(person.rawValue)
-                        }
+                let held = try HeldConversations.all(in: snapshot)
+                let profiles = try StoredMemberNames.profiles(of: held.flatMap(\.people), in: snapshot)
+                return held.map { conversation in
+                    let names = conversation.people.map { person in
+                        if case .named(let named)? = profiles[person]?.name, let name = RoomCopy.profileName(.found(named)) { return name }
+                        return person.rawValue
                     }
-                    lines.append(HeldConversationLine(held: held, names: names))
+                    return HeldConversationLine(held: conversation, names: names)
                 }
-                return lines
             }.value
         } catch {
             Log.ui.error("the held new conversations could not be read: \(cases: error)")

@@ -47,6 +47,8 @@ package enum InputKind: Sendable, Hashable, CaseIterable {
     case spaceGraph
     /// Search coverage marks (derived, DC).
     case searchCoverage
+    /// The local directory caught up with membership changes or was rebuilt in the background.
+    case peopleDirectory
     /// Store health records (storage, room health, quarantine).
     case health
     /// What Fabric knows about the account's homeserver (`ServerFacts`, ES 1.2.5): read by the window's media

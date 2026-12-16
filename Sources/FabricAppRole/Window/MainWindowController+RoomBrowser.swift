@@ -12,6 +12,21 @@ internal import FabricSearch
 internal import FabricStore
 package import FabricUI
 
+/// A nil filter means the whole account. A space with no rooms or members has an empty filter.
+nonisolated struct DirectoryMembership: Sendable {
+    let joined: [PublicRoomSummary]
+    let joinedIDs: Set<RoomId>
+    let rooms: Set<RoomId>?
+    let members: Set<UserId>?
+
+    init(joined: [PublicRoomSummary] = [], rooms: Set<RoomId>? = nil, members: Set<UserId>? = nil) {
+        self.joined = joined
+        joinedIDs = Set(joined.map(\.id))
+        self.rooms = rooms
+        self.members = members
+    }
+}
+
 /// The editor and list belong to the account; only the page currently mounted belongs to the window.
 struct RoomBrowserPresence {
     /// The account whose content the browser is covering.
@@ -108,10 +123,12 @@ extension MainWindowController {
         mountRoomBrowser(.directory(page), in: session)
     }
 
-    /// Every joined room but one-to-one conversations and spaces, as Rooms lists them; nil when the store is unreadable.
-    nonisolated static func joinedDirectoryRooms(of user: UserId, readers: ReaderPool, locale: Locale) async -> [PublicRoomSummary]? {
+    /// Both tabs use the same room graph and the same store version, even when membership changes during the read.
+    private nonisolated static func directoryMembership(
+        of user: UserId, space: RoomId?, readers: ReaderPool, locale: Locale
+    ) async -> DirectoryMembership {
         do {
-            return try await readers.read { snapshot throws(StoreFailure) -> [PublicRoomSummary] in
+            return try await readers.read { snapshot throws(StoreFailure) in
                 let facts = RoomFacts(account: user)
                 var rooms: [PublicRoomSummary] = []
                 for room in try ConversationMenuReads.joinedRooms(in: snapshot) {
@@ -125,39 +142,21 @@ extension MainWindowController {
                         memberCount: try ConversationMenuReads.joinedCount(of: room, in: snapshot), worldReadable: false,
                         joinRule: JoinRule(wireValue: try stateText("m.room.join_rules", "join_rule", of: room, facts: facts, in: snapshot) ?? "invite")))
                 }
-                return rooms
+                guard let space else { return DirectoryMembership(joined: rooms) }
+                let children = Set(try SpaceChildren.ordered(of: space, in: snapshot)).union(try SpaceChildren.descendants(of: space, in: snapshot))
+                let listed = try children.filter { room throws(StoreFailure) in
+                    guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else { return true }
+                    return summary.kind != .space
+                }
+                var members: Set<UserId> = []
+                for room in children.union([space]) {
+                    members.formUnion(try facts.members(of: room, in: snapshot).members.lazy.filter { $0.membership == .join }.map(\.user))
+                }
+                return DirectoryMembership(joined: rooms, rooms: listed, members: members)
             }.value
         } catch {
-            return nil
+            return space == nil ? DirectoryMembership() : DirectoryMembership(rooms: [], members: [])
         }
-    }
-
-    /// The rooms of `space` at every depth, as its sidebar sections list them, its subspaces left out as Slack's Browse
-    /// lists channels alone; empty when the store is unreadable.
-    nonisolated static func rooms(of space: RoomId, readers: ReaderPool) async -> Set<RoomId> {
-        let read = try? await readers.read { snapshot throws(StoreFailure) -> Set<RoomId> in
-            let all = Set(try SpaceChildren.ordered(of: space, in: snapshot)).union(try SpaceChildren.descendants(of: space, in: snapshot))
-            return try all.filter { room throws(StoreFailure) in
-                guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else { return true }
-                return summary.kind != .space
-            }
-        }.value
-        return read ?? []
-    }
-
-    /// The people joined to `space` or to any room or subspace under it, as Slack's People lists a workspace's members;
-    /// empty when the store is unreadable.
-    nonisolated static func members(of space: RoomId, account: UserId, readers: ReaderPool) async -> Set<UserId> {
-        let read = try? await readers.read { snapshot throws(StoreFailure) -> Set<UserId> in
-            let rooms = Set(try SpaceChildren.ordered(of: space, in: snapshot)).union(try SpaceChildren.descendants(of: space, in: snapshot))
-            let facts = RoomFacts(account: account)
-            var joined: Set<UserId> = []
-            for room in rooms.union([space]) {
-                joined.formUnion(try facts.members(of: room, in: snapshot).members.lazy.filter { $0.membership == .join }.map(\.user))
-            }
-            return joined
-        }.value
-        return read ?? []
     }
 
     /// The non-empty string at `key` of `room`'s current `type` state.
@@ -195,14 +194,10 @@ extension MainWindowController {
         return { text in
             do throws(StoreFailure) {
                 let known = try await resolver.people(beginning: text, limit: 200)
-                guard !known.isEmpty else { return [] }
+                guard !known.isEmpty, !Task.isCancelled else { return [] }
                 return try await readers.read { snapshot throws(StoreFailure) in
-                    var people: [SearchPerson] = []
-                    for person in known {
-                        let profile = try StoredMemberNames.profile(of: person.userID, preferring: nil, in: snapshot)
-                        people.append(SearchPerson(user: person.userID, name: person.displayName, photo: profile.photo.uri))
-                    }
-                    return people
+                    let profiles = try StoredMemberNames.profiles(of: known.map(\.userID), in: snapshot)
+                    return known.map { SearchPerson(user: $0.userID, name: $0.displayName, photo: profiles[$0.userID]?.photo.uri) }
                 }.value
             } catch {
                 return nil
@@ -226,17 +221,15 @@ extension MainWindowController {
             knownPeople: knownPeople(of: session),
             seededPeople: { [weak session] in session?.knownPeople },
             directoryPeople: { text in await people.directory(matching: text) },
-            joinedRooms: { [readers = surface.readers, locale = parts.locale] in
-                await Self.joinedDirectoryRooms(of: own, readers: readers, locale: locale) ?? []
-            },
-            presence: Self.memberPresence(in: session), photos: session.profilePhotos,
-            sleep: { try await clock.sleep(for: $0) }, tasks: tasks, bannerClosed: parts.preferences.roomsBannerDismissed,
             space: { [weak session] in
                 guard let session, case .space(let space) = session.listModel.filter else { return nil }
                 return space
             },
-            spaceRooms: { [readers = surface.readers] in await Self.rooms(of: $0, readers: readers) },
-            spaceMembers: { [readers = surface.readers] in await Self.members(of: $0, account: own, readers: readers) })
+            membership: { [readers = surface.readers, locale = parts.locale] space in
+                await Self.directoryMembership(of: own, space: space, readers: readers, locale: locale)
+            },
+            presence: Self.memberPresence(in: session), photos: session.profilePhotos,
+            sleep: { try await clock.sleep(for: $0) }, tasks: tasks, bannerClosed: parts.preferences.roomsBannerDismissed)
         weak var page: DirectoriesPageController?
         let actions = DirectoriesPageController.Actions(
             openRoom: { [weak self] link in

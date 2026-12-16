@@ -19,7 +19,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     }
 
     /// Where the page reads what it lists.
-    package struct Sources {
+    struct Sources {
         /// The account's user.
         let own: UserId
         /// The account's own name and photo, as its profile holds them.
@@ -30,13 +30,8 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let seededPeople: () -> [SearchPerson]?
         /// The homeserver's people matching the words, nil where the account may not ask or the server failed.
         let directoryPeople: (String) async -> [SearchPerson]?
-        /// The rooms the account is joined to, private ones included.
-        let joinedRooms: () async -> [PublicRoomSummary]
-        /// The selected space, known before the first frame. Home shows the entire account.
         let space: @MainActor () -> RoomId?
-        /// Rooms and members must be read for the same space, even if the sidebar changes between the reads.
-        let spaceRooms: (RoomId) async -> Set<RoomId>
-        let spaceMembers: (RoomId) async -> Set<UserId>
+        let membership: (RoomId?) async -> DirectoryMembership
         /// Each call reads the people's presence once.
         let presence: @MainActor () -> (UserId) -> DetailsMemberPresence?
         /// The people's pictures.
@@ -46,36 +41,10 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let tasks: ModelTasks
         /// Whether the person closed Rooms' banner.
         let bannerClosed: Bool
-
-        /// Sources from their parts.
-        package init(
-            own: UserId, ownPerson: @escaping () -> SearchPerson, knownPeople: @escaping (String) async -> [SearchPerson]?,
-            seededPeople: @escaping () -> [SearchPerson]? = { nil },
-            directoryPeople: @escaping (String) async -> [SearchPerson]?, joinedRooms: @escaping () async -> [PublicRoomSummary],
-            presence: @escaping @MainActor () -> (UserId) -> DetailsMemberPresence?,
-            photos: any RoomAvatarImages, sleep: @escaping (Duration) async throws -> Void, tasks: ModelTasks, bannerClosed: Bool = false,
-            space: @escaping @MainActor () -> RoomId?, spaceRooms: @escaping (RoomId) async -> Set<RoomId>,
-            spaceMembers: @escaping (RoomId) async -> Set<UserId>
-        ) {
-            self.space = space
-            self.bannerClosed = bannerClosed
-            self.spaceRooms = spaceRooms
-            self.spaceMembers = spaceMembers
-            self.own = own
-            self.ownPerson = ownPerson
-            self.knownPeople = knownPeople
-            self.seededPeople = seededPeople
-            self.directoryPeople = directoryPeople
-            self.joinedRooms = joinedRooms
-            self.presence = presence
-            self.photos = photos
-            self.sleep = sleep
-            self.tasks = tasks
-        }
     }
 
     /// What the page asks the window to do.
-    package struct Actions {
+    struct Actions {
         /// Opens a joined room, or the room a typed address names.
         let openRoom: (RoomLink) -> Void
         /// Previews an unjoined room; nil where the account may not preview.
@@ -90,20 +59,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let close: () -> Void
         /// Keeps Rooms' banner closed.
         let closeBanner: () -> Void
-
-        /// Actions from their parts.
-        package init(
-            openRoom: @escaping (RoomLink) -> Void, previewRoom: ((PublicRoomSummary) -> Void)?, openPerson: @escaping (SearchPerson) -> Void,
-            createRoom: (() -> Void)?, createAccount: (() -> Void)?, close: @escaping () -> Void, closeBanner: @escaping () -> Void = {}
-        ) {
-            self.closeBanner = closeBanner
-            self.openRoom = openRoom
-            self.previewRoom = previewRoom
-            self.openPerson = openPerson
-            self.createRoom = createRoom
-            self.createAccount = createAccount
-            self.close = close
-        }
     }
 
     /// The public rooms' model.
@@ -150,31 +105,21 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     /// The subscription lives as long as the mounted page. It is separate from the finite work
     /// of the window command that opened Directories.
     private var membershipChanges: ModelTasks?
-    /// The running people search.
-    private var peopleSearch: ModelTask?
+    private var localSearch: ModelTask?
+    private var remoteSearch: ModelTask?
+    private var localPeople: [SearchPerson]?
+    private var serverPeople: (query: String, people: [SearchPerson]) = ("", [])
     /// The text the displayed cards actually match. A quick Return must never open a stale result.
     private var displayedPeopleQuery = ""
-    /// A compact profile replaces the grid, so AppKit resigns its first responder.
     private var profileOrigin: UserId?
-    /// Counts the people searches, so an older one's answer is dropped.
-    private var peopleSearches = 0
-    /// The homeserver's people of the last answer, kept where they still match while the next is asked.
-    private var serverPeople: [SearchPerson] = []
     /// The words last typed in Rooms' field, which narrow the listed rooms until the server answers them.
     private var typedRooms: String?
     /// Reuse the directory already read while a more specific search is in flight.
     private var roomMatches = DirectoriesRoomMatches()
     /// The words of Rooms' empty state shown.
     private var roomsEmptyKey: String?
-    /// The rooms the account is joined to, as last read.
-    private var joinedRooms: [PublicRoomSummary] = []
-    private var joinedIDs: Set<RoomId> = []
-    /// The space both membership lists belong to. A nil list is only valid on Home.
+    private var membership = DirectoryMembership()
     private var loadedSpace: RoomId?
-    /// The shown space's rooms, as last read; nil on Home.
-    private var spaceRooms: Set<RoomId>?
-    /// The shown space's members, as last read; nil on Home.
-    private var spaceMembers: Set<UserId>?
     /// The directory's joined rooms when the joined rooms were last read.
     private var joinedSeen: Set<RoomId> = []
     /// Whether a read of the joined rooms runs.
@@ -190,7 +135,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     }
 
     /// A page over `model` reading `sources` and asking `actions`.
-    package init(model: DirectoryModel, sources: Sources, actions: Actions) {
+    init(model: DirectoryModel, sources: Sources, actions: Actions) {
         self.model = model
         self.sources = sources
         self.actions = actions
@@ -328,9 +273,9 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let space = sources.space()
         if isViewLoaded, space != loadedSpace {
             // The old cards and rows are also keyboard targets. Retire them before waiting for the new scope.
-            peopleSearch?.cancel()
-            peopleSearch = nil
-            peopleSearches += 1
+            localSearch?.cancel()
+            localSearch = nil
+            remoteSearch?.cancel()
             rooms.startAtTop()
             rooms.show([], more: false)
             roomsEmptyKey = nil
@@ -347,61 +292,61 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         }
         readingJoined = true
         joinedSeen = model.state.joined
-        let read = sources.joinedRooms
-        let readSpace = sources.spaceRooms
-        let readMembers = sources.spaceMembers
+        let read = sources.membership
         sources.tasks.spawn { [weak self] in
-            let rooms = await read()
-            let inSpace: Set<RoomId>? = if let space { await readSpace(space) } else { nil }
-            let members: Set<UserId>? = if let space { await readMembers(space) } else { nil }
+            let next = await read(space)
             guard let self else { return }
             readingJoined = false
-            guard sources.space() == space else {
-                readAgain = false
-                readJoinedRooms()
-                return
+            let again = readAgain || sources.space() != space
+            readAgain = false
+            if sources.space() == space {
+                let scopeChanged = loadedSpace != space || localSearch == nil
+                let membersChanged = next.members != membership.members
+                loadedSpace = space
+                membership = next
+                drawRooms()
+                if scopeChanged {
+                    searchPeople()
+                } else if membersChanged {
+                    readLocalPeople()
+                }
             }
-            loadedSpace = space
-            joinedRooms = rooms
-            joinedIDs = Set(rooms.map(\.id))
-            spaceRooms = inSpace
-            drawRooms()
-            if members != spaceMembers || (people.showsLoading && peopleSearch == nil) {
-                spaceMembers = members
-                searchPeople()
-            }
-            if readAgain {
-                readAgain = false
-                readJoinedRooms()
-            }
+            if again { readJoinedRooms() }
         }
     }
 
     /// Whether the account is in `room`.
     private func isJoined(_ room: PublicRoomSummary) -> Bool {
-        joinedIDs.contains(room.id) || model.offer(for: room) == .joined
+        membership.joinedIDs.contains(room.id) || model.offer(for: room) == .joined
     }
 
     /// The public listing need not change when another device joins a room or adds one to the current space.
     /// Follow those local changes separately, without refreshing on messages, receipts or typing.
     func followMembership(in feed: ChangeFeed) {
         guard membershipChanges == nil else { return }
-        let changes = feed.subscribe([.membership, .spaceGraph])
+        let membership: Set<InputKind> = [.membership, .spaceGraph]
+        let changes = feed.subscribe(membership.union([.peopleDirectory]))
         let watch = ModelTasks(census: feed.census)
         membershipChanges = watch
         watch.spawn { [weak self] in
             for await _ in changes.wakeups {
-                _ = changes.drain()
                 guard let self, !Task.isCancelled else { return }
-                refreshMembership()
+                let commits = changes.drain()
+                guard !commits.isEmpty else { continue }
+                if commits.contains(where: { !$0.changes.kinds.isDisjoint(with: membership) }) {
+                    readJoinedRooms()
+                }
+                // Background indexing can finish after the membership commit, including after the first open.
+                // Refresh only the local cards. A store write must not resubmit the query to the homeserver.
+                readLocalPeople()
             }
         }
     }
 
-    /// The space read refreshes People when its member list changes. Home has no space list to compare.
+    /// Read both tabs again on return, even if the selected space has not changed.
     func refreshMembership() {
         readJoinedRooms()
-        if sources.space() == nil, loadedSpace == nil { searchPeople() }
+        if sources.space() == loadedSpace { searchPeople() }
     }
 
     /// Presence reports can arrive without any room, membership or search result changing.
@@ -448,12 +393,12 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let typed = roomsField.text.trimmingCharacters(in: .whitespacesAndNewlines)
         (view as? DirectoriesPageView)?.filtering = !typed.isEmpty || roomFilter.narrows
         let directory = roomMatches.results(from: state, typed: typedRooms)
-        let joined = DirectoriesRoomText.filtered(joinedRooms, by: typedRooms ?? state.query?.text ?? "")
+        let joined = DirectoriesRoomText.filtered(membership.joined, by: typedRooms ?? state.query?.text ?? "")
         var items: [DirectoriesRoomRow.Kind] = []
         if let link = DirectoryAddress.link(typed) {
             items.append(.address(link, typed))
         }
-        let listed = DirectoriesRoomText.merged(joined: joined, directory: directory, recentlyJoined: state.joined).filter { spaceRooms?.contains($0.id) ?? true }
+        let listed = DirectoriesRoomText.merged(joined: joined, directory: directory, recentlyJoined: state.joined).filter { membership.rooms?.contains($0.id) ?? true }
         items += roomFilter.apply(to: listed, joined: isJoined).map { .room($0) }
         if !items.isEmpty, let notice = listingNotice(state) {
             items.append(.notice(notice.text, retries: notice.retries))
@@ -666,7 +611,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
 
     /// Enters only results for the current query. Return can open an unambiguous match directly.
     private func enterPeople(openSingleMatch: Bool) -> Bool {
-        let text = peopleField.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = peopleQuery
         guard text == displayedPeopleQuery, !people.showsLoading else { return false }
         if openSingleMatch, !text.isEmpty, people.people.count == 1, let person = people.people.first {
             people.open(person)
@@ -689,38 +634,49 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         focus()
     }
 
-    /// Lists the known people matching People's field at once, and the homeserver's once typing rests.
-    private func searchPeople() {
-        peopleSearch?.cancel()
-        peopleSearch = nil
-        peopleSearches += 1
+    private var peopleQuery: String { peopleField.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func readLocalPeople() {
+        localSearch?.cancel()
         guard sources.space() == loadedSpace else { return }
-        let search = peopleSearches
-        let text = peopleField.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = peopleQuery
+        let read = sources.knownPeople
+        localSearch = sources.tasks.spawnCancellable { [weak self] in
+            let known = await read(text)
+            guard let self, !Task.isCancelled else { return }
+            let matches = serverPeople.query == text ? serverPeople.people : serverPeople.people.filter { DirectoriesPeople.matches($0, text: text) }
+            showPeople(known: known, directory: text.isEmpty ? [] : matches, text: text)
+        }
+    }
+
+    /// Only a new query restarts the remote lookup. Either answer may arrive first.
+    private func searchPeople() {
+        remoteSearch?.cancel()
+        let text = peopleQuery
+        readLocalPeople()
+        guard !text.isEmpty, sources.space() == loadedSpace else { return }
         let sources = self.sources
-        peopleSearch = sources.tasks.spawnCancellable { [weak self] in
-            let known = await sources.knownPeople(text)
-            guard let self, search == peopleSearches else { return }
-            let kept = text.isEmpty ? [] : serverPeople.filter { DirectoriesPeople.matches($0, text: text) }
-            showPeople(known: known, directory: kept, text: text)
-            guard !text.isEmpty else { return }
+        remoteSearch = sources.tasks.spawnCancellable { [weak self] in
             do {
                 try await sources.sleep(.milliseconds(300))
             } catch {
                 return
             }
-            guard let directory = await sources.directoryPeople(text), search == peopleSearches else { return }
-            serverPeople = directory
-            showPeople(known: known, directory: directory, text: text)
+            guard let directory = await sources.directoryPeople(text), let self, !Task.isCancelled else { return }
+            serverPeople = (text, directory)
+            if text == displayedPeopleQuery {
+                showPeople(known: localPeople, directory: directory, text: text)
+            }
         }
     }
 
     /// Shows the people found for `text`.
     private func showPeople(known: [SearchPerson]?, directory: [SearchPerson], text: String) {
         guard sources.space() == loadedSpace else { return }
-        let members = spaceMembers
+        let members = membership.members
         let inScope = { (person: SearchPerson) in members?.contains(person.user) ?? true }
         let found = DirectoriesPeople.merge(own: sources.ownPerson(), known: (known ?? []).filter(inScope), directory: directory.filter(inScope), text: text)
+        localPeople = known
         displayedPeopleQuery = text
         people.show(found, own: sources.own, presence: sources.presence())
         let empty: ContentStateView? =

@@ -170,16 +170,16 @@ extension MainWindowController {
         }
         let readers = session.surface.readers
         session.ui.spawn { [weak self, weak shown] _ in
-            var tokens: [PersonToken] = []
-            for person in people {
-                let stored = try? await readers.read { snapshot throws(StoreFailure) in
-                    try StoredMemberNames.profile(of: person, preferring: nil, in: snapshot)
-                }.value
+            let profiles = try? await readers.read { snapshot throws(StoreFailure) in
+                try StoredMemberNames.profiles(of: people, in: snapshot)
+            }.value
+            let tokens = people.map { person in
+                let stored = profiles?[person]
                 var name: String?
                 if case .named(let named)? = stored?.name {
                     name = RoomCopy.profileName(.found(named))
                 }
-                tokens.append(PersonToken(user: person, name: name, photo: stored?.photo.uri))
+                return PersonToken(user: person, name: name, photo: stored?.photo.uri)
             }
             guard let self, let shown, self.newMessage?.pane === shown else {
                 return

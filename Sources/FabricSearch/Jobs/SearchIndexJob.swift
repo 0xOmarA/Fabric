@@ -143,7 +143,9 @@ package struct SearchIndexJob: DeferredJob {
             }
             do throws(StoreFailure) {
                 try txn.isolated(.account) { inner throws(StoreFailure) in
-                    try JobMarks.remove(job: Self.name, item: item, in: &inner)
+                    // An open directory may already have read the membership commit that queued this work.
+                    let effect: StatementEffect = mark.rebuildTarget == .directories ? .changes([.peopleDirectory: [.account]]) : .bookkeeping
+                    try JobMarks.remove(job: Self.name, item: item, effect: effect, in: &inner)
                     try work(mark, in: &inner)
                 }
             } catch .corruptProjection(SearchIndex.name) {
