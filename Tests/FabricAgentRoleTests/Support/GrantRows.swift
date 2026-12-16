@@ -11,16 +11,14 @@ enum GrantRows {
         let database = try await SharedDatabase.open(paths.registry, kind: .registry, modules: try SchemaModuleSet.registryWithAgentAccess, profile: .host).database
         try await database.write { txn throws(StoreFailure) in
             try txn.execute(
-                GrantRowInsert.row, Parameters(Array(repeating: UInt8(0xB7), count: 16), Array(account.rawValue.utf8), Int64(1), Array(repeating: UInt8(0), count: 32)))
+                grantRowInsert, Parameters(Array(repeating: UInt8(0xB7), count: 16), Array(account.rawValue.utf8), Int64(1), Array(repeating: UInt8(0), count: 32)))
         }
     }
 }
 
 /// The insert of one grant row.
-private enum GrantRowInsert {
-    /// One row: client key, account key, generation, body.
-    /// Binds the row's columns in order.
-    static let row: some StoreStatement<Parameters<[UInt8], [UInt8], Int64, [UInt8]>> = AgentAccessModule.statement(
-        "INSERT INTO access_grant (client_key, account_key, generation, body) VALUES (?, ?, ?, ?)"
-    )
-}
+/// One row: client key, account key, generation, body.
+/// Binds the row's columns in order.
+private let grantRowInsert: some StoreStatement<Parameters<[UInt8], [UInt8], Int64, [UInt8]>> = AgentAccessModule.statement(
+    "INSERT INTO access_grant (client_key, account_key, generation, body) VALUES (?, ?, ?, ?)"
+)

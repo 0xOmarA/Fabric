@@ -12,7 +12,7 @@ package enum SearchCompaction {
     package static func eventsForgotten(
         _ events: [EventNid], room: RoomId, roomNid: RoomNid, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        guard try txn.query(OldIndexTablesQuery.document, NoBindings()).first != nil else {
+        guard try txn.query(oldIndexTablesQuery, NoBindings()).first != nil else {
             return
         }
         var standings: [EventNid: StoredStanding] = [:]
@@ -34,10 +34,10 @@ package enum SearchCompaction {
 
     /// One FTS5 merge of up to 500 pages. Report whether it wrote anything.
     package static func mergeStep(in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
-        guard try txn.query(OldIndexTablesQuery.document, NoBindings()).first != nil else {
+        guard try txn.query(oldIndexTablesQuery, NoBindings()).first != nil else {
             return false
         }
-        let before = try txn.query(SearchChangesQuery.total, NoBindings()).first ?? 0
+        let before = try txn.query(searchChangesQuery, NoBindings()).first ?? 0
         do throws(StoreFailure) {
             try txn.isolated(.account) { inner throws(StoreFailure) in
                 try inner.execute(IndexMaintenance.merge, NoBindings(), effect: .bookkeeping)
@@ -47,7 +47,7 @@ package enum SearchCompaction {
             try SearchVerificationJob.requestRebuild(of: .messageIndex, in: &txn)
             return true
         }
-        let after = try txn.query(SearchChangesQuery.total, NoBindings()).first ?? 0
+        let after = try txn.query(searchChangesQuery, NoBindings()).first ?? 0
         return after > before
     }
 
@@ -67,15 +67,11 @@ package enum SearchCompaction {
 }
 
 /// Reads whether `search_doc` exists.
-private enum OldIndexTablesQuery {
-    /// The document table.
-    static let document: some StoreQuery<NoBindings, Int64> = SearchModule.query(
-        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'search_doc'"
-    )
-}
+/// The document table.
+private let oldIndexTablesQuery: some StoreQuery<NoBindings, Int64> = SearchModule.query(
+    "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'search_doc'"
+)
 
 /// The connection's running count of changed rows, which tells whether a merge step wrote anything.
-private enum SearchChangesQuery {
-    /// Now.
-    static let total: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT total_changes()")
-}
+/// Now.
+private let searchChangesQuery: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT total_changes()")

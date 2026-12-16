@@ -30,7 +30,7 @@ extension LedgerFixture {
             let sender = try txn.intern(event.sender)
             let raw = event.raw
             try txn.execute(
-                TestEventInsert.unplaced, Parameters(reference.nid, roomNid, sender, event.type, raw, Int64(raw.count)),
+                testEventInsert, Parameters(reference.nid, roomNid, sender, event.type, raw, Int64(raw.count)),
                 effect: .changes([.timeline: [.event(room, event.id)]]))
         }
     }
@@ -41,7 +41,7 @@ extension LedgerFixture {
             guard case .interned(let nid) = try snapshot.lookup(room) else {
                 return []
             }
-            return try snapshot.query(TestMainEventsQuery.ofRoom, nid).map { try! EventNid($0) }
+            return try snapshot.query(TestIslandSQL.mainEvents, nid).map { try! EventNid($0) }
         }
     }
 
@@ -51,7 +51,7 @@ extension LedgerFixture {
             guard case .interned(let nid) = try snapshot.lookup(room) else {
                 return []
             }
-            return try snapshot.query(TestMainItemsQuery.ofRoom, nid)
+            return try snapshot.query(TestIslandSQL.mainItems, nid)
         }
     }
 }
@@ -71,33 +71,30 @@ struct TestMainItem: Sendable, SQLRowDecodable {
 }
 
 /// Inserts an event row without an item.
-enum TestEventInsert {
-    /// A message event fetched by ID.
-    /// Event, room, sender, type, raw, size.
-    static let unplaced: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, String, [UInt8], Int64>> = SyncModule.statement(
-        """
-        INSERT OR IGNORE INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by, raw, raw_size,
-                                     first_arrival, first_commit, timeline_entry)
-        VALUES (?1, ?2, ?3, ?4, NULL, 1700000000000, 1, 1, NULL, ?5, ?6, 6, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), 1)
-        """
-    )
-}
+/// A message event fetched by ID.
+/// Event, room, sender, type, raw, size.
+private let testEventInsert: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, String, [UInt8], Int64>> = SyncModule.statement(
+    """
+    INSERT OR IGNORE INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by, raw, raw_size,
+                                 first_arrival, first_commit, timeline_entry)
+    VALUES (?1, ?2, ?3, ?4, NULL, 1700000000000, 1, 1, NULL, ?5, ?6, 6, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), 1)
+    """
+)
 
-/// Reads a room's main events.
-enum TestMainEventsQuery {
+/// Main timeline events and items in the island fixture.
+enum TestIslandSQL {
+    /// Reads a room's main events.
     /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+    static let mainEvents: some StoreQuery<RoomNid, Int64> = SyncModule.query(
         """
         SELECT ti.event_nid FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
         WHERE s.room_nid = ?1 AND s.role = 1 AND ti.kind = 1 ORDER BY ti.order_key
         """
     )
-}
 
-/// Reads a room's main items.
-enum TestMainItemsQuery {
+    /// Reads a room's main items.
     /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, TestMainItem> = SyncModule.query(
+    static let mainItems: some StoreQuery<RoomNid, TestMainItem> = SyncModule.query(
         """
         SELECT ti.event_nid, ti.gap_id FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
         WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key

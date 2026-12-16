@@ -21,7 +21,7 @@ nonisolated package enum OutgoingParking {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return nil
         }
-        let items = try snapshot.query(OutgoingRoomQuery.ofRoom, nid).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
+        let items = try snapshot.query(OutgoingSQL.byRoom, nid).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
         guard let item = OutgoingItem.markingWaitsBehindNotSent(items).first(where: { $0.transaction == transaction }) else {
             return nil
         }

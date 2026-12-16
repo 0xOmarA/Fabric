@@ -73,8 +73,8 @@ final class TodaysSearch: SearchEngineUnderTest {
                     let roomNid = try txn.intern(row.room)
                     let event = try txn.intern(row.event, receivedIn: roomNid).nid
                     let sealed = try txn.seal(Array(row.text.utf8), column: SearchDocText.column, rowKey: SearchDocText.rowKey(event))
-                    try txn.execute(DocumentWrite.insert, Parameters(row.key.rawValue, event, roomNid, [UInt8](), sealed, .message), effect: .bookkeeping)
-                    try txn.execute(IndexRowWrite.insert, Parameters(row.key.rawValue, row.tokens), effect: .bookkeeping)
+                    try txn.execute(SearchTableSQL.insertDocument, Parameters(row.key.rawValue, event, roomNid, [UInt8](), sealed, .message), effect: .bookkeeping)
+                    try txn.execute(SearchTableSQL.insertIndexRow, Parameters(row.key.rawValue, row.tokens), effect: .bookkeeping)
                 }
             }.value
             start += 5_000
@@ -84,7 +84,7 @@ final class TodaysSearch: SearchEngineUnderTest {
             for row in coverage {
                 let roomNid = try txn.intern(row.room)
                 try txn.execute(
-                    CoverageWrite.upsert, Parameters(roomNid, row.indexed, Int64(0), row.undecryptable, Int64(0), row.reach, Int64(0)),
+                    SearchCoverageSQL.upsert, Parameters(roomNid, row.indexed, Int64(0), row.undecryptable, Int64(0), row.reach, Int64(0)),
                     effect: .bookkeeping)
             }
         }.value

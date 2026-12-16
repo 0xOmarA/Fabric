@@ -16,7 +16,7 @@ extension AdminOwner {
     /// The rooms of the room list in `snapshot`, in list order: the form a commit wait reads.
     static func listedRooms(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
         var rooms: [RoomId] = []
-        for row in try snapshot.query(ListedRoomsProbe.all, NoBindings()) {
+        for row in try snapshot.query(listedRoomsProbe, NoBindings()) {
             if case .interned(let room) = try snapshot.identifier(of: row.room) {
                 rooms.append(room)
             }
@@ -26,7 +26,7 @@ extension AdminOwner {
 
     /// The text of a global account-data document in `snapshot`, `nil` when the store holds none.
     static func globalDocument(_ type: String, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
-        try snapshot.query(GlobalDocumentProbe.ofType, type).first.map { String(decoding: $0, as: UTF8.self) }
+        try snapshot.query(globalDocumentProbe, type).first.map { String(decoding: $0, as: UTF8.self) }
     }
 
     /// The text of a room's account-data document in `snapshot`, `nil` when the store holds none.
@@ -34,7 +34,7 @@ extension AdminOwner {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return nil
         }
-        return try snapshot.query(RoomDocumentProbe.ofRoom, Parameters(nid.value, type)).first.map { String(decoding: $0, as: UTF8.self) }
+        return try snapshot.query(roomDocumentProbe, Parameters(nid.value, type)).first.map { String(decoding: $0, as: UTF8.self) }
     }
 }
 
@@ -82,12 +82,10 @@ extension EngineFixture {
 }
 
 /// Every room of the room list.
-enum ListedRoomsProbe {
-    /// In list order.
-    static let all: some StoreQuery<NoBindings, ListedRoomRow> = SyncModule.query(
-        "SELECT room_nid FROM room_list_entry ORDER BY sort_key"
-    )
-}
+/// In list order.
+private let listedRoomsProbe: some StoreQuery<NoBindings, ListedRoomRow> = SyncModule.query(
+    "SELECT room_nid FROM room_list_entry ORDER BY sort_key"
+)
 
 /// One listed room's integer.
 struct ListedRoomRow: Sendable, SQLRowDecodable {
@@ -101,17 +99,13 @@ struct ListedRoomRow: Sendable, SQLRowDecodable {
 }
 
 /// A global account-data document's content bytes.
-enum GlobalDocumentProbe {
-    /// Binds the type.
-    static let ofType: some StoreQuery<String, [UInt8]> = SyncModule.query(
-        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
-    )
-}
+/// Binds the type.
+let globalDocumentProbe: some StoreQuery<String, [UInt8]> = SyncModule.query(
+    "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+)
 
 /// A room account-data document's content bytes.
-enum RoomDocumentProbe {
-    /// Binds the room and the type.
-    static let ofRoom: some StoreQuery<Parameters<Int64, String>, [UInt8]> = SyncModule.query(
-        "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ?1 AND type = ?2"
-    )
-}
+/// Binds the room and the type.
+private let roomDocumentProbe: some StoreQuery<Parameters<Int64, String>, [UInt8]> = SyncModule.query(
+    "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ?1 AND type = ?2"
+)

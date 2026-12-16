@@ -193,7 +193,7 @@ final class ObservationGate: CheckHook {
 
     /// Ends a hold under way, recording whether this scheduling snapshot shows the change.
     func scheduled(in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
-        let shows = try snapshot.query(EffectQuery.count, change).first == 1
+        let shows = try snapshot.query(TestEffectSQL.count, change).first == 1
         end(.snapshot(showingChange: shows))
     }
 

@@ -41,7 +41,7 @@ nonisolated package struct ReactionsListReading: Sendable {
                 var groups: [ReactionListGroup] = []
                 var places: [String: Int] = [:]
                 var seen: Set<String> = []
-                for row in try snapshot.query(EveryReactorQuery.ofTarget, reference.nid.value) {
+                for row in try snapshot.query(everyReactorQuery, reference.nid.value) {
                     guard seen.insert(row.groupingKey + "\u{0}" + row.sender.rawValue).inserted else {
                         continue
                     }
@@ -117,25 +117,23 @@ nonisolated package struct ReactionListPerson: Sendable, Equatable {
 /// Every counted annotation of a target with its sender and time: the rows the reaction count folds (valid, in the
 /// target's home, the subquery `ReactorsQuery` uses), without ignored senders, in the order they were stored.
 /// Runs when a reactions list opens.
-nonisolated enum EveryReactorQuery {
-    /// The annotations of one target.
-    /// Binds the target's event integer.
-    /// Seeks `event_relation_target`.
-    static let ofTarget: some HotQuery<Int64, EveryReactorRow> = SyncModule.hotQuery(
-        """
-        SELECT r.key_norm, r.key, ur.user_id, e.origin_ts
-          FROM event_relation AS r
-          JOIN user_ref AS ur ON ur.user_nid = r.sender_nid
-          JOIN event AS e ON e.event_nid = r.relating_nid
-          WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1
-            AND r.room_nid = (
-              SELECT coalesce(he.room_nid, hf.room_nid) FROM event_ref AS hf LEFT JOIN event AS he ON he.event_nid = hf.event_nid
-              WHERE hf.event_nid = ?1)
-            AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
-          ORDER BY r.relating_nid
-        """
-    )
-}
+/// The annotations of one target.
+/// Binds the target's event integer.
+/// Seeks `event_relation_target`.
+nonisolated private let everyReactorQuery: some HotQuery<Int64, EveryReactorRow> = SyncModule.hotQuery(
+    """
+    SELECT r.key_norm, r.key, ur.user_id, e.origin_ts
+      FROM event_relation AS r
+      JOIN user_ref AS ur ON ur.user_nid = r.sender_nid
+      JOIN event AS e ON e.event_nid = r.relating_nid
+      WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1
+        AND r.room_nid = (
+          SELECT coalesce(he.room_nid, hf.room_nid) FROM event_ref AS hf LEFT JOIN event AS he ON he.event_nid = hf.event_nid
+          WHERE hf.event_nid = ?1)
+        AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+      ORDER BY r.relating_nid
+    """
+)
 
 /// One counted annotation.
 nonisolated struct EveryReactorRow: SQLRowDecodable, Sendable {

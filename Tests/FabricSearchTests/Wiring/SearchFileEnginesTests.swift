@@ -195,7 +195,7 @@ struct SearchFileEnginesTests {
         let running = Task { await owner.run(work) }
         await file.handle.untilCatchesUp()
         try await file.store.store([TestEvent.text("arrived", "the lapwing nests by the pond", at: 2_000)], in: room)
-        let pending = try await file.store.read { txn throws(StoreFailure) in try txn.query(OutboxProbe.rows, NoBindings()) }
+        let pending = try await file.store.read { txn throws(StoreFailure) in try txn.query(TestSearchSQL.outbox, NoBindings()) }
 
         let outcome = try await engines.account(file.parts).pager().page(Self.request("lapwing", sort: .newest))
         running.cancel()

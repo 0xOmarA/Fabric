@@ -38,14 +38,14 @@ enum ReductionWorkload {
         let work = try await fixture.write(LedgerOrigins.live(since: "s2")) { txn throws(StoreFailure) in
             for room in roomIds {
                 let nid = try txn.intern(room)
-                try txn.execute(TestMemberCountWrite.present, Parameters(nid, Int64(3)), effect: .changes([.trust: [.room(room)]]))
+                try txn.execute(TestRoomSQL.setPresentCount, Parameters(nid, Int64(3)), effect: .changes([.trust: [.room(room)]]))
             }
             let first = try txn.intern(roomIds[0])
             let user = try txn.intern(LedgerFixture.me)
-            guard case .interned(let reference) = try txn.lookup(receiptAt), let key = try txn.query(TestItemKeyQuery.ofEvent, reference.nid).first else {
+            guard case .interned(let reference) = try txn.lookup(receiptAt), let key = try txn.query(TestRoomSQL.itemKey, reference.nid).first else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "receipt at an unplaced event"))
             }
-            try txn.execute(TestReceiptWrite.unthreaded, Parameters(first, user, reference.nid, key), effect: .changes([.receipts: [.room(roomIds[0])]]))
+            try txn.execute(TestRoomSQL.writeReceipt, Parameters(first, user, reference.nid, key), effect: .changes([.receipts: [.room(roomIds[0])]]))
             let statementsBefore = txn.connectionExecutedStatements
             try txn.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
             return (steps: txn.projectionSteps, statements: txn.connectionExecutedStatements - statementsBefore)

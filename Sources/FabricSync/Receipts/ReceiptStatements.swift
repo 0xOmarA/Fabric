@@ -3,12 +3,13 @@ internal import FabricStore
 // The statements of DC 3.4's `receipt` and `fully_read` tables. `resolved_key` only ever rises: every write
 // keeps the greater of the stored and the offered key (DC 11.1), so no statement can move a position back.
 
-/// Writes a received or echoed receipt.
-/// Per received receipt.
-enum ReceiptUpsert {
+/// Read receipts and fully-read markers.
+enum ReceiptSQL {
+    /// Writes a received or echoed receipt.
+    /// Per received receipt.
     /// Insert, or replace the event and raise the resolved key.
     /// Room, user, type code, raw type, thread code, root placeholder or root, event, `ts`, resolved key.
-    static let receipt: some HotStatement<
+    static let upsert: some HotStatement<
         Parameters<RoomNid, UserNid, ReceiptType, String, ReceiptThread, Int64, EventNid, Int64?, [UInt8]?>
     > = SyncModule.hotStatement(
         """
@@ -23,11 +24,9 @@ enum ReceiptUpsert {
           updated_commit = excluded.updated_commit
         """
     )
-}
 
-/// Reads one receipt row by key.
-/// Per own receipt.
-enum ReceiptRowQuery {
+    /// Reads one receipt row by key.
+    /// Per own receipt.
     /// Room, user, raw type, thread code, root placeholder or root.
     static let byKey: some HotQuery<Parameters<RoomNid, UserNid, String, ReceiptThread, Int64>, ReceiptPositionRow> = SyncModule.hotQuery(
         """
@@ -35,41 +34,35 @@ enum ReceiptRowQuery {
         WHERE room_nid = ?1 AND user_nid = ?2 AND raw_type = ?3 AND thread = ?4 AND thread_root_nid = ?5
         """
     )
-}
 
-/// Reads one user's receipt rows of a room with the event each names.
-/// Per merge.
-enum UserReceiptsQuery {
+    /// Reads one user's receipt rows of a room with the event each names.
+    /// Per merge.
     /// Every row of the user in the room.
     /// Room and user.
-    static let ofRoom: some HotQuery<Parameters<RoomNid, UserNid>, UserReceiptRow> = SyncModule.hotQuery(
+    static let userReceipts: some HotQuery<Parameters<RoomNid, UserNid>, UserReceiptRow> = SyncModule.hotQuery(
         """
         SELECT raw_type, thread, thread_root_nid, event_nid, resolved_key FROM receipt WHERE room_nid = ?1 AND user_nid = ?2
         """
     )
-}
 
-/// Raises the resolved key of one receipt row.
-/// Per own receipt resolved by a merge.
-enum ReceiptResolve {
+    /// Raises the resolved key of one receipt row.
+    /// Per own receipt resolved by a merge.
     /// Binds the key, then room, user, raw type, thread code, root placeholder or root.
     /// The `WHERE` keeps the key from falling.
-    static let byKey: some HotStatement<Parameters<[UInt8], RoomNid, UserNid, String, ReceiptThread, Int64>> = SyncModule.hotStatement(
+    static let resolve: some HotStatement<Parameters<[UInt8], RoomNid, UserNid, String, ReceiptThread, Int64>> = SyncModule.hotStatement(
         """
         UPDATE receipt SET resolved_key = ?1
         WHERE room_nid = ?2 AND user_nid = ?3 AND raw_type = ?4 AND thread = ?5 AND thread_root_nid = ?6
           AND (resolved_key IS NULL OR resolved_key < ?1)
         """
     )
-}
 
-/// Raises the resolved keys of other users' receipts whose events this transaction placed in main.
-/// Per merge that placed events in main.
-enum OthersReceiptsResolve {
+    /// Raises the resolved keys of other users' receipts whose events this transaction placed in main.
+    /// Per merge that placed events in main.
     /// Every user except the account's.
     /// Room, main sequence, the account's user.
     /// One range scan of the room's receipts with an index lookup per row.
-    static let exceptUser: some HotStatement<Parameters<RoomNid, SequenceID, UserNid>> = SyncModule.hotStatement(
+    static let resolveOthers: some HotStatement<Parameters<RoomNid, SequenceID, UserNid>> = SyncModule.hotStatement(
         """
         UPDATE receipt SET resolved_key = ti.order_key FROM timeline_item AS ti
         WHERE receipt.room_nid = ?1 AND receipt.user_nid <> ?3 AND ti.event_nid = receipt.event_nid AND ti.sequence_id = ?2
@@ -77,15 +70,13 @@ enum OthersReceiptsResolve {
           AND (receipt.resolved_key IS NULL OR receipt.resolved_key < ti.order_key)
         """
     )
-}
 
-/// Raises the resolved keys of every user's receipts whose events this transaction placed in main, for a
-/// store that has not interned the account's user (so no row is the user's own).
-/// Per merge that placed events in main.
-enum AllReceiptsResolve {
+    /// Raises the resolved keys of every user's receipts whose events this transaction placed in main, for a
+    /// store that has not interned the account's user (so no row is the user's own).
+    /// Per merge that placed events in main.
     /// Every user.
     /// Room, main sequence.
-    static let everyone: some HotStatement<Parameters<RoomNid, SequenceID>> = SyncModule.hotStatement(
+    static let resolveAll: some HotStatement<Parameters<RoomNid, SequenceID>> = SyncModule.hotStatement(
         """
         UPDATE receipt SET resolved_key = ti.order_key FROM timeline_item AS ti
         WHERE receipt.room_nid = ?1 AND ti.event_nid = receipt.event_nid AND ti.sequence_id = ?2
@@ -93,14 +84,12 @@ enum AllReceiptsResolve {
           AND (receipt.resolved_key IS NULL OR receipt.resolved_key < ti.order_key)
         """
     )
-}
 
-/// Writes the own `m.fully_read` marker.
-/// Per marker.
-enum FullyReadUpsert {
+    /// Writes the own `m.fully_read` marker.
+    /// Per marker.
     /// Insert, or replace the event and raise the resolved key.
     /// Room, event, resolved key.
-    static let marker: some HotStatement<Parameters<RoomNid, EventNid, [UInt8]?>> = SyncModule.hotStatement(
+    static let upsertFullyRead: some HotStatement<Parameters<RoomNid, EventNid, [UInt8]?>> = SyncModule.hotStatement(
         """
         INSERT INTO fully_read (room_nid, event_nid, resolved_key) VALUES (?1, ?2, ?3)
         ON CONFLICT (room_nid) DO UPDATE SET
@@ -110,23 +99,19 @@ enum FullyReadUpsert {
             THEN excluded.resolved_key ELSE fully_read.resolved_key END
         """
     )
-}
 
-/// Reads the own `m.fully_read` marker of a room.
-/// Per marker and per merge.
-enum FullyReadQuery {
+    /// Reads the own `m.fully_read` marker of a room.
+    /// Per marker and per merge.
     /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, ReceiptPositionRow> = SyncModule.hotQuery(
+    static let fullyRead: some HotQuery<RoomNid, ReceiptPositionRow> = SyncModule.hotQuery(
         "SELECT event_nid, resolved_key FROM fully_read WHERE room_nid = ?1"
     )
-}
 
-/// Raises the resolved key of the own `m.fully_read` marker.
-/// Per merge that placed the marker's event.
-enum FullyReadResolve {
+    /// Raises the resolved key of the own `m.fully_read` marker.
+    /// Per merge that placed the marker's event.
     /// Binds the key and the room.
     /// The `WHERE` keeps the key from falling.
-    static let ofRoom: some HotStatement<Parameters<[UInt8], RoomNid>> = SyncModule.hotStatement(
+    static let resolveFullyRead: some HotStatement<Parameters<[UInt8], RoomNid>> = SyncModule.hotStatement(
         "UPDATE fully_read SET resolved_key = ?1 WHERE room_nid = ?2 AND (resolved_key IS NULL OR resolved_key < ?1)"
     )
 }

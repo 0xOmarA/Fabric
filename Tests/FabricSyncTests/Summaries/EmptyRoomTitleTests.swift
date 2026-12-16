@@ -63,7 +63,7 @@ struct EmptyRoomTitleTests {
         try await fixture.state(room, [try LeftPeople.member("$bobLeft", "@bob:example.org", #"{"membership":"leave"}"#, at: 5, in: room)])
         try await fixture.join(other, state: try SummaryState.room(other, members: [TestMember("@carol:example.org", "join", name: "Carol")]))
         _ = try await fixture.writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
-            try txn.execute(OlderBuildTitle.withTheId, NoBindings(), effect: .bookkeeping)
+            try txn.execute(olderBuildTitle, NoBindings(), effect: .bookkeeping)
         }
         let stored = try await fixture.summary(room)?.displayName
 
@@ -178,14 +178,12 @@ enum LeftPeople {
 }
 
 /// A title an older build stored: Bob by his ID, in the one room titled as an empty room.
-enum OlderBuildTitle {
-    /// The stored room's title.
-    static let withTheId: some StoreStatement<NoBindings> = SyncModule.statement(
-        """
-        UPDATE room_summary SET display_name = CAST('{"empty":["@bob:example.org"]}' AS BLOB) WHERE name_source = 4
-        """
-    )
-}
+/// The stored room's title.
+private let olderBuildTitle: some StoreStatement<NoBindings> = SyncModule.statement(
+    """
+    UPDATE room_summary SET display_name = CAST('{"empty":["@bob:example.org"]}' AS BLOB) WHERE name_source = 4
+    """
+)
 
 extension SummaryFixture {
     /// Drains the naming rule's revision job as the first drain after a launch does; returns the chunks committed.

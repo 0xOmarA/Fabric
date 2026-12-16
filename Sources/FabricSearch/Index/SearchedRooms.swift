@@ -13,7 +13,7 @@ package enum SearchedRooms {
     /// The joined, left and readable never-joined rooms of the account whose store `snapshot` reads.
     package static func of(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
         var rooms: [RoomId] = []
-        for nid in try snapshot.query(JoinedOrLeftRoomsQuery.all, NoBindings()) {
+        for nid in try snapshot.query(joinedOrLeftRoomsQuery, NoBindings()) {
             if case .interned(let room) = try snapshot.identifier(of: nid) {
                 rooms.append(room)
             }
@@ -23,13 +23,11 @@ package enum SearchedRooms {
 }
 
 /// The rooms the account is joined to, has left, or reads without joining, by integer.
-enum JoinedOrLeftRoomsQuery {
-    /// Every one.
-    /// `room_meta` holds one row per room the store knows, a small table read once per search call.
-    static let all: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
-        "SELECT room_nid FROM room_meta WHERE own_membership IN (1, 4, 6) ORDER BY room_nid"
-    )
-}
+/// Every one.
+/// `room_meta` holds one row per room the store knows, a small table read once per search call.
+private let joinedOrLeftRoomsQuery: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
+    "SELECT room_nid FROM room_meta WHERE own_membership IN (1, 4, 6) ORDER BY room_nid"
+)
 
 extension SearchedRooms {
     /// The rooms in which the store holds `person`, in any membership, left and banned ones included: where a message
@@ -39,7 +37,7 @@ extension SearchedRooms {
             return []
         }
         var rooms: [RoomId] = []
-        for room in try snapshot.query(RoomsOfMemberQuery.ofUser, nid) {
+        for room in try snapshot.query(roomsOfMemberQuery, nid) {
             if case .interned(let id) = try snapshot.identifier(of: room) {
                 rooms.append(id)
             }
@@ -49,8 +47,6 @@ extension SearchedRooms {
 }
 
 /// The rooms holding a member row of a user, in any membership.
-enum RoomsOfMemberQuery {
-    /// Binds the user.
-    /// Over `room_member_by_user`.
-    static let ofUser: some StoreQuery<UserNid, RoomNid> = SyncModule.query("SELECT room_nid FROM room_member WHERE user_nid = ?")
-}
+/// Binds the user.
+/// Over `room_member_by_user`.
+private let roomsOfMemberQuery: some StoreQuery<UserNid, RoomNid> = SyncModule.query("SELECT room_nid FROM room_member WHERE user_nid = ?")

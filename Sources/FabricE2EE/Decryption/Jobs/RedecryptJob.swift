@@ -82,7 +82,7 @@ package struct RedecryptJob: DeferredJob {
             guard left > 0, case .interned(let nid) = try txn.lookup(room) else {
                 continue
             }
-            for text in try txn.query(FocusedMarksQuery.byRoom, Parameters(nid, Int64(left))) {
+            for text in try txn.query(focusedMarksQuery, Parameters(nid, Int64(left))) {
                 if let session = try? MegolmSessionId(text), !sessions.contains(session) {
                     sessions.append(session)
                 }
@@ -112,14 +112,12 @@ package struct RedecryptLimits: Sendable, Equatable {
 }
 
 /// The marked sessions with waiting events in one room.
-private enum FocusedMarksQuery {
-    /// Binds the room and the limit.
-    /// Marks are few, and each probes the session index of `undecryptable`.
-    static let byRoom: some StoreQuery<Parameters<RoomNid, Int64>, String> = E2EEModule.query(
-        """
-        SELECT m.session_id FROM redecrypt_mark AS m
-        WHERE EXISTS (SELECT 1 FROM undecryptable AS u WHERE u.session_id = m.session_id AND u.room_nid = ?1)
-        ORDER BY m.priority, m.marked_seq LIMIT ?2
-        """
-    )
-}
+/// Binds the room and the limit.
+/// Marks are few, and each probes the session index of `undecryptable`.
+private let focusedMarksQuery: some StoreQuery<Parameters<RoomNid, Int64>, String> = E2EEModule.query(
+    """
+    SELECT m.session_id FROM redecrypt_mark AS m
+    WHERE EXISTS (SELECT 1 FROM undecryptable AS u WHERE u.session_id = m.session_id AND u.room_nid = ?1)
+    ORDER BY m.priority, m.marked_seq LIMIT ?2
+    """
+)

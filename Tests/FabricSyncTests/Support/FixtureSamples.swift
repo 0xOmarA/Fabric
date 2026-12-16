@@ -112,7 +112,7 @@ enum FixtureSamples {
     private static func lines(_ module: SchemaModuleID, _ txn: borrowing ReadTransaction) throws(StoreFailure) -> [String] {
         switch module {
         case .core:
-            let quarantine = try txn.query(SampleQuarantineQuery.rows, NoBindings())
+            let quarantine = try txn.query(sampleQuarantineQuery, NoBindings())
             return try txn.query(SampleScalarQuery.lifecycle, NoBindings()).map { "lifecycle \($0)" } + quarantine
         case .dataCore:
             return try dataCoreLines(txn)
@@ -268,16 +268,14 @@ enum SampleScalarQuery: StoreQuery, CoreStatement {
 }
 
 /// The quarantine sample as text.
-enum SampleQuarantineQuery {
-    /// One line per quarantined scope.
-    static let rows: some StoreQuery<NoBindings, String> = CoreModule.query(
-        """
-        SELECT 'quarantine ' || q.scope || ' deltas ' || q.deltas || ' items ' ||
-               (SELECT count(*) FROM quarantine_item AS i WHERE i.scope = q.scope)
-        FROM quarantine AS q ORDER BY q.scope
-        """
-    )
-}
+/// One line per quarantined scope.
+private let sampleQuarantineQuery: some StoreQuery<NoBindings, String> = CoreModule.query(
+    """
+    SELECT 'quarantine ' || q.scope || ' deltas ' || q.deltas || ' items ' ||
+           (SELECT count(*) FROM quarantine_item AS i WHERE i.scope = q.scope)
+    FROM quarantine AS q ORDER BY q.scope
+    """
+)
 
 /// Text samples.
 enum SampleTextQuery: StoreQuery, DataCoreStatement {

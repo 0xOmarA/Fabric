@@ -52,36 +52,60 @@ enum ProbeVersions {
     static let two = try! SchemaVersion.first.next()
 }
 
-/// Inserts one probe item.
-enum ProbeInsert {
+/// Probe rows, projection totals and sealed values.
+enum TestProbeSQL {
+    /// Inserts one probe item.
     /// Room, label, amount.
-    static let item: some StoreStatement<Parameters<String, String, Int64>> = ProbeModule.statement(
+    static let insert: some StoreStatement<Parameters<String, String, Int64>> = ProbeModule.statement(
         "INSERT INTO probe_item (room, label, amount) VALUES (?, ?, ?)"
     )
-}
 
-/// Inserts `count` filler items into one room in one statement, so a test can give the store many pages quickly.
-enum ProbeFill {
+    /// Inserts `count` filler items into one room in one statement, so a test can give the store many pages quickly.
     /// The fill.
     /// Binds the count and the room.
-    static let items: some StoreStatement<Parameters<Int64, String>> = ProbeModule.statement(
+    static let fill: some StoreStatement<Parameters<Int64, String>> = ProbeModule.statement(
         """
         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
         INSERT INTO probe_item (room, label, amount) SELECT ?2, printf('filler item number %08d', i), 1 FROM n
         """
     )
-}
 
-/// Rewrites every probe item, touching every page of the table.
-enum ProbeTouchAll {
+    /// Rewrites every probe item, touching every page of the table.
     /// The rewrite.
-    static let items: some StoreStatement<NoBindings> = ProbeModule.statement("UPDATE probe_item SET amount = amount + 1")
-}
+    static let touchAll: some StoreStatement<NoBindings> = ProbeModule.statement("UPDATE probe_item SET amount = amount + 1")
 
-/// Reads probe items.
-enum ProbeLabels {
+    /// Reads probe items.
     /// Every label in insertion order.
-    static let all: some StoreQuery<NoBindings, String> = ProbeModule.query("SELECT label FROM probe_item ORDER BY id")
+    static let labels: some StoreQuery<NoBindings, String> = ProbeModule.query("SELECT label FROM probe_item ORDER BY id")
+
+    /// Replaces one room's total with the sum of its items.
+    /// The recomputation.
+    /// Binds the room.
+    static let recomputeTotal: some StoreStatement<String> = ProbeModule.statement(
+        """
+        INSERT INTO probe_total (room, total)
+        SELECT ?1, coalesce((SELECT sum(amount) FROM probe_item WHERE room = ?1), 0)
+        ON CONFLICT (room) DO UPDATE SET total = excluded.total
+        """
+    )
+
+    /// Overwrites one room's total with an arbitrary value (a test-only fault: a wrong incremental result).
+    /// The overwrite.
+    /// Binds the room and the value.
+    static let forceTotal: some StoreStatement<Parameters<String, Int64>> = ProbeModule.statement(
+        "INSERT INTO probe_total (room, total) VALUES (?1, ?2) ON CONFLICT (room) DO UPDATE SET total = excluded.total"
+    )
+
+    /// Writes and reads the sealed probe column.
+    /// Upserts one sealed value.
+    /// Row key and sealed value.
+    static let putSecret: some StoreStatement<Parameters<[UInt8], SealedBlob>> = ProbeModule.statement(
+        "INSERT INTO probe_secret (row_key, value) VALUES (?, ?) ON CONFLICT (row_key) DO UPDATE SET value = excluded.value"
+    )
+
+    /// Reads one sealed probe value.
+    /// Binds the row key.
+    static let readSecret: some StoreQuery<[UInt8], [UInt8]> = ProbeModule.query("SELECT value FROM probe_secret WHERE row_key = ?")
 }
 
 /// A derived total row.
@@ -127,43 +151,6 @@ enum ProbeTotals: StoreQuery {
     var module: SchemaModuleID { ProbeModule.id }
 }
 
-/// Replaces one room's total with the sum of its items.
-enum ProbeTotalRecompute {
-    /// The recomputation.
-    /// Binds the room.
-    static let room: some StoreStatement<String> = ProbeModule.statement(
-        """
-        INSERT INTO probe_total (room, total)
-        SELECT ?1, coalesce((SELECT sum(amount) FROM probe_item WHERE room = ?1), 0)
-        ON CONFLICT (room) DO UPDATE SET total = excluded.total
-        """
-    )
-}
-
-/// Overwrites one room's total with an arbitrary value (a test-only fault: a wrong incremental result).
-enum ProbeTotalForce {
-    /// The overwrite.
-    /// Binds the room and the value.
-    static let room: some StoreStatement<Parameters<String, Int64>> = ProbeModule.statement(
-        "INSERT INTO probe_total (room, total) VALUES (?1, ?2) ON CONFLICT (room) DO UPDATE SET total = excluded.total"
-    )
-}
-
-/// Writes and reads the sealed probe column.
-enum ProbeSecretWrite {
-    /// Upserts one sealed value.
-    /// Row key and sealed value.
-    static let put: some StoreStatement<Parameters<[UInt8], SealedBlob>> = ProbeModule.statement(
-        "INSERT INTO probe_secret (row_key, value) VALUES (?, ?) ON CONFLICT (row_key) DO UPDATE SET value = excluded.value"
-    )
-}
-
-/// Reads one sealed probe value.
-enum ProbeSecretRead {
-    /// Binds the row key.
-    static let value: some StoreQuery<[UInt8], [UInt8]> = ProbeModule.query("SELECT value FROM probe_secret WHERE row_key = ?")
-}
-
 /// A per-room projection over probe items: the total of each dirty room's amounts.
 struct RoomTotals: Projection {
     /// `ProbeRoomTotals`.
@@ -188,7 +175,7 @@ struct RoomTotals: Projection {
             return
         }
         try txn.execute(
-            ProbeTotalRecompute.room, room.rawValue, effect: .changes([.summary: [scope]]))
+            TestProbeSQL.recomputeTotal, room.rawValue, effect: .changes([.summary: [scope]]))
     }
 
     /// The digest of the total a rebuild would write.
@@ -261,7 +248,7 @@ struct EarlierStageMarker: Projection {
     /// Inserts an item and declares a timeline change: a projection-order bug.
     func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            ProbeInsert.item, Parameters("!fault:example.org", "from-projection", Int64(1)),
+            TestProbeSQL.insert, Parameters("!fault:example.org", "from-projection", Int64(1)),
             effect: .changes([.timeline: [.account]]))
     }
     /// Writes nothing.

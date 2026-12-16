@@ -152,7 +152,7 @@ struct SearchStore {
             plaintext.setNeverReadable(reference.nid)
             let version = Self.version(event.raw, decryption: [])
             try txn.execute(
-                EffectiveVersionWrite.version, Parameters(reference.nid, version),
+                TestTimelineSQL.writeEffectiveVersion, Parameters(reference.nid, version),
                 effect: .changes([.decryption: [.event(room, event.id)]]))
         }
     }
@@ -168,7 +168,7 @@ struct SearchStore {
                 plaintext.set(reference.nid, type: type, content: content)
                 let version = Self.version(event.raw, decryption: content.encoded())
                 try txn.execute(
-                    EffectiveVersionWrite.version, Parameters(reference.nid, version),
+                    TestTimelineSQL.writeEffectiveVersion, Parameters(reference.nid, version),
                     effect: .changes([.decryption: [.event(room, event.id)], .relations: [.event(room, event.id)]]))
             }
         }
@@ -183,7 +183,7 @@ struct SearchStore {
                 return
             }
             try txn.execute(
-                EffectiveEditWrite.edit, Parameters(target.nid, editRef.nid, Self.version(original.raw + edit.raw, decryption: [])),
+                TestTimelineSQL.writeEffectiveEdit, Parameters(target.nid, editRef.nid, Self.version(original.raw + edit.raw, decryption: [])),
                 effect: .changes([.relations: [.room(room), .event(room, original.id)]]))
         }
     }
@@ -198,10 +198,10 @@ struct SearchStore {
                 return
             }
             try txn.execute(
-                EventRedaction.apply, Parameters(target.nid, redacted.raw, Int64(redacted.raw.count), by.nid),
+                TestTimelineSQL.redactEvent, Parameters(target.nid, redacted.raw, Int64(redacted.raw.count), by.nid),
                 effect: .changes([.redactions: [.event(room, event.id)]]))
             try txn.execute(
-                EffectiveVersionWrite.version, Parameters(target.nid, Self.version(redacted.raw, decryption: [])),
+                TestTimelineSQL.writeEffectiveVersion, Parameters(target.nid, Self.version(redacted.raw, decryption: [])),
                 effect: .changes([.relations: [.event(room, event.id)]]))
         }
     }
@@ -242,9 +242,9 @@ struct SearchStore {
                 try txn.execute(TimelineWrite.gap, roomNid, effect: .changes([.timeline: [.room(room)]]))
                 try txn.execute(TimelineWrite.gapItem, roomNid, effect: .changes([.timeline: [.room(room)]]))
             case .roomStart:
-                try txn.execute(BoundaryItemWrite.insert, Parameters(roomNid, Int64(1)), effect: .changes([.timeline: [.room(room)]]))
+                try txn.execute(TestTimelineSQL.insertBoundary, Parameters(roomNid, Int64(1)), effect: .changes([.timeline: [.room(room)]]))
             case .visibilityLimit:
-                try txn.execute(BoundaryItemWrite.insert, Parameters(roomNid, Int64(2)), effect: .changes([.timeline: [.room(room)]]))
+                try txn.execute(TestTimelineSQL.insertBoundary, Parameters(roomNid, Int64(2)), effect: .changes([.timeline: [.room(room)]]))
             }
         }
     }
@@ -267,7 +267,7 @@ struct SearchStore {
                     try txn.execute(MainItemWrite.event, Parameters(roomNid, key, reference.nid.value), effect: .changes([.timeline: [.room(room)]]))
                 case .gap:
                     let gap = roomNid.value * 1_000 + Int64(place)
-                    try txn.execute(MainGapWrite.insert, Parameters(gap, roomNid), effect: .changes([.timeline: [.room(room)]]))
+                    try txn.execute(TestTimelineSQL.insertMainGap, Parameters(gap, roomNid), effect: .changes([.timeline: [.room(room)]]))
                     try txn.execute(MainItemWrite.gapItem, Parameters(roomNid, key, gap), effect: .changes([.timeline: [.room(room)]]))
                 case .roomStart:
                     try txn.execute(MainItemWrite.boundary, Parameters(roomNid, key, Int64(1)), effect: .changes([.timeline: [.room(room)]]))
@@ -286,7 +286,7 @@ struct SearchStore {
                 guard case .interned(let reference) = try txn.lookup(event.id) else {
                     continue
                 }
-                try txn.execute(EventArrivalWrite.set, Parameters(reference.nid, Int64(4)), effect: .bookkeeping)
+                try txn.execute(TestTimelineSQL.setArrival, Parameters(reference.nid, Int64(4)), effect: .bookkeeping)
             }
         }
     }
@@ -314,7 +314,7 @@ struct SearchStore {
         _ room: RoomId, own: OwnMembership, name: String?, alias: String?, topic: String?, members: [TestMember], in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let roomNid = try txn.intern(room)
-        try txn.execute(RoomMetaWrite.meta, Parameters(roomNid, own.rawValue), effect: .changes([.membership: [.room(room)]]))
+        try txn.execute(TestTimelineSQL.writeMeta, Parameters(roomNid, own.rawValue), effect: .changes([.membership: [.room(room)]]))
         var stateEvents: [(type: String, key: String, content: JSONValue)] = []
         if let name {
             stateEvents.append(("m.room.name", "", ["name": .string(name)]))
@@ -333,7 +333,7 @@ struct SearchStore {
             stateEvents.append(("m.room.member", member.user.rawValue, content))
             let userNid = try txn.intern(member.user)
             try txn.execute(
-                RoomMemberWrite.member, Parameters(roomNid, userNid, member.user.rawValue, member.code, member.displayName),
+                TestTimelineSQL.writeMember, Parameters(roomNid, userNid, member.user.rawValue, member.code, member.displayName),
                 effect: .changes([.membership: [.room(room)]]))
         }
         for (index, state) in stateEvents.enumerated() {
@@ -342,13 +342,13 @@ struct SearchStore {
             let reference = try txn.intern(event.id, receivedIn: roomNid)
             let sender = try txn.intern(event.sender)
             try txn.execute(
-                StateEventWrite.event,
+                TestTimelineSQL.writeStateEvent,
                 Parameters(reference.nid, roomNid, sender, event.type, state.key, event.raw, Int64(event.raw.count)),
                 effect: .changes([.roomState: [.room(room)]]))
             try txn.execute(
-                CurrentStateWrite.current, Parameters(roomNid, event.type, state.key, reference.nid), effect: .changes([.roomState: [.room(room)]]))
+                TestTimelineSQL.writeCurrentState, Parameters(roomNid, event.type, state.key, reference.nid), effect: .changes([.roomState: [.room(room)]]))
         }
-        try txn.execute(RoomCountWrite.count, roomNid, effect: .changes([.membership: [.room(room)]]))
+        try txn.execute(TestTimelineSQL.writeCount, roomNid, effect: .changes([.membership: [.room(room)]]))
     }
 
     /// The first page of `text` in `scope`.
@@ -434,11 +434,11 @@ struct SearchStore {
         let reference = try txn.intern(event.id, receivedIn: roomNid)
         let sender = try txn.intern(event.sender)
         try txn.execute(
-            EventInsert.ifAbsent,
+            TestTimelineSQL.insertEventIfAbsent,
             Parameters(reference.nid, roomNid, sender, event.type, event.timestamp, event.malformed ? 3 : 1, event.raw, Int64(event.raw.count)),
             effect: .changes([.timeline: [.room(room), .event(room, event.id)]]))
         try txn.execute(
-            EffectiveVersionWrite.version, Parameters(reference.nid, version(event.raw, decryption: [])),
+            TestTimelineSQL.writeEffectiveVersion, Parameters(reference.nid, version(event.raw, decryption: [])),
             effect: .changes([.relations: [.event(room, event.id)]]))
     }
 }

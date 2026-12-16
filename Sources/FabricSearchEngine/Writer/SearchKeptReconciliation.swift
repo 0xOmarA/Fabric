@@ -20,7 +20,7 @@ package import FabricStore
 package enum SearchKeptReconciliation {
     /// The first conversation with kept rows after `room` (all of them from nil), through `search_kept_room`.
     package static func nextRoom(after room: RoomNid?, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomNid? {
-        guard let raw = try txn.query(KeptRoomQuery.after, room.map { $0.value } ?? 0).first else {
+        guard let raw = try txn.query(keptRoomQuery, room.map { $0.value } ?? 0).first else {
             return nil
         }
         do {
@@ -37,7 +37,7 @@ package enum SearchKeptReconciliation {
         var keys = Set<[UInt8]>()
         var after: Int64 = -1
         while true {
-            let rows = try txn.query(RoomRecordEventsQuery.ofRoom, Parameters(room, after, SearchFileWriter.removalChunk))
+            let rows = try txn.query(roomRecordEventsQuery, Parameters(room, after, SearchFileWriter.removalChunk))
             guard let last = rows.last else {
                 return keys
             }
@@ -55,10 +55,10 @@ package enum SearchKeptReconciliation {
     package static func step(
         _ room: RoomNid, recorded: Set<[UInt8]>, after cursor: [UInt8]?, limit: Int, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> (next: [UInt8]?, deleted: Int) {
-        let keys = try txn.query(KeptKeysQuery.ofRoom, Parameters(room, cursor ?? [], Int64(limit)))
+        let keys = try txn.query(keptKeysQuery, Parameters(room, cursor ?? [], Int64(limit)))
         var deleted = 0
         for key in keys where !recorded.contains(key) {
-            try txn.execute(KeptDelete.byKey, key, effect: .bookkeeping)
+            try txn.execute(keptDelete, key, effect: .bookkeeping)
             deleted += 1
         }
         return (keys.count == limit ? keys.last : nil, deleted)
@@ -66,30 +66,24 @@ package enum SearchKeptReconciliation {
 }
 
 /// The next conversation with kept rows.
-enum KeptRoomQuery {
-    /// After a room's integer.
-    /// Binds the integer.
-    /// Through `search_kept_room`.
-    static let after: some StoreQuery<Int64, Int64> = SearchModule.query(
-        "SELECT room_nid FROM search_kept WHERE room_nid > ? ORDER BY room_nid LIMIT 1"
-    )
-}
+/// After a room's integer.
+/// Binds the integer.
+/// Through `search_kept_room`.
+private let keptRoomQuery: some StoreQuery<Int64, Int64> = SearchModule.query(
+    "SELECT room_nid FROM search_kept WHERE room_nid > ? ORDER BY room_nid LIMIT 1"
+)
 
 /// A chunk of one conversation's kept keys in key order.
-enum KeptKeysQuery {
-    /// After a key.
-    /// Binds the room, the last key seen, the limit.
-    /// Through `search_kept_room` (whose entries carry the primary key in order).
-    static let ofRoom: some StoreQuery<Parameters<RoomNid, [UInt8], Int64>, [UInt8]> = SearchModule.query(
-        "SELECT event_key FROM search_kept WHERE room_nid = ? AND event_key > ? ORDER BY event_key LIMIT ?"
-    )
-}
+/// After a key.
+/// Binds the room, the last key seen, the limit.
+/// Through `search_kept_room` (whose entries carry the primary key in order).
+private let keptKeysQuery: some StoreQuery<Parameters<RoomNid, [UInt8], Int64>, [UInt8]> = SearchModule.query(
+    "SELECT event_key FROM search_kept WHERE room_nid = ? AND event_key > ? ORDER BY event_key LIMIT ?"
+)
 
 /// Deletes one kept row.
-enum KeptDelete {
-    /// Binds the key.
-    static let byKey: some StoreStatement<[UInt8]> = SearchModule.statement("DELETE FROM search_kept WHERE event_key = ?")
-}
+/// Binds the key.
+private let keptDelete: some StoreStatement<[UInt8]> = SearchModule.statement("DELETE FROM search_kept WHERE event_key = ?")
 
 /// One record's key and event as the reconciliation reads them.
 struct RecordEventRow: SQLRowDecodable, Sendable {
@@ -106,11 +100,9 @@ struct RecordEventRow: SQLRowDecodable, Sendable {
 }
 
 /// A chunk of one conversation's records in key order.
-enum RoomRecordEventsQuery {
-    /// After a key.
-    /// Binds the room, the last key seen, the limit.
-    /// Through `search_record_room`.
-    static let ofRoom: some StoreQuery<Parameters<RoomId, Int64, Int64>, RecordEventRow> = SearchFileModule.query(
-        "SELECT doc_id, event_id FROM search_record WHERE room_id = ? AND doc_id > ? ORDER BY doc_id LIMIT ?"
-    )
-}
+/// After a key.
+/// Binds the room, the last key seen, the limit.
+/// Through `search_record_room`.
+private let roomRecordEventsQuery: some StoreQuery<Parameters<RoomId, Int64, Int64>, RecordEventRow> = SearchFileModule.query(
+    "SELECT doc_id, event_id FROM search_record WHERE room_id = ? AND doc_id > ? ORDER BY doc_id LIMIT ?"
+)

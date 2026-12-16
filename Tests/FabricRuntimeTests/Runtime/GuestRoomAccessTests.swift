@@ -58,15 +58,15 @@ struct GuestRoomAccessTests {
     /// What the guest's store holds of `room`.
     static func reading(of room: RoomId, own: UserId, in launch: GuestLaunch) async throws -> GuestRoomReading {
         try await launch.owner().readers.read { snapshot throws(StoreFailure) in
-            let member = try snapshot.query(GuestStateQuery.event, Parameters(room.rawValue, "m.room.member", own.rawValue)).first
-            let access = try snapshot.query(GuestStateQuery.event, Parameters(room.rawValue, "m.room.guest_access", "")).first
+            let member = try snapshot.query(guestStateQuery, Parameters(room.rawValue, "m.room.member", own.rawValue)).first
+            let access = try snapshot.query(guestStateQuery, Parameters(room.rawValue, "m.room.guest_access", "")).first
             let memberEvent = member.flatMap { try? JSONDocument.parse($0).root.value() }
             let accessEvent = access.flatMap { try? JSONDocument.parse($0).root.value() }
             let leaveSender = memberEvent?.field("content")?.field("membership") == .string("leave") ? memberEvent?.field("sender")?.textValue : nil
             return GuestRoomReading(
-                ownMembership: try snapshot.query(GuestMembershipQuery.own, room.rawValue).first,
+                ownMembership: try snapshot.query(guestMembershipQuery, room.rawValue).first,
                 guestAccess: accessEvent?.field("content")?.field("guest_access")?.textValue, leaveSender: leaveSender,
-                waitingLeaves: try snapshot.query(GuestLaneQuery.waitingMembership, LaneKey.room(room).encoded).first ?? 0)
+                waitingLeaves: try snapshot.query(guestLaneQuery, LaneKey.room(room).encoded).first ?? 0)
         }.value
     }
 }
@@ -84,31 +84,25 @@ struct GuestRoomReading: Sendable, Equatable {
 }
 
 /// A current state event's raw bytes in the guest's store.
-private enum GuestStateQuery {
-    /// Binds the room ID, the type and the state key.
-    static let event: some StoreQuery<Parameters<String, String, String>, [UInt8]> = SyncModule.query(
-        """
-        SELECT e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid JOIN room_ref AS r ON r.room_nid = s.room_nid
-        WHERE r.room_id = ?1 AND s.type = ?2 AND s.state_key = ?3
-        """
-    )
-}
+/// Binds the room ID, the type and the state key.
+private let guestStateQuery: some StoreQuery<Parameters<String, String, String>, [UInt8]> = SyncModule.query(
+    """
+    SELECT e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid JOIN room_ref AS r ON r.room_nid = s.room_nid
+    WHERE r.room_id = ?1 AND s.type = ?2 AND s.state_key = ?3
+    """
+)
 
 /// A room's own membership in the guest's store.
-private enum GuestMembershipQuery {
-    /// `room_meta.own_membership`, by room ID.
-    /// Binds the room ID.
-    static let own: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// `room_meta.own_membership`, by room ID.
+/// Binds the room ID.
+private let guestMembershipQuery: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+)
 
 /// The membership intents waiting on a lane of the guest's store.
-private enum GuestLaneQuery {
-    /// The `sync.membership` intents pending, in flight or parked, by the lane's key.
-    /// Binds the lane's key text.
-    /// States 1, 2 and 3 are pending, awaiting observation and parked.
-    static let waitingMembership: some StoreQuery<String, Int64> = WorkModule.query(
-        "SELECT count(*) FROM intent WHERE state IN (1, 2, 3) AND lane = ?1 AND kind = 'sync.membership'"
-    )
-}
+/// The `sync.membership` intents pending, in flight or parked, by the lane's key.
+/// Binds the lane's key text.
+/// States 1, 2 and 3 are pending, awaiting observation and parked.
+private let guestLaneQuery: some StoreQuery<String, Int64> = WorkModule.query(
+    "SELECT count(*) FROM intent WHERE state IN (1, 2, 3) AND lane = ?1 AND kind = 'sync.membership'"
+)

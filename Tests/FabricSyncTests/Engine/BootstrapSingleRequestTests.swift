@@ -29,11 +29,11 @@ struct BootstrapSingleRequestTests {
 
         let report = try await BootstrapJob(parts: local.parts(budget: try Self.halfPerUnit()), stop: SyncStopSwitch()).drain()
         let requests = local.server.chunkLog
-        let order = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(TopicCommits.all, NoBindings()) }
-        let states = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(PlanStateRows.all, NoBindings()) }
-        let stranger = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(KnownRoom.byId, Self.stranger) }
+        let order = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(topicCommits, NoBindings()) }
+        let states = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(planStateRows, NoBindings()) }
+        let stranger = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(knownRoom, Self.stranger) }
         let coverages = try await local.read { snapshot throws(StoreFailure) in
-            try rooms.map { room throws(StoreFailure) in try snapshot.query(LocalCoverage.ofRoom, room).first }
+            try rooms.map { room throws(StoreFailure) in try snapshot.query(TestEngineSQL.coverage, room).first }
         }
 
         #expect(requests.count == 1)
@@ -63,7 +63,7 @@ struct BootstrapSingleRequestTests {
 
         let report = try await BootstrapJob(parts: local.parts(), stop: SyncStopSwitch()).drain()
         let requests = local.server.chunkLog
-        let states = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(PlanStateRows.all, NoBindings()) }
+        let states = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(planStateRows, NoBindings()) }
 
         #expect(requests.count == 1)
         #expect(requests.first.map(Self.filter(of:)).map { filter in rooms.allSatisfy { filter.contains("\"\($0)\"") } } == true)
@@ -91,13 +91,13 @@ struct BootstrapSingleRequestTests {
 
         let drained = await Self.drain(job, on: local) {
             try? await SchemaFixture.write(writer) { txn throws(StoreFailure) in
-                try txn.execute(ChoiceWrite.insert, Parameters(OwnPresence.unavailable), effect: .bookkeeping)
+                try txn.execute(choiceWrite, Parameters(OwnPresence.unavailable), effect: .bookkeeping)
             }
         }
         let report = try drained.report.get()
         let requestsAtBackoff = drained.requestsAtSleeps
         let requests = local.server.chunkLog
-        let states = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(PlanStateRows.all, NoBindings()) }
+        let states = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(planStateRows, NoBindings()) }
 
         #expect(requestsAtBackoff == [1, 2])
         #expect(requests.count == 3)
@@ -169,7 +169,7 @@ struct BootstrapSingleRequestTests {
         let report = try drained.report.get()
         let requests = local.server.chunkLog
         let waited = local.time.continuous.now.offset - before
-        let rows = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(PlanAttemptRows.all, NoBindings()) }
+        let rows = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(planAttemptRows, NoBindings()) }
 
         #expect(drained.requestsAtSleeps == Array(1...limit))
         #expect(requests.count == limit + 1)
@@ -282,15 +282,13 @@ private final class StandingRecorder: SyncObserver {
 }
 
 /// The commit at which each room's `m.room.topic` was written, earliest first.
-private enum TopicCommits {
-    /// Every room with a topic.
-    static let all: some StoreQuery<NoBindings, TopicCommit> = SyncModule.query(
-        """
-        SELECT r.room_id, s.written_commit FROM room_state AS s JOIN room_ref AS r ON r.room_nid = s.room_nid
-        WHERE s.type = 'm.room.topic' ORDER BY s.written_commit, r.room_id
-        """
-    )
-}
+/// Every room with a topic.
+private let topicCommits: some StoreQuery<NoBindings, TopicCommit> = SyncModule.query(
+    """
+    SELECT r.room_id, s.written_commit FROM room_state AS s JOIN room_ref AS r ON r.room_nid = s.room_nid
+    WHERE s.type = 'm.room.topic' ORDER BY s.written_commit, r.room_id
+    """
+)
 
 /// One room's topic commit.
 private struct TopicCommit: Sendable, SQLRowDecodable {
@@ -307,35 +305,27 @@ private struct TopicCommit: Sendable, SQLRowDecodable {
 }
 
 /// Every plan row's state, by room ID.
-private enum PlanStateRows {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query(
-        "SELECT p.state FROM bootstrap_plan AS p JOIN room_ref AS r ON r.room_nid = p.room_nid ORDER BY r.room_id"
-    )
-}
+/// Every row.
+private let planStateRows: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+    "SELECT p.state FROM bootstrap_plan AS p JOIN room_ref AS r ON r.room_nid = p.room_nid ORDER BY r.room_id"
+)
 
 /// Every plan row's `state|attempts`, by room ID.
-private enum PlanAttemptRows {
-    /// Every row.
-    /// `state|attempts`.
-    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
-        "SELECT p.state || '|' || p.attempts FROM bootstrap_plan AS p JOIN room_ref AS r ON r.room_nid = p.room_nid ORDER BY r.room_id"
-    )
-}
+/// Every row.
+/// `state|attempts`.
+private let planAttemptRows: some StoreQuery<NoBindings, String> = SyncModule.query(
+    "SELECT p.state || '|' || p.attempts FROM bootstrap_plan AS p JOIN room_ref AS r ON r.room_nid = p.room_nid ORDER BY r.room_id"
+)
 
 /// Whether the store holds a room's metadata.
-private enum KnownRoom {
-    /// Binds the room ID.
-    /// The room ID, when known.
-    static let byId: some StoreQuery<String, String> = SyncModule.query(
-        "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+/// The room ID, when known.
+private let knownRoom: some StoreQuery<String, String> = SyncModule.query(
+    "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+)
 
 /// The person's presence choice.
-private enum ChoiceWrite {
-    /// Binds the choice.
-    static let insert: some StoreStatement<Parameters<OwnPresence>> = SyncModule.statement(
-        "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, ?1, 1, NULL)"
-    )
-}
+/// Binds the choice.
+private let choiceWrite: some StoreStatement<Parameters<OwnPresence>> = SyncModule.statement(
+    "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, ?1, 1, NULL)"
+)

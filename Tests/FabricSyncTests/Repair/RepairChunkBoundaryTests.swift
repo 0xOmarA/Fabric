@@ -92,7 +92,7 @@ private struct SnapshotRepairRun {
             try await driver.advance()
             steps.append(step)
             if step == .applyState {
-                keys.append(try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateKeyCount.of, NoBindings()).first ?? 0 })
+                keys.append(try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(TestRepairSQL.stateKeyCount, NoBindings()).first ?? 0 })
             }
         }
         return SnapshotRepairTrace(steps: steps, keysAfterEachChunk: keys, succeeded: driver.state == .succeeded)

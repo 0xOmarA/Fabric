@@ -131,7 +131,7 @@ package struct StoreServerLogoutPlanner: ServerLogoutPlanner {
 enum LogoutCredentials {
     /// The session the row describes, or `notWritten`.
     static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> LogoutCredentialsLookup {
-        guard let row = try snapshot.query(LogoutCredentialsQuery.row, NoBindings()).first else {
+        guard let row = try snapshot.query(logoutCredentialsQuery, NoBindings()).first else {
             return .notWritten
         }
         let key = AccountSealedColumns.credentialsRowKey
@@ -165,7 +165,7 @@ private struct LogoutStoreRead: Sendable {
 enum LogoutIdentityTokens {
     /// The tokens of `identity_session` whose server text still validates.
     static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IdentityLogoutTarget] {
-        guard try snapshot.query(IdentitySessionTable.presence, NoBindings()).first == 1 else {
+        guard try snapshot.query(identitySessionTable, NoBindings()).first == 1 else {
             return []
         }
         return try IdentitySessionRecord.tokens(otherThan: nil, in: snapshot).compactMap { held in
@@ -175,12 +175,10 @@ enum LogoutIdentityTokens {
 }
 
 /// Whether `identity_session` exists.
-private enum IdentitySessionTable {
-    /// The table's count in the schema: 0 or 1.
-    static let presence: some StoreQuery<NoBindings, Int64> = AccountModule.query(
-        "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'identity_session'"
-    )
-}
+/// The table's count in the schema: 0 or 1.
+private let identitySessionTable: some StoreQuery<NoBindings, Int64> = AccountModule.query(
+    "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'identity_session'"
+)
 
 /// Whether the store holds credentials.
 enum LogoutCredentialsLookup: Sendable {
@@ -211,9 +209,7 @@ struct LogoutCredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the one `credentials` row.
-enum LogoutCredentialsQuery {
-    /// The sealed columns.
-    static let row: some StoreQuery<NoBindings, LogoutCredentialsRow> = AccountModule.query(
-        "SELECT auth_api, access_token, refresh_token, oauth_session FROM credentials WHERE id = 1"
-    )
-}
+/// The sealed columns.
+private let logoutCredentialsQuery: some StoreQuery<NoBindings, LogoutCredentialsRow> = AccountModule.query(
+    "SELECT auth_api, access_token, refresh_token, oauth_session FROM credentials WHERE id = 1"
+)

@@ -99,7 +99,7 @@ struct Owner {
     /// Every intent header of any state, read in a snapshot.
     func allIntents() async throws -> [IntentHeader] {
         try await readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(AllIntentsQuery.all, NoBindings())
+            try snapshot.query(allIntentsQuery, NoBindings())
         }.value
     }
 
@@ -124,14 +124,14 @@ struct Owner {
     /// row does not exist.
     func lastFailure(_ id: IntentID) async throws -> [String] {
         try await readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(LastFailureQuery.ofIntent, id.bytes)
+            try snapshot.query(lastFailureQuery, id.bytes)
         }.value
     }
 
     /// The number of `imported_command` tombstones.
     func tombstoneCount() async throws -> Int64 {
         try await readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(TombstoneCountQuery.count, NoBindings()).first ?? 0
+            try snapshot.query(tombstoneCountQuery, NoBindings()).first ?? 0
         }.value
     }
 
@@ -149,31 +149,25 @@ struct Owner {
 }
 
 /// Every intent header of any state, in creation order.
-enum AllIntentsQuery {
-    /// All rows.
-    static let all: some StoreQuery<NoBindings, IntentHeader> = WorkModule.query(
-        """
-        SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
-               park_reason, terminal_reason, created_commit, trace
-        FROM intent ORDER BY created_commit, intent_id
-        """
-    )
-}
+/// All rows.
+private let allIntentsQuery: some StoreQuery<NoBindings, IntentHeader> = WorkModule.query(
+    """
+    SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
+           park_reason, terminal_reason, created_commit, trace
+    FROM intent ORDER BY created_commit, intent_id
+    """
+)
 
 /// The `last_failure` of one intent when it is set.
-enum LastFailureQuery {
-    /// The column of the intent with the bound ID.
-    /// Binds the intent ID.
-    static let ofIntent: some StoreQuery<[UInt8], String> = WorkModule.query(
-        "SELECT last_failure FROM intent WHERE intent_id = ? AND last_failure IS NOT NULL"
-    )
-}
+/// The column of the intent with the bound ID.
+/// Binds the intent ID.
+private let lastFailureQuery: some StoreQuery<[UInt8], String> = WorkModule.query(
+    "SELECT last_failure FROM intent WHERE intent_id = ? AND last_failure IS NOT NULL"
+)
 
 /// The number of `imported_command` tombstones.
-enum TombstoneCountQuery {
-    /// The count.
-    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM imported_command")
-}
+/// The count.
+private let tombstoneCountQuery: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM imported_command")
 
 /// Overwrites one counter column of an intent with a value Fabric itself never writes, so tests can show how
 /// the engine and the creator treat a corrupt or exhausted row.

@@ -61,7 +61,7 @@ struct AccountServerSearchTests {
             var commits: [Int64] = []
             for event in events {
                 guard case .interned(let reference) = try snapshot.lookup(event),
-                    let commit = try snapshot.query(FirstCommitQuery.ofEvent, reference.nid).first
+                    let commit = try snapshot.query(firstCommitQuery, reference.nid).first
                 else {
                     continue
                 }
@@ -229,7 +229,5 @@ final class AnsweringSearchSender: RequestSender {
 }
 
 /// The commit that first stored an event.
-private enum FirstCommitQuery {
-    /// Binds the event.
-    static let ofEvent: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT first_commit FROM event WHERE event_nid = ?")
-}
+/// Binds the event.
+private let firstCommitQuery: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT first_commit FROM event WHERE event_nid = ?")

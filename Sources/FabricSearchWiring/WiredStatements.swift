@@ -2,32 +2,29 @@ internal import FabricCore
 internal import FabricSearch
 internal import FabricStore
 
-/// Already applied outbox rows can remain until checkpointed. Read the applied commit and the queue together.
-enum WiredOutboxPendingQuery {
-    static let any: some StoreQuery<String, Int64> = SearchModule.query(
+/// Checks for pending index work and record counts.
+enum SearchWiringSQL {
+    /// Already applied outbox rows can remain until checkpointed. Read the applied commit and the queue together.
+    static let hasPendingOutbox: some StoreQuery<String, Int64> = SearchModule.query(
         """
         SELECT 1 FROM search_outbox
         WHERE written_commit > COALESCE((SELECT value FROM search.search_meta WHERE key = ?1), 0)
         LIMIT 1
         """
     )
-}
 
-/// Every row of the attached search file's `move_conversation` (version 2), read by the gate in a store snapshot with
-/// the file attached as `search`: one row per conversation of the move's starting set.
-enum WiredMoveRowsQuery {
+    /// Every row of the attached search file's `move_conversation` (version 2), read by the gate in a store snapshot with
+    /// the file attached as `search`: one row per conversation of the move's starting set.
     /// All of them.
     /// One row per conversation the account had when the move began, a small table.
-    static let all: some StoreQuery<NoBindings, WiredMoveRow> = SearchFileModule.query(
+    static let moveRows: some StoreQuery<NoBindings, WiredMoveRow> = SearchFileModule.query(
         "SELECT room_id, below_event, to_move, moved, done FROM search.move_conversation"
     )
-}
 
-/// The documents of the attached search file (`search_record`), read in the same snapshot as the move's rows: what a
-/// search reads now, for the share "Still preparing search" states.
-enum WiredRecordCountQuery {
+    /// The documents of the attached search file (`search_record`), read in the same snapshot as the move's rows: what a
+    /// search reads now, for the share "Still preparing search" states.
     /// All of them.
-    static let all: some StoreQuery<NoBindings, Int64> = SearchFileModule.query("SELECT count(*) FROM search.search_record")
+    static let recordCount: some StoreQuery<NoBindings, Int64> = SearchFileModule.query("SELECT count(*) FROM search.search_record")
 }
 
 /// One `move_conversation` row as the gate reads it.

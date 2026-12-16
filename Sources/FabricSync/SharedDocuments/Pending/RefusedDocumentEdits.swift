@@ -18,7 +18,7 @@ package enum RefusedDocumentEdits {
     /// Every refused edit of the person's settings, oldest first.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RefusedDocumentEdit] {
         var refused: [RefusedDocumentEdit] = []
-        for bytes in try snapshot.query(FailedDocumentEditQuery.all, UserDocuments.kindID.rawValue) {
+        for bytes in try snapshot.query(failedDocumentEditQuery, UserDocuments.kindID.rawValue) {
             guard let intent = try? IntentID(bytes: bytes), case .found(let header) = try IntentRecords.header(of: intent, in: snapshot), header.state == .failed,
                 case .found(let payload) = try IntentRecords.payload(of: intent, as: SharedDocumentEditKind<UserDocuments>.self, in: snapshot),
                 let setting = RefusedSetting(payload.edit.edit)
@@ -104,10 +104,8 @@ extension SharedDocumentEdit {
 }
 
 /// The failed intents of one kind, oldest first.
-private enum FailedDocumentEditQuery {
-    /// Binds the kind identifier.
-    /// State 5 is `failed`, served by `intent_runnable` (state, lane, lane_seq).
-    static let all: some StoreQuery<String, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE state = 5 AND kind = ?1 ORDER BY created_commit, intent_id"
-    )
-}
+/// Binds the kind identifier.
+/// State 5 is `failed`, served by `intent_runnable` (state, lane, lane_seq).
+private let failedDocumentEditQuery: some StoreQuery<String, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE state = 5 AND kind = ?1 ORDER BY created_commit, intent_id"
+)

@@ -23,7 +23,7 @@ nonisolated enum FocusResolution {
         guard case .interned(let reference) = try snapshot.lookup(event) else {
             return nil
         }
-        if let text = try snapshot.query(FocusEditOriginalQuery.ofEdit, Parameters(reference.nid.value, room.value)).first,
+        if let text = try snapshot.query(focusEditOriginalQuery, Parameters(reference.nid.value, room.value)).first,
             let original = try? EventId(text)
         {
             guard case .interned(let target) = try snapshot.lookup(original) else {
@@ -36,7 +36,7 @@ nonisolated enum FocusResolution {
 
     /// Where `event` is placed in a sequence of `room`.
     private static func placement(of event: EventNid, room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> WindowCursor? {
-        guard let position = try snapshot.query(FocusPositionQuery.ofEventInRoom, Parameters(event.value, room.value)).first, let order = position.order else {
+        guard let position = try snapshot.query(TimelineSQL.focusPosition, Parameters(event.value, room.value)).first, let order = position.order else {
             return nil
         }
         return WindowCursor(sequence: position.sequence, order: order)
@@ -54,13 +54,11 @@ nonisolated struct FocusCentre: Sendable {
 /// The original an edit replaces, by the edit's cleartext `m.replace` relation (`event_relation.rel_type` 1), when the
 /// original is an event of the room.
 /// Runs when a focused window reads.
-nonisolated private enum FocusEditOriginalQuery {
-    /// By the edit's integer (`?1`) and the room's (`?2`).
-    /// Binds the edit, then the room.
-    static let ofEdit: some HotQuery<Parameters<Int64, Int64>, String> = SyncModule.hotQuery(
-        """
-        SELECT er.event_id FROM event_relation AS r JOIN event_ref AS er ON er.event_nid = r.target_nid
-        WHERE r.relating_nid = ?1 AND r.rel_type = 1 AND er.room_nid = ?2
-        """
-    )
-}
+/// By the edit's integer (`?1`) and the room's (`?2`).
+/// Binds the edit, then the room.
+nonisolated private let focusEditOriginalQuery: some HotQuery<Parameters<Int64, Int64>, String> = SyncModule.hotQuery(
+    """
+    SELECT er.event_id FROM event_relation AS r JOIN event_ref AS er ON er.event_nid = r.target_nid
+    WHERE r.relating_nid = ?1 AND r.rel_type = 1 AND er.room_nid = ?2
+    """
+)

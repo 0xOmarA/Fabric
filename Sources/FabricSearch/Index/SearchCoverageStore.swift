@@ -98,26 +98,23 @@ struct StoredCoverage: SQLRowDecodable, Sendable, Equatable {
     }
 }
 
-/// Reads coverage rows.
-/// Once per room a transaction touches.
-enum CoverageQuery {
+/// The rooms covered by the search index.
+enum SearchCoverageSQL {
+    /// Reads coverage rows.
+    /// Once per room a transaction touches.
     /// The row of one room.
     /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, StoredCoverage> = SearchModule.hotQuery(
+    static let byRoom: some HotQuery<RoomNid, StoredCoverage> = SearchModule.hotQuery(
         "SELECT room_nid, indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage WHERE room_nid = ?"
     )
-}
 
-/// Reads every coverage row (account-scoped queries).
-enum AllCoverageQuery {
+    /// Reads every coverage row (account-scoped queries).
     /// Every room.
     static let all: some StoreQuery<NoBindings, StoredCoverage> = SearchModule.query(
         "SELECT room_nid, indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage ORDER BY room_nid"
     )
-}
 
-/// Writes one room's coverage row with absolute values.
-enum CoverageWrite {
+    /// Writes one room's coverage row with absolute values.
     /// Insert or replace.
     /// room, indexed, pending, undecryptable, unindexable, reach, commit.
     static let upsert: some StoreStatement<Parameters<RoomNid, Int64, Int64, Int64, Int64, HistoryReach, Int64>> = SearchModule.statement(
@@ -128,12 +125,10 @@ enum CoverageWrite {
           reaches_start = ?6, updated_commit = ?7
         """
     )
-}
 
-/// Deletes one room's coverage row (rebuild of a room with nothing left).
-enum CoverageDelete {
+    /// Deletes one room's coverage row (rebuild of a room with nothing left).
     /// Binds the room.
-    static let ofRoom: some StoreStatement<RoomNid> = SearchModule.statement("DELETE FROM search_coverage WHERE room_nid = ?")
+    static let delete: some StoreStatement<RoomNid> = SearchModule.statement("DELETE FROM search_coverage WHERE room_nid = ?")
 }
 
 /// Reads the commit this transaction will become (`commit_seq + 1`), for `updated_commit`.
@@ -166,9 +161,9 @@ enum CoverageUpdate {
         }
         let commit = try txn.query(PendingCommitQuery.next, NoBindings()).first ?? 0
         for room in rooms.sorted() {
-            let stored = try txn.query(CoverageQuery.ofRoom, room).first
+            let stored = try txn.query(SearchCoverageSQL.byRoom, room).first
             let counts = (stored?.counts ?? .zero).applying(deltas[room] ?? .zero)
-            let reach = try txn.query(TopItemQuery.ofRoom, room).first?.reach ?? .gapsRemain
+            let reach = try txn.query(EventSQL.topItem, room).first?.reach ?? .gapsRemain
             let updated = StoredCoverage(room: room, counts: counts, reach: reach)
             guard updated != stored else {
                 continue
@@ -185,7 +180,7 @@ enum CoverageUpdate {
             case .notInterned: [.account]
             }
         try txn.execute(
-            CoverageWrite.upsert,
+            SearchCoverageSQL.upsert,
             Parameters(
                 row.room, row.counts.indexed, row.counts.pending, row.counts.undecryptable, row.counts.unindexable, row.reach,
                 commit),

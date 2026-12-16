@@ -313,19 +313,17 @@ nonisolated enum SpaceChildTally {
         guard case .interned(let nid) = try snapshot.lookup(space) else {
             return 0
         }
-        return Int(try snapshot.query(SpaceChildCountQuery.ofRoom, nid).first ?? 0)
+        return Int(try snapshot.query(spaceChildCountQuery, nid).first ?? 0)
     }
 }
 
 /// Counts a space's child events.
-nonisolated enum SpaceChildCountQuery {
-    /// Binds the room.
-    /// The room's current `m.space.child` state whose content is valid (an empty content is a removed child and
-    /// reads as absent).
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
-        "SELECT count(*) FROM room_state WHERE room_nid = ?1 AND type = 'm.space.child' AND validity = 1"
-    )
-}
+/// Binds the room.
+/// The room's current `m.space.child` state whose content is valid (an empty content is a removed child and
+/// reads as absent).
+nonisolated private let spaceChildCountQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+    "SELECT count(*) FROM room_state WHERE room_nid = ?1 AND type = 'm.space.child' AND validity = 1"
+)
 
 /// The names a search card's pills read: its message's people, named as the store holds them.
 nonisolated struct SearchCardNames: MentionNameLookup {

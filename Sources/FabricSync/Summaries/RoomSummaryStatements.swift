@@ -4,11 +4,12 @@ internal import FabricStore
 // The statements over `room_summary` (DC 3.5): one row per known room, read and written through its primary
 // key. Only the summary projection and its scan job write them (backbone 2.3).
 
-/// The stored summary row of one room (hot).
-/// Per summarised room.
-enum StoredRoomSummaryQuery {
+/// The stored room summary.
+enum RoomSummarySQL {
+    /// The stored summary row of one room (hot).
+    /// Per summarised room.
     /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, StoredSummaryRow> = SyncModule.hotQuery(
+    static let byRoom: some HotQuery<RoomNid, StoredSummaryRow> = SyncModule.hotQuery(
         """
         SELECT room_nid, display_name, name_source, avatar_mxc, kind, directness, encryption, latest_kind,
                latest_event_nid, latest_txn, preview_text, preview_state, bump_commit, bump_ts, send_queue, tags,
@@ -16,13 +17,11 @@ enum StoredRoomSummaryQuery {
         FROM room_summary WHERE room_nid = ?
         """
     )
-}
 
-/// Writes or replaces a summary row (hot).
-/// Per changed summary.
-enum SummaryUpsert {
+    /// Writes or replaces a summary row (hot).
+    /// Per changed summary.
     /// Every column in table order.
-    static let row: some HotStatement<Parameters<
+    static let upsert: some HotStatement<Parameters<
         RoomNid, [UInt8], NameSource, String?, RoomKind, Directness, EncryptionDisplay, LatestKind, EventNid?, String?,
         [UInt8]?, PreviewState, Int64, Int64, SendQueueState, [UInt8], RoomNid?, RoomNid?, SummaryHealth
     >> = SyncModule.hotStatement(

@@ -36,18 +36,18 @@ package enum CrossSigningKeys {
             switch checked[role] {
             case .some(.valid(let key, let bytes)):
                 try txn.execute(
-                    CrossSigningWrite.upsert, Parameters(nid, role, key.bytes, bytes, KeyValidity.valid),
+                    crossSigningWrite, Parameters(nid, role, key.bytes, bytes, KeyValidity.valid),
                     effect: .changes([.trust: [.user(owner)]]))
             case .some(.invalid(let key, let bytes)):
                 Log.crypto.notice("cross-signing key refused for a user; stored as invalid")
                 try txn.execute(
-                    CrossSigningWrite.upsert, Parameters(nid, role, key.bytes, bytes, KeyValidity.invalid),
+                    crossSigningWrite, Parameters(nid, role, key.bytes, bytes, KeyValidity.invalid),
                     effect: .changes([.trust: [.user(owner)]]))
             case .some(.unusable):
                 Log.crypto.notice("cross-signing key without one decodable Ed25519 key ignored")
-                try txn.execute(CrossSigningDelete.role, Parameters(nid, role), effect: .changes([.trust: [.user(owner)]]))
+                try txn.execute(crossSigningDelete, Parameters(nid, role), effect: .changes([.trust: [.user(owner)]]))
             case .none:
-                try txn.execute(CrossSigningDelete.role, Parameters(nid, role), effect: .changes([.trust: [.user(owner)]]))
+                try txn.execute(crossSigningDelete, Parameters(nid, role), effect: .changes([.trust: [.user(owner)]]))
             }
         }
     }
@@ -92,7 +92,7 @@ package enum CrossSigningKeys {
             return
         }
         try txn.execute(
-            CrossSigningWrite.upsert, Parameters(nid, CrossSigningRole.master, stored.publicKey, bytes, KeyValidity.valid),
+            crossSigningWrite, Parameters(nid, CrossSigningRole.master, stored.publicKey, bytes, KeyValidity.valid),
             effect: .changes([.trust: [.user(owner)]]))
     }
 
@@ -100,7 +100,7 @@ package enum CrossSigningKeys {
     package static func key<Source: CryptoStateSource & ~Copyable>(
         _ role: CrossSigningRole, of user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> CrossSigningKeyLookup {
-        guard let row = try source.query(CrossSigningQuery.one, Parameters(user, role)).first else {
+        guard let row = try source.query(crossSigningQuery, Parameters(user, role)).first else {
             return .confirmedAbsent
         }
         return .found(row.key)
@@ -206,30 +206,24 @@ private struct CrossSigningRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one key.
-private enum CrossSigningQuery {
-    /// User and role.
-    static let one: some StoreQuery<Parameters<UserNid, CrossSigningRole>, CrossSigningRow> = E2EEModule.query(
-        "SELECT public_key, signed_json, validity FROM cross_signing_key WHERE user_nid = ? AND usage = ?"
-    )
-}
+/// User and role.
+private let crossSigningQuery: some StoreQuery<Parameters<UserNid, CrossSigningRole>, CrossSigningRow> = E2EEModule.query(
+    "SELECT public_key, signed_json, validity FROM cross_signing_key WHERE user_nid = ? AND usage = ?"
+)
 
 /// Stores one key.
-private enum CrossSigningWrite {
-    /// Insert or replace by user and role.
-    /// User, role, public key, signed bytes and validity.
-    static let upsert: some StoreStatement<Parameters<UserNid, CrossSigningRole, [UInt8], [UInt8], KeyValidity>> = E2EEModule.statement(
-        """
-        INSERT INTO cross_signing_key (user_nid, usage, public_key, signed_json, validity) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (user_nid, usage) DO UPDATE SET
-          public_key = excluded.public_key, signed_json = excluded.signed_json, validity = excluded.validity
-        """
-    )
-}
+/// Insert or replace by user and role.
+/// User, role, public key, signed bytes and validity.
+private let crossSigningWrite: some StoreStatement<Parameters<UserNid, CrossSigningRole, [UInt8], [UInt8], KeyValidity>> = E2EEModule.statement(
+    """
+    INSERT INTO cross_signing_key (user_nid, usage, public_key, signed_json, validity) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (user_nid, usage) DO UPDATE SET
+      public_key = excluded.public_key, signed_json = excluded.signed_json, validity = excluded.validity
+    """
+)
 
 /// Removes one key.
-private enum CrossSigningDelete {
-    /// User and role.
-    static let role: some StoreStatement<Parameters<UserNid, CrossSigningRole>> = E2EEModule.statement(
-        "DELETE FROM cross_signing_key WHERE user_nid = ? AND usage = ?"
-    )
-}
+/// User and role.
+private let crossSigningDelete: some StoreStatement<Parameters<UserNid, CrossSigningRole>> = E2EEModule.statement(
+    "DELETE FROM cross_signing_key WHERE user_nid = ? AND usage = ?"
+)

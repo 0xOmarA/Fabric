@@ -14,15 +14,15 @@ extension LedgerPass {
         case .updateGrace(let room, let event):
             try updateGraceExpired(room: room, event: event, in: &txn)
         case .ringReAlert(let room, let callId):
-            guard let ring = try txn.query(RingQuery.byCall, Parameters(room, callId)).first, ring.state == .ringing,
-                let presented = try txn.query(PresentedQuery.byIdentifier, try builder.identifier(.ring(room: room, invite: ring.invite)).rawValue).first,
+            guard let ring = try txn.query(RingAlertSQL.ringByCall, Parameters(room, callId)).first, ring.state == .ringing,
+                let presented = try txn.query(PresentedSQL.byIdentifier, try builder.identifier(.ring(room: room, invite: ring.invite)).rawValue).first,
                 let request = try PresentedPayload.request(of: presented, in: txn)
             else {
                 return
             }
             try decisions.reAlert(request, in: &txn)
         case .ringEnd(let room, let callId):
-            guard let ring = try txn.query(RingQuery.byCall, Parameters(room, callId)).first, ring.state != .ended,
+            guard let ring = try txn.query(RingAlertSQL.ringByCall, Parameters(room, callId)).first, ring.state != .ended,
                 case .interned(let roomId) = try txn.identifier(of: room)
             else {
                 return
@@ -132,7 +132,7 @@ extension LedgerPass {
     /// Resumes or ends each open ring after an owner change.
     mutating func resumeRings(homeserverNow: Knowledge<ServerInstant>, in txn: inout WriteTransaction) throws(StoreFailure) -> [RingResumption] {
         var resumed: [RingResumption] = []
-        for ring in try txn.query(OpenRingsQuery.all, NoBindings()) {
+        for ring in try txn.query(RingAlertSQL.openRings, NoBindings()) {
             guard case .interned(let roomId) = try txn.identifier(of: ring.room) else {
                 continue
             }
@@ -150,7 +150,7 @@ extension LedgerPass {
 
     /// Records one dismissal the reconciler learned.
     mutating func dismissed(_ identifier: NotificationIdentifier, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard let presented = try txn.query(PresentedQuery.byIdentifier, identifier.rawValue).first, try decisions.dismiss(identifier, in: &txn) else {
+        guard let presented = try txn.query(PresentedSQL.byIdentifier, identifier.rawValue).first, try decisions.dismiss(identifier, in: &txn) else {
             return
         }
         guard let parts = try? identifier.parts else {
@@ -158,13 +158,13 @@ extension LedgerPass {
         }
         switch parts.subject {
         case .summary(let room, let generation):
-            guard let summary = try txn.query(SummaryQuery.ofRoom, room).first, summary.generation == generation, summary.state == .shown,
+            guard let summary = try txn.query(EpisodeSQL.roomSummary, room).first, summary.generation == generation, summary.state == .shown,
                 case .interned(let roomId) = try txn.identifier(of: room)
             else {
                 return
             }
             try txn.execute(
-                SummaryWrite.upsert, Parameters(room, generation, summary.counted, summary.highlights, summary.more, SummaryState.dismissed),
+                EpisodeSQL.upsertSummary, Parameters(room, generation, summary.counted, summary.highlights, summary.more, SummaryState.dismissed),
                 effect: CandidateStore.effect(roomId))
             let given = presented.added?.revision ?? 0
             for member in try txn.query(CandidateQuery.ofSummaryGeneration, Parameters(room.value, generation)) where (member.summary?.revision ?? 0) > given {
@@ -188,13 +188,13 @@ extension LedgerPass {
         }
         switch parts.subject {
         case .summary(let room, let generation):
-            guard let summary = try txn.query(SummaryQuery.ofRoom, room).first, summary.generation == generation,
+            guard let summary = try txn.query(EpisodeSQL.roomSummary, room).first, summary.generation == generation,
                 case .interned(let roomId) = try txn.identifier(of: room)
             else {
                 return
             }
             try txn.execute(
-                SummaryWrite.upsert, Parameters(room, generation, summary.counted, summary.highlights, summary.more, SummaryState.withdrawn),
+                EpisodeSQL.upsertSummary, Parameters(room, generation, summary.counted, summary.highlights, summary.more, SummaryState.withdrawn),
                 effect: CandidateStore.effect(roomId))
         case .alert(_, let digest, let generation):
             try endAlert(digest: digest, generation: generation, state: .withdrawn, in: &txn)
@@ -205,7 +205,7 @@ extension LedgerPass {
 
     /// Moves the alert generation an identifier names to `state`.
     private func endAlert(digest: AlertKeyDigest, generation: Int64, state: AlertState, in txn: inout WriteTransaction) throws(StoreFailure) {
-        for alert in try txn.query(AlertsQuery.all, NoBindings()) where AlertKeyDigest(of: alert.key) == digest && alert.generation == generation {
+        for alert in try txn.query(alertsQuery, NoBindings()) where AlertKeyDigest(of: alert.key) == digest && alert.generation == generation {
             try RingAlertStore.write(
                 AlertRow(key: alert.key, room: alert.room, generation: generation, state: state, shownAt: alert.shownAt, expiresAt: alert.expiresAt), in: &txn)
         }
@@ -222,12 +222,10 @@ extension LedgerPass {
 }
 
 /// Reads every alert (a handful of rows: one per open flow or intent and one per quarantined room).
-enum AlertsQuery {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, AlertRow> = NotifyModule.query(
-        "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert"
-    )
-}
+/// Every row.
+private let alertsQuery: some StoreQuery<NoBindings, AlertRow> = NotifyModule.query(
+    "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert"
+)
 
 /// Whether the owner deciding a candidate saw it arrive (PN 1.7.6).
 private enum ArrivalMemory: Sendable, Equatable {

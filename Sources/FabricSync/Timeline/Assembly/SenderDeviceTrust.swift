@@ -46,7 +46,7 @@ package struct SenderDeviceTrust: Sendable {
     /// preview shows (`LatestEventReading`), as `read_messages` hides the same message (`ConversationMessages`); `nil`
     /// when the store does not hold it.
     package func latest(_ event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SentEventFacts? {
-        guard case .interned(let reference) = try snapshot.lookup(event), let stored = try snapshot.query(RelationEventQuery.byNid, reference.nid).first,
+        guard case .interned(let reference) = try snapshot.lookup(event), let stored = try snapshot.query(RelationsSQL.event, reference.nid).first,
             case .interned(let sender) = try snapshot.identifier(of: stored.sender)
         else {
             return nil
@@ -65,7 +65,7 @@ package struct SenderDeviceTrust: Sendable {
     /// edit, or whose edit is not encrypted, is not.
     private func unverifiedEdit(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         guard case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot), case .edited(let edit) = effective.edit,
-            case .interned(let reference) = try snapshot.lookup(edit), let stored = try snapshot.query(RelationEventQuery.byNid, reference.nid).first,
+            case .interned(let reference) = try snapshot.lookup(edit), let stored = try snapshot.query(RelationsSQL.event, reference.nid).first,
             stored.type == "m.room.encrypted", case .interned(let sender) = try snapshot.identifier(of: stored.sender)
         else {
             return false

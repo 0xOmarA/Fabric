@@ -19,7 +19,7 @@ package actor ThemeStore {
     /// The themes and the choice, read together.
     package func contents() async throws(StoreFailure) -> StoredThemes {
         try await database.read { txn throws(StoreFailure) in
-            let themes = try txn.query(ThemeListQuery.all, NoBindings()).map { StoredTheme(id: $0.id, file: $0.file) }
+            let themes = try txn.query(themeListQuery, NoBindings()).map { StoredTheme(id: $0.id, file: $0.file) }
             let chosen = try txn.query(ThemeNumberQuery.chosen, NoBindings()).first
             return StoredThemes(themes: themes, chosen: themes.contains { $0.id == chosen } ? chosen : nil)
         }

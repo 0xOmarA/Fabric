@@ -34,12 +34,12 @@ enum SpaceEdges {
         -> Set<EdgePair>
     {
         var pairs: Set<EdgePair> = []
-        for row in try store.query(SpaceStateQuery.ofType, Parameters(room, SpaceTypes.child)) {
+        for row in try store.query(SpaceSQL.stateByType, Parameters(room, SpaceTypes.child)) {
             if let child = try reference(row.stateKey, in: store) {
                 pairs.insert(EdgePair(parent: room, child: child))
             }
         }
-        for row in try store.query(SpaceStateQuery.ofType, Parameters(room, SpaceTypes.parent)) {
+        for row in try store.query(SpaceSQL.stateByType, Parameters(room, SpaceTypes.parent)) {
             if let parent = try reference(row.stateKey, in: store) {
                 pairs.insert(EdgePair(parent: parent, child: room))
             }
@@ -54,9 +54,9 @@ enum SpaceEdges {
     private static func childLink<Store: SummaryReading & ~Copyable>(_ pair: EdgePair, in store: borrowing Store)
         throws(StoreFailure) -> ChildLink?
     {
-        guard try store.query(SpaceRoomQuery.ofRoom, pair.parent).first?.isJoinedSpace == true,
+        guard try store.query(SpaceSQL.room, pair.parent).first?.isJoinedSpace == true,
             case .interned(let childID) = try store.identifier(of: pair.child),
-            let row = try store.query(SpaceStateKeyQuery.byKey, Parameters(pair.parent, SpaceTypes.child, childID.rawValue)).first,
+            let row = try store.query(SpaceSQL.stateByKey, Parameters(pair.parent, SpaceTypes.child, childID.rawValue)).first,
             let content = try validContent(row).flatMap({ try? SpaceChildContent(json: $0) }), content.via?.isEmpty == false
         else {
             return nil
@@ -69,7 +69,7 @@ enum SpaceEdges {
         throws(StoreFailure) -> ParentLink?
     {
         guard case .interned(let parentID) = try store.identifier(of: pair.parent),
-            let row = try store.query(SpaceStateKeyQuery.byKey, Parameters(pair.child, SpaceTypes.parent, parentID.rawValue)).first,
+            let row = try store.query(SpaceSQL.stateByKey, Parameters(pair.child, SpaceTypes.parent, parentID.rawValue)).first,
             let content = try validContent(row).flatMap({ try? SpaceParentContent(json: $0) }), content.via?.isEmpty == false
         else {
             return nil
@@ -85,9 +85,9 @@ enum SpaceEdges {
         throws(StoreFailure) -> Bool
     {
         guard case .interned(let user) = try store.identifier(of: sender),
-            let create = try store.query(StateContentQuery.byKey, Parameters(space, "m.room.create", "")).first,
+            let create = try store.query(RoomStateSQL.contentByKey, Parameters(space, "m.room.create", "")).first,
             let createContent = try create.validContent(),
-            let createEvent = try store.query(RelationEventQuery.byNid, create.event).first,
+            let createEvent = try store.query(RelationsSQL.event, create.event).first,
             case .interned(let creator) = try store.identifier(of: createEvent.sender),
             let childType = try? EventType(SpaceTypes.child)
         else {
@@ -99,7 +99,7 @@ enum SpaceEdges {
         }
         /* The state writer validated a stored power-levels event under the room's version, so a key that does not
            read is absent and the defaults apply (spec: a room without power levels). */
-        let levels = try store.query(StateContentQuery.byKey, Parameters(space, "m.room.power_levels", "")).first?.validContent()
+        let levels = try store.query(RoomStateSQL.contentByKey, Parameters(space, "m.room.power_levels", "")).first?.validContent()
             .flatMap { try? rules.powerLevels(from: $0, creators: creators) } ?? rules.powerLevelsWithoutEvent()
         return levels.effectivePower(of: user, creators: creators).satisfies(levels.requiredLevel(toSend: childType, as: .state))
     }

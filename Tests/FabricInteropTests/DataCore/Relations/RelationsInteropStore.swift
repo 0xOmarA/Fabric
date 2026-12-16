@@ -57,7 +57,7 @@ struct RelationsInteropStore {
                     case .state(let key): key.rawValue
                     }
                 try txn.execute(
-                    ServedEventInsert.ifAbsent,
+                    servedEventInsert,
                     Parameters(
                         reference.nid, roomNid, sender, event.type.rawValue, stateKey, event.originServerTimestamp.milliseconds,
                         served.raw.bytes, Int64(served.raw.bytes.count), commit),
@@ -88,16 +88,14 @@ private struct StoredServedEvent: Sendable {
 }
 
 /// Inserts one served event the way DC's writers store it: the served bytes, unless the event is stored.
-private enum ServedEventInsert {
-    /// event, room, sender, type, state key, timestamp, bytes, size, first commit.
-    static let ifAbsent: some StoreStatement<
-        Parameters<EventNid, RoomNid, UserNid, String, String?, Int64, [UInt8], Int64, Int64>
-    > = SyncModule.statement(
-        """
-        INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
-                           raw, raw_size, first_arrival, first_commit, timeline_entry)
-        VALUES (?, ?, ?, ?, ?, ?, 1, 1, NULL, ?, ?, 1, ?, 2)
-        ON CONFLICT (event_nid) DO NOTHING
-        """
-    )
-}
+/// event, room, sender, type, state key, timestamp, bytes, size, first commit.
+private let servedEventInsert: some StoreStatement<
+    Parameters<EventNid, RoomNid, UserNid, String, String?, Int64, [UInt8], Int64, Int64>
+> = SyncModule.statement(
+    """
+    INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
+                       raw, raw_size, first_arrival, first_commit, timeline_entry)
+    VALUES (?, ?, ?, ?, ?, ?, 1, 1, NULL, ?, ?, 1, ?, 2)
+    ON CONFLICT (event_nid) DO NOTHING
+    """
+)

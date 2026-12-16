@@ -179,16 +179,14 @@ struct ElsewhereRound: Sendable {
 
     /// `account`'s `retired_salvage` rows as `source state`.
     private static func salvage(in account: AccountKey, app: LifecycleProcess) async throws -> [String] {
-        try await app.owner(of: account).readers.read { snapshot throws(StoreFailure) in try snapshot.query(SalvageRows.all, NoBindings()) }.value
+        try await app.owner(of: account).readers.read { snapshot throws(StoreFailure) in try snapshot.query(salvageRows, NoBindings()) }.value
     }
 }
 
 /// The new store's salvage records.
-private enum SalvageRows {
-    /// Every one.
-    /// `source state`.
-    /// State 2 is `done`.
-    static let all: some StoreQuery<NoBindings, String> = E2EEModule.query(
-        "SELECT source_key || ' ' || CASE state WHEN 2 THEN 'done' ELSE CAST(state AS TEXT) END FROM retired_salvage ORDER BY source_key"
-    )
-}
+/// Every one.
+/// `source state`.
+/// State 2 is `done`.
+private let salvageRows: some StoreQuery<NoBindings, String> = E2EEModule.query(
+    "SELECT source_key || ' ' || CASE state WHEN 2 THEN 'done' ELSE CAST(state AS TEXT) END FROM retired_salvage ORDER BY source_key"
+)

@@ -132,13 +132,50 @@ nonisolated enum DraftSentStatement: StoreStatement {
     var module: SchemaModuleID { .uiDraft }
 }
 
-/// Reads of `draft_sent`.
-nonisolated enum DraftSentQuery {
+/// Draft documents and the conversations that contain them.
+nonisolated enum DraftSQL {
+    /// Reads of `draft_sent`.
     /// The recorded send of one draft.
     /// Account, room and thread.
     /// The transaction and the sealed document.
-    static let send: some StoreQuery<DraftSentBindings, DraftSentRow> = DraftModule.query(
+    static let sent: some StoreQuery<DraftSentBindings, DraftSentRow> = DraftModule.query(
         "SELECT txn_id, document FROM draft_sent WHERE account = ? AND room_id = ? AND thread = ?"
+    )
+
+    /// Reads of `draft`.
+    /// The sealed document of one draft.
+    /// Account, room and thread.
+    static let document: some StoreQuery<DraftBindings, DraftRow> = DraftModule.query(
+        "SELECT document FROM draft WHERE account = ? AND room_id = ? AND thread = ?"
+    )
+
+    /// The accounts that have drafts.
+    /// Each account once.
+    static let accounts: some StoreQuery<NoBindings, [UInt8]> = DraftModule.query("SELECT DISTINCT account FROM draft")
+
+    /// The rooms of one account with a draft in the room or any of its threads, leaving out a draft whose text a send
+    /// already took (`draft_sent` holds the same sealed bytes), so the sidebar marks only unsent words (C-241).
+    /// Each room once.
+    /// Binds the account's key bytes.
+    static let rooms: some StoreQuery<DraftAccountBinding, String> = DraftModule.query(
+        """
+        SELECT DISTINCT d.room_id FROM draft AS d
+        LEFT JOIN draft_sent AS s ON s.account = d.account AND s.room_id = d.room_id AND s.thread = d.thread AND s.document = d.document
+        WHERE d.account = ?1 AND s.txn_id IS NULL
+        """
+    )
+
+    /// Every unsent draft of one account with when it was saved, newest first, leaving out a draft whose text a send already
+    /// took, as `DraftRoomsQuery` does.
+    /// The account's drafts.
+    /// Binds the account's key bytes.
+    static let list: some StoreQuery<DraftAccountBinding, DraftListRow> = DraftModule.query(
+        """
+        SELECT d.room_id, d.thread, d.document, d.saved_at FROM draft AS d
+        LEFT JOIN draft_sent AS s ON s.account = d.account AND s.room_id = d.room_id AND s.thread = d.thread AND s.document = d.document
+        WHERE d.account = ?1 AND s.txn_id IS NULL
+        ORDER BY d.saved_at DESC
+        """
     )
 }
 
@@ -183,15 +220,6 @@ nonisolated struct DraftSentRow: SQLRowDecodable, Sendable {
         transaction = try row.text(0)
         document = try row.sealed(1)
     }
-}
-
-/// Reads of `draft`.
-nonisolated enum DraftQuery {
-    /// The sealed document of one draft.
-    /// Account, room and thread.
-    static let document: some StoreQuery<DraftBindings, DraftRow> = DraftModule.query(
-        "SELECT document FROM draft WHERE account = ? AND room_id = ? AND thread = ?"
-    )
 }
 
 /// The parameters of a draft statement: the row's key and, for writes, its sealed document.
@@ -270,26 +298,6 @@ nonisolated enum DraftAccountStatement: StoreStatement {
     var module: SchemaModuleID { .uiDraft }
 }
 
-/// The accounts that have drafts.
-nonisolated enum DraftAccountsQuery {
-    /// Each account once.
-    static let all: some StoreQuery<NoBindings, [UInt8]> = DraftModule.query("SELECT DISTINCT account FROM draft")
-}
-
-/// The rooms of one account with a draft in the room or any of its threads, leaving out a draft whose text a send
-/// already took (`draft_sent` holds the same sealed bytes), so the sidebar marks only unsent words (C-241).
-nonisolated enum DraftRoomsQuery {
-    /// Each room once.
-    /// Binds the account's key bytes.
-    static let ofAccount: some StoreQuery<DraftAccountBinding, String> = DraftModule.query(
-        """
-        SELECT DISTINCT d.room_id FROM draft AS d
-        LEFT JOIN draft_sent AS s ON s.account = d.account AND s.room_id = d.room_id AND s.thread = d.thread AND s.document = d.document
-        WHERE d.account = ?1 AND s.txn_id IS NULL
-        """
-    )
-}
-
 /// An account key's bytes as the `account` column stores them.
 nonisolated struct DraftAccountBinding: SQLBindable {
     /// The bytes.
@@ -299,21 +307,6 @@ nonisolated struct DraftAccountBinding: SQLBindable {
     func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         try account.bind(to: &cursor)
     }
-}
-
-/// Every unsent draft of one account with when it was saved, newest first, leaving out a draft whose text a send already
-/// took, as `DraftRoomsQuery` does.
-nonisolated enum DraftListQuery {
-    /// The account's drafts.
-    /// Binds the account's key bytes.
-    static let ofAccount: some StoreQuery<DraftAccountBinding, DraftListRow> = DraftModule.query(
-        """
-        SELECT d.room_id, d.thread, d.document, d.saved_at FROM draft AS d
-        LEFT JOIN draft_sent AS s ON s.account = d.account AND s.room_id = d.room_id AND s.thread = d.thread AND s.document = d.document
-        WHERE d.account = ?1 AND s.txn_id IS NULL
-        ORDER BY d.saved_at DESC
-        """
-    )
 }
 
 /// One listed draft as stored.

@@ -63,7 +63,7 @@ package enum SecretStorageReading {
     static func stored<Source: CryptoStateSource & ~Copyable>(_ type: String, in source: borrowing Source) throws(StoreFailure)
         -> StoredDocument
     {
-        guard let bytes = try source.query(GlobalAccountDataRead.ofType, type).first else {
+        guard let bytes = try source.query(globalAccountDataRead, type).first else {
             return .absent
         }
         guard let document = try? JSONDocument.parse(bytes), case .object(let object) = try? document.root.value() else {
@@ -95,9 +95,7 @@ package enum BackupPreferenceRead: Sendable, Equatable {
 
 /// Reads one global account-data document's content (DC's `account_data`, scope 1).
 /// Reads DC's table.
-private enum GlobalAccountDataRead {
-    /// Binds the event type.
-    static let ofType: some StoreQuery<String, [UInt8]> = E2EEModule.query(
-        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
-    )
-}
+/// Binds the event type.
+private let globalAccountDataRead: some StoreQuery<String, [UInt8]> = E2EEModule.query(
+    "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+)

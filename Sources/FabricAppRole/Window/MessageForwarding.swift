@@ -194,7 +194,7 @@ nonisolated package struct MessageForwarding: Sendable {
     /// decrypted payload, with the envelope's relation; nil while an encrypted event is not decrypted or the stored bytes
     /// do not read.
     private static func readable(_ nid: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReadableEvent? {
-        guard let raw = try snapshot.query(EventSourceQuery.byEvent, Parameters(nid)).first, let root = try? JSONDocument.parse(raw).root,
+        guard let raw = try snapshot.query(eventSourceQuery, Parameters(nid)).first, let root = try? JSONDocument.parse(raw).root,
             let type = try? root.decode(String.self, at: "type"), case .object(let clear)? = try? root["content"]?.value()
         else {
             return nil

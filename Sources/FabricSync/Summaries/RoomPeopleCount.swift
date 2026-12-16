@@ -8,7 +8,7 @@ package import FabricStore
 package enum RoomPeopleCount {
     /// The joined and invited people `room` holds by its server's count, nil while the server sent neither count.
     package static func byServer(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int? {
-        guard case .interned(let nid) = try snapshot.lookup(room), let counts = try snapshot.query(ServerPeopleCountQuery.ofRoom, nid).first,
+        guard case .interned(let nid) = try snapshot.lookup(room), let counts = try snapshot.query(serverPeopleCountQuery, nid).first,
             counts.joined != nil || counts.invited != nil
         else {
             return nil
@@ -18,12 +18,10 @@ package enum RoomPeopleCount {
 }
 
 /// A room's server counts.
-private enum ServerPeopleCountQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, ServerPeopleCounts> = SyncModule.query(
-        "SELECT joined_count, invited_count FROM server_hint WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let serverPeopleCountQuery: some StoreQuery<RoomNid, ServerPeopleCounts> = SyncModule.query(
+    "SELECT joined_count, invited_count FROM server_hint WHERE room_nid = ?1"
+)
 
 /// `m.joined_member_count` and `m.invited_member_count`, when sent.
 private struct ServerPeopleCounts: Sendable, SQLRowDecodable {

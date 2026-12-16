@@ -38,7 +38,7 @@ enum RoomSummaryWrite {
             case .outgoing(let transaction): (nil, transaction.rawValue)
             }
         try txn.execute(
-            SummaryUpsert.row,
+            RoomSummarySQL.upsert,
             Parameters(
                 value.room, value.name.encoded.bytes, value.name.source, value.avatar?.rawValue, value.kind, value.directness,
                 value.encryption, value.latest.kind, latestEvent, latestTransaction, preview, value.preview.state,

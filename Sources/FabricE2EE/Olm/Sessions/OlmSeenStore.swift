@@ -22,17 +22,17 @@ package enum OlmSeenStore {
     package static func lookup<Source: CryptoStateSource & ~Copyable>(
         _ digest: OlmMessageDigest, in source: borrowing Source
     ) throws(StoreFailure) -> SeenLookup {
-        try source.query(SeenQuery.read, digest.bytes).isEmpty ? .new : .seen
+        try source.query(seenQuery, digest.bytes).isEmpty ? .new : .seen
     }
 
     /// Records `digest` at this commit; recording a known digest changes nothing.
     package static func record(_ digest: OlmMessageDigest, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SeenInsert.insert, digest.bytes, effect: .bookkeeping)
+        try txn.execute(seenInsert, digest.bytes, effect: .bookkeeping)
     }
 
     /// Removes digests recorded more than `retentionCommits` commits before `now`.
     package static func prune(before now: CommitSeq, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SeenPrune.prune, now.value - retentionCommits, effect: .bookkeeping)
+        try txn.execute(seenPrune, now.value - retentionCommits, effect: .bookkeeping)
     }
 }
 
@@ -63,23 +63,17 @@ package enum SeenLookup: Sendable, Equatable {
 
 /// Reads one digest.
 /// Runs per to-device message.
-private enum SeenQuery {
-    /// Binds the digest.
-    /// The commit that recorded it.
-    static let read: some HotQuery<[UInt8], Int64> = E2EEModule.hotQuery("SELECT seen_seq FROM olm_seen WHERE digest = ?")
-}
+/// Binds the digest.
+/// The commit that recorded it.
+private let seenQuery: some HotQuery<[UInt8], Int64> = E2EEModule.hotQuery("SELECT seen_seq FROM olm_seen WHERE digest = ?")
 
 /// Records one digest.
-private enum SeenInsert {
-    /// The insert, at this commit.
-    /// Binds the digest.
-    static let insert: some StoreStatement<[UInt8]> = E2EEModule.statement(
-        "INSERT INTO olm_seen (digest, seen_seq) VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)) ON CONFLICT DO NOTHING"
-    )
-}
+/// The insert, at this commit.
+/// Binds the digest.
+private let seenInsert: some StoreStatement<[UInt8]> = E2EEModule.statement(
+    "INSERT INTO olm_seen (digest, seen_seq) VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)) ON CONFLICT DO NOTHING"
+)
 
 /// Removes old digests.
-private enum SeenPrune {
-    /// Binds the oldest commit kept.
-    static let prune: some StoreStatement<Int64> = E2EEModule.statement("DELETE FROM olm_seen WHERE seen_seq < ?")
-}
+/// Binds the oldest commit kept.
+private let seenPrune: some StoreStatement<Int64> = E2EEModule.statement("DELETE FROM olm_seen WHERE seen_seq < ?")

@@ -93,7 +93,7 @@ struct CountsAgreementTests {
         let cases = Self.cases(seed: seed, generator: &generator)
         let rules = Self.rules(seed: seed, muted: cases[0].room)
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestRulesWrite.global, rules.encoded(), effect: .changes([.pushRules: [.account]]))
+            try txn.execute(testRulesWrite, rules.encoded(), effect: .changes([.pushRules: [.account]]))
         }
         try await fixture.createRooms(cases.map { RoomMembers(room: $0.room, members: $0.direct ? [Self.alice] : [Self.alice, Self.bob]) })
 
@@ -142,13 +142,11 @@ struct CountsAgreementTests {
 }
 
 /// Writes the user's push rules.
-enum TestRulesWrite {
-    /// The global ruleset document.
-    /// Binds the content bytes.
-    static let global: some StoreStatement<[UInt8]> = SyncModule.statement(
-        """
-        INSERT OR REPLACE INTO account_data (scope, room_nid, type, content, decode, updated_commit)
-        VALUES (1, -1, 'm.push_rules', ?1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// The global ruleset document.
+/// Binds the content bytes.
+let testRulesWrite: some StoreStatement<[UInt8]> = SyncModule.statement(
+    """
+    INSERT OR REPLACE INTO account_data (scope, room_nid, type, content, decode, updated_commit)
+    VALUES (1, -1, 'm.push_rules', ?1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)

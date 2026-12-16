@@ -32,7 +32,7 @@ struct IdentitySessionRecordTests {
         }
         let others = try await unit.readers.read { snapshot throws(StoreFailure) in try IdentitySessionRecord.tokens(otherThan: one, in: snapshot) }.value
         let raw = try await unit.readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(SealedTokenBytes.ofServer, "https://one.example.org").first ?? []
+            try snapshot.query(sealedTokenBytes, "https://one.example.org").first ?? []
         }.value
         try await write { txn throws(StoreFailure) in try IdentitySessionRecord.forget(two, in: &txn) }
         let afterForget = try await unit.token(at: "https://two.example.org")
@@ -71,7 +71,5 @@ struct IdentitySessionRecordTests {
 }
 
 /// The stored, still sealed, token bytes of one server.
-private enum SealedTokenBytes {
-    /// Binds the server text.
-    static let ofServer: some StoreQuery<String, [UInt8]> = AccountModule.query("SELECT token FROM identity_session WHERE server = ?1")
-}
+/// Binds the server text.
+private let sealedTokenBytes: some StoreQuery<String, [UInt8]> = AccountModule.query("SELECT token FROM identity_session WHERE server = ?1")

@@ -30,7 +30,7 @@ enum OwnMembershipWriter {
 
     /// Discards the invitation after joined state has replaced it.
     static func clearInvite(room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(InviteDelete.byRoom, Parameters(nid), effect: .changes([.membership: [.room(room)]]))
+        try txn.execute(RoomMetaSQL.deleteInvite, Parameters(nid), effect: .changes([.membership: [.room(room)]]))
     }
 
     /// Resets coverage for a room that entered `joined` without a complete snapshot: its state is stale since
@@ -61,8 +61,8 @@ enum OwnMembershipWriter {
             case .unrecognized, .malformed, .none: nil
             }
         let effect = StatementEffect.changes([.membership: [.room(room)]])
-        try txn.execute(InviteUpsert.upsert, Parameters(nid, kind, array, inviter, digest, commit), effect: effect)
-        try txn.execute(StaleDismissalDelete.otherDigest, Parameters(nid, digest), effect: effect)
+        try txn.execute(RoomMetaSQL.upsertInvite, Parameters(nid, kind, array, inviter, digest, commit), effect: effect)
+        try txn.execute(RoomMetaSQL.deleteStaleDismissal, Parameters(nid, digest), effect: effect)
         if Self.showsEncryption(stripped) {
             try ExpectedEncryption.expect(room, nid: nid, source: .invitedEncrypted, invitees: [], in: &txn)
         }

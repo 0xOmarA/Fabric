@@ -86,7 +86,7 @@ struct RelationsIncrementalRun {
 
     /// Recomputes the relation row of `event` and records the keys its old and new rows touch.
     private mutating func recomputeRow(of event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let old = try txn.query(StoredRelationQuery.byRelating, event).first
+        let old = try txn.query(RelationsSQL.storedRelation, event).first
         let relating = try formulas.event(event, in: txn)
         if let relating, case .relation(.replace(target: let original)) = relating.link {
             // An edit of an evicted original: the store's word moves to the edit (DC 3.6 "search_kept"). Only a row that
@@ -125,7 +125,7 @@ struct RelationsIncrementalRun {
             guard visited.insert(event).inserted else {
                 continue
             }
-            let old = try txn.query(StoredAssignmentQuery.ofEvent, event).first
+            let old = try txn.query(RelationsSQL.assignment, event).first
             let input = try formulas.event(event, in: txn)?.asInput
             let new = try input.map { input throws(StoreFailure) in
                 StoredAssignment(event: event, assignment: try formulas.assignment(of: input, in: txn))
@@ -149,12 +149,12 @@ struct RelationsIncrementalRun {
 
     /// Recomputes the effective content pointer of `event`.
     private mutating func recomputeEffective(of event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let old = try txn.query(StoredEffectiveQuery.ofEvent, event).first
+        let old = try txn.query(RelationsSQL.effectiveEvent, event).first
         let new: EffectiveContentValue?
         if let input = try formulas.event(event, in: txn)?.asInput {
             let outgoing = try OutgoingContribution.read(txn.query(OutgoingRelationQuery.ofTarget, event.value), in: txn)
             new = try formulas.effective(
-                of: input, replacements: try txn.query(ReplacementInputQuery.ofTarget, Parameters(event, input.room)), outgoing: outgoing,
+                of: input, replacements: try txn.query(RelationsSQL.replacements, Parameters(event, input.room)), outgoing: outgoing,
                 in: txn)
         } else {
             new = nil
@@ -175,7 +175,7 @@ struct RelationsIncrementalRun {
         let home = try EventHomeQuery.home(of: target, in: txn)
         let outgoing = try OutgoingContribution.read(txn.query(OutgoingRelationQuery.ofTarget, target.value), in: txn)
         let new = ReactionAggregateFormula.aggregates(
-            of: target, annotations: try txn.query(AnnotationInputQuery.ofTarget, Parameters(target, home)), outgoing: outgoing,
+            of: target, annotations: try txn.query(RelationsSQL.annotations, Parameters(target, home)), outgoing: outgoing,
             ownUser: ownUser)
         guard try RelationsWrite.aggregatesDiffer(of: target, home: home, from: new, in: txn) else {
             return
@@ -188,13 +188,13 @@ struct RelationsIncrementalRun {
     mutating func recomputeSummary(of root: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         var replies: [ThreadReplyInput] = []
         let home = try EventHomeQuery.home(of: root, in: txn)
-        for reply in try txn.query(ThreadReplyInputQuery.ofRoot, Parameters(root, home)) {
+        for reply in try txn.query(RelationsSQL.threadReplies, Parameters(root, home)) {
             replies.append(ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: txn)))
         }
         let mentioned = try formulas.mentioned(inThreadOf: root, replies: replies, own: ownUser, in: txn)
         let new = ThreadSummaryFormula.summary(
             of: root, replies: replies, rootEvent: try formulas.event(root, in: txn), ownUser: ownUser, mentioned: mentioned)
-        let old = try txn.query(StoredSummaryQuery.ofRoot, root).first
+        let old = try txn.query(RelationsSQL.summary, root).first
         guard old != new else {
             return
         }

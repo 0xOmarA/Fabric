@@ -19,7 +19,7 @@ package enum DecryptedEventStore {
     static func record(_ row: NewDecryptedEvent, scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {
         let sealed = try CryptoStateCodec.seal(row.payload, at: payloadLocation(of: row.event), in: txn)
         try txn.execute(
-            DecryptedInsert.upsert,
+            decryptedInsert,
             Parameters(
                 row.event, row.room, row.session.rawValue, Int64(row.index.value), sealed, row.sender.jsonValue().encoded()),
             effect: .changes([.decryption: [scope]]))
@@ -29,7 +29,7 @@ package enum DecryptedEventStore {
     package static func event<Source: CryptoStateSource & ~Copyable>(_ event: EventNid, in source: borrowing Source)
         throws(StoreFailure) -> DecryptedEventLookup
     {
-        guard let row = try source.query(DecryptedByEvent.read, event).first else {
+        guard let row = try source.query(decryptedByEvent, event).first else {
             return .confirmedAbsent
         }
         let payload = try CryptoStateCodec.open(
@@ -44,26 +44,26 @@ package enum DecryptedEventStore {
     static func presence<Source: CryptoStateSource & ~Copyable>(of event: EventNid, in source: borrowing Source)
         throws(StoreFailure) -> RowPresence
     {
-        try source.query(DecryptedExists.read, event).isEmpty ? .absent : .present
+        try source.query(decryptedExists, event).isEmpty ? .absent : .present
     }
 
     /// The session and index `event` used, without opening its payload.
     static func indexUse<Source: CryptoStateSource & ~Copyable>(of event: EventNid, in source: borrowing Source)
         throws(StoreFailure) -> [SessionIndex]
     {
-        try source.query(DecryptedIndexUse.read, event)
+        try source.query(decryptedIndexUse, event)
     }
 
     /// Deletes the decryption of `event`; `effect` states what the deletion changes.
     static func delete(_ event: EventNid, effect: StatementEffect, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(DecryptedDelete.one, event, effect: effect)
+        try txn.execute(decryptedDelete, event, effect: effect)
     }
 
     /// The recorded senders of the session's rows, by event.
     static func senders<Source: CryptoStateSource & ~Copyable>(of session: FabricCore.MegolmSessionId, in source: borrowing Source)
         throws(StoreFailure) -> [EventSender]
     {
-        try source.query(SendersQuery.bySession, session.rawValue)
+        try source.query(sendersQuery, session.rawValue)
     }
 
     /// Rewrites the recorded sender of `event` (EI 1.16 step 4: a pending evidence is upgraded when the device
@@ -72,7 +72,7 @@ package enum DecryptedEventStore {
         throws(StoreFailure)
     {
         try txn.execute(
-            SenderUpdate.update, Parameters(sender.jsonValue().encoded(), event), effect: .changes([.trust: [.user(owner)]]))
+            senderUpdate, Parameters(sender.jsonValue().encoded(), event), effect: .changes([.trust: [.user(owner)]]))
     }
 
     /// Where the sealed payload of `event` lives.
@@ -209,66 +209,52 @@ private struct DecryptedRow: SQLRowDecodable, Sendable {
 
 /// Reads one event's decryption.
 /// Read for every rendered encrypted event.
-private enum DecryptedByEvent {
-    /// Binds the event.
-    static let read: some HotQuery<EventNid, DecryptedRow> = E2EEModule.hotQuery(
-        """
-        SELECT room_nid, session_id, message_index, payload, sender_evidence, decrypted_seq
-        FROM decrypted_event WHERE event_nid = ?
-        """
-    )
-}
+/// Binds the event.
+private let decryptedByEvent: some HotQuery<EventNid, DecryptedRow> = E2EEModule.hotQuery(
+    """
+    SELECT room_nid, session_id, message_index, payload, sender_evidence, decrypted_seq
+    FROM decrypted_event WHERE event_nid = ?
+    """
+)
 
 /// Whether one event has a row.
 /// Read for every encrypted event of a batch.
-private enum DecryptedExists {
-    /// Binds the event.
-    static let read: some HotQuery<EventNid, Int64> = E2EEModule.hotQuery("SELECT 1 FROM decrypted_event WHERE event_nid = ?")
-}
+/// Binds the event.
+private let decryptedExists: some HotQuery<EventNid, Int64> = E2EEModule.hotQuery("SELECT 1 FROM decrypted_event WHERE event_nid = ?")
 
 /// The session and index of one event.
-private enum DecryptedIndexUse {
-    /// Binds the event.
-    static let read: some StoreQuery<EventNid, SessionIndex> = E2EEModule.query(
-        "SELECT session_id, message_index FROM decrypted_event WHERE event_nid = ?"
-    )
-}
+/// Binds the event.
+private let decryptedIndexUse: some StoreQuery<EventNid, SessionIndex> = E2EEModule.query(
+    "SELECT session_id, message_index FROM decrypted_event WHERE event_nid = ?"
+)
 
 /// Stores one decryption at this commit.
-private enum DecryptedInsert {
-    /// Insert or replace by event.
-    /// Event, room, session, index, sealed payload and recorded sender.
-    static let upsert: some StoreStatement<Parameters<EventNid, RoomNid, String, Int64, SealedBlob, [UInt8]>> = E2EEModule.statement(
-        """
-        INSERT INTO decrypted_event
-          (event_nid, room_nid, session_id, message_index, payload, sender_evidence, decrypted_seq)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        ON CONFLICT (event_nid) DO UPDATE SET
-          room_nid = excluded.room_nid, session_id = excluded.session_id, message_index = excluded.message_index,
-          payload = excluded.payload, sender_evidence = excluded.sender_evidence, decrypted_seq = excluded.decrypted_seq
-        """
-    )
-}
+/// Insert or replace by event.
+/// Event, room, session, index, sealed payload and recorded sender.
+private let decryptedInsert: some StoreStatement<Parameters<EventNid, RoomNid, String, Int64, SealedBlob, [UInt8]>> = E2EEModule.statement(
+    """
+    INSERT INTO decrypted_event
+      (event_nid, room_nid, session_id, message_index, payload, sender_evidence, decrypted_seq)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    ON CONFLICT (event_nid) DO UPDATE SET
+      room_nid = excluded.room_nid, session_id = excluded.session_id, message_index = excluded.message_index,
+      payload = excluded.payload, sender_evidence = excluded.sender_evidence, decrypted_seq = excluded.decrypted_seq
+    """
+)
 
 /// Deletes one event's decryption.
-private enum DecryptedDelete {
-    /// Binds the event.
-    static let one: some StoreStatement<EventNid> = E2EEModule.statement("DELETE FROM decrypted_event WHERE event_nid = ?")
-}
+/// Binds the event.
+private let decryptedDelete: some StoreStatement<EventNid> = E2EEModule.statement("DELETE FROM decrypted_event WHERE event_nid = ?")
 
 /// The recorded senders of one session's rows.
-private enum SendersQuery {
-    /// Binds the session.
-    /// The session index keeps it to the session's rows.
-    static let bySession: some StoreQuery<String, EventSender> = E2EEModule.query(
-        "SELECT event_nid, sender_evidence FROM decrypted_event WHERE session_id = ?"
-    )
-}
+/// Binds the session.
+/// The session index keeps it to the session's rows.
+private let sendersQuery: some StoreQuery<String, EventSender> = E2EEModule.query(
+    "SELECT event_nid, sender_evidence FROM decrypted_event WHERE session_id = ?"
+)
 
 /// Rewrites one row's recorded sender.
-private enum SenderUpdate {
-    /// Sender bytes and event.
-    static let update: some StoreStatement<Parameters<[UInt8], EventNid>> = E2EEModule.statement(
-        "UPDATE decrypted_event SET sender_evidence = ?1 WHERE event_nid = ?2"
-    )
-}
+/// Sender bytes and event.
+private let senderUpdate: some StoreStatement<Parameters<[UInt8], EventNid>> = E2EEModule.statement(
+    "UPDATE decrypted_event SET sender_evidence = ?1 WHERE event_nid = ?2"
+)

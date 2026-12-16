@@ -71,7 +71,7 @@ package enum StoreSearchAuthority {
             if let known = rooms[record.room] {
                 room = known
             } else {
-                let found = try snapshot.query(RoomStandingQuery.byID, Parameters(record.room.rawValue, forgetJob, Array(record.room.rawValue.utf8))).first
+                let found = try snapshot.query(roomStandingQuery, Parameters(record.room.rawValue, forgetJob, Array(record.room.rawValue.utf8))).first
                 reads += 1
                 room = Self.verdict(of: found)
                 rooms[record.room] = room
@@ -82,13 +82,13 @@ package enum StoreSearchAuthority {
                 }
                 continue
             }
-            let event = try snapshot.query(EventStandingQuery.byID, record.event.rawValue).first
+            let event = try snapshot.query(eventStandingQuery, record.event.rawValue).first
             reads += 1
             switch Self.verdict(of: record, event: event) {
             case .success(.held):
                 standings.append(.shown(.init(conversation: conversation, event: .held)))
             case .success(.evicted):
-                let kept = try snapshot.query(KeptStandingQuery.byKey, SearchModule.keptKey(of: record.event)).first
+                let kept = try snapshot.query(keptStandingQuery, SearchModule.keptKey(of: record.event)).first
                 reads += 1
                 standings.append(Self.vouches(kept, for: record) ? .shown(.init(conversation: conversation, event: .evicted)) : .withheld(.notKept))
             case .failure(let refusal):
@@ -178,15 +178,13 @@ struct RoomStanding: SQLRowDecodable, Sendable {
 
 /// Reads a conversation's standing by its ID.
 /// Once per conversation of every page.
-enum RoomStandingQuery {
-    /// Binds the room ID, the compaction job's name, the room ID's bytes (the mark's item).
-    static let byID: some HotQuery<Parameters<String, String, [UInt8]>, RoomStanding> = SyncModule.hotQuery(
-        """
-        SELECT m.own_membership, EXISTS (SELECT 1 FROM job_mark WHERE job = ?2 AND item = ?3)
-        FROM room_ref AS r JOIN room_meta AS m ON m.room_nid = r.room_nid WHERE r.room_id = ?1
-        """
-    )
-}
+/// Binds the room ID, the compaction job's name, the room ID's bytes (the mark's item).
+private let roomStandingQuery: some HotQuery<Parameters<String, String, [UInt8]>, RoomStanding> = SyncModule.hotQuery(
+    """
+    SELECT m.own_membership, EXISTS (SELECT 1 FROM job_mark WHERE job = ?2 AND item = ?3)
+    FROM room_ref AS r JOIN room_meta AS m ON m.room_nid = r.room_nid WHERE r.room_id = ?1
+    """
+)
 
 /// An event's conversation, redaction and content version, as far as the store still holds them.
 struct EventStanding: SQLRowDecodable, Sendable {
@@ -207,17 +205,15 @@ struct EventStanding: SQLRowDecodable, Sendable {
 
 /// Reads an event's standing by its ID.
 /// Once per hit of every page.
-enum EventStandingQuery {
-    /// Binds the event ID.
-    static let byID: some HotQuery<String, EventStanding> = SyncModule.hotQuery(
-        """
-        SELECT rr.room_id, e.redaction, f.content_version
-        FROM event_ref AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid
-        LEFT JOIN event AS e ON e.event_nid = r.event_nid LEFT JOIN event_effective AS f ON f.event_nid = r.event_nid
-        WHERE r.event_id = ?
-        """
-    )
-}
+/// Binds the event ID.
+private let eventStandingQuery: some HotQuery<String, EventStanding> = SyncModule.hotQuery(
+    """
+    SELECT rr.room_id, e.redaction, f.content_version
+    FROM event_ref AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid
+    LEFT JOIN event AS e ON e.event_nid = r.event_nid LEFT JOIN event_effective AS f ON f.event_nid = r.event_nid
+    WHERE r.event_id = ?
+    """
+)
 
 /// The store's kept word on an event whose row is gone.
 struct KeptStanding: SQLRowDecodable, Sendable {
@@ -238,12 +234,10 @@ struct KeptStanding: SQLRowDecodable, Sendable {
 
 /// Reads the kept word on an event by its key (`SearchModule.keptKey`).
 /// Once per evicted hit of every page.
-enum KeptStandingQuery {
-    /// Binds the key.
-    static let byKey: some HotQuery<[UInt8], KeptStanding> = SearchModule.hotQuery(
-        """
-        SELECT k.content_version, k.state, r.room_id FROM search_kept AS k JOIN room_ref AS r ON r.room_nid = k.room_nid
-        WHERE k.event_key = ?
-        """
-    )
-}
+/// Binds the key.
+private let keptStandingQuery: some HotQuery<[UInt8], KeptStanding> = SearchModule.hotQuery(
+    """
+    SELECT k.content_version, k.state, r.room_id FROM search_kept AS k JOIN room_ref AS r ON r.room_nid = k.room_nid
+    WHERE k.event_key = ?
+    """
+)

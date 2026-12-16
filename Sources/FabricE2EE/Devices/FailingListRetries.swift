@@ -76,7 +76,7 @@ package actor FailingListRetries {
     /// One look: marks the due lists dirty; returns when to look next. `run` looks at each wake; a test looks itself, at
     /// the instants it forces on the manual clock.
     package func look() async throws(StoreFailure) -> ClockReading? {
-        let failing = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(FailingLists.read, NoBindings()) }.value
+        let failing = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(failingLists, NoBindings()) }.value
         let now = clock.now
         pace.observe(failing, at: now)
         let due = pace.take(at: now)
@@ -97,13 +97,11 @@ package actor FailingListRetries {
 
 
 /// Reads the tracked users whose last queries failed.
-private enum FailingLists {
-    /// Every one.
-    /// `list_state` 4 is `failing`.
-    static let read: some StoreQuery<NoBindings, FailingList> = E2EEModule.query(
-        """
-        SELECT t.user_nid, u.user_id, t.failures FROM tracked_user t JOIN user_ref u ON u.user_nid = t.user_nid
-        WHERE t.tracking = 1 AND t.list_state = 4
-        """
-    )
-}
+/// Every one.
+/// `list_state` 4 is `failing`.
+private let failingLists: some StoreQuery<NoBindings, FailingList> = E2EEModule.query(
+    """
+    SELECT t.user_nid, u.user_id, t.failures FROM tracked_user t JOIN user_ref u ON u.user_nid = t.user_nid
+    WHERE t.tracking = 1 AND t.list_state = 4
+    """
+)

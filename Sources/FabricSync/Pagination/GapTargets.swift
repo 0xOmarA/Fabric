@@ -68,7 +68,7 @@ struct PagePlan: Sendable, Equatable {
 enum GapTargets {
     /// The gap as a snapshot shows it, or `nil` when the gap no longer exists (closed or coalesced away).
     static func read<T: RoomStateQuerying & ~Copyable>(_ gap: GapID, in store: borrowing T) throws(StoreFailure) -> GapTarget? {
-        guard let row = try store.query(GapTargetQuery.byID, gap).first else {
+        guard let row = try store.query(gapTargetQuery, gap).first else {
             return nil
         }
         guard case .interned(let room) = try identifier(of: row.roomNid, in: store) else {
@@ -95,7 +95,7 @@ enum GapTargets {
     static func recordFailure(
         _ gap: GapID, room: RoomId, failure: GapFailureName, limit: GapAttemptLimit, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> GapFillState {
-        guard let record = try txn.query(GapRowQuery.byID, gap).first else {
+        guard let record = try txn.query(TimelineReadSQL.gapByID, gap).first else {
             return .unavailable
         }
         let attempts = record.attempts.addingReportingOverflow(1)
@@ -110,7 +110,7 @@ enum GapTargets {
 
     /// Makes the gap `unavailable` at once ("history unavailable here", DC 7.4).
     static func markUnavailable(_ gap: GapID, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard let record = try txn.query(GapRowQuery.byID, gap).first else {
+        guard let record = try txn.query(TimelineReadSQL.gapByID, gap).first else {
             return
         }
         try write(.unavailable, attempts: record.attempts, of: gap, room: room, in: &txn)
@@ -118,7 +118,7 @@ enum GapTargets {
 
     /// A page made progress: the gap is `idle` again with no failed attempts.
     static func markProgress(_ gap: GapID, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard let record = try txn.query(GapRowQuery.byID, gap).first, record.fill != .idle || record.attempts != 0 else {
+        guard let record = try txn.query(TimelineReadSQL.gapByID, gap).first, record.fill != .idle || record.attempts != 0 else {
             return
         }
         try write(.idle, attempts: 0, of: gap, room: room, in: &txn)
@@ -134,7 +134,7 @@ enum GapTargets {
         throws(StoreFailure)
     {
         try txn.execute(
-            GapFillUpdate.byID, Parameters(gap, fill.code, attempts, fill.failure), effect: .changes([.timeline: [.room(room)]]))
+            gapFillUpdate, Parameters(gap, fill.code, attempts, fill.failure), effect: .changes([.timeline: [.room(room)]]))
     }
 
     /// The gap a main-sequence query finds.
@@ -157,7 +157,7 @@ enum GapTargets {
     private static func identifier<T: RoomStateQuerying & ~Copyable>(of room: RoomNid, in store: borrowing T)
         throws(StoreFailure) -> InternLookup<RoomId>
     {
-        guard let id = try store.query(RoomIDQuery.byNid, room).first else {
+        guard let id = try store.query(roomIDQuery, room).first else {
             return .notInterned
         }
         do {
@@ -236,17 +236,15 @@ private struct GapTargetRow: Sendable, SQLRowDecodable {
 
 /// Reads a gap with its room and role.
 /// Once per page.
-private enum GapTargetQuery {
-    /// Binds the gap.
-    static let byID: some HotQuery<GapID, GapTargetRow> = SyncModule.hotQuery(
-        """
-        SELECT g.gap_id, g.sequence_id, g.backward_token, g.forward_token, g.cause, g.fill, g.attempts, g.last_failure,
-               g.created_commit, s.room_nid, s.role
-        FROM timeline_gap g JOIN timeline_sequence s ON s.sequence_id = g.sequence_id
-        WHERE g.gap_id = ?1
-        """
-    )
-}
+/// Binds the gap.
+private let gapTargetQuery: some HotQuery<GapID, GapTargetRow> = SyncModule.hotQuery(
+    """
+    SELECT g.gap_id, g.sequence_id, g.backward_token, g.forward_token, g.cause, g.fill, g.attempts, g.last_failure,
+           g.created_commit, s.room_nid, s.role
+    FROM timeline_gap g JOIN timeline_sequence s ON s.sequence_id = g.sequence_id
+    WHERE g.gap_id = ?1
+    """
+)
 
 /// Finds the newest or oldest gap item of a room's main sequence.
 private enum GapEdgeQuery: StoreQuery, SyncStatement {
@@ -279,17 +277,13 @@ private enum GapEdgeQuery: StoreQuery, SyncStatement {
 
 /// The room ID of an interned room.
 /// Once per page.
-private enum RoomIDQuery {
-    /// By integer.
-    /// Binds the room.
-    static let byNid: some HotQuery<RoomNid, String> = DataCoreModule.hotQuery("SELECT room_id FROM room_ref WHERE room_nid = ?1")
-}
+/// By integer.
+/// Binds the room.
+private let roomIDQuery: some HotQuery<RoomNid, String> = DataCoreModule.hotQuery("SELECT room_id FROM room_ref WHERE room_nid = ?1")
 
 /// Writes a gap's fill state.
 /// Once per page.
-private enum GapFillUpdate {
-    /// Gap, fill, attempts, last failure.
-    static let byID: some HotStatement<Parameters<GapID, GapFill, Int64, String?>> = SyncModule.hotStatement(
-        "UPDATE timeline_gap SET fill = ?2, attempts = ?3, last_failure = ?4 WHERE gap_id = ?1"
-    )
-}
+/// Gap, fill, attempts, last failure.
+private let gapFillUpdate: some HotStatement<Parameters<GapID, GapFill, Int64, String?>> = SyncModule.hotStatement(
+    "UPDATE timeline_gap SET fill = ?2, attempts = ?3, last_failure = ?4 WHERE gap_id = ?1"
+)

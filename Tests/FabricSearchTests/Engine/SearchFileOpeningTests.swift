@@ -77,7 +77,7 @@ struct SearchFileOpeningTests {
         let first = try await Self.open(store)
         try Self.fileCommit(60, of: first, in: store)
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(OpeningStateWrite.integer, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(50)), effect: .bookkeeping)
+            try txn.execute(openingStateWrite, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(50)), effect: .bookkeeping)
         }
 
         let ahead = try await Self.open(store)
@@ -211,12 +211,10 @@ struct SearchStoreState: SearchFileStateWriting {
 }
 
 /// One integer value of `search_state`.
-private enum OpeningStateWrite {
-    /// Binds the key and the value.
-    static let integer: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
-        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
-    )
-}
+/// Binds the key and the value.
+private let openingStateWrite: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
+    "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+)
 
 /// Counts in each of the two files a search reader's snapshot reads.
 private enum BothFilesProbe: StoreQuery {

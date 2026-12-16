@@ -17,7 +17,7 @@ extension LedgerPass {
         }
         let main = try TimelineReads.mainSequence(of: room, in: txn)
         let placed = try placedEvents(of: roomId, marks: marks, main: main, in: txn)
-        let stored = try txn.query(HorizonQuery.ofRoom, room).first
+        let stored = try txn.query(LedgerStateSQL.roomHorizon, room).first
         if case .initialSkeleton = origin {
             let newest = try main.flatMap { sequence throws(StoreFailure) in try TimelineReads.newestEarlierItem(in: sequence, before: commit &+ 1, in: txn) }
             let horizon = HorizonRow(key: newest.map(OrderBytes.after) ?? OrderBytes.start, cause: .initialLogin, membershipEpoch: meta.membershipEpoch)
@@ -131,7 +131,7 @@ extension LedgerPass {
     /// Writes a room's horizon.
     func writeHorizon(_ horizon: HorizonRow, room: RoomNid, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            HorizonWrite.upsert, Parameters(room, horizon.key, horizon.cause, commit, horizon.membershipEpoch), effect: CandidateStore.effect(roomId))
+            LedgerStateSQL.upsertHorizon, Parameters(room, horizon.key, horizon.cause, commit, horizon.membershipEpoch), effect: CandidateStore.effect(roomId))
     }
 }
 

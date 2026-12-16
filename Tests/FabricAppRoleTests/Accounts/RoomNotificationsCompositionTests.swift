@@ -364,7 +364,7 @@ struct RoomNotificationsCompositionTests {
         let readers = open.session.surface.readers
         let expected: JSONValue? = try? JSONDocument.parse(Array(#"{"global":\#(ruleset)}"#.utf8)).root.value()
         _ = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
-            let stored = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(StoredPushRulesProbe.content, NoBindings()).first }.value
+            let stored = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(storedPushRulesProbe, NoBindings()).first }.value
             let value: JSONValue? = stored.flatMap { $0 }.flatMap { try? JSONDocument.parse($0).root.value() }
             return value != nil && value == expected ? true : nil
         }
@@ -396,9 +396,7 @@ struct RoomNotificationsCompositionTests {
 }
 
 /// The content of the global `m.push_rules` document the store holds from sync, read straight from DC's table.
-enum StoredPushRulesProbe {
-    /// The one document.
-    static let content: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query(
-        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.push_rules'"
-    )
-}
+/// The one document.
+private let storedPushRulesProbe: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query(
+    "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.push_rules'"
+)

@@ -21,7 +21,7 @@ package enum CredentialsIssuer: Sendable, Equatable {
 
     /// The issuer `snapshot`'s `credentials` row names; an unknown code is `corruptRow`.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CredentialsIssuer {
-        guard let row = try snapshot.query(CredentialsIssuerQuery.row, NoBindings()).first else {
+        guard let row = try snapshot.query(credentialsIssuerQuery, NoBindings()).first else {
             return .notWritten
         }
         return .issuedBy(row.api, access: row.access)
@@ -43,9 +43,7 @@ private struct CredentialsIssuerRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the API that issued the stored tokens.
-private enum CredentialsIssuerQuery {
-    /// The decoded column.
-    static let row: some StoreQuery<NoBindings, CredentialsIssuerRow> = AccountModule.query(
-        "SELECT auth_api, access FROM credentials WHERE id = 1"
-    )
-}
+/// The decoded column.
+private let credentialsIssuerQuery: some StoreQuery<NoBindings, CredentialsIssuerRow> = AccountModule.query(
+    "SELECT auth_api, access FROM credentials WHERE id = 1"
+)

@@ -10,34 +10,34 @@ internal import FabricSync
 enum TimelineReads {
     /// The room's own-membership facts, `nil` for a room without `room_meta`.
     static func meta(of room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> LedgerRoomMeta? {
-        try txn.query(LedgerRoomMetaQuery.ofRoom, room).first
+        try txn.query(ledgerRoomMetaQuery, room).first
     }
 
     /// The room's main sequence, if it exists.
     static func mainSequence(of room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> SequenceID? {
-        try txn.query(LedgerMainSequenceQuery.ofRoom, room).first?.sequence
+        try txn.query(ledgerMainSequenceQuery, room).first?.sequence
     }
 
     /// Where an event is placed, if it is.
     static func placement(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> EventPlacement? {
-        try txn.query(EventPlacementQuery.ofEvent, event).first
+        try txn.query(eventPlacementQuery, event).first
     }
 
     /// The key of the newest main item that existed before the transaction building `commit`.
     static func newestEarlierItem(in sequence: SequenceID, before commit: Int64, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> [UInt8]?
     {
-        try txn.query(NewestEarlierItemQuery.ofSequence, Parameters(sequence, commit)).first
+        try txn.query(newestEarlierItemQuery, Parameters(sequence, commit)).first
     }
 
     /// The item directly before `key` in `sequence`.
     static func item(before key: [UInt8], in sequence: SequenceID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> NeighbourItem? {
-        try txn.query(NeighbourItemQuery.before, Parameters(sequence, key)).first
+        try txn.query(neighbourItemQuery, Parameters(sequence, key)).first
     }
 
     /// The gaps of a main sequence with their keys and fill state.
     static func gaps(of sequence: SequenceID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [MainGap] {
-        try txn.query(MainGapsQuery.ofSequence, sequence)
+        try txn.query(mainGapsQuery, sequence)
     }
 }
 
@@ -138,79 +138,67 @@ struct MainGap: Sendable, Equatable, SQLRowDecodable {
 /// Reads `room_meta`.
 /// Reads DC's table.
 /// Runs per dirty room.
-enum LedgerRoomMetaQuery {
-    /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, LedgerRoomMeta> = NotifyModule.hotQuery(
-        "SELECT own_membership, membership_epoch FROM room_meta WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let ledgerRoomMetaQuery: some HotQuery<RoomNid, LedgerRoomMeta> = NotifyModule.hotQuery(
+    "SELECT own_membership, membership_epoch FROM room_meta WHERE room_nid = ?1"
+)
 
 /// Reads a room's main sequence.
 /// Reads DC's table.
 /// Runs per dirty room.
-enum LedgerMainSequenceQuery {
-    /// Binds the room.
-    /// Served by `timeline_sequence_main`.
-    static let ofRoom: some HotQuery<RoomNid, SequenceRow> = NotifyModule.hotQuery(
-        "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1 AND role = 1"
-    )
-}
+/// Binds the room.
+/// Served by `timeline_sequence_main`.
+let ledgerMainSequenceQuery: some HotQuery<RoomNid, SequenceRow> = NotifyModule.hotQuery(
+    "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1 AND role = 1"
+)
 
 /// Reads where an event is placed.
 /// Reads DC's tables.
 /// Runs per marked event.
-enum EventPlacementQuery {
-    /// Binds the event.
-    /// Served by `timeline_item_event`.
-    static let ofEvent: some HotQuery<EventNid, EventPlacement> = NotifyModule.hotQuery(
-        """
-        SELECT ti.sequence_id, s.role, ti.order_key, ti.inserted_commit
-        FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id WHERE ti.event_nid = ?1
-        """
-    )
-}
+/// Binds the event.
+/// Served by `timeline_item_event`.
+private let eventPlacementQuery: some HotQuery<EventNid, EventPlacement> = NotifyModule.hotQuery(
+    """
+    SELECT ti.sequence_id, s.role, ti.order_key, ti.inserted_commit
+    FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id WHERE ti.event_nid = ?1
+    """
+)
 
 /// Reads the newest item inserted before a commit.
 /// Reads DC's table.
 /// Runs per join transition.
-enum NewestEarlierItemQuery {
-    /// In one sequence.
-    /// Binds the sequence and the commit being built.
-    /// Walks the primary key backwards past the items of the current commit only.
-    static let ofSequence: some HotQuery<Parameters<SequenceID, Int64>, [UInt8]> = NotifyModule.hotQuery(
-        "SELECT order_key FROM timeline_item WHERE sequence_id = ?1 AND inserted_commit < ?2 ORDER BY order_key DESC LIMIT 1"
-    )
-}
+/// In one sequence.
+/// Binds the sequence and the commit being built.
+/// Walks the primary key backwards past the items of the current commit only.
+private let newestEarlierItemQuery: some HotQuery<Parameters<SequenceID, Int64>, [UInt8]> = NotifyModule.hotQuery(
+    "SELECT order_key FROM timeline_item WHERE sequence_id = ?1 AND inserted_commit < ?2 ORDER BY order_key DESC LIMIT 1"
+)
 
 /// Reads the item next to a key.
 /// Reads DC's table.
 /// Runs per vanished gap and per gap-fill page.
-enum NeighbourItemQuery {
-    /// The item directly before the key.
-    /// Binds the sequence and the key.
-    /// Served by the primary key.
-    static let before: some HotQuery<Parameters<SequenceID, [UInt8]>, NeighbourItem> = NotifyModule.hotQuery(
-        """
-        SELECT order_key, kind, gap_id, inserted_commit FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2
-        ORDER BY order_key DESC LIMIT 1
-        """
-    )
-}
+/// The item directly before the key.
+/// Binds the sequence and the key.
+/// Served by the primary key.
+private let neighbourItemQuery: some HotQuery<Parameters<SequenceID, [UInt8]>, NeighbourItem> = NotifyModule.hotQuery(
+    """
+    SELECT order_key, kind, gap_id, inserted_commit FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2
+    ORDER BY order_key DESC LIMIT 1
+    """
+)
 
 /// Reads a main sequence's gaps.
 /// Reads DC's tables.
 /// Runs per dirty room with timeline marks.
-enum MainGapsQuery {
-    /// Every gap of the sequence, oldest first.
-    /// Binds the sequence.
-    /// It seeks `timeline_gap_sequence`, so it reads the sequence's own gaps and never a row per stored room.
-    static let ofSequence: some HotQuery<SequenceID, MainGap> = NotifyModule.hotQuery(
-        """
-        SELECT g.gap_id, ti.order_key, g.fill, ti.inserted_commit, g.created_commit FROM timeline_gap AS g JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
-        WHERE g.sequence_id = ?1 ORDER BY ti.order_key
-        """
-    )
-}
+/// Every gap of the sequence, oldest first.
+/// Binds the sequence.
+/// It seeks `timeline_gap_sequence`, so it reads the sequence's own gaps and never a row per stored room.
+private let mainGapsQuery: some HotQuery<SequenceID, MainGap> = NotifyModule.hotQuery(
+    """
+    SELECT g.gap_id, ti.order_key, g.fill, ti.inserted_commit, g.created_commit FROM timeline_gap AS g JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
+    WHERE g.sequence_id = ?1 ORDER BY ti.order_key
+    """
+)
 
 /// Main-sequence keys as the ledger compares them: stored bytes, with the "after X" form of a horizon.
 enum OrderBytes {

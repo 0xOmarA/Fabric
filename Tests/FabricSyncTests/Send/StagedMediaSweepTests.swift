@@ -319,15 +319,13 @@ struct StagedMediaSweepTests {
 
     /// Ends every hold as its window's end does: the succeeded hold's row is deleted (`SucceededRetention.delete`).
     static func endHolds(in harness: SendHarness) async throws {
-        try await harness.write { txn throws(StoreFailure) in try txn.execute(SweepTestStatement.endHolds, NoBindings(), effect: .bookkeeping) }
+        try await harness.write { txn throws(StoreFailure) in try txn.execute(sweepTestStatement, NoBindings(), effect: .bookkeeping) }
     }
 }
 
 /// The hold rows these tests delete.
-private enum SweepTestStatement {
-    /// Deletes every hold.
-    static let endHolds: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent WHERE kind = 'sync.stagedMedia'")
-}
+/// Deletes every hold.
+private let sweepTestStatement: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent WHERE kind = 'sync.stagedMedia'")
 
 /// The intent rows these tests read.
 private enum SweepTestQuery: StoreQuery, WorkStatement {

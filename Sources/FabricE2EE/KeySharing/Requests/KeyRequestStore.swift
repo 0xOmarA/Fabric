@@ -22,7 +22,7 @@ package enum KeyRequestStore {
         _ session: MegolmSessionId, room: RoomNid, requestID: String, intent: IntentID, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(
-            RequestUpsert.upsert, Parameters(session.rawValue, requestID, room, intent.bytes),
+            requestUpsert, Parameters(session.rawValue, requestID, room, intent.bytes),
             effect: try waitingRows(of: session, in: txn))
     }
 
@@ -30,7 +30,7 @@ package enum KeyRequestStore {
     package static func request<Source: CryptoStateSource & ~Copyable>(for session: MegolmSessionId, in source: borrowing Source)
         throws(StoreFailure) -> KeyRequestLookup
     {
-        guard let row = try source.query(RequestQuery.bySession, session.rawValue).first else {
+        guard let row = try source.query(requestQuery, session.rawValue).first else {
             return .confirmedAbsent
         }
         return .found(row)
@@ -38,33 +38,33 @@ package enum KeyRequestStore {
 
     /// Every request row, in request ID order (the security pane's diagnostics and tests).
     package static func all<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> [StoredKeyRequest] {
-        try source.query(EveryRequestQuery.all, NoBindings())
+        try source.query(everyRequestQuery, NoBindings())
     }
 
     /// Moves the request for `session` to `state`.
     static func setState(_ state: RequestState, of session: MegolmSessionId, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        try txn.execute(RequestStateUpdate.update, Parameters(state, session.rawValue), effect: try waitingRows(of: session, in: txn))
+        try txn.execute(requestStateUpdate, Parameters(state, session.rawValue), effect: try waitingRows(of: session, in: txn))
     }
 
     /// Ends the asking of the sent request `requestID` for `session` without ending the request: its intent let go of
     /// it, so the window shows the events' own reason again while a late answer is still accepted.
     static func stopAsking(_ session: MegolmSessionId, requestID: String, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            AskingEnd.end, Parameters(session.rawValue, requestID), effect: try waitingRows(of: session, in: txn))
+            askingEnd, Parameters(session.rawValue, requestID), effect: try waitingRows(of: session, in: txn))
     }
 
     /// Whether a message waiting on `session` is in a conversation on screen (its `undecryptable.priority` is focused,
     /// `RedecryptPriority.focused`): its request goes out at once, without the wait for the key to arrive by itself.
     static func shown(_ session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        try txn.query(ShownProbe.probe, session.rawValue).first != nil
+        try txn.query(shownProbe, session.rawValue).first != nil
     }
 
     /// Whether `event`'s key is being asked for now (the snapshot's view): its session's first request is under way, or
     /// its session waits its turn in the bounded queue of fetched history (`HistoryKeyRequests`).
     package static func asking(for event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        guard let request = try snapshot.query(AskingQuery.byEvent, event).first, let intent = request.intent else {
+        guard let request = try snapshot.query(askingQuery, event).first, let intent = request.intent else {
             return try HistoryKeyRequests.queued(event, in: snapshot)
         }
         guard case .found(let header) = try IntentRecords.header(of: intent, in: snapshot) else {
@@ -76,7 +76,7 @@ package enum KeyRequestStore {
     /// Whether `event`'s key is being asked for now (a projection's view inside a write transaction), as the snapshot's
     /// view says.
     package static func asking(for event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        guard let request = try txn.query(AskingQuery.byEvent, event).first, let intent = request.intent else {
+        guard let request = try txn.query(askingQuery, event).first, let intent = request.intent else {
             return try HistoryKeyRequests.queued(event, in: txn)
         }
         guard case .found(let header) = try IntentRecords.header(of: intent, in: txn) else {
@@ -97,7 +97,7 @@ package enum KeyRequestStore {
     static func waitingRows(of sessions: [String], in txn: borrowing WriteTransaction) throws(StoreFailure) -> StatementEffect {
         var scopes = Set<DirtyScope>()
         for session in sessions {
-            for row in try txn.query(WaitingRowsQuery.bySession, session) {
+            for row in try txn.query(waitingRowsQuery, session) {
                 guard case .interned(let room) = try txn.identifier(of: row.room), case .interned(let event) = try txn.identifier(of: row.event)
                 else {
                     continue
@@ -201,16 +201,14 @@ private struct AskingRequest: SQLRowDecodable, Sendable {
 }
 
 /// Reads the request of an event's session.
-private enum AskingQuery {
-    /// Binds the event.
-    /// The session index of `key_request` from the event's `undecryptable` row.
-    static let byEvent: some StoreQuery<EventNid, AskingRequest> = E2EEModule.query(
-        """
-        SELECT k.state, k.intent_id, k.asks FROM undecryptable AS u JOIN key_request AS k ON k.session_id = u.session_id
-        WHERE u.event_nid = ?
-        """
-    )
-}
+/// Binds the event.
+/// The session index of `key_request` from the event's `undecryptable` row.
+private let askingQuery: some StoreQuery<EventNid, AskingRequest> = E2EEModule.query(
+    """
+    SELECT k.state, k.intent_id, k.asks FROM undecryptable AS u JOIN key_request AS k ON k.session_id = u.session_id
+    WHERE u.event_nid = ?
+    """
+)
 
 /// One event waiting on a session.
 private struct WaitingRow: SQLRowDecodable, Sendable {
@@ -231,66 +229,52 @@ private struct WaitingRow: SQLRowDecodable, Sendable {
 }
 
 /// The events waiting on a session.
-private enum WaitingRowsQuery {
-    /// Binds the session.
-    static let bySession: some StoreQuery<String, WaitingRow> = E2EEModule.query(
-        "SELECT room_nid, event_nid FROM undecryptable WHERE session_id = ?"
-    )
-}
+/// Binds the session.
+private let waitingRowsQuery: some StoreQuery<String, WaitingRow> = E2EEModule.query(
+    "SELECT room_nid, event_nid FROM undecryptable WHERE session_id = ?"
+)
 
 /// Ends the asking of a sent request.
-private enum AskingEnd {
-    /// Clears the intent of the sent request with this session and request ID.
-    /// Binds the session and the request ID.
-    static let end: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
-        "UPDATE key_request SET intent_id = NULL WHERE session_id = ?1 AND request_id = ?2 AND state = 2"
-    )
-}
+/// Clears the intent of the sent request with this session and request ID.
+/// Binds the session and the request ID.
+private let askingEnd: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
+    "UPDATE key_request SET intent_id = NULL WHERE session_id = ?1 AND request_id = ?2 AND state = 2"
+)
 
 /// Reads one session's request.
-private enum RequestQuery {
-    /// Binds the session.
-    static let bySession: some StoreQuery<String, StoredKeyRequest> = E2EEModule.query(
-        "SELECT request_id, room_nid, state, intent_id FROM key_request WHERE session_id = ?"
-    )
-}
+/// Binds the session.
+private let requestQuery: some StoreQuery<String, StoredKeyRequest> = E2EEModule.query(
+    "SELECT request_id, room_nid, state, intent_id FROM key_request WHERE session_id = ?"
+)
 
 /// Every request row.
-private enum EveryRequestQuery {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, StoredKeyRequest> = E2EEModule.query(
-        "SELECT request_id, room_nid, state, intent_id FROM key_request ORDER BY request_id"
-    )
-}
+/// All of them.
+private let everyRequestQuery: some StoreQuery<NoBindings, StoredKeyRequest> = E2EEModule.query(
+    "SELECT request_id, room_nid, state, intent_id FROM key_request ORDER BY request_id"
+)
 
 /// Opens or reopens one session's request.
-private enum RequestUpsert {
-    /// Session, request ID, room and intent.
-    static let upsert: some StoreStatement<Parameters<String, String, RoomNid, [UInt8]>> = E2EEModule.statement(
-        """
-        INSERT INTO key_request (session_id, request_id, room_nid, state, intent_id) VALUES (?1, ?2, ?3, 1, ?4)
-        ON CONFLICT (session_id) DO UPDATE SET
-          request_id = excluded.request_id, room_nid = excluded.room_nid, state = 1, intent_id = excluded.intent_id
-        """
-    )
-}
+/// Session, request ID, room and intent.
+private let requestUpsert: some StoreStatement<Parameters<String, String, RoomNid, [UInt8]>> = E2EEModule.statement(
+    """
+    INSERT INTO key_request (session_id, request_id, room_nid, state, intent_id) VALUES (?1, ?2, ?3, 1, ?4)
+    ON CONFLICT (session_id) DO UPDATE SET
+      request_id = excluded.request_id, room_nid = excluded.room_nid, state = 1, intent_id = excluded.intent_id
+    """
+)
 
 /// Moves one request to a state; an ended request clears its intent.
-private enum RequestStateUpdate {
-    /// State and session.
-    static let update: some StoreStatement<Parameters<RequestState, String>> = E2EEModule.statement(
-        """
-        UPDATE key_request SET state = ?1, intent_id = CASE WHEN ?1 IN (3, 4, 5) THEN NULL ELSE intent_id END
-        WHERE session_id = ?2
-        """
-    )
-}
+/// State and session.
+private let requestStateUpdate: some StoreStatement<Parameters<RequestState, String>> = E2EEModule.statement(
+    """
+    UPDATE key_request SET state = ?1, intent_id = CASE WHEN ?1 IN (3, 4, 5) THEN NULL ELSE intent_id END
+    WHERE session_id = ?2
+    """
+)
 
 /// Whether a message waiting on a session is in a conversation on screen.
-private enum ShownProbe {
-    /// Binds the session.
-    /// Priority 1 is `RedecryptPriority.focused`.
-    static let probe: some StoreQuery<String, Int64> = E2EEModule.query(
-        "SELECT 1 FROM undecryptable WHERE session_id = ? AND priority = 1 LIMIT 1"
-    )
-}
+/// Binds the session.
+/// Priority 1 is `RedecryptPriority.focused`.
+private let shownProbe: some StoreQuery<String, Int64> = E2EEModule.query(
+    "SELECT 1 FROM undecryptable WHERE session_id = ? AND priority = 1 LIMIT 1"
+)

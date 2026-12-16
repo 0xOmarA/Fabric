@@ -161,7 +161,7 @@ package struct MemberCapture: Sendable, Hashable {
 
     /// The capture of `room` now; `nil` for a room without metadata.
     static func read(_ room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MemberCapture? {
-        try txn.query(MemberCaptureQuery.ofRoom, room).first
+        try txn.query(memberCaptureQuery, room).first
     }
 
     /// Whether the answer of a whole member list read of `room` planned at `issuedAt` with `capture` may still be written
@@ -172,7 +172,7 @@ package struct MemberCapture: Sendable, Hashable {
     /// is taken at the position stored when the read was planned, before that delta, so the read plans again. No read is
     /// planned while a delta's parts are applied (`MemberFetchPlan.planned`, `SendGate`).
     static func admits(_ capture: MemberCapture, issuedAt: CommitSeq, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        guard let current = try txn.query(MemberReadFenceQuery.ofRoom, room).first else {
+        guard let current = try txn.query(memberReadFenceQuery, room).first else {
             return false
         }
         return current.capture == capture && current.coverageCommit <= issuedAt.value
@@ -182,7 +182,7 @@ package struct MemberCapture: Sendable, Hashable {
     /// complete (DC 6.7), since the stream showed after the fetch that the list misses a member event (DC 6.10), or applied
     /// a delta's state parts. A list marked complete since says nothing against the snapshot.
     static func markedPartial(after issuedAt: CommitSeq, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        guard let current = try txn.query(MemberReadFenceQuery.ofRoom, room).first else {
+        guard let current = try txn.query(memberReadFenceQuery, room).first else {
             return false
         }
         return current.partial && current.coverageCommit > issuedAt.value
@@ -228,18 +228,14 @@ private enum CommitText {
 }
 
 /// Reads a room's capture with its member coverage.
-private enum MemberReadFenceQuery {
-    /// Binds the room.
-    /// The capture and the coverage.
-    static let ofRoom: some StoreQuery<RoomNid, MemberReadFence> = SyncModule.query(
-        "SELECT room_epoch, live_gap_seq, member_coverage, member_coverage_commit FROM room_meta WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+/// The capture and the coverage.
+private let memberReadFenceQuery: some StoreQuery<RoomNid, MemberReadFence> = SyncModule.query(
+    "SELECT room_epoch, live_gap_seq, member_coverage, member_coverage_commit FROM room_meta WHERE room_nid = ?1"
+)
 
 /// Reads a room's capture.
-private enum MemberCaptureQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, MemberCapture> = SyncModule.query(
-        "SELECT room_epoch, live_gap_seq FROM room_meta WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let memberCaptureQuery: some StoreQuery<RoomNid, MemberCapture> = SyncModule.query(
+    "SELECT room_epoch, live_gap_seq FROM room_meta WHERE room_nid = ?1"
+)

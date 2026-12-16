@@ -106,7 +106,7 @@ enum SessionProvenanceRead {
     static func session<Source: CryptoStateSource & ~Copyable>(_ session: FabricCore.MegolmSessionId, in source: borrowing Source)
         throws(StoreFailure) -> SessionReading
     {
-        guard let row = try source.query(ProvenanceQuery.bySession, session.rawValue).first else {
+        guard let row = try source.query(provenanceQuery, session.rawValue).first else {
             throw .corruptRow(RowLocation(module: .e2ee, column: "decrypted_event.session_id", defect: .outOfRange))
         }
         return row
@@ -123,16 +123,14 @@ extension StoredProvenance: SQLRowDecodable {
 
 /// Reads one session's provenance and whether its sender has pin state 4, `verifiedThenChanged`.
 /// Read for every rendered decrypted event.
-private enum ProvenanceQuery {
-    /// Binds the session.
-    static let bySession: some HotQuery<String, SessionReading> = E2EEModule.hotQuery(
-        """
-        SELECT m.provenance, m.provenance_ref, COALESCE(p.state = 4, 0)
-        FROM inbound_megolm AS m LEFT JOIN identity_pin AS p ON p.user_nid = m.sender_user_nid
-        WHERE m.session_id = ?
-        """
-    )
-}
+/// Binds the session.
+private let provenanceQuery: some HotQuery<String, SessionReading> = E2EEModule.hotQuery(
+    """
+    SELECT m.provenance, m.provenance_ref, COALESCE(p.state = 4, 0)
+    FROM inbound_megolm AS m LEFT JOIN identity_pin AS p ON p.user_nid = m.sender_user_nid
+    WHERE m.session_id = ?
+    """
+)
 
 /// The provenance and verification state needed to decide whether a decrypted message can be shown.
 struct SessionReading: SQLRowDecodable {

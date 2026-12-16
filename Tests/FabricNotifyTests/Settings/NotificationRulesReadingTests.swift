@@ -36,7 +36,7 @@ struct NotificationRulesReadingTests {
     /// Writes `global` as the user's `m.push_rules`.
     static func store(_ global: JSONValue, in fixture: LedgerFixture) async throws {
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestRulesWrite.global, (["global": global] as JSONValue).encoded(), effect: .changes([.pushRules: [.account]]))
+            try txn.execute(testRulesWrite, (["global": global] as JSONValue).encoded(), effect: .changes([.pushRules: [.account]]))
         }
     }
 

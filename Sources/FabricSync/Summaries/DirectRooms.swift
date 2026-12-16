@@ -49,12 +49,12 @@ package enum DirectRooms {
             case .joined: try snapshot.query(DirectCandidateQuery.joined, user.rawValue)
             }
         for candidate in candidates {
-            let others = try snapshot.query(PresentMembersQuery.others, Parameters(candidate.room, accountNid))
+            let others = try snapshot.query(presentMembersQuery, Parameters(candidate.room, accountNid))
             if let userNid, others == [userNid] {
                 return .existing(candidate.id)
             }
             if others.allSatisfy({ $0 == userNid }),
-                let hint = try snapshot.query(PartialMemberHintQuery.ofRoom, candidate.room).first,
+                let hint = try snapshot.query(partialMemberHintQuery, candidate.room).first,
                 hint.namesOnly(user, besides: account)
             {
                 return .existing(candidate.id)
@@ -66,16 +66,14 @@ package enum DirectRooms {
 
 /// The server's summary of a room whose member list is partial, read when the stored members cannot say who shares
 /// the room (`DirectRooms`).
-private enum PartialMemberHintQuery {
-    /// Binds the room.
-    /// `member_coverage` 1 is partial.
-    static let ofRoom: some StoreQuery<RoomNid, PartialMemberHint> = SyncModule.query(
-        """
-        SELECT h.heroes, h.joined_count, h.invited_count FROM room_meta AS m JOIN server_hint AS h ON h.room_nid = m.room_nid
-        WHERE m.room_nid = ?1 AND m.member_coverage = 1
-        """
-    )
-}
+/// Binds the room.
+/// `member_coverage` 1 is partial.
+private let partialMemberHintQuery: some StoreQuery<RoomNid, PartialMemberHint> = SyncModule.query(
+    """
+    SELECT h.heroes, h.joined_count, h.invited_count FROM room_meta AS m JOIN server_hint AS h ON h.room_nid = m.room_nid
+    WHERE m.room_nid = ?1 AND m.member_coverage = 1
+    """
+)
 
 /// `m.heroes` and the member counts of a room whose member list is partial.
 private struct PartialMemberHint: Sendable, SQLRowDecodable {
@@ -166,12 +164,10 @@ private enum DirectCandidateQuery: StoreQuery, SyncStatement {
 }
 
 /// The joined or invited members of a room other than the user.
-private enum PresentMembersQuery {
-    /// Binds the room and the user's integer, when interned.
-    static let others: some StoreQuery<Parameters<RoomNid, UserNid?>, UserNid> = SyncModule.query(
-        "SELECT user_nid FROM room_member WHERE room_nid = ?1 AND membership IN (1, 2) AND user_nid IS NOT ?2 ORDER BY user_nid"
-    )
-}
+/// Binds the room and the user's integer, when interned.
+private let presentMembersQuery: some StoreQuery<Parameters<RoomNid, UserNid?>, UserNid> = SyncModule.query(
+    "SELECT user_nid FROM room_member WHERE room_nid = ?1 AND membership IN (1, 2) AND user_nid IS NOT ?2 ORDER BY user_nid"
+)
 
 /// One direct room.
 private struct DirectCandidate: Sendable, SQLRowDecodable {

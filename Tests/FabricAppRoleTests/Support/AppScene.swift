@@ -1018,7 +1018,7 @@ final class AppScene {
     /// The kinds of the intents `account`'s store holds, in creation order.
     func intentKinds(of account: AccountKey) async throws -> [String] {
         try await read(account) { snapshot throws(StoreFailure) in
-            try snapshot.query(IntentKinds.all, NoBindings())
+            try snapshot.query(allIntentKindsQuery, NoBindings())
         }
     }
 
@@ -1028,7 +1028,7 @@ final class AppScene {
     func waitForIntent(_ kind: String, of account: AccountKey, feed: ChangeFeed, sourceLocation: SourceLocation = #_sourceLocation) async throws {
         let pool = try readers(of: account)
         await settle(wokenBy: feed, sourceLocation: sourceLocation) {
-            let kinds = try? await pool.read { snapshot throws(StoreFailure) in try snapshot.query(IntentKinds.all, NoBindings()) }.value
+            let kinds = try? await pool.read { snapshot throws(StoreFailure) in try snapshot.query(allIntentKindsQuery, NoBindings()) }.value
             return kinds?.contains(kind) == true
         }
     }
@@ -1036,7 +1036,7 @@ final class AppScene {
     /// The states (`IntentState` codes) of `account`'s intents of `kind`, in creation order.
     func intentStates(_ kind: String, of account: AccountKey) async throws -> [Int64] {
         try await read(account) { snapshot throws(StoreFailure) in
-            try snapshot.query(IntentStatesOfKind.byKind, kind)
+            try snapshot.query(intentStatesOfKind, kind)
         }
     }
 
@@ -1049,7 +1049,7 @@ final class AppScene {
         let pool = try readers(of: account)
         var states: [Int64] = []
         await settle(wokenBy: feed, sourceLocation: sourceLocation) {
-            states = (try? await pool.read { snapshot throws(StoreFailure) in try snapshot.query(IntentStatesOfKind.byKind, kind) }.value) ?? []
+            states = (try? await pool.read { snapshot throws(StoreFailure) in try snapshot.query(intentStatesOfKind, kind) }.value) ?? []
             return done(states)
         }
         return states
@@ -1277,19 +1277,15 @@ struct ScenarioLaunch {
 }
 
 /// The kinds of every intent, oldest first.
-enum IntentKinds {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, String> = WorkModule.query("SELECT kind FROM intent ORDER BY created_commit")
-}
+/// Every row.
+let allIntentKindsQuery: some StoreQuery<NoBindings, String> = WorkModule.query("SELECT kind FROM intent ORDER BY created_commit")
 
 /// The states of the intents of one kind.
 /// Every intent row of an account, as a failure message names them: kind, state, step, attempts and last failure.
-enum IntentRowsReport {
-    /// All rows.
-    static let all: some StoreQuery<NoBindings, String> = WorkModule.query(
-        "SELECT kind || ' state ' || state || ' step ' || step || ' attempts ' || attempts || ' last ' || ifnull(last_failure, '-') || ' end ' || ifnull(terminal_reason, '-') FROM intent ORDER BY created_commit"
-    )
-}
+/// All rows.
+private let intentRowsReport: some StoreQuery<NoBindings, String> = WorkModule.query(
+    "SELECT kind || ' state ' || state || ' step ' || step || ' attempts ' || attempts || ' last ' || ifnull(last_failure, '-') || ' end ' || ifnull(terminal_reason, '-') FROM intent ORDER BY created_commit"
+)
 
 extension AppScene {
     /// Every intent of `account` as one line each, for a failure message: which work is stuck, at which step, and why.
@@ -1297,17 +1293,15 @@ extension AppScene {
         guard let pool = try? readers(of: account) else {
             return "no readers"
         }
-        let rows = (try? await pool.read { snapshot throws(StoreFailure) in try snapshot.query(IntentRowsReport.all, NoBindings()) }.value) ?? []
+        let rows = (try? await pool.read { snapshot throws(StoreFailure) in try snapshot.query(intentRowsReport, NoBindings()) }.value) ?? []
         return rows.isEmpty ? "no intents" : rows.joined(separator: "; ")
     }
 }
 
-enum IntentStatesOfKind {
-    /// Binds the kind.
-    static let byKind: some StoreQuery<String, Int64> = WorkModule.query(
-        "SELECT state FROM intent WHERE kind = ? ORDER BY created_commit"
-    )
-}
+/// Binds the kind.
+private let intentStatesOfKind: some StoreQuery<String, Int64> = WorkModule.query(
+    "SELECT state FROM intent WHERE kind = ? ORDER BY created_commit"
+)
 
 /// A room a scene joins.
 struct SceneRoom: Sendable {

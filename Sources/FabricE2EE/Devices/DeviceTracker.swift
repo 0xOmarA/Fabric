@@ -102,7 +102,7 @@ package struct DeviceTracker: Sendable {
 
     /// Reads the lists whose read `markChanged` held back once one of them is past `restAfterAnswer` at `now`.
     package func readHeldBack(now: Knowledge<ServerInstant>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard case .known(let now) = now, !(try txn.query(HeldBackQueryProbe.due, now.milliseconds - Self.restAfterAnswer)).isEmpty else {
+        guard case .known(let now) = now, !(try txn.query(TrackedUserSQL.hasHeldBackQueriesDue, now.milliseconds - Self.restAfterAnswer)).isEmpty else {
             return
         }
         try requestQueries(in: &txn)

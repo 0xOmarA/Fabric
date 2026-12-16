@@ -154,7 +154,7 @@ struct StateEchoesTests {
         try await harness.read { txn throws(StoreFailure) in
             var lines: [EchoCandidate] = []
             for event in events {
-                lines += try txn.query(EchoCandidateProbe.ofEvent, event)
+                lines += try txn.query(echoCandidateProbe, event)
             }
             return lines
         }
@@ -179,9 +179,7 @@ private struct EchoCandidate: Sendable, SQLRowDecodable {
 }
 
 /// A stored event's NID, first commit and first arrival, by event ID.
-private enum EchoCandidateProbe {
-    /// Binds the event ID.
-    static let ofEvent: some StoreQuery<String, EchoCandidate> = SyncModule.query(
-        "SELECT e.event_nid, e.first_commit, e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?"
-    )
-}
+/// Binds the event ID.
+private let echoCandidateProbe: some StoreQuery<String, EchoCandidate> = SyncModule.query(
+    "SELECT e.event_nid, e.first_commit, e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?"
+)

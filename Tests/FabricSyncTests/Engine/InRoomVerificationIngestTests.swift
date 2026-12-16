@@ -125,7 +125,7 @@ struct InRoomVerificationIngestTests {
 
         try await local.apply(through: "s2")
         let held = try await local.read { snapshot throws(StoreFailure) in try Self.buffered(id, own: own, in: snapshot) }
-        let laterPlaced = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MainPlacement.ofEvent, "$later").first ?? 0 }
+        let laterPlaced = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(mainPlacement, "$later").first ?? 0 }
 
         #expect(laterPlaced == 1)
         #expect(held.map(\.body.type) == [.ready])
@@ -171,7 +171,7 @@ struct InRoomVerificationIngestTests {
         let reader = VerificationFlowReader(device: try Self.own(local))
 
         let report = try await BootstrapJob(parts: local.parts(), stop: SyncStopSwitch()).drain()
-        let placed = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MainPlacement.ofEvent, "$request").first ?? 0 }
+        let placed = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(mainPlacement, "$request").first ?? 0 }
         let flows = try await local.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }
 
         #expect(report.rooms == 1)
@@ -230,18 +230,16 @@ struct InRoomVerificationIngestTests {
 
 /// Whether an event is placed in its room's main sequence: a bootstrap chunk's request must be in main for the test
 /// to show that the delivery, not the merge, keeps it from EI.
-private enum MainPlacement {
-    /// One event by its ID.
-    /// Binds the event ID.
-    /// The number of main items holding it.
-    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
-        """
-        SELECT COUNT(*) FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
-        JOIN event_ref AS er ON er.event_nid = ti.event_nid
-        WHERE er.event_id = ?1 AND ts.role = 1
-        """
-    )
-}
+/// One event by its ID.
+/// Binds the event ID.
+/// The number of main items holding it.
+private let mainPlacement: some StoreQuery<String, Int64> = SyncModule.query(
+    """
+    SELECT COUNT(*) FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
+    JOIN event_ref AS er ON er.event_nid = ti.event_nid
+    WHERE er.event_id = ?1 AND ts.role = 1
+    """
+)
 
 /// An in-room transport whose every request of this device is still on its way, so an in-room event for an unknown
 /// flow waits in a placeholder (EI 1.24's fan-out race); it sends nothing.

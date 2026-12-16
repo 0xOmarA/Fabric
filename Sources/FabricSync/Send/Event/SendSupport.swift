@@ -55,7 +55,7 @@ enum TargetResolution {
             }
             return .event(event)
         }
-        guard let nid = try txn.query(EventTransactionQuery.byTransaction, target.rawValue).first,
+        guard let nid = try txn.query(eventTransactionQuery, target.rawValue).first,
             case .interned(let event) = try txn.identifier(of: nid)
         else {
             return .gone
@@ -131,11 +131,9 @@ enum ShareProgress: Sendable, Equatable {
 }
 
 /// Reads `event_txn` (DC 3.3).
-enum EventTransactionQuery {
-    /// The event of a transaction ID.
-    /// Binds the transaction ID.
-    static let byTransaction: some StoreQuery<String, EventNid> = SyncModule.query("SELECT event_nid FROM event_txn WHERE txn_id = ?1")
-}
+/// The event of a transaction ID.
+/// Binds the transaction ID.
+let eventTransactionQuery: some StoreQuery<String, EventNid> = SyncModule.query("SELECT event_nid FROM event_txn WHERE txn_id = ?1")
 
 /// What the encrypt step does with its key shares' settlement.
 enum SettlementStep: Sendable, Equatable {

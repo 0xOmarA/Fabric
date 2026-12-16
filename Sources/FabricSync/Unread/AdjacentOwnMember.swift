@@ -21,12 +21,12 @@ package enum AdjacentOwnMember {
     package static func before<Store: RelationsReading & ~Copyable>(
         _ event: EventNid, room: RoomNid, account: UserId, in store: borrowing Store
     ) throws(StoreFailure) -> AdjacentOwnMemberLookup {
-        guard let slot = try store.query(UnreadEventSlotQuery.ofEvent, event).first,
-            let previous = try store.query(EarlierOwnMemberQuery.nearest, Parameters(room, account.rawValue, slot.sequence, slot.key)).first
+        guard let slot = try store.query(UnreadScopeSQL.eventSlot, event).first,
+            let previous = try store.query(earlierOwnMemberQuery, Parameters(room, account.rawValue, slot.sequence, slot.key)).first
         else {
             return .unknown
         }
-        let gapBetween = try store.query(GapBetweenQuery.exists, Parameters(slot.sequence, previous.key, slot.key)).first ?? 1
+        let gapBetween = try store.query(gapBetweenQuery, Parameters(slot.sequence, previous.key, slot.key)).first ?? 1
         guard gapBetween == 0 else {
             return .unknown
         }
@@ -39,12 +39,12 @@ package enum AdjacentOwnMember {
     package static func after<Store: RelationsReading & ~Copyable>(
         _ event: EventNid, room: RoomNid, account: UserId, in store: borrowing Store
     ) throws(StoreFailure) -> AdjacentOwnMemberLookup {
-        guard let slot = try store.query(UnreadEventSlotQuery.ofEvent, event).first,
-            let next = try store.query(LaterOwnMemberQuery.nearest, Parameters(room, account.rawValue, slot.sequence, slot.key)).first
+        guard let slot = try store.query(UnreadScopeSQL.eventSlot, event).first,
+            let next = try store.query(laterOwnMemberQuery, Parameters(room, account.rawValue, slot.sequence, slot.key)).first
         else {
             return .unknown
         }
-        let gapBetween = try store.query(GapBetweenQuery.exists, Parameters(slot.sequence, slot.key, next.key)).first ?? 1
+        let gapBetween = try store.query(gapBetweenQuery, Parameters(slot.sequence, slot.key, next.key)).first ?? 1
         guard gapBetween == 0 else {
             return .unknown
         }
@@ -70,10 +70,10 @@ package enum BatchStartOwnMember {
     package static func of<Store: RelationsReading & ~Copyable>(
         _ join: EventNid, room: RoomNid, account: UserId, in store: borrowing Store
     ) throws(StoreFailure) -> AdjacentOwnMemberLookup {
-        guard let slot = try store.query(UnreadEventSlotQuery.ofEvent, join).first else {
+        guard let slot = try store.query(UnreadScopeSQL.eventSlot, join).first else {
             return .unknown
         }
-        let rows = try store.query(BatchStartOwnMemberQuery.stored, Parameters(room, account.rawValue, slot.sequence, join, slot.key))
+        let rows = try store.query(batchStartOwnMemberQuery, Parameters(room, account.rawValue, slot.sequence, join, slot.key))
         guard rows.count == 1, let row = rows.first else {
             return .unknown
         }
@@ -91,60 +91,54 @@ package enum AdjacentOwnMemberLookup: Sendable, Equatable {
 
 /// The user's newest own member event placed in a sequence before a key.
 /// Runs per own join neither unsigned field classifies.
-private enum EarlierOwnMemberQuery {
-    /// Nearest first.
-    /// Binds the room, the user's ID as the state key, the sequence and the key.
-    /// One placed own member event.
-    /// `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot.
-    /// `CROSS JOIN` keeps the own member events as the outer loop: without it SQLite walks the sequence from the key
-    /// to skip the sort, an item at a time, which reads every item between the key and the nearest own member event.
-    static let nearest: some HotQuery<Parameters<RoomNid, String, SequenceID, OrderKey>, OwnPlacedMemberRow> = SyncModule.hotQuery(
-        """
-        SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
-        CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
-        WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND ti.sequence_id = ?3 AND ti.order_key < ?4
-        ORDER BY ti.order_key DESC LIMIT 1
-        """
-    )
-}
+/// Nearest first.
+/// Binds the room, the user's ID as the state key, the sequence and the key.
+/// One placed own member event.
+/// `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot.
+/// `CROSS JOIN` keeps the own member events as the outer loop: without it SQLite walks the sequence from the key
+/// to skip the sort, an item at a time, which reads every item between the key and the nearest own member event.
+private let earlierOwnMemberQuery: some HotQuery<Parameters<RoomNid, String, SequenceID, OrderKey>, OwnPlacedMemberRow> = SyncModule.hotQuery(
+    """
+    SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
+    CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
+    WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND ti.sequence_id = ?3 AND ti.order_key < ?4
+    ORDER BY ti.order_key DESC LIMIT 1
+    """
+)
 
 /// The user's oldest own member event placed in a sequence after a key.
 /// Runs per own member event a gap-fill page places.
-private enum LaterOwnMemberQuery {
-    /// Nearest first.
-    /// Binds the room, the user's ID as the state key, the sequence and the key.
-    /// One placed own member event.
-    /// `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot.
-    /// `CROSS JOIN` keeps the own member events as the outer loop: without it SQLite walks the sequence from the key
-    /// to skip the sort, an item at a time, which reads every item between the key and the nearest own member event.
-    static let nearest: some HotQuery<Parameters<RoomNid, String, SequenceID, OrderKey>, OwnPlacedMemberRow> = SyncModule.hotQuery(
-        """
-        SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
-        CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
-        WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND ti.sequence_id = ?3 AND ti.order_key > ?4
-        ORDER BY ti.order_key LIMIT 1
-        """
-    )
-}
+/// Nearest first.
+/// Binds the room, the user's ID as the state key, the sequence and the key.
+/// One placed own member event.
+/// `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot.
+/// `CROSS JOIN` keeps the own member events as the outer loop: without it SQLite walks the sequence from the key
+/// to skip the sort, an item at a time, which reads every item between the key and the nearest own member event.
+private let laterOwnMemberQuery: some HotQuery<Parameters<RoomNid, String, SequenceID, OrderKey>, OwnPlacedMemberRow> = SyncModule.hotQuery(
+    """
+    SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
+    CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
+    WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND ti.sequence_id = ?3 AND ti.order_key > ?4
+    ORDER BY ti.order_key LIMIT 1
+    """
+)
 
 /// The user's own member events a join's batch stored, other than the join, that no item of the join's sequence holds
 /// after the join.
 /// Runs per own join no other source classifies.
-private enum BatchStartOwnMemberQuery {
-    /// The stored events.
-    /// Binds the room, the user's ID as the state key, the join's sequence, the join and its key.
-    /// One stored own member event.
-    /// Two rows at most, since only one decides. `event_member_key` narrows to the user's own member events.
-    static let stored: some HotQuery<Parameters<RoomNid, String, SequenceID, EventNid, OrderKey>, StoredOwnMemberRow> = SyncModule.hotQuery(
-        """
-        SELECT e.event_nid, e.raw FROM event AS e JOIN event AS j ON j.event_nid = ?4
-        WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND e.first_commit = j.first_commit
-          AND e.event_nid != ?4
-          AND NOT EXISTS (SELECT 1 FROM timeline_item AS ti WHERE ti.event_nid = e.event_nid AND ti.sequence_id = ?3 AND ti.order_key > ?5)
-        LIMIT 2
-        """
-    )
-}
+/// The stored events.
+/// Binds the room, the user's ID as the state key, the join's sequence, the join and its key.
+/// One stored own member event.
+/// Two rows at most, since only one decides. `event_member_key` narrows to the user's own member events.
+private let batchStartOwnMemberQuery: some HotQuery<Parameters<RoomNid, String, SequenceID, EventNid, OrderKey>, StoredOwnMemberRow> = SyncModule.hotQuery(
+    """
+    SELECT e.event_nid, e.raw FROM event AS e JOIN event AS j ON j.event_nid = ?4
+    WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND e.first_commit = j.first_commit
+      AND e.event_nid != ?4
+      AND NOT EXISTS (SELECT 1 FROM timeline_item AS ti WHERE ti.event_nid = e.event_nid AND ti.sequence_id = ?3 AND ti.order_key > ?5)
+    LIMIT 2
+    """
+)
 
 /// One stored own member event and its bytes.
 struct StoredOwnMemberRow: Sendable, SQLRowDecodable {
@@ -162,13 +156,11 @@ struct StoredOwnMemberRow: Sendable, SQLRowDecodable {
 
 /// Whether a gap item lies strictly between two keys of a sequence.
 /// Runs per own join neither unsigned field classifies.
-private enum GapBetweenQuery {
-    /// 1 when one does, else 0.
-    /// Binds the sequence and the two keys, older first.
-    /// `kind` 2 is a gap (`ItemKind.gap`).
-    static let exists: some HotQuery<Parameters<SequenceID, OrderKey, OrderKey>, Int64> = SyncModule.hotQuery(
-        """
-        SELECT EXISTS (SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key > ?2 AND order_key < ?3 AND kind = 2)
-        """
-    )
-}
+/// 1 when one does, else 0.
+/// Binds the sequence and the two keys, older first.
+/// `kind` 2 is a gap (`ItemKind.gap`).
+private let gapBetweenQuery: some HotQuery<Parameters<SequenceID, OrderKey, OrderKey>, Int64> = SyncModule.hotQuery(
+    """
+    SELECT EXISTS (SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key > ?2 AND order_key < ?3 AND kind = 2)
+    """
+)

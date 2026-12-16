@@ -56,7 +56,7 @@ nonisolated package struct StoredThreadFallback: ThreadFallbackReading {
         guard case .interned(let reference) = try snapshot.lookup(root) else {
             return .root
         }
-        for row in try snapshot.query(ThreadRowsQuery.latest, Parameters(reference.nid.value, depth)) {
+        for row in try snapshot.query(TimelineSQL.latestThreadRows, Parameters(reference.nid.value, depth)) {
             guard case .event(let columns) = row.content, columns.redaction == .none, columns.id != root, !isEdit(columns) else {
                 continue
             }

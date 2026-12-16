@@ -5,8 +5,9 @@ internal import FabricSync
 /// Visible reasons, requested reasons, disposition, unread, rooms, signed sender mask, and optional VIP actor IDs.
 typealias ActivityFilterBindings = Parameters<Int64, Int64, Int, Int, String?, Int64, String?>
 
-enum ActivityGroupQuery {
-    static let page: some StoreQuery<
+/// The activity feed, its filters, and its badges.
+enum ActivityPageSQL {
+    static let groups: some StoreQuery<
         Parameters<ActivityFilterBindings, Int, Int64?, String?, String?, Int>, ActivityGroupKey
     > = NotifyModule.query(
         """
@@ -33,23 +34,8 @@ enum ActivityGroupQuery {
         LIMIT ?12
         """
     )
-}
 
-struct ActivityGroupKey: Sendable, SQLRowDecodable {
-    let group: String
-    let cursor: ActivityCursor
-    /// Counted over all matching groups before the cursor and limit are applied.
-    let matchingGroups: Int64
-
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        group = try row.text(0)
-        cursor = ActivityCursor(time: try row.int64(1), occurrence: try row.text(2), group: group)
-        matchingGroups = try row.int64(3)
-    }
-}
-
-enum ActivityMembersQuery {
-    static let group: some StoreQuery<Parameters<ActivityFilterBindings, String>, ActivityMember> = NotifyModule.query(
+    static let members: some StoreQuery<Parameters<ActivityFilterBindings, String>, ActivityMember> = NotifyModule.query(
         """
         SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, invitation_outcome
         FROM activity_visible
@@ -61,17 +47,15 @@ enum ActivityMembersQuery {
         ORDER BY origin_ts DESC, occurrence_id DESC
         """
     )
-}
 
-/// Reads candidate membership in newest-first order, before the search predicate groups any row.
-enum ActivitySearchCandidates {
+    /// Reads candidate membership in newest-first order, before the search predicate groups any row.
     /// One batch of visible occurrences in descending cursor order.
     /// Binds the Activity filter, optional publication boundary and exclusive position.
     /// A member and the group it would join if its rendered content matches.
     /// Small plain message envelopes travel with their metadata. Larger messages and encrypted
     /// events still resolve individually. On the first page a blob sorts beyond every text ID,
     /// including when an occurrence has the maximum representable timestamp.
-    static let page: some StoreQuery<
+    static let searchCandidates: some StoreQuery<
         Parameters<ActivityFilterBindings, Int64?, Int64, String?, Int>, ActivitySearchCandidate
     > = NotifyModule.query(
         """
@@ -92,6 +76,91 @@ enum ActivitySearchCandidates {
         LIMIT ?11
         """
     )
+
+    static let groupCount: some StoreQuery<ActivityFilterBindings, Int64> = NotifyModule.query(
+        """
+        SELECT count(DISTINCT group_key) FROM activity_visible
+        WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
+          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+          AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
+          AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
+        """
+    )
+
+    static let matching: some StoreQuery<Parameters<ActivityFilterBindings, Int64?>, ActivitySelectionMember> = NotifyModule.query(
+        """
+        SELECT occurrence_id, group_key, unread FROM activity_visible AS visible
+        WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
+          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+          AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
+          AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
+          AND (?8 IS NULL OR (SELECT first_seen_commit FROM activity_occurrence WHERE occurrence_id = visible.occurrence_id) <= ?8)
+        """
+    )
+
+    static let badge: some StoreQuery<Parameters<Int64, Int64, Int64, Int64, Int64>, ActivityBadgeRow> = NotifyModule.query(
+        """
+        SELECT count(*) FILTER (WHERE (reasons & ?1 & ?2) <> 0),
+               count(*) FILTER (WHERE (reasons & ?1 & ?3) <> 0 AND (reasons & ?1 & ?2) <> 0),
+               count(*) FILTER (WHERE (reasons & ?1 & ?4) <> 0 AND (reasons & ?1 & ?2) <> 0),
+               count(*) FILTER (WHERE (reasons & ?1 & ?5) <> 0 AND (reasons & ?1 & ?2) <> 0),
+               count(*) FILTER (WHERE (reasons & ?1 & ?5) <> 0 AND (reasons & ?1 & ?2) = 0)
+        FROM activity_visible WHERE unread = 1 AND cleared = 0
+        """
+    )
+
+    /// Counts distinct matching occurrences for one saved baseline, without constructing groups or previews.
+    /// The requested definition and account's source settings.
+    /// Binds the normal member filter, followed by the enabled numbered and thread reason masks.
+    /// The two count classes resolve to a number, a dot or no mark.
+    /// Reads the saved definition's unread subset before grouping.
+    static let savedBadge: some StoreQuery<Parameters<ActivityFilterBindings, Int64, Int64>, ActivitySavedBadgeRow> = NotifyModule.query(
+        """
+        SELECT count(*) FILTER (WHERE (reasons & ?1 & ?8) <> 0),
+               count(*) FILTER (WHERE (reasons & ?1 & ?9) <> 0 AND (reasons & ?1 & ?8) = 0)
+        FROM activity_visible
+        WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
+          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+          AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
+          AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
+        """
+    )
+
+    static let sources: some StoreQuery<NoBindings, ActivitySourcesRow> = NotifyModule.query(
+        "SELECT direct, room_posts, reminders, suggestions, count_thread FROM activity_sources WHERE id = 1"
+    )
+
+    /// The people the account has put in Favourites through their direct conversations.
+    /// Uses the notification reader’s account snapshot.
+    /// Returns people currently represented by a favourite direct conversation.
+    /// Binds the persisted favourites section code.
+    /// The account-local numeric user identity.
+    /// Resolves validated direct-room mappings against the current room list.
+    static let vips: some StoreQuery<Int64, Int64> = NotifyModule.query(
+        """
+        SELECT DISTINCT u.user_nid FROM room_list_entry AS l
+        JOIN room_ref AS r USING (room_nid)
+        JOIN direct_entry AS d ON d.room_key = r.room_id AND d.validity = 1
+        JOIN user_ref AS u ON u.user_id = d.user_key
+        WHERE l.section = ?1
+        """
+    )
+}
+
+struct ActivityGroupKey: Sendable, SQLRowDecodable {
+    let group: String
+    let cursor: ActivityCursor
+    /// Counted over all matching groups before the cursor and limit are applied.
+    let matchingGroups: Int64
+
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        group = try row.text(0)
+        cursor = ActivityCursor(time: try row.int64(1), occurrence: try row.text(2), group: group)
+        matchingGroups = try row.int64(3)
+    }
 }
 
 /// One occurrence eligible for local text matching.
@@ -164,33 +233,6 @@ struct ActivityMember: Sendable, SQLRowDecodable {
     }
 }
 
-enum ActivityGroupCount {
-    static let all: some StoreQuery<ActivityFilterBindings, Int64> = NotifyModule.query(
-        """
-        SELECT count(DISTINCT group_key) FROM activity_visible
-        WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
-          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
-          AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
-          AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
-          AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
-        """
-    )
-}
-
-enum ActivityMatchingQuery {
-    static let all: some StoreQuery<Parameters<ActivityFilterBindings, Int64?>, ActivitySelectionMember> = NotifyModule.query(
-        """
-        SELECT occurrence_id, group_key, unread FROM activity_visible AS visible
-        WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
-          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
-          AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
-          AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
-          AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
-          AND (?8 IS NULL OR (SELECT first_seen_commit FROM activity_occurrence WHERE occurrence_id = visible.occurrence_id) <= ?8)
-        """
-    )
-}
-
 /// An eligible notification and its group for a bulk operation.
 struct ActivitySelectionMember: Sendable, SQLRowDecodable {
     /// The exact occurrence the operation may affect.
@@ -206,19 +248,6 @@ struct ActivitySelectionMember: Sendable, SQLRowDecodable {
         group = try row.text(1)
         unread = try row.int64(2) != 0
     }
-}
-
-enum ActivityBadgeQuery {
-    static let all: some StoreQuery<Parameters<Int64, Int64, Int64, Int64, Int64>, ActivityBadgeRow> = NotifyModule.query(
-        """
-        SELECT count(*) FILTER (WHERE (reasons & ?1 & ?2) <> 0),
-               count(*) FILTER (WHERE (reasons & ?1 & ?3) <> 0 AND (reasons & ?1 & ?2) <> 0),
-               count(*) FILTER (WHERE (reasons & ?1 & ?4) <> 0 AND (reasons & ?1 & ?2) <> 0),
-               count(*) FILTER (WHERE (reasons & ?1 & ?5) <> 0 AND (reasons & ?1 & ?2) <> 0),
-               count(*) FILTER (WHERE (reasons & ?1 & ?5) <> 0 AND (reasons & ?1 & ?2) = 0)
-        FROM activity_visible WHERE unread = 1 AND cleared = 0
-        """
-    )
 }
 
 struct ActivityBadgeRow: Sendable, SQLRowDecodable {
@@ -241,26 +270,6 @@ struct ActivityBadgeRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// Counts distinct matching occurrences for one saved baseline, without constructing groups or previews.
-enum ActivitySavedBadgeQuery {
-    /// The requested definition and account's source settings.
-    /// Binds the normal member filter, followed by the enabled numbered and thread reason masks.
-    /// The two count classes resolve to a number, a dot or no mark.
-    /// Reads the saved definition's unread subset before grouping.
-    static let one: some StoreQuery<Parameters<ActivityFilterBindings, Int64, Int64>, ActivitySavedBadgeRow> = NotifyModule.query(
-        """
-        SELECT count(*) FILTER (WHERE (reasons & ?1 & ?8) <> 0),
-               count(*) FILTER (WHERE (reasons & ?1 & ?9) <> 0 AND (reasons & ?1 & ?8) = 0)
-        FROM activity_visible
-        WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
-          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
-          AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
-          AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
-          AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
-        """
-    )
-}
-
 /// The account's existing badge rules applied to one saved view.
 struct ActivitySavedBadgeRow: Sendable, SQLRowDecodable {
     /// The exact mark for the tab.
@@ -271,12 +280,6 @@ struct ActivitySavedBadgeRow: Sendable, SQLRowDecodable {
         if count > 0 { badge = .count(Int(clamping: count)) }
         else { badge = try row.int64(1) > 0 ? .dot : .none }
     }
-}
-
-enum ActivitySourcesRead {
-    static let all: some StoreQuery<NoBindings, ActivitySourcesRow> = NotifyModule.query(
-        "SELECT direct, room_posts, reminders, suggestions, count_thread FROM activity_sources WHERE id = 1"
-    )
 }
 
 struct ActivitySourcesRow: Sendable, SQLRowDecodable {
@@ -291,22 +294,4 @@ struct ActivitySourcesRow: Sendable, SQLRowDecodable {
         settings.countThreadReplies = try row.int64(4) != 0
         value = settings
     }
-}
-
-/// The people the account has put in Favourites through their direct conversations.
-/// Uses the notification reader’s account snapshot.
-enum ActivityVIPs {
-    /// Returns people currently represented by a favourite direct conversation.
-    /// Binds the persisted favourites section code.
-    /// The account-local numeric user identity.
-    /// Resolves validated direct-room mappings against the current room list.
-    static let people: some StoreQuery<Int64, Int64> = NotifyModule.query(
-        """
-        SELECT DISTINCT u.user_nid FROM room_list_entry AS l
-        JOIN room_ref AS r USING (room_nid)
-        JOIN direct_entry AS d ON d.room_key = r.room_id AND d.validity = 1
-        JOIN user_ref AS u ON u.user_id = d.user_key
-        WHERE l.section = ?1
-        """
-    )
 }

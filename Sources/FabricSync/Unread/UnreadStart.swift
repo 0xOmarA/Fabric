@@ -89,7 +89,7 @@ package enum UnreadStart {
                     continue
                 }
                 if case .counted = try rules.counts(event, in: snapshot) {
-                    let sent = try snapshot.query(EventOriginQuery.ofEvent, event.nid).first ?? 0
+                    let sent = try snapshot.query(eventOriginQuery, event.nid).first ?? 0
                     return (
                         event.key, event.nid,
                         UnreadSince(count: counted.tally.unread, atLeast: counted.flags.contains(.capped), firstSent: ServerInstant(milliseconds: sent))
@@ -152,7 +152,7 @@ package enum UnreadStart {
 
     /// The room's stored main row (the sidebar's number); nil when the room has none.
     private static func mainRow(_ room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UnreadRow? {
-        try snapshot.query(UnreadRowsQuery.ofRoom, room).first { $0.row.scope == .timeline(.main) }?.row
+        try snapshot.query(UnreadRowSQL.byRoom, room).first { $0.row.scope == .timeline(.main) }?.row
     }
 }
 
@@ -192,11 +192,9 @@ package struct UnreadSince: Sendable, Equatable {
 
 /// When an event was sent, by its sender's server clock (`origin_server_ts`).
 /// Runs when a conversation's window is read.
-enum EventOriginQuery {
-    /// Binds the event.
-    /// One row of `event` by its key.
-    static let ofEvent: some HotQuery<EventNid, Int64> = SyncModule.hotQuery("SELECT origin_ts FROM event WHERE event_nid = ?1")
-}
+/// Binds the event.
+/// One row of `event` by its key.
+private let eventOriginQuery: some HotQuery<EventNid, Int64> = SyncModule.hotQuery("SELECT origin_ts FROM event WHERE event_nid = ?1")
 
 extension ReadPosition {
     /// The same boundary as a count's scope walk. A receipt or join wins ties
@@ -221,7 +219,7 @@ extension ReadPosition {
                 latest = try snapshot.query(OwnMainEventsNewestQuery.ofRoom, bindings).first
             }
         case .thread(let root):
-            latest = try snapshot.query(OwnThreadEventQuery.latest, Parameters(root, main, own)).first
+            latest = try snapshot.query(ownThreadEventQuery, Parameters(root, main, own)).first
         }
         if let row = latest {
             if let bound, row.key <= bound.key { return .at(bound) }
@@ -313,16 +311,14 @@ enum OwnMainEventsNewestQuery: StoreQuery, SyncStatement, HotStatement {
 
 /// The newest own non-state event placed in this thread. Match exactly
 /// ThreadEventsNewestQuery's scope, without reading bodies or sorting other senders.
-enum OwnThreadEventQuery {
-    static let latest: some HotQuery<Parameters<EventNid, SequenceID, UserNid>, OwnMainEventsNewestQuery.Row> = SyncModule.hotQuery(
-        """
-        SELECT ti.order_key, e.event_nid
-        FROM event_thread AS et
-        JOIN timeline_item AS ti ON ti.event_nid = et.event_nid
-        JOIN event AS e ON e.event_nid = et.event_nid
-        WHERE et.root_nid = ?1 AND et.thread = 2 AND ti.sequence_id = ?2
-          AND e.sender_nid = ?3 AND e.state_key IS NULL
-        ORDER BY ti.order_key DESC LIMIT 1
-        """
-    )
-}
+private let ownThreadEventQuery: some HotQuery<Parameters<EventNid, SequenceID, UserNid>, OwnMainEventsNewestQuery.Row> = SyncModule.hotQuery(
+    """
+    SELECT ti.order_key, e.event_nid
+    FROM event_thread AS et
+    JOIN timeline_item AS ti ON ti.event_nid = et.event_nid
+    JOIN event AS e ON e.event_nid = et.event_nid
+    WHERE et.root_nid = ?1 AND et.thread = 2 AND ti.sequence_id = ?2
+      AND e.sender_nid = ?3 AND e.state_key IS NULL
+    ORDER BY ti.order_key DESC LIMIT 1
+    """
+)

@@ -171,7 +171,7 @@ private struct ScriptedThread {
             try ThreadOrder.appendLive([first], batch: ThreadLiveBatch(room: room.room, nextBatch: firstBatch, liveGapSequence: 0), in: &txn)
             try ThreadOrder.appendLive([second], batch: ThreadLiveBatch(room: room.room, nextBatch: secondBatch, liveGapSequence: 1), in: &txn)
         }
-        let gaps = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapRows.all, NoBindings()) }
+        let gaps = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(threadGapRows, NoBindings()) }
         guard gaps.count == 2 else {
             throw ThreadSetupFailure.gaps(gaps.count)
         }
@@ -218,12 +218,12 @@ private struct ScriptedThread {
     /// The thread's items in order: event IDs and `gap:<id>`.
     func order() async throws -> [String] {
         let root = id(21)
-        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadItemsProbe.ofRoot, root) }
+        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(threadItemsProbe, root) }
     }
 
     /// The tokens of `gap`, `nil` when it no longer exists.
     func tokens(of gap: ThreadGapID) async throws -> ThreadGapTokens? {
-        try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapTokensProbe.byID, gap.value).first }
+        try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(threadGapTokensProbe, gap.value).first }
     }
 }
 
@@ -318,30 +318,24 @@ private struct ThreadRequest: Sendable, Equatable {
 }
 
 /// Every thread gap's rowid, oldest first.
-private enum ThreadGapRows {
-    /// Every gap.
-    /// Nothing.
-    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT gap_id FROM thread_gap ORDER BY gap_id")
-}
+/// Every gap.
+/// Nothing.
+private let threadGapRows: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT gap_id FROM thread_gap ORDER BY gap_id")
 
 /// A thread gap's tokens.
-private enum ThreadGapTokensProbe {
-    /// Binds the gap.
-    static let byID: some StoreQuery<Int64, ThreadGapTokens> = SyncModule.query(
-        "SELECT from_token, to_token FROM thread_gap WHERE gap_id = ?1"
-    )
-}
+/// Binds the gap.
+private let threadGapTokensProbe: some StoreQuery<Int64, ThreadGapTokens> = SyncModule.query(
+    "SELECT from_token, to_token FROM thread_gap WHERE gap_id = ?1"
+)
 
 /// A thread's items in order.
-private enum ThreadItemsProbe {
-    /// Binds the root's event ID.
-    /// The event ID, or `gap:<id>`.
-    static let ofRoot: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT COALESCE(er.event_id, 'gap:' || t.gap_id) FROM thread_item AS t
-        LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
-        WHERE t.root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
-        ORDER BY t.order_key
-        """
-    )
-}
+/// Binds the root's event ID.
+/// The event ID, or `gap:<id>`.
+private let threadItemsProbe: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT COALESCE(er.event_id, 'gap:' || t.gap_id) FROM thread_item AS t
+    LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
+    WHERE t.root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
+    ORDER BY t.order_key
+    """
+)

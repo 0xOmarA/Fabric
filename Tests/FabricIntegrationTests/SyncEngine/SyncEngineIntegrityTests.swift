@@ -88,7 +88,7 @@ struct SyncEngineIntegrityTests {
                 return placed
             }
             let summary = try await owner.read { snapshot throws(StoreFailure) in try RoomSummaryRead.summary(of: room, in: snapshot) }
-            let stateRows = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StateValidityProbe.ofRoom, room.rawValue) }
+            let stateRows = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(stateValidityProbe, room.rawValue) }
             let position = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) }
 
             #expect(placed == [true, true, true, false, false])
@@ -122,8 +122,8 @@ struct SyncEngineIntegrityTests {
             let last = try #require(sent.last)
 
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
-            let stored = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }
-            let name = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StateEventProbe.ofKey, Parameters(room.rawValue, "m.room.name")) }
+            let stored = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(storedItemsQuery, room.rawValue) }
+            let name = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(stateEventProbe, Parameters(room.rawValue, "m.room.name")) }
             let server = try await fixture.serverOrder(of: room)
 
             #expect(Array(StoredOrder(rows: stored).mainEvents.suffix(5)) == sent.map(\.rawValue))
@@ -161,21 +161,17 @@ enum PoisonBody {
 }
 
 /// A room's state keys with their validity code, `type|validity`.
-enum StateValidityProbe {
-    /// Binds the room ID.
-    /// `type|validity`.
-    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
-        "SELECT s.type || '|' || s.validity FROM room_state AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1 AND s.state_key = ''"
-    )
-}
+/// Binds the room ID.
+/// `type|validity`.
+private let stateValidityProbe: some StoreQuery<String, String> = SyncModule.query(
+    "SELECT s.type || '|' || s.validity FROM room_state AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1 AND s.state_key = ''"
+)
 
 /// The event ID in effect for a room's state key `""` of one type.
-enum StateEventProbe {
-    /// Binds the room ID and the type.
-    static let ofKey: some StoreQuery<Parameters<String, String>, String> = SyncModule.query(
-        """
-        SELECT er.event_id FROM room_state AS s JOIN room_ref AS r ON r.room_nid = s.room_nid JOIN event_ref AS er ON er.event_nid = s.event_nid
-        WHERE r.room_id = ?1 AND s.type = ?2 AND s.state_key = ''
-        """
-    )
-}
+/// Binds the room ID and the type.
+private let stateEventProbe: some StoreQuery<Parameters<String, String>, String> = SyncModule.query(
+    """
+    SELECT er.event_id FROM room_state AS s JOIN room_ref AS r ON r.room_nid = s.room_nid JOIN event_ref AS er ON er.event_nid = s.event_nid
+    WHERE r.room_id = ?1 AND s.type = ?2 AND s.state_key = ''
+    """
+)

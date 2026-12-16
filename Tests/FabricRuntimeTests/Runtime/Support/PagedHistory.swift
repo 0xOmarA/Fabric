@@ -115,7 +115,7 @@ struct PagedHistory: Sendable {
     /// The gap before Alice's message.
     func gap(through runtime: AccountRuntime) async throws -> GapID? {
         let room = self.room
-        let items = try await runtime.readers.read { snapshot throws(StoreFailure) in try snapshot.query(MainItemsProbe.ofRoom, room.rawValue) }.value
+        let items = try await runtime.readers.read { snapshot throws(StoreFailure) in try snapshot.query(mainItemsProbe, room.rawValue) }.value
         return try items.first { $0.gap != nil }?.gap.map { try GapID($0) }
     }
 

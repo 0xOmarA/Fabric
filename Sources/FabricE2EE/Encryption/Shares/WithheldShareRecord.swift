@@ -32,7 +32,7 @@ package enum WithheldShareRecord {
     package static func devices<Source: CryptoStateSource & ~Copyable>(
         of session: FabricCore.MegolmSessionId, in source: borrowing Source
     ) throws(StoreFailure) -> [WithheldShare] {
-        try source.query(WithheldShareQuery.ofSession, session.rawValue)
+        try source.query(withheldShareQuery, session.rawValue)
     }
 
     /// Follows one share's new progress: a withheld share is recorded with its code and reason, an encrypted one removes
@@ -52,8 +52,8 @@ package enum WithheldShareRecord {
             // otherwise it keeps naming the device for the messages before. A refused device
             // that qualifies later starts at the index it was refused (EI 1.18's catch-up), which covers them all.
             let index = Int64(row.fromIndex)
-            try txn.execute(WithheldShareDeleteCovered.covered, Parameters(session.rawValue, row.user, row.device.rawValue, index), effect: .bookkeeping)
-            try txn.execute(WithheldShareReadable.from, Parameters(session.rawValue, row.user, row.device.rawValue, index), effect: .bookkeeping)
+            try txn.execute(withheldShareDeleteCovered, Parameters(session.rawValue, row.user, row.device.rawValue, index), effect: .bookkeeping)
+            try txn.execute(withheldShareReadable, Parameters(session.rawValue, row.user, row.device.rawValue, index), effect: .bookkeeping)
         case .pending:
             break
         }
@@ -72,7 +72,7 @@ package enum WithheldShareRecord {
 
     /// Removes the row of a deferred user of `session`, whose devices now have shares of their own.
     static func deferredResolved(user: UserNid, session: FabricCore.MegolmSessionId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(WithheldShareDelete.one, Parameters(session.rawValue, user, ""), effect: .bookkeeping)
+        try txn.execute(withheldShareDelete, Parameters(session.rawValue, user, ""), effect: .bookkeeping)
     }
 
     /// Records the devices of `users` whose keys don't check out (listed wrongly, or keys changed while listed, C64) as not
@@ -85,7 +85,7 @@ package enum WithheldShareRecord {
         for user in users {
             for refused in try WrongListingStore.refusedDevices(of: user, in: txn) {
                 try txn.execute(
-                    WithheldShareFirst.insert,
+                    withheldShareFirst,
                     Parameters(session.rawValue, user, refused, WithheldCode.blacklisted.wireValue, Int64(fromIndex), KeyRefusalReason.listedWrongly),
                     effect: .bookkeeping)
             }
@@ -98,7 +98,7 @@ package enum WithheldShareRecord {
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(
-            WithheldShareWrite.upsert, Parameters(session.rawValue, user, target, code.wireValue, Int64(fromIndex), reason),
+            withheldShareWrite, Parameters(session.rawValue, user, target, code.wireValue, Int64(fromIndex), reason),
             effect: .bookkeeping)
     }
 }
@@ -226,64 +226,52 @@ extension DeviceListState {
 }
 
 /// Reads one session's records.
-private enum WithheldShareQuery {
-    /// Binds the session ID.
-    /// The primary key's prefix serves it.
-    static let ofSession: some StoreQuery<String, WithheldShare> = E2EEModule.query(
-        """
-        SELECT user_nid, device_id, withheld_code, from_index, reason, readable_from FROM withheld_share
-        WHERE session_id = ? ORDER BY user_nid, device_id
-        """
-    )
-}
+/// Binds the session ID.
+/// The primary key's prefix serves it.
+private let withheldShareQuery: some StoreQuery<String, WithheldShare> = E2EEModule.query(
+    """
+    SELECT user_nid, device_id, withheld_code, from_index, reason, readable_from FROM withheld_share
+    WHERE session_id = ? ORDER BY user_nid, device_id
+    """
+)
 
 /// Records one withheld device.
-private enum WithheldShareWrite {
-    /// Insert, or replace the code, index and reason.
-    /// Session, user, device ('' for all), code, first index and reason.
-    static let upsert: some StoreStatement<Parameters<String, UserNid, String, String, Int64, KeyRefusalReason>> = E2EEModule.statement(
-        """
-        INSERT INTO withheld_share (session_id, user_nid, device_id, withheld_code, from_index, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-        ON CONFLICT (session_id, user_nid, device_id) DO UPDATE
-        SET withheld_code = excluded.withheld_code, from_index = excluded.from_index, reason = excluded.reason
-        """
-    )
-}
+/// Insert, or replace the code, index and reason.
+/// Session, user, device ('' for all), code, first index and reason.
+private let withheldShareWrite: some StoreStatement<Parameters<String, UserNid, String, String, Int64, KeyRefusalReason>> = E2EEModule.statement(
+    """
+    INSERT INTO withheld_share (session_id, user_nid, device_id, withheld_code, from_index, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+    ON CONFLICT (session_id, user_nid, device_id) DO UPDATE
+    SET withheld_code = excluded.withheld_code, from_index = excluded.from_index, reason = excluded.reason
+    """
+)
 
 /// Writes one row unless the device already has one, which keeps the first message it missed.
-private enum WithheldShareFirst {
-    /// Session, user, device, code, first index, reason.
-    static let insert: some StoreStatement<Parameters<String, UserNid, String, String, Int64, KeyRefusalReason>> = E2EEModule.statement(
-        """
-        INSERT INTO withheld_share (session_id, user_nid, device_id, withheld_code, from_index, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-        ON CONFLICT (session_id, user_nid, device_id) DO NOTHING
-        """
-    )
-}
+/// Session, user, device, code, first index, reason.
+private let withheldShareFirst: some StoreStatement<Parameters<String, UserNid, String, String, Int64, KeyRefusalReason>> = E2EEModule.statement(
+    """
+    INSERT INTO withheld_share (session_id, user_nid, device_id, withheld_code, from_index, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+    ON CONFLICT (session_id, user_nid, device_id) DO NOTHING
+    """
+)
 
 /// Removes one record.
-private enum WithheldShareDelete {
-    /// One device of one session ('' for a deferred user's row).
-    /// Session, user and device.
-    static let one: some StoreStatement<Parameters<String, UserNid, String>> = E2EEModule.statement(
-        "DELETE FROM withheld_share WHERE session_id = ? AND user_nid = ? AND device_id = ?"
-    )
-}
+/// One device of one session ('' for a deferred user's row).
+/// Session, user and device.
+private let withheldShareDelete: some StoreStatement<Parameters<String, UserNid, String>> = E2EEModule.statement(
+    "DELETE FROM withheld_share WHERE session_id = ? AND user_nid = ? AND device_id = ?"
+)
 
 /// Removes a record whose device got the key from at or before the first index it was owed.
-private enum WithheldShareDeleteCovered {
-    /// One device of one session.
-    /// Session, user, device and the index the key goes from.
-    static let covered: some StoreStatement<Parameters<String, UserNid, String, Int64>> = E2EEModule.statement(
-        "DELETE FROM withheld_share WHERE session_id = ?1 AND user_nid = ?2 AND device_id = ?3 AND from_index >= ?4"
-    )
-}
+/// One device of one session.
+/// Session, user, device and the index the key goes from.
+private let withheldShareDeleteCovered: some StoreStatement<Parameters<String, UserNid, String, Int64>> = E2EEModule.statement(
+    "DELETE FROM withheld_share WHERE session_id = ?1 AND user_nid = ?2 AND device_id = ?3 AND from_index >= ?4"
+)
 
 /// Marks from which index a recorded device got the key, when that is after the first index it was owed.
-private enum WithheldShareReadable {
-    /// One device of one session.
-    /// Session, user, device and the index the key goes from.
-    static let from: some StoreStatement<Parameters<String, UserNid, String, Int64>> = E2EEModule.statement(
-        "UPDATE withheld_share SET readable_from = ?4 WHERE session_id = ?1 AND user_nid = ?2 AND device_id = ?3 AND from_index < ?4"
-    )
-}
+/// One device of one session.
+/// Session, user, device and the index the key goes from.
+private let withheldShareReadable: some StoreStatement<Parameters<String, UserNid, String, Int64>> = E2EEModule.statement(
+    "UPDATE withheld_share SET readable_from = ?4 WHERE session_id = ?1 AND user_nid = ?2 AND device_id = ?3 AND from_index < ?4"
+)

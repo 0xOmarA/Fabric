@@ -87,7 +87,7 @@ struct IdentityPublishingTests {
     /// Writes a bootstrap's journal row before its confirmation, marking `trust` as the journal's own writes do.
     static func start(_ operation: [UInt8], in store: PresentationStore) async throws {
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(JournalRowInsert.running, Parameters(operation), effect: .changes([.trust: [.account]]))
+            try txn.execute(journalRowInsert, Parameters(operation), effect: .changes([.trust: [.account]]))
         }
     }
 
@@ -108,12 +108,10 @@ struct IdentityPublishingTests {
 
 /// The identity journal's row of a `bootstrapCrossSigning` (kind 1) at its second step (step code 2, before the
 /// confirmation at step 3), with a material the header read never opens.
-enum JournalRowInsert {
-    /// Binds the operation ID.
-    static let running: some StoreStatement<Parameters<[UInt8]>> = E2EEModule.statement(
-        "INSERT INTO identity_operation (operation_id, kind, step, material) VALUES (?1, 1, 2, x'00')"
-    )
-}
+/// Binds the operation ID.
+private let journalRowInsert: some StoreStatement<Parameters<[UInt8]>> = E2EEModule.statement(
+    "INSERT INTO identity_operation (operation_id, kind, step, material) VALUES (?1, 1, 2, x'00')"
+)
 
 /// Changes to every row of the identity journal.
 enum JournalRowsChange: E2EEStatement {

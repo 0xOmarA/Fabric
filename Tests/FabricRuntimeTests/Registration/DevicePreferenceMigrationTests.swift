@@ -20,7 +20,7 @@ struct DevicePreferenceMigrationTests {
             paths.registry, kind: .registry, modules: try SchemaModuleSet([RegistryModule.self, AccountLockModule.self, DevicePreferenceVersionOne.self]),
             profile: .host
         ).database
-        try await old.write { txn throws(StoreFailure) in try txn.execute(PreferenceStatement.upsert, BackgroundDeliveryPreference.off.rawValue) }
+        try await old.write { txn throws(StoreFailure) in try txn.execute(DevicePreferenceSQL.upsert, BackgroundDeliveryPreference.off.rawValue) }
 
         let preferences = try await DevicePreferences.open(paths, profile: .host, signals: RecordedSignals())
         let before = try await preferences.agentAccess()

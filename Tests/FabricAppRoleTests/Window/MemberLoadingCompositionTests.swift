@@ -96,7 +96,7 @@ struct MemberLoadingCompositionTests {
     /// The room's member coverage in the store.
     static func coverage(in open: OpenWindow) async throws -> MemberCoverage? {
         let code = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
-            try snapshot.query(CoverageProbe.ofRoom, room.rawValue).first
+            try snapshot.query(coverageProbe, room.rawValue).first
         }
         return code.flatMap(MemberCoverage.init(rawValue:))
     }
@@ -113,7 +113,7 @@ struct MemberLoadingCompositionTests {
         let end = await scene.committed(feed: open.session.surface.feed, sourceLocation: sourceLocation) { () async -> LoadingEnd? in
             let reading = try? await scene.read(account) { snapshot throws(StoreFailure) in
                 LoadingReading(
-                    coverage: try snapshot.query(CoverageProbe.ofRoom, room.rawValue).first.flatMap(MemberCoverage.init(rawValue:)),
+                    coverage: try snapshot.query(coverageProbe, room.rawValue).first.flatMap(MemberCoverage.init(rawValue:)),
                     barrierIn: try snapshot.query(LoadingProbe.budget, NoBindings()).first == barrierBudget,
                     liveLoadings: try snapshot.query(LoadingProbe.liveLoadings, NoBindings()).first ?? 0, version: snapshot.version)
             }
@@ -198,9 +198,7 @@ private enum LoadingProbe: StoreQuery {
 }
 
 /// A room's `member_coverage` code, by room ID.
-private enum CoverageProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT m.member_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+private let coverageProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT m.member_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+)

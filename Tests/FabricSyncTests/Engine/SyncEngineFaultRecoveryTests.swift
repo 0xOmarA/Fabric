@@ -35,7 +35,7 @@ struct SyncEngineFaultRecoveryTests {
         let stop = try await local.apply(through: "s4", observer: observer, sleeps: .wake)
         let placements = try await local.read { snapshot throws(StoreFailure) in
             try ["before", "after the wake", "after the 500", "after the silence"].map { body throws(StoreFailure) in
-                try snapshot.query(RecoveryPlacements.ofEvent, Self.eventId(of: body)).first ?? 0
+                try snapshot.query(recoveryPlacements, Self.eventId(of: body)).first ?? 0
             }
         }
 
@@ -65,9 +65,7 @@ struct SyncEngineFaultRecoveryTests {
 }
 
 /// The timeline placements of one event.
-private enum RecoveryPlacements {
-    /// Binds the event ID.
-    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT count(*) FROM timeline_item t JOIN event_ref r ON r.event_nid = t.event_nid WHERE r.event_id = ?1"
-    )
-}
+/// Binds the event ID.
+private let recoveryPlacements: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT count(*) FROM timeline_item t JOIN event_ref r ON r.event_nid = t.event_nid WHERE r.event_id = ?1"
+)

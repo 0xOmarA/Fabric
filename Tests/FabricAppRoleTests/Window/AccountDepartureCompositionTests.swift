@@ -154,7 +154,7 @@ struct AccountDepartureCompositionTests {
     nonisolated static func liveIntents(of kind: IntentKindID, in readers: ReaderPool) async -> Int {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in
-                try snapshot.query(LiveIntentsOfKind.all, kind.rawValue).count
+                try snapshot.query(liveIntentsOfKind, kind.rawValue).count
             }.value
         } catch {
             Issue.record("the intents could not be read: \(error)")
@@ -224,10 +224,8 @@ final class LateSheet: UIAResponder {
 }
 
 /// The live intents of one kind.
-enum LiveIntentsOfKind {
-    /// Pending, awaiting, parked or failed rows of the kind.
-    /// Binds the kind ID.
-    static let all: some StoreQuery<String, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = ? AND state IN (1, 2, 3, 5)"
-    )
-}
+/// Pending, awaiting, parked or failed rows of the kind.
+/// Binds the kind ID.
+private let liveIntentsOfKind: some StoreQuery<String, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = ? AND state IN (1, 2, 3, 5)"
+)

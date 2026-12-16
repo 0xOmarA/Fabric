@@ -87,7 +87,7 @@ struct LaunchRingBaselineTests {
         try await scene.join([SceneRoom(room: room, name: "Call")], in: account.key)
         try await scene.sync([.callInvite("$ring:fabric.test", call: call.rawValue, in: room, at: 1_700_000_100_000)], in: account.key)
         try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-            try txn.execute(OpenRingWrite.ringing, NoBindings(), effect: .bookkeeping)
+            try txn.execute(openRingWrite, NoBindings(), effect: .bookkeeping)
         }
         let readers = try scene.readers(of: account.key)
         let start = await CallIntake.start(of: readers)
@@ -113,12 +113,10 @@ struct LaunchRingBaselineTests {
 }
 
 /// Opens the ledger's ring for every stored invite, as the store's owner does when it rings for one.
-enum OpenRingWrite {
-    /// Ringing, ending at no known instant.
-    static let ringing: some StoreStatement<NoBindings> = NotifyModule.statement(
-        """
-        INSERT INTO notify_ring (room_nid, call_id, invite_nid, lifetime_ms, end_basis, ends_at, state, outcome)
-        SELECT room_nid, 'launch-call', event_nid, 90000, 2, NULL, 1, NULL FROM event WHERE type = 'm.call.invite'
-        """
-    )
-}
+/// Ringing, ending at no known instant.
+private let openRingWrite: some StoreStatement<NoBindings> = NotifyModule.statement(
+    """
+    INSERT INTO notify_ring (room_nid, call_id, invite_nid, lifetime_ms, end_basis, ends_at, state, outcome)
+    SELECT room_nid, 'launch-call', event_nid, 90000, 2, NULL, 1, NULL FROM event WHERE type = 'm.call.invite'
+    """
+)

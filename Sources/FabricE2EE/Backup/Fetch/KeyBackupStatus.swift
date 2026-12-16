@@ -40,7 +40,7 @@ package struct KeyBackupStatus: SessionBackupStatus {
             case .none, .done, .failed: break
             }
         }
-        guard try txn.query(LiveFetchProbe.probe, BackupFetches.key(for: session).bytes).first ?? 0 > 0 else {
+        guard try txn.query(liveFetchProbe, BackupFetches.key(for: session).bytes).first ?? 0 > 0 else {
             return .noUsableBackup
         }
         return .fetchPending
@@ -48,7 +48,7 @@ package struct KeyBackupStatus: SessionBackupStatus {
 
     /// The failure recorded for the backup's copy of `session`, if one was.
     private func unusableCopy(of session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> BackupImportFailure? {
-        guard let detail = try txn.query(UnusableProbe.probe, session.rawValue).first else {
+        guard let detail = try txn.query(unusableProbe, session.rawValue).first else {
             return nil
         }
         guard detail.count == 1, let byte = detail.first, let failure = BackupImportFailure(rawValue: Int64(byte)) else {
@@ -60,22 +60,18 @@ package struct KeyBackupStatus: SessionBackupStatus {
 
 /// The detail of one event of a session recorded as `backupCopyUnusable` (reason 6).
 /// Runs per undecryptable event.
-private enum UnusableProbe {
-    /// Binds the session.
-    static let probe: some HotQuery<String, [UInt8]> = E2EEModule.hotQuery(
-        "SELECT reason_detail FROM undecryptable WHERE session_id = ? AND reason = 6 LIMIT 1"
-    )
-}
+/// Binds the session.
+private let unusableProbe: some HotQuery<String, [UInt8]> = E2EEModule.hotQuery(
+    "SELECT reason_detail FROM undecryptable WHERE session_id = ? AND reason = 6 LIMIT 1"
+)
 
 /// Whether a fetch of the session is live and has not been answered yet.
 /// Runs per undecryptable event.
-private enum LiveFetchProbe {
-    /// Binds the fetch's idempotency key.
-    /// The partial index `intent_live_key` serves the key among live rows.
-    static let probe: some HotQuery<[UInt8], Int64> = WorkModule.hotQuery(
-        """
-        SELECT count(*) FROM intent
-        WHERE idempotency_key = ? AND state NOT IN (5, 6) AND state IN (1, 2, 3) AND step = 'fetch'
-        """
-    )
-}
+/// Binds the fetch's idempotency key.
+/// The partial index `intent_live_key` serves the key among live rows.
+private let liveFetchProbe: some HotQuery<[UInt8], Int64> = WorkModule.hotQuery(
+    """
+    SELECT count(*) FROM intent
+    WHERE idempotency_key = ? AND state NOT IN (5, 6) AND state IN (1, 2, 3) AND step = 'fetch'
+    """
+)

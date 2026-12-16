@@ -58,14 +58,14 @@ package enum ServerNoticeRoom: Sendable, Equatable {
     /// Whether the running transaction wrote `room`'s `m.tag`, so what the room ignores may have changed and
     /// anything computed from it (the room's counts, its latest-event pointer) has to be computed again.
     static func tagWritten(room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        try !txn.query(TagWrittenQuery.inPendingCommit, room).isEmpty
+        try !txn.query(tagWrittenQuery, room).isEmpty
     }
 }
 
 extension RoomTags {
     /// The tags of `room`'s stored `m.tag`; an absent or unreadable document has no tags.
     static func stored<Store: RoomStateQuerying & ~Copyable>(of room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> RoomTags {
-        guard let bytes = try store.query(RoomAccountDataQuery.content, Parameters(room, "m.tag")).first,
+        guard let bytes = try store.query(SummaryInputSQL.accountData, Parameters(room, "m.tag")).first,
             let content = try? TagContent(json: JSONDocument.parse(bytes).root)
         else {
             return .untagged
@@ -77,15 +77,13 @@ extension RoomTags {
 /// Whether a room's `m.tag` was written by the running transaction (hot: once per counted room whose account
 /// data changed).
 /// Per counted room with an account-data mark.
-private enum TagWrittenQuery {
-    /// By room, against the pending commit.
-    /// Binds the room.
-    /// A row exists when the document was written in the pending commit.
-    /// Every writer of room account data stamps `updated_commit` with the pending commit.
-    static let inPendingCommit: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery(
-        """
-        SELECT 1 FROM account_data
-        WHERE scope = 2 AND room_nid = ? AND type = 'm.tag' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
-        """
-    )
-}
+/// By room, against the pending commit.
+/// Binds the room.
+/// A row exists when the document was written in the pending commit.
+/// Every writer of room account data stamps `updated_commit` with the pending commit.
+private let tagWrittenQuery: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery(
+    """
+    SELECT 1 FROM account_data
+    WHERE scope = 2 AND room_nid = ? AND type = 'm.tag' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+    """
+)

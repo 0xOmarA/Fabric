@@ -361,7 +361,7 @@ private struct HeldUnit {
     /// The live intents of every kind.
     func liveIntents() async throws -> Int64 {
         try await CryptoStore.read(try bound.fixture.readers()) { txn throws(StoreFailure) in
-            try txn.query(LiveIntents.all, NoBindings()).first ?? 0
+            try txn.query(liveIntentCount, NoBindings()).first ?? 0
         }
     }
 
@@ -491,7 +491,7 @@ private struct HeldUnit {
     /// The recorded refusals.
     func refusals() async throws -> Int64 {
         try await CryptoStore.read(try bound.fixture.readers()) { txn throws(StoreFailure) in
-            try txn.query(RecordedRefusals.all, NoBindings()).first ?? 0
+            try txn.query(recordedRefusals, NoBindings()).first ?? 0
         }
     }
 
@@ -513,7 +513,7 @@ private struct HeldUnit {
     /// The live `e2ee.uploadSignatures` intents.
     func uploadIntents() async throws -> Int64 {
         try await CryptoStore.read(try bound.fixture.readers()) { txn throws(StoreFailure) in
-            try txn.query(LiveUploads.ofKind, UploadSignaturesKind.id.rawValue).first ?? 0
+            try txn.query(liveUploads, UploadSignaturesKind.id.rawValue).first ?? 0
         }
     }
 
@@ -570,20 +570,16 @@ private struct PeerIdentity {
 }
 
 /// Counts the live intents of one kind.
-private enum LiveUploads {
-    /// Binds the kind identifier.
-    /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
-    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query(
-        "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
-    )
-}
+/// Binds the kind identifier.
+/// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
+private let liveUploads: some StoreQuery<String, Int64> = WorkModule.query(
+    "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
+)
 
 /// Counts the live intents of every kind.
-private enum LiveIntents {
-    /// Every row.
-    /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
-    static let all: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent WHERE state IN (1, 2, 3)")
-}
+/// Every row.
+/// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
+private let liveIntentCount: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent WHERE state IN (1, 2, 3)")
 
 /// A held-verification unit and the signing server its kinds send to.
 private struct HeldSigningParts {
@@ -594,7 +590,5 @@ private struct HeldSigningParts {
 }
 
 /// Counts the recorded held-signature refusals.
-private enum RecordedRefusals {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM held_signature_refusal")
-}
+/// Every row.
+private let recordedRefusals: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM held_signature_refusal")

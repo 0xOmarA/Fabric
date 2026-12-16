@@ -83,7 +83,7 @@ struct CoreUnitStore {
 
     /// The live intents of `kind`, oldest first, with their payloads' JSON text.
     func intents(of kind: IntentKindID) async throws -> Int64 {
-        try await read { txn throws(StoreFailure) in try txn.query(UnitIntentCount.ofKind, kind.rawValue).first ?? 0 }
+        try await read { txn throws(StoreFailure) in try txn.query(unitIntentCount, kind.rawValue).first ?? 0 }
     }
 }
 
@@ -146,10 +146,8 @@ struct OpenCustody: OutboundCustody {
 }
 
 /// Counts the live intents of one kind.
-private enum UnitIntentCount {
-    /// Pending or awaiting observation.
-    /// Binds the kind.
-    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query(
-        "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2)"
-    )
-}
+/// Pending or awaiting observation.
+/// Binds the kind.
+private let unitIntentCount: some StoreQuery<String, Int64> = WorkModule.query(
+    "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2)"
+)

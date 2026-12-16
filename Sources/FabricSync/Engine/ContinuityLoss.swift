@@ -30,7 +30,7 @@ package struct ContinuityLoss: Sendable {
         let epoch = try StreamPositionStore.resetStream(in: &txn)
         let commit = try PendingCommit.read(in: txn)
         try txn.execute(
-            ContinuityRoomReset.everyRoom,
+            continuityRoomReset,
             Parameters(UnknownReasonCode.code(of: .staleAfterContinuityLoss), StaleReason.continuityLost, commit),
             effect: .changes([.health: [.account]]))
         try crypto.continuityLost(in: &txn)
@@ -65,15 +65,13 @@ package enum ContinuityLossCause: Sendable, Equatable {
 }
 
 /// Step 2 of DC 6.8 over every room at once.
-private enum ContinuityRoomReset {
-    /// Binds the partial reason code, the stale reason and the commit.
-    /// Sealed live end, partial members, stale state, a new room epoch.
-    static let everyRoom: some StoreStatement<Parameters<Int64, StaleReason, CommitSeq>> = SyncModule.statement(
-        """
-        UPDATE room_meta SET live_state = 1, live_epoch = NULL,
-          member_coverage = 1, member_partial_reason = ?1, member_coverage_commit = ?3,
-          state_coverage = 3, state_stale_reason = ?2, state_coverage_commit = ?3,
-          room_epoch = room_epoch + 1
-        """
-    )
-}
+/// Binds the partial reason code, the stale reason and the commit.
+/// Sealed live end, partial members, stale state, a new room epoch.
+private let continuityRoomReset: some StoreStatement<Parameters<Int64, StaleReason, CommitSeq>> = SyncModule.statement(
+    """
+    UPDATE room_meta SET live_state = 1, live_epoch = NULL,
+      member_coverage = 1, member_partial_reason = ?1, member_coverage_commit = ?3,
+      state_coverage = 3, state_stale_reason = ?2, state_coverage_commit = ?3,
+      room_epoch = room_epoch + 1
+    """
+)

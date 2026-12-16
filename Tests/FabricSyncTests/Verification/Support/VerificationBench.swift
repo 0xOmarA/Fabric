@@ -157,7 +157,7 @@ struct VerificationBench {
     func toDeviceSends() async throws -> [ToDeviceSend] {
         try await harness.read { snapshot throws(StoreFailure) in
             var sends: [ToDeviceSend] = []
-            for row in try snapshot.query(BenchIntents.ofKind, SendToDeviceKind.id.rawValue) {
+            for row in try snapshot.query(benchIntents, SendToDeviceKind.id.rawValue) {
                 guard case .found(let payload) = try IntentRecords.payload(of: row.id, as: SendToDeviceKind.self, in: snapshot),
                     case .plaintext(let type, let messages) = payload.message
                 else {
@@ -178,7 +178,7 @@ struct VerificationBench {
     func roomSends() async throws -> [RoomSend] {
         try await harness.read { snapshot throws(StoreFailure) in
             var sends: [RoomSend] = []
-            for row in try snapshot.query(BenchIntents.ofKind, SendRoomEventKind.id.rawValue) {
+            for row in try snapshot.query(benchIntents, SendRoomEventKind.id.rawValue) {
                 guard case .found(let payload) = try IntentRecords.payload(of: row.id, as: SendRoomEventKind.self, in: snapshot),
                     case .verification = payload.lane, case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: snapshot)
                 else {
@@ -192,12 +192,12 @@ struct VerificationBench {
 
     /// The intents of `kind` the store holds, oldest first.
     func intents(ofKind kind: IntentKindID) async throws -> [IntentID] {
-        try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(BenchIntents.ofKind, kind.rawValue).map(\.id) }
+        try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(benchIntents, kind.rawValue).map(\.id) }
     }
 
     /// The room-event send intents queued so far, oldest first.
     func roomSendIntents() async throws -> [IntentID] {
-        try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(BenchIntents.ofKind, SendRoomEventKind.id.rawValue).map(\.id) }
+        try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(benchIntents, SendRoomEventKind.id.rawValue).map(\.id) }
     }
 
     /// Runs the harness's intent engine until intent `id` ends and returns its outcome. The engine runs on a manual
@@ -350,12 +350,10 @@ struct UnusedCustody: OutboundCustody {
 }
 
 /// The intents of one kind, oldest first.
-private enum BenchIntents {
-    /// Binds the kind's ID.
-    static let ofKind: some StoreQuery<String, BenchIntentID> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid"
-    )
-}
+/// Binds the kind's ID.
+private let benchIntents: some StoreQuery<String, BenchIntentID> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid"
+)
 
 /// One intent ID row.
 private struct BenchIntentID: Sendable, SQLRowDecodable {

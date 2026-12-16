@@ -12,7 +12,7 @@ enum RelationsWrite {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "relations: a written target is not interned"))
         }
         try txn.execute(
-            RelationRowWrite.upsert,
+            relationRowWrite,
             Parameters(
                 row.relating, row.room, target, row.kind.code, row.rawType, row.sender, row.kind.sentKey,
                 row.kind.normalizedKey, row.validity.code, row.validity.reason, row.orderTimestamp),
@@ -37,7 +37,7 @@ enum RelationsWrite {
             case .unresolved(let waitsOn): AssignmentColumns(kind: .unresolved, root: nil, waitsOn: try waitsOn.written())
             }
         try txn.execute(
-            AssignmentWrite.upsert, Parameters(row.event, columns.kind, columns.root, columns.waitsOn),
+            assignmentWrite, Parameters(row.event, columns.kind, columns.root, columns.waitsOn),
             effect: .changes([.relations: scopes]))
     }
 
@@ -53,7 +53,7 @@ enum RelationsWrite {
         throws(StoreFailure)
     {
         try txn.execute(
-            EffectiveWrite.upsert,
+            effectiveWrite,
             Parameters(row.event, row.edit, row.pendingEdit?.rawValue, row.editCount, row.contentVersion),
             effect: .changes([.relations: scopes]))
     }
@@ -75,7 +75,7 @@ enum RelationsWrite {
         try txn.execute(RelationDeleteWrite.aggregates, target, effect: .changes([.relations: scopes]))
         for row in rows {
             try txn.execute(
-                AggregateWrite.insert,
+                aggregateWrite,
                 Parameters(row.target, row.key.text, home, row.count, row.ownRelating, row.ownOutgoing?.rawValue, row.firstOrder),
                 effect: .changes([.relations: scopes]))
         }
@@ -86,13 +86,13 @@ enum RelationsWrite {
     static func aggregatesDiffer(
         of target: EventNid, home: RoomNid, from rows: [ReactionAggregateValue], in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> Bool {
-        guard try txn.query(StoredAggregateQuery.ofTarget, target) == rows else {
+        guard try txn.query(RelationsSQL.aggregate, target) == rows else {
             return true
         }
         guard !rows.isEmpty else {
             return false
         }
-        return try txn.query(StoredAggregateHomeQuery.ofTarget, target) != [home]
+        return try txn.query(RelationsSQL.aggregateHome, target) != [home]
     }
 
     /// Writes or replaces a thread summary.
@@ -100,7 +100,7 @@ enum RelationsWrite {
         throws(StoreFailure)
     {
         try txn.execute(
-            SummaryWrite.upsert,
+            summaryWrite,
             Parameters(
                 row.root, row.room, row.replyCount, row.serverCount, row.latest, row.participation, row.activityCommit),
             effect: .changes([.relations: scopes]))
@@ -147,83 +147,73 @@ extension RelationTargetKey {
 
 /// Writes or replaces an `event_relation` row (hot).
 /// Runs per changed relation.
-private enum RelationRowWrite {
-    /// relating, room, target, type, raw type, sender, key, normalised key, validity, reason, order timestamp.
-    static let upsert: some HotStatement<Parameters<
-        EventNid, RoomNid, EventNid, FabricStore.RelationType, String, UserNid, String?, String?, RelationValidity,
-        RelationInvalidReason?, Int64
-    >> = SyncModule.hotStatement(
-        """
-        INSERT INTO event_relation (relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key,
-                                    key_norm, validity, validity_reason, order_ts)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (relating_nid) DO UPDATE SET
-          room_nid = excluded.room_nid, target_nid = excluded.target_nid, rel_type = excluded.rel_type,
-          raw_rel_type = excluded.raw_rel_type, sender_nid = excluded.sender_nid, key = excluded.key,
-          key_norm = excluded.key_norm, validity = excluded.validity, validity_reason = excluded.validity_reason,
-          order_ts = excluded.order_ts
-        """
-    )
-}
+/// relating, room, target, type, raw type, sender, key, normalised key, validity, reason, order timestamp.
+private let relationRowWrite: some HotStatement<Parameters<
+    EventNid, RoomNid, EventNid, FabricStore.RelationType, String, UserNid, String?, String?, RelationValidity,
+    RelationInvalidReason?, Int64
+>> = SyncModule.hotStatement(
+    """
+    INSERT INTO event_relation (relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key,
+                                key_norm, validity, validity_reason, order_ts)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (relating_nid) DO UPDATE SET
+      room_nid = excluded.room_nid, target_nid = excluded.target_nid, rel_type = excluded.rel_type,
+      raw_rel_type = excluded.raw_rel_type, sender_nid = excluded.sender_nid, key = excluded.key,
+      key_norm = excluded.key_norm, validity = excluded.validity, validity_reason = excluded.validity_reason,
+      order_ts = excluded.order_ts
+    """
+)
 
 /// Writes or replaces an `event_thread` row (hot).
 /// Runs per stored event.
-private enum AssignmentWrite {
-    /// event, kind, root, waited-on event.
-    static let upsert: some HotStatement<Parameters<EventNid, ThreadAssignmentKind, EventNid?, EventNid?>> = SyncModule.hotStatement(
-        """
-        INSERT INTO event_thread (event_nid, thread, root_nid, waits_on) VALUES (?, ?, ?, ?)
-        ON CONFLICT (event_nid) DO UPDATE SET
-          thread = excluded.thread, root_nid = excluded.root_nid, waits_on = excluded.waits_on
-        """
-    )
-}
+/// event, kind, root, waited-on event.
+private let assignmentWrite: some HotStatement<Parameters<EventNid, ThreadAssignmentKind, EventNid?, EventNid?>> = SyncModule.hotStatement(
+    """
+    INSERT INTO event_thread (event_nid, thread, root_nid, waits_on) VALUES (?, ?, ?, ?)
+    ON CONFLICT (event_nid) DO UPDATE SET
+      thread = excluded.thread, root_nid = excluded.root_nid, waits_on = excluded.waits_on
+    """
+)
 
 /// Writes or replaces an `event_effective` row (hot).
 /// Runs per stored event.
-private enum EffectiveWrite {
-    /// event, edit, queued edit, edit count, content version.
-    static let upsert: some HotStatement<Parameters<EventNid, EventNid?, String?, Int64, [UInt8]>> = SyncModule.hotStatement(
-        """
-        INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version)
-        VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (event_nid) DO UPDATE SET
-          edit_nid = excluded.edit_nid, pending_edit_txn = excluded.pending_edit_txn,
-          edit_count = excluded.edit_count, content_version = excluded.content_version
-        """
-    )
-}
+/// event, edit, queued edit, edit count, content version.
+private let effectiveWrite: some HotStatement<Parameters<EventNid, EventNid?, String?, Int64, [UInt8]>> = SyncModule.hotStatement(
+    """
+    INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (event_nid) DO UPDATE SET
+      edit_nid = excluded.edit_nid, pending_edit_txn = excluded.pending_edit_txn,
+      edit_count = excluded.edit_count, content_version = excluded.content_version
+    """
+)
 
 /// Inserts a `reaction_aggregate` row (hot).
 /// Runs per touched target.
-private enum AggregateWrite {
-    /// target, grouping key, home room, count, own annotation, own outgoing reaction, first order.
-    static let insert: some HotStatement<Parameters<EventNid, String, RoomNid, Int64, EventNid?, String?, Int64>> = SyncModule.hotStatement(
-        """
-        INSERT INTO reaction_aggregate (target_nid, key_norm, room_nid, count, own_relating_nid, own_txn, first_order)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """
-    )
-}
+/// target, grouping key, home room, count, own annotation, own outgoing reaction, first order.
+private let aggregateWrite: some HotStatement<Parameters<EventNid, String, RoomNid, Int64, EventNid?, String?, Int64>> = SyncModule.hotStatement(
+    """
+    INSERT INTO reaction_aggregate (target_nid, key_norm, room_nid, count, own_relating_nid, own_txn, first_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    """
+)
 
 /// Writes or replaces a `thread_summary` row (hot).
 /// Runs per touched root.
-private enum SummaryWrite {
-    /// root, room, reply count, server count, latest reply, participation, activity commit.
-    static let upsert: some HotStatement<
-        Parameters<EventNid, RoomNid, Int64, Int64?, EventNid, Participation, Int64>
-    > = SyncModule.hotStatement(
-        """
-        INSERT INTO thread_summary (root_nid, room_nid, reply_count, server_count, latest_nid, participated,
-                                    activity_commit)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (root_nid) DO UPDATE SET
-          room_nid = excluded.room_nid, reply_count = excluded.reply_count, server_count = excluded.server_count,
-          latest_nid = excluded.latest_nid, participated = excluded.participated,
-          activity_commit = excluded.activity_commit
-        """
-    )
-}
+/// root, room, reply count, server count, latest reply, participation, activity commit.
+private let summaryWrite: some HotStatement<
+    Parameters<EventNid, RoomNid, Int64, Int64?, EventNid, Participation, Int64>
+> = SyncModule.hotStatement(
+    """
+    INSERT INTO thread_summary (root_nid, room_nid, reply_count, server_count, latest_nid, participated,
+                                activity_commit)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (root_nid) DO UPDATE SET
+      room_nid = excluded.room_nid, reply_count = excluded.reply_count, server_count = excluded.server_count,
+      latest_nid = excluded.latest_nid, participated = excluded.participated,
+      activity_commit = excluded.activity_commit
+    """
+)
 
 /// Deletes one output row by its key (hot).
 /// Runs per changed key.

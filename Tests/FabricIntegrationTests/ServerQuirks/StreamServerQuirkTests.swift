@@ -42,7 +42,7 @@ struct StreamServerQuirkTests {
             try await owner.syncUntilCommitted("the last of the three messages is placed") { snapshot throws(StoreFailure) in
                 try EngineProbes.placed(last, in: room, snapshot)
             }
-            let rows = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }
+            let rows = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(storedItemsQuery, room.rawValue) }
             let membership = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) }
             await owner.release()
 

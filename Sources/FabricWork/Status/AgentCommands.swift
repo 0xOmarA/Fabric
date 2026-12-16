@@ -41,15 +41,15 @@ package enum AgentCommands {
     ) throws(StoreFailure) {
         let sealed = try txn.seal(payload.encoded(), column: payloadColumn, rowKey: id.bytes)
         let sealedOrigin = try txn.seal(origin.jsonValue().encoded(), column: originColumn, rowKey: id.bytes)
-        try txn.execute(AgentCommandStatement.insert, Parameters(id.bytes, kind.rawValue, sealed, sealedOrigin), effect: .bookkeeping)
-        try txn.execute(AgentCommandTrim.keepNewest, Int64(retained), effect: .bookkeeping)
+        try txn.execute(agentCommandStatement, Parameters(id.bytes, kind.rawValue, sealed, sealedOrigin), effect: .bookkeeping)
+        try txn.execute(agentCommandTrim, Int64(retained), effect: .bookkeeping)
     }
 
     /// Records that the import of command `id` declined what it asked (`ImportEnd.declined`): it ended failed with
     /// `reason`, as a failed intent's kept row does, so its status reads `failed` with its kind's meaning of `reason`.
     static func recordDeclined(_ id: CommandID, reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure) {
         let text = StoredReasonText.text(IntentEnd.failed(reason).jsonValue())
-        try txn.execute(AgentCommandEndStatement.record, Parameters(text, id.bytes), effect: .bookkeeping)
+        try txn.execute(agentCommandEndStatement, Parameters(text, id.bytes), effect: .bookkeeping)
     }
 
     /// Records how the intent of `header` ended, in the transaction that deletes its row, before the row goes; an
@@ -59,7 +59,7 @@ package enum AgentCommands {
     /// (sealed), which is what its kind reads its success from (`sync.setState` the event the server returned).
     static func recordEnd(of header: IntentHeader, _ deletion: IntentDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {
         let command = header.id.bytes
-        guard try !txn.query(AgentCommandQuery.byID, command).isEmpty else {
+        guard try !txn.query(agentCommandQuery, command).isEmpty else {
             return
         }
         let end: IntentEnd
@@ -73,7 +73,7 @@ package enum AgentCommands {
         }
         let text = StoredReasonText.text(end.jsonValue())
         guard case .afterSuccess = deletion, let loaded = try IntentRecords.load(header.id, in: txn) else {
-            try txn.execute(AgentCommandEndStatement.record, Parameters(text, command), effect: .bookkeeping)
+            try txn.execute(agentCommandEndStatement, Parameters(text, command), effect: .bookkeeping)
             return
         }
         let state: JSONValue
@@ -83,12 +83,12 @@ package enum AgentCommands {
             throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent.payload", defect: .undecodableJSON))
         }
         let sealed = try txn.seal(state.encoded(), column: finalStateColumn, rowKey: command)
-        try txn.execute(AgentCommandSuccessStatement.record, Parameters(text, sealed, command), effect: .bookkeeping)
+        try txn.execute(agentCommandSuccessStatement, Parameters(text, sealed, command), effect: .bookkeeping)
     }
 
     /// The kept payload of command `id`, with how its intent ended once the engine deleted it.
     package static func payload(of id: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> AgentCommandLookup {
-        guard let row = try snapshot.query(AgentCommandQuery.byID, id.bytes).first else {
+        guard let row = try snapshot.query(agentCommandQuery, id.bytes).first else {
             return .absent
         }
         let plaintext = try snapshot.unseal(row.payload, column: payloadColumn, rowKey: id.bytes)
@@ -260,56 +260,46 @@ package enum IntentEnd: Sendable, Equatable, JSONCodable {
 }
 
 /// Records how a kept command's intent ended.
-private enum AgentCommandEndStatement {
-    /// Sets `ending` of one command; no row when the intent is not an agent command's.
-    /// Binds the stored end and the command ID.
-    static let record: some StoreStatement<Parameters<String, [UInt8]>> = WorkModule.statement(
-        "UPDATE agent_command SET ending = ? WHERE command_id = ?"
-    )
-}
+/// Sets `ending` of one command; no row when the intent is not an agent command's.
+/// Binds the stored end and the command ID.
+private let agentCommandEndStatement: some StoreStatement<Parameters<String, [UInt8]>> = WorkModule.statement(
+    "UPDATE agent_command SET ending = ? WHERE command_id = ?"
+)
 
 /// Records a kept command's success with its intent's last state.
-private enum AgentCommandSuccessStatement {
-    /// Sets `ending` and `final_state` of one command.
-    /// Binds the stored end, the sealed state and the command ID.
-    static let record: some StoreStatement<Parameters<String, SealedBlob, [UInt8]>> = WorkModule.statement(
-        "UPDATE agent_command SET ending = ?, final_state = ? WHERE command_id = ?"
-    )
-}
+/// Sets `ending` and `final_state` of one command.
+/// Binds the stored end, the sealed state and the command ID.
+private let agentCommandSuccessStatement: some StoreStatement<Parameters<String, SealedBlob, [UInt8]>> = WorkModule.statement(
+    "UPDATE agent_command SET ending = ?, final_state = ? WHERE command_id = ?"
+)
 
 /// Inserts an `agent_command` row.
-private enum AgentCommandStatement {
-    /// Inserts a row stamped with the importing commit.
-    /// Binds the command ID, the kind, the sealed payload and the sealed origin.
-    static let insert: some StoreStatement<Parameters<[UInt8], String, SealedBlob, SealedBlob>> = WorkModule.statement(
-        """
-        INSERT OR IGNORE INTO agent_command (command_id, kind, payload, origin, imported_commit)
-        VALUES (?, ?, ?, ?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// Inserts a row stamped with the importing commit.
+/// Binds the command ID, the kind, the sealed payload and the sealed origin.
+private let agentCommandStatement: some StoreStatement<Parameters<[UInt8], String, SealedBlob, SealedBlob>> = WorkModule.statement(
+    """
+    INSERT OR IGNORE INTO agent_command (command_id, kind, payload, origin, imported_commit)
+    VALUES (?, ?, ?, ?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// Keeps only the newest `agent_command` rows.
-private enum AgentCommandTrim {
-    /// Deletes all but the newest rows.
-    /// How many are kept.
-    static let keepNewest: some StoreStatement<Int64> = WorkModule.statement(
-        """
-        DELETE FROM agent_command WHERE command_id NOT IN (
-          SELECT command_id FROM agent_command ORDER BY imported_commit DESC, command_id LIMIT ?)
-        """
-    )
-}
+/// Deletes all but the newest rows.
+/// How many are kept.
+private let agentCommandTrim: some StoreStatement<Int64> = WorkModule.statement(
+    """
+    DELETE FROM agent_command WHERE command_id NOT IN (
+      SELECT command_id FROM agent_command ORDER BY imported_commit DESC, command_id LIMIT ?)
+    """
+)
 
 /// Reads of `agent_command`.
-private enum AgentCommandQuery {
-    /// The row of one command.
-    /// Binds the command ID.
-    /// The kind and the sealed payload.
-    static let byID: some StoreQuery<[UInt8], AgentCommandRow> = WorkModule.query(
-        "SELECT kind, payload, origin, ending, final_state FROM agent_command WHERE command_id = ?"
-    )
-}
+/// The row of one command.
+/// Binds the command ID.
+/// The kind and the sealed payload.
+private let agentCommandQuery: some StoreQuery<[UInt8], AgentCommandRow> = WorkModule.query(
+    "SELECT kind, payload, origin, ending, final_state FROM agent_command WHERE command_id = ?"
+)
 
 /// One `agent_command` row.
 private struct AgentCommandRow: Sendable, SQLRowDecodable {

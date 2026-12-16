@@ -81,7 +81,7 @@ nonisolated package struct RoomFormBackends: Sendable {
     func spacesGrantingAccess(locale: Locale) async -> [ScopeSpace] {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in
-                let ids = try snapshot.query(RoomCreationSpacesQuery.joined, NoBindings()).compactMap { try? RoomId($0) }
+                let ids = try snapshot.query(roomCreationSpacesQuery, NoBindings()).compactMap { try? RoomId($0) }
                 var choices: [ScopeSpace] = []
                 for id in ids {
                     guard case .summarised(let summary) = try RoomSummaryRead.summary(of: id, in: snapshot) else { continue }
@@ -825,19 +825,17 @@ nonisolated enum RoomCommands {
 }
 
 /// Joined local spaces eligible for use in a room-creation allow list.
-nonisolated private enum RoomCreationSpacesQuery {
-    /// The account's full space list in room-list order.
-    /// There are no parameters.
-    /// Only joined room-list entries of the space kind.
-    static let joined: some StoreQuery<NoBindings, String> = SyncModule.query(
-        """
-        SELECT r.room_id
-        FROM room_list_entry AS e
-        JOIN room_summary AS s ON s.room_nid = e.room_nid
-        JOIN room_ref AS r ON r.room_nid = e.room_nid
-        JOIN room_meta AS m ON m.room_nid = e.room_nid
-        WHERE s.kind = 2 AND m.own_membership = 1
-        ORDER BY e.sort_key
-        """
-    )
-}
+/// The account's full space list in room-list order.
+/// There are no parameters.
+/// Only joined room-list entries of the space kind.
+nonisolated private let roomCreationSpacesQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
+    """
+    SELECT r.room_id
+    FROM room_list_entry AS e
+    JOIN room_summary AS s ON s.room_nid = e.room_nid
+    JOIN room_ref AS r ON r.room_nid = e.room_nid
+    JOIN room_meta AS m ON m.room_nid = e.room_nid
+    WHERE s.kind = 2 AND m.own_membership = 1
+    ORDER BY e.sort_key
+    """
+)

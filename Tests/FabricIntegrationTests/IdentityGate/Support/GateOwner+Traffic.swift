@@ -20,7 +20,7 @@ extension GateOwner {
     @discardableResult
     func sync(position: GateSyncPosition, clock: ObservedHomeserverClock, sender: any RequestSender) async throws -> [UInt8] {
         let since = position.current
-        let issuedAt = try CommitSeq(try await read { txn throws(StoreFailure) in try txn.query(CommitProbe.current, NoBindings()).first ?? 0 })
+        let issuedAt = try CommitSeq(try await read { txn throws(StoreFailure) in try txn.query(TestEncryptionSQL.currentCommit, NoBindings()).first ?? 0 })
         let received = try await sender.send(
             Sync(since: since, serverTimeout: .zero, profile: .standard), scope: own.scope,
             options: SendOptions(priority: .userInitiated, trace: TraceID.random()))

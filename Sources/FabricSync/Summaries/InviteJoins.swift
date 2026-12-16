@@ -25,7 +25,7 @@ enum InviteJoins {
     /// The invite of `room` this account holds now, with its inviter; read before a join deletes the row.
     static func pendingInvite(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> PendingInvite {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn),
-            meta.ownMembership == .invited, let invite = try txn.query(InviteRowQuery.byRoom, nid).first, invite.kind == .invite,
+            meta.ownMembership == .invited, let invite = try txn.query(SummaryInputSQL.invite, nid).first, invite.kind == .invite,
             let inviterNid = invite.inviter, case .interned(let inviter) = try txn.identifier(of: inviterNid)
         else {
             return .none

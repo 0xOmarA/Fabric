@@ -21,7 +21,7 @@ package import FabricStore
 package enum BackupVersionReading {
     /// The version `backup_state` records.
     package static func current<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> HeldBackupVersionRead {
-        guard let row = try source.query(BackupStateRead.current, NoBindings()).first else {
+        guard let row = try source.query(backupStateRead, NoBindings()).first else {
             return .notRead
         }
         switch row.readState {
@@ -161,9 +161,7 @@ private struct BackupStateRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the backup state.
-private enum BackupStateRead {
-    /// The one row.
-    static let current: some StoreQuery<NoBindings, BackupStateRow> = E2EEModule.query(
-        "SELECT version, read_state, auth_data, generation FROM backup_state WHERE id = 1"
-    )
-}
+/// The one row.
+private let backupStateRead: some StoreQuery<NoBindings, BackupStateRow> = E2EEModule.query(
+    "SELECT version, read_state, auth_data, generation FROM backup_state WHERE id = 1"
+)

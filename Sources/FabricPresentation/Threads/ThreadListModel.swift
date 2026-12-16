@@ -348,11 +348,11 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 guard let nid = try rooms.room(room, in: snapshot)?.nid else {
                     break scan
                 }
-                rows = try snapshot.query(ThreadRootsQuery.ofRoom, FabricStore.Parameters(nid.value, Int64(limit), offset)).map {
+                rows = try snapshot.query(threadRootsQuery, FabricStore.Parameters(nid.value, Int64(limit), offset)).map {
                     ParticipatedThreadRootRow(root: $0, room: room)
                 }
             case .participated:
-                rows = try snapshot.query(ParticipatedThreadRootsQuery.acrossRooms, FabricStore.Parameters(Int64(limit), offset))
+                rows = try snapshot.query(participatedThreadRootsQuery, FabricStore.Parameters(Int64(limit), offset))
             }
             for stored in rows {
                 let row = stored.root
@@ -428,7 +428,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         guard case .interned(let reference) = try snapshot.lookup(event) else {
             return nil
         }
-        return try snapshot.query(EventTimeQuery.ofEvent, reference.nid.value).first
+        return try snapshot.query(eventTimeQuery, reference.nid.value).first
     }
 
     /// The items and their diff.
@@ -613,25 +613,23 @@ nonisolated package struct ThreadListOutput: Sendable {
 /// committed later than the newer one before it and a commit order put last year's threads at the top. A live reply carries
 /// the server's present time, so its thread still moves to the top.
 /// Runs at every thread-list update.
-nonisolated enum ThreadRootsQuery {
-    /// One room's roots.
-    /// Binds the room integer, the limit and the offset.
-    /// The sender probe seeks the primary key of `ignored_user`.
-    static let ofRoom: some HotQuery<Parameters<Int64, Int64, Int64>, ThreadRootRow> = SyncModule.hotQuery(
-        """
-        SELECT er.event_id, s.activity_commit, s.root_nid, COALESCE(l.origin_ts, e.origin_ts, 0) AS activity_ts, le.event_id
-        FROM thread_summary AS s
-        JOIN event_ref AS er ON er.event_nid = s.root_nid
-        JOIN event_ref AS le ON le.event_nid = s.latest_nid
-        LEFT JOIN event AS e ON e.event_nid = s.root_nid
-        LEFT JOIN event AS l ON l.event_nid = s.latest_nid
-        WHERE s.room_nid = ?1
-          AND (e.event_nid IS NULL OR NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid))
-        ORDER BY activity_ts DESC, s.activity_commit DESC, s.root_nid DESC
-        LIMIT ?2 OFFSET ?3
-        """
-    )
-}
+/// One room's roots.
+/// Binds the room integer, the limit and the offset.
+/// The sender probe seeks the primary key of `ignored_user`.
+nonisolated private let threadRootsQuery: some HotQuery<Parameters<Int64, Int64, Int64>, ThreadRootRow> = SyncModule.hotQuery(
+    """
+    SELECT er.event_id, s.activity_commit, s.root_nid, COALESCE(l.origin_ts, e.origin_ts, 0) AS activity_ts, le.event_id
+    FROM thread_summary AS s
+    JOIN event_ref AS er ON er.event_nid = s.root_nid
+    JOIN event_ref AS le ON le.event_nid = s.latest_nid
+    LEFT JOIN event AS e ON e.event_nid = s.root_nid
+    LEFT JOIN event AS l ON l.event_nid = s.latest_nid
+    WHERE s.room_nid = ?1
+      AND (e.event_nid IS NULL OR NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid))
+    ORDER BY activity_ts DESC, s.activity_commit DESC, s.root_nid DESC
+    LIMIT ?2 OFFSET ?3
+    """
+)
 
 /// One root of the thread list's read.
 nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
@@ -665,28 +663,26 @@ nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
 /// Threads the account took part in or that hold an unread highlight, across its rooms. The latter includes threads
 /// that matched a keyword before the user took part. Skips invitations and roots sent by ignored users.
 /// Runs at every update of the account's threads.
-nonisolated enum ParticipatedThreadRootsQuery {
-    /// The account's roots across its rooms.
-    /// Binds the limit and the offset.
-    /// The room list and the references seek their primary keys, as the events and the sender probe do.
-    static let acrossRooms: some HotQuery<Parameters<Int64, Int64>, ParticipatedThreadRootRow> = SyncModule.hotQuery(
-        """
-        SELECT er.event_id, s.activity_commit, s.root_nid, COALESCE(l.origin_ts, e.origin_ts, 0) AS activity_ts, le.event_id, rr.room_id
-        FROM thread_summary AS s
-        JOIN room_list_entry AS rl ON rl.room_nid = s.room_nid
-        JOIN room_ref AS rr ON rr.room_nid = s.room_nid
-        JOIN event_ref AS er ON er.event_nid = s.root_nid
-        JOIN event_ref AS le ON le.event_nid = s.latest_nid
-        LEFT JOIN event AS e ON e.event_nid = s.root_nid
-        LEFT JOIN event AS l ON l.event_nid = s.latest_nid
-        LEFT JOIN room_unread AS u ON u.room_nid = s.room_nid AND u.thread = 3 AND u.root_nid = s.root_nid
-        WHERE (s.participated = 2 OR u.highlight > 0) AND rl.section <> 1
-          AND (e.event_nid IS NULL OR NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid))
-        ORDER BY activity_ts DESC, s.activity_commit DESC, s.root_nid DESC
-        LIMIT ?1 OFFSET ?2
-        """
-    )
-}
+/// The account's roots across its rooms.
+/// Binds the limit and the offset.
+/// The room list and the references seek their primary keys, as the events and the sender probe do.
+nonisolated private let participatedThreadRootsQuery: some HotQuery<Parameters<Int64, Int64>, ParticipatedThreadRootRow> = SyncModule.hotQuery(
+    """
+    SELECT er.event_id, s.activity_commit, s.root_nid, COALESCE(l.origin_ts, e.origin_ts, 0) AS activity_ts, le.event_id, rr.room_id
+    FROM thread_summary AS s
+    JOIN room_list_entry AS rl ON rl.room_nid = s.room_nid
+    JOIN room_ref AS rr ON rr.room_nid = s.room_nid
+    JOIN event_ref AS er ON er.event_nid = s.root_nid
+    JOIN event_ref AS le ON le.event_nid = s.latest_nid
+    LEFT JOIN event AS e ON e.event_nid = s.root_nid
+    LEFT JOIN event AS l ON l.event_nid = s.latest_nid
+    LEFT JOIN room_unread AS u ON u.room_nid = s.room_nid AND u.thread = 3 AND u.root_nid = s.root_nid
+    WHERE (s.participated = 2 OR u.highlight > 0) AND rl.section <> 1
+      AND (e.event_nid IS NULL OR NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid))
+    ORDER BY activity_ts DESC, s.activity_commit DESC, s.root_nid DESC
+    LIMIT ?1 OFFSET ?2
+    """
+)
 
 /// One root of a thread list's read with the room it is in.
 nonisolated struct ParticipatedThreadRootRow: SQLRowDecodable, Sendable {
@@ -713,13 +709,11 @@ nonisolated struct ParticipatedThreadRootRow: SQLRowDecodable, Sendable {
 
 /// The server time of one stored event (hot: per listed thread whose newest reply an ignored user sent).
 /// Runs at a thread-list update.
-nonisolated enum EventTimeQuery {
-    /// One event's time.
-    /// Binds the event integer.
-    /// `origin_ts`.
-    /// Seeks the primary key of `event`.
-    static let ofEvent: some HotQuery<Int64, Int64> = SyncModule.hotQuery("SELECT origin_ts FROM event WHERE event_nid = ?1")
-}
+/// One event's time.
+/// Binds the event integer.
+/// `origin_ts`.
+/// Seeks the primary key of `event`.
+nonisolated private let eventTimeQuery: some HotQuery<Int64, Int64> = SyncModule.hotQuery("SELECT origin_ts FROM event WHERE event_nid = ?1")
 
 /// How a thread list's fetch of the server's threads stands.
 package enum ThreadFetch: Sendable, Equatable {

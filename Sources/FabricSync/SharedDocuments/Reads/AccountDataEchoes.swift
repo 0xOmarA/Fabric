@@ -23,12 +23,12 @@ package enum AccountDataEchoes {
         let bytes: [UInt8]?
         switch edit.key {
         case .globalAccountData(let type):
-            bytes = try snapshot.query(GlobalAccountDataAfterQuery.content, Parameters(type.rawValue, bound)).first
+            bytes = try snapshot.query(globalAccountDataAfterQuery, Parameters(type.rawValue, bound)).first
         case .roomAccountData(let room, let type):
             guard case .interned(let nid) = try snapshot.lookup(room) else {
                 return false
             }
-            bytes = try snapshot.query(RoomAccountDataAfterQuery.content, Parameters(nid, type.rawValue, bound)).first
+            bytes = try snapshot.query(roomAccountDataAfterQuery, Parameters(nid, type.rawValue, bound)).first
         case .state, .pushRule, .roomTags:
             return false
         }
@@ -40,18 +40,14 @@ package enum AccountDataEchoes {
 }
 
 /// The global account-data document of one type, written by a commit after a bound.
-private enum GlobalAccountDataAfterQuery {
-    /// Binds the type and the commit the document must have been written after.
-    static let content: some StoreQuery<Parameters<String, CommitSeq>, [UInt8]> = SyncModule.query(
-        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1 AND updated_commit > ?2"
-    )
-}
+/// Binds the type and the commit the document must have been written after.
+private let globalAccountDataAfterQuery: some StoreQuery<Parameters<String, CommitSeq>, [UInt8]> = SyncModule.query(
+    "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1 AND updated_commit > ?2"
+)
 
 /// One room's account-data document of one type, written by a commit after a bound.
-private enum RoomAccountDataAfterQuery {
-    /// By room, type and bound.
-    /// Binds the room, the type and the commit the document must have been written after.
-    static let content: some StoreQuery<Parameters<RoomNid, String, CommitSeq>, [UInt8]> = SyncModule.query(
-        "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ?1 AND type = ?2 AND updated_commit > ?3"
-    )
-}
+/// By room, type and bound.
+/// Binds the room, the type and the commit the document must have been written after.
+private let roomAccountDataAfterQuery: some StoreQuery<Parameters<RoomNid, String, CommitSeq>, [UInt8]> = SyncModule.query(
+    "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ?1 AND type = ?2 AND updated_commit > ?3"
+)

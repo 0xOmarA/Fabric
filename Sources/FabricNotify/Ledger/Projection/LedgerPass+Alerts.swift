@@ -10,7 +10,7 @@ extension LedgerPass {
     /// a shown alert.
     mutating func quarantineAlert(room: RoomNid, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let key = AlertKey.room(room)
-        let quarantined = try txn.query(QuarantineCommitQuery.ofScope, DirtyScope.room(roomId).encoded).first
+        let quarantined = try txn.query(quarantineCommitQuery, DirtyScope.room(roomId).encoded).first
         if quarantined == commit {
             let text = NotificationText.quarantinedActivity(room: try EventReads.roomLabel(room: room, roomId: roomId, in: txn))
             try raiseAlert(key, room: room, text: text, expiresAt: nil, rule: .quarantine, in: &txn)
@@ -27,7 +27,7 @@ extension LedgerPass {
     mutating func raiseAlert(_ key: AlertKey, room: RoomNid?, text: NotificationText, expiresAt: ServerInstant?, rule: AlertRule, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        let stored = try txn.query(AlertQuery.byKey, key.bytes).first
+        let stored = try txn.query(RingAlertSQL.alertByKey, key.bytes).first
         let homeserverNow = configuration.homeserverClock.now
         let generation: Int64
         switch (stored?.state, rule) {
@@ -56,7 +56,7 @@ extension LedgerPass {
 
     /// Withdraws an alert's shown generation.
     mutating func withdrawAlert(_ key: AlertKey, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard let stored = try txn.query(AlertQuery.byKey, key.bytes).first, stored.state == .shown else {
+        guard let stored = try txn.query(RingAlertSQL.alertByKey, key.bytes).first, stored.state == .shown else {
             return
         }
         try decisions.withdraw(try builder.identifier(.alert(key.kind, digest: AlertKeyDigest(of: key), generation: stored.generation)), in: &txn)
@@ -80,8 +80,6 @@ enum AlertRule: Sendable, Equatable {
 /// Reads a scope's quarantine record.
 /// Reads FabricStore's table.
 /// Runs per room whose health changed.
-enum QuarantineCommitQuery {
-    /// Binds the encoded scope.
-    /// The last quarantined commit.
-    static let ofScope: some HotQuery<String, Int64> = NotifyModule.hotQuery("SELECT last_commit FROM quarantine WHERE scope = ?1")
-}
+/// Binds the encoded scope.
+/// The last quarantined commit.
+private let quarantineCommitQuery: some HotQuery<String, Int64> = NotifyModule.hotQuery("SELECT last_commit FROM quarantine WHERE scope = ?1")

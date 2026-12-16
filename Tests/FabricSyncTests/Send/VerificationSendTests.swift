@@ -29,7 +29,7 @@ struct VerificationSendTests {
         let queuedOutcome = try await harness.write { txn throws(StoreFailure) in
             try transport.send(.ready, content: ready, to: bob, in: room, in: &txn)
         }
-        let queued = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationSendProbe.rows, NoBindings()) }
+        let queued = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(verificationSendProbe, NoBindings()) }
 
         let run = try await harness.launch(watching: [messageIntent])
         try #require(await harness.server.awaitHeld(1, settling: harness.time) == .reached)
@@ -101,7 +101,7 @@ struct VerificationSendTests {
 
         try await harness.settle()
         let phase = try await harness.read { snapshot throws(StoreFailure) in try reader.flow(flow, in: snapshot) }?.phase
-        let phases = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationPhaseProbe.rows, NoBindings()) }
+        let phases = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(verificationPhaseProbe, NoBindings()) }
         let intents = try await harness.intents()
 
         #expect(requested == .succeeded)
@@ -198,7 +198,7 @@ struct VerificationSendTests {
 
         let outcome = try await harness.write { txn throws(StoreFailure) in try transport.request(request, to: bob, in: &txn) }
         let intents = try await harness.intents()
-        let rows = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationSendProbe.rows, NoBindings()) }
+        let rows = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(verificationSendProbe, NoBindings()) }
 
         #expect(opening == .existing(invited))
         #expect(outcome == .queued)
@@ -216,7 +216,7 @@ struct VerificationSendTests {
 
         let outcome = try await harness.write { txn throws(StoreFailure) in try transport.request(request, to: alice, in: &txn) }
         let intents = try await harness.intents()
-        let rows = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationSendProbe.rows, NoBindings()) }
+        let rows = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(verificationSendProbe, NoBindings()) }
 
         #expect(outcome == .queued)
         #expect(intents == ["sync.sendRoomEvent:1"])
@@ -266,12 +266,10 @@ struct VerificationSendTests {
 }
 
 /// The phase code of each `outgoing` row of kind `verification`, in queue order.
-private enum VerificationPhaseProbe {
-    /// Every row.
-    static let rows: some StoreQuery<NoBindings, Int64> = SyncModule.query(
-        "SELECT phase FROM outgoing WHERE kind = 11 ORDER BY lane_seq"
-    )
-}
+/// Every row.
+private let verificationPhaseProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+    "SELECT phase FROM outgoing WHERE kind = 11 ORDER BY lane_seq"
+)
 
 /// The `outgoing.phase` codes the probes compare against (DC 12.3).
 private enum OutgoingPhaseCodeProbe {
@@ -280,12 +278,10 @@ private enum OutgoingPhaseCodeProbe {
 }
 
 /// The queued verification sends: each `outgoing` row of kind `verification` with its intent's lane.
-private enum VerificationSendProbe {
-    /// Every row.
-    static let rows: some StoreQuery<NoBindings, VerificationSendRow> = SyncModule.query(
-        "SELECT o.kind, i.lane FROM outgoing AS o JOIN intent AS i ON i.intent_id = o.intent_id WHERE o.kind = 11 ORDER BY o.lane_seq"
-    )
-}
+/// Every row.
+private let verificationSendProbe: some StoreQuery<NoBindings, VerificationSendRow> = SyncModule.query(
+    "SELECT o.kind, i.lane FROM outgoing AS o JOIN intent AS i ON i.intent_id = o.intent_id WHERE o.kind = 11 ORDER BY o.lane_seq"
+)
 
 /// One queued verification send.
 private struct VerificationSendRow: Sendable, Equatable, SQLRowDecodable {

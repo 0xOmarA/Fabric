@@ -112,7 +112,7 @@ struct SeamResultsPageWindowTests {
             try await scene.sync([older, inside], in: account.key)
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
                 let roomNid = try txn.intern(room)
-                try txn.execute(SearchWindowMentionLedger.fill, Parameters(roomNid, start + 10), effect: .bookkeeping)
+                try txn.execute(searchWindowMentionLedger, Parameters(roomNid, start + 10), effect: .bookkeeping)
             }
         }
         await open.waitUntilOwned()
@@ -277,15 +277,13 @@ struct SeamResultsPageWindowTests {
 }
 
 /// Fills the Mentions tab's ledger past the old name-only fixture, without indexing any of the synthetic IDs.
-private enum SearchWindowMentionLedger {
-    /// A full ledger with the given room and oldest timestamp.
-    /// Binds the room and the first timestamp.
-    /// Creates one highlight per timestamp, starting at the fixture's supplied floor.
-    static let fill: some StoreStatement<Parameters<RoomNid, Int64>> = NotifyModule.statement(
-        """
-        WITH RECURSIVE entries(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM entries WHERE n < 4999)
-        INSERT INTO notify_history (room_nid, event_id, thread_kind, kind, origin_ts)
-        SELECT ?1, '$older-ledger-' || n || ':example.org', 1, 1, ?2 + n FROM entries
-        """
-    )
-}
+/// A full ledger with the given room and oldest timestamp.
+/// Binds the room and the first timestamp.
+/// Creates one highlight per timestamp, starting at the fixture's supplied floor.
+private let searchWindowMentionLedger: some StoreStatement<Parameters<RoomNid, Int64>> = NotifyModule.statement(
+    """
+    WITH RECURSIVE entries(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM entries WHERE n < 4999)
+    INSERT INTO notify_history (room_nid, event_id, thread_kind, kind, origin_ts)
+    SELECT ?1, '$older-ledger-' || n || ':example.org', 1, 1, ?2 + n FROM entries
+    """
+)

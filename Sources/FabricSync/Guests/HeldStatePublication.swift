@@ -30,14 +30,14 @@ package struct HeldStatePublication: Sendable {
     @discardableResult
     package func publish(in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
         var queued = 0
-        for row in try txn.query(HeldOutboxQuery.ahead, NoBindings()) {
+        for row in try txn.query(heldOutboxQuery, NoBindings()) {
             guard case .interned(let room) = try txn.identifier(of: row.room), let target = try Self.target(of: row, in: txn) else {
                 continue
             }
             try ensure(room: room, target: target, in: &txn)
             queued += 1
         }
-        for raw in try txn.query(MarkedUnreadRoomsQuery.all, NoBindings()) {
+        for raw in try txn.query(markedUnreadRoomsQuery, NoBindings()) {
             guard let room = try? RoomNid(raw.room), case .interned(let id) = try txn.identifier(of: room),
                 let root = try? JSONDocument.parse(raw.content).root, (try? MarkedUnreadContent(json: root))?.unread == true
             else {
@@ -114,13 +114,11 @@ private struct HeldOutboxRow: Sendable, SQLRowDecodable {
 }
 
 /// The outbox rows ahead of what was sent.
-private enum HeldOutboxQuery {
-    /// Every such row.
-    /// A guest's outbox holds a handful of rows.
-    static let ahead: some StoreQuery<NoBindings, HeldOutboxRow> = SyncModule.query(
-        "SELECT room_nid, kind, thread, thread_root_nid FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key"
-    )
-}
+/// Every such row.
+/// A guest's outbox holds a handful of rows.
+private let heldOutboxQuery: some StoreQuery<NoBindings, HeldOutboxRow> = SyncModule.query(
+    "SELECT room_nid, kind, thread, thread_root_nid FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key"
+)
 
 /// One room's `m.marked_unread` document.
 private struct MarkedUnreadRow: Sendable, SQLRowDecodable {
@@ -137,10 +135,8 @@ private struct MarkedUnreadRow: Sendable, SQLRowDecodable {
 }
 
 /// The rooms' `m.marked_unread` documents.
-private enum MarkedUnreadRoomsQuery {
-    /// Every room document of the type.
-    /// Scope 2 is a room's account data.
-    static let all: some StoreQuery<NoBindings, MarkedUnreadRow> = SyncModule.query(
-        "SELECT room_nid, content FROM account_data WHERE scope = 2 AND type = 'm.marked_unread'"
-    )
-}
+/// Every room document of the type.
+/// Scope 2 is a room's account data.
+private let markedUnreadRoomsQuery: some StoreQuery<NoBindings, MarkedUnreadRow> = SyncModule.query(
+    "SELECT room_nid, content FROM account_data WHERE scope = 2 AND type = 'm.marked_unread'"
+)

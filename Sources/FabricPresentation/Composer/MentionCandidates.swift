@@ -118,11 +118,11 @@ nonisolated package struct MentionCandidates: Sendable {
         }
         let typed = fold(text)
         var recency: [UserId: Int] = [:]
-        for (index, speaker) in try snapshot.query(RecentSpeakerQuery.newest, Parameters(nid.value, speakerWindow)).enumerated()
+        for (index, speaker) in try snapshot.query(recentSpeakerQuery, Parameters(nid.value, speakerWindow)).enumerated()
         where recency[speaker.user] == nil {
             recency[speaker.user] = index
         }
-        let rows = try snapshot.query(MentionMemberQuery.eligible, nid.value)
+        let rows = try snapshot.query(mentionMemberQuery, nid.value)
         // A bare @ matches everyone. Compute the speaker rank and folded name once per match and
         // keep only the best rows, even when the room has thousands of members.
         var best: [(member: MemberCandidate, rank: (Int, String, String))] = []
@@ -147,7 +147,7 @@ nonisolated package struct MentionCandidates: Sendable {
         -> MemberCandidate?
     {
         guard case .interned(let nid) = try snapshot.lookup(room), case .interned(let user) = try snapshot.lookup(own),
-            let row = try snapshot.query(MentionWriterQuery.member, Parameters(nid.value, user.value)).first
+            let row = try snapshot.query(mentionWriterQuery, Parameters(nid.value, user.value)).first
         else {
             return nil
         }
@@ -191,7 +191,7 @@ nonisolated package struct MentionCandidates: Sendable {
     ) throws(StoreFailure) -> [RoomCandidate] {
         let facts = RoomFacts(account: own)
         var matches: [(room: RoomId, name: String, alias: RoomAlias?, folded: String)] = []
-        for joined in try snapshot.query(JoinedRoomQuery.all, NoBindings()) {
+        for joined in try snapshot.query(joinedRoomQuery, NoBindings()) {
             if limit != nil, Task.isCancelled { return [] }
             let name: String
             switch joined.displayName {
@@ -292,33 +292,29 @@ nonisolated package struct RoomCandidate: Sendable, Hashable {
 
 /// The account's row by the primary key. Asking for a self-mention must not read the whole room again.
 /// A single row per completion.
-nonisolated enum MentionWriterQuery {
-    /// One joined or invited member.
-    /// Binds the room and user integers.
-    static let member: some StoreQuery<Parameters<Int64, Int64>, MentionMemberRow> = SyncModule.query(
-        """
-        SELECT m.user_id, m.display_name, d.name
-        FROM room_member AS m
-        LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
-        WHERE m.room_nid = ?1 AND m.user_nid = ?2 AND m.membership IN (1, 2)
-        """
-    )
-}
+/// One joined or invited member.
+/// Binds the room and user integers.
+nonisolated private let mentionWriterQuery: some StoreQuery<Parameters<Int64, Int64>, MentionMemberRow> = SyncModule.query(
+    """
+    SELECT m.user_id, m.display_name, d.name
+    FROM room_member AS m
+    LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
+    WHERE m.room_nid = ?1 AND m.user_nid = ?2 AND m.membership IN (1, 2)
+    """
+)
 
 /// The joined and invited members of a room with their names (DC 9.3's `room_member` and `member_display`).
 /// Runs once per completion keystroke, off the main actor, never per frame.
-nonisolated enum MentionMemberQuery {
-    /// Every joined or invited member of one room.
-    /// Binds the room integer.
-    static let eligible: some StoreQuery<Int64, MentionMemberRow> = SyncModule.query(
-        """
-        SELECT m.user_id, m.display_name, d.name
-        FROM room_member AS m
-        LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
-        WHERE m.room_nid = ?1 AND m.membership IN (1, 2)
-        """
-    )
-}
+/// Every joined or invited member of one room.
+/// Binds the room integer.
+nonisolated private let mentionMemberQuery: some StoreQuery<Int64, MentionMemberRow> = SyncModule.query(
+    """
+    SELECT m.user_id, m.display_name, d.name
+    FROM room_member AS m
+    LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
+    WHERE m.room_nid = ?1 AND m.membership IN (1, 2)
+    """
+)
 
 /// A person with active or pending membership.
 nonisolated struct MentionMemberRow: SQLRowDecodable, Sendable {
@@ -342,32 +338,28 @@ nonisolated struct MentionMemberRow: SQLRowDecodable, Sendable {
 
 /// The senders of a room's newest messages, newest first.
 /// Runs once per completion keystroke, off the main actor, never per frame.
-nonisolated enum RecentSpeakerQuery {
-    /// Binds the room integer and how many messages are looked at.
-    static let newest: some StoreQuery<Parameters<Int64, Int64>, MentionUserRow> = SyncModule.query(
-        """
-        SELECT u.user_id FROM event AS e JOIN user_ref AS u ON u.user_nid = e.sender_nid
-        WHERE e.room_nid = ?1 AND e.type IN ('m.room.message', 'm.room.encrypted', 'm.sticker')
-        ORDER BY e.event_nid DESC LIMIT ?2
-        """
-    )
-}
+/// Binds the room integer and how many messages are looked at.
+nonisolated let recentSpeakerQuery: some StoreQuery<Parameters<Int64, Int64>, MentionUserRow> = SyncModule.query(
+    """
+    SELECT u.user_id FROM event AS e JOIN user_ref AS u ON u.user_nid = e.sender_nid
+    WHERE e.room_nid = ?1 AND e.type IN ('m.room.message', 'm.room.encrypted', 'm.sticker')
+    ORDER BY e.event_nid DESC LIMIT ?2
+    """
+)
 
 /// Names of joined channels, with an indexed check for alias state. Exclude spaces and direct conversations here.
 /// Runs once per completion keystroke, off the main actor, never per frame.
-nonisolated enum JoinedRoomQuery {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, JoinedRoomRow> = SyncModule.query(
-        """
-        SELECT r.room_id, s.display_name, a.event_nid IS NOT NULL
-        FROM room_meta AS m
-        JOIN room_ref AS r ON r.room_nid = m.room_nid
-        JOIN room_summary AS s ON s.room_nid = m.room_nid
-        LEFT JOIN room_state AS a ON a.room_nid = m.room_nid AND a.type = 'm.room.canonical_alias' AND a.state_key = ''
-        WHERE m.own_membership = 1 AND s.kind = 1 AND s.directness = 1
-        """
-    )
-}
+/// All of them.
+nonisolated private let joinedRoomQuery: some StoreQuery<NoBindings, JoinedRoomRow> = SyncModule.query(
+    """
+    SELECT r.room_id, s.display_name, a.event_nid IS NOT NULL
+    FROM room_meta AS m
+    JOIN room_ref AS r ON r.room_nid = m.room_nid
+    JOIN room_summary AS s ON s.room_nid = m.room_nid
+    LEFT JOIN room_state AS a ON a.room_nid = m.room_nid AND a.type = 'm.room.canonical_alias' AND a.state_key = ''
+    WHERE m.own_membership = 1 AND s.kind = 1 AND s.directness = 1
+    """
+)
 
 /// One user ID column.
 nonisolated struct MentionUserRow: SQLRowDecodable, Sendable {

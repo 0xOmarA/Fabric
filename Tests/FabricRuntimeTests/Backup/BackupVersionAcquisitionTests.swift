@@ -37,7 +37,7 @@ struct BackupVersionAcquisitionTests {
         await recorder.waitForOwning()
         let owner = await runtime.coordinator.runtime(of: account.key)
         let intents = try await owner?.readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(AcquisitionIntentQuery.ofKind, ReadBackupVersionKind.id.rawValue).count
+            try snapshot.query(acquisitionIntentQuery, ReadBackupVersionKind.id.rawValue).count
         }.value
         if let intents, intents > 0 {
             await unit.server.waitForBackupVersionReads(1)
@@ -52,7 +52,5 @@ struct BackupVersionAcquisitionTests {
 }
 
 /// The intents of one kind in the owned store.
-private enum AcquisitionIntentQuery {
-    /// Binds the kind.
-    static let ofKind: some StoreQuery<String, [UInt8]> = WorkModule.query("SELECT intent_id FROM intent WHERE kind = ?")
-}
+/// Binds the kind.
+private let acquisitionIntentQuery: some StoreQuery<String, [UInt8]> = WorkModule.query("SELECT intent_id FROM intent WHERE kind = ?")

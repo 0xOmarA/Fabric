@@ -66,7 +66,7 @@ struct JoinKind: IntentKind {
     func isObserved(_ step: JoinStep, _ payload: RoomPayload, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ObservationState
     {
-        try snapshot.query(EffectQuery.count, TestEffects.joined(payload.room)).first == 1 ? .observed : .notYet
+        try snapshot.query(TestEffectSQL.count, TestEffects.joined(payload.room)).first == 1 ? .observed : .notYet
     }
 
     /// Re-checked when the room's membership changes.
@@ -111,20 +111,19 @@ enum TestEffects {
 
     /// Records an effect as sync would, marking the room's membership.
     static func record(_ name: String, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(EffectStatement.insert, name, effect: .changes([.membership: [.room(room)]]))
+        try txn.execute(TestEffectSQL.insert, name, effect: .changes([.membership: [.room(room)]]))
     }
 }
 
-/// Inserts an effect.
-enum EffectStatement {
+/// Observable effects of a write.
+enum TestEffectSQL {
+    /// Inserts an effect.
     /// Binds the name.
     static let insert: some StoreStatement<String> = TestEffectsModule.statement(
         "INSERT INTO effect (name) VALUES (?) ON CONFLICT DO NOTHING"
     )
-}
 
-/// Counts an effect.
-enum EffectQuery {
+    /// Counts an effect.
     /// 0 or 1.
     /// Binds the name.
     static let count: some StoreQuery<String, Int64> = TestEffectsModule.query("SELECT count(*) FROM effect WHERE name = ?")

@@ -24,11 +24,11 @@ enum StoredStanding: Sendable {
     static func read<Store: SearchReading & ~Copyable>(_ event: EventNid, in store: borrowing Store) throws(StoreFailure)
         -> StoredStanding
     {
-        if let document = try store.query(DocumentByEventQuery.byEvent, event).first {
+        if let document = try store.query(SearchTableSQL.documentByEvent, event).first {
             let text = try store.unseal(document.text, column: SearchDocText.column, rowKey: SearchDocText.rowKey(event))
             return .document(document, hasText: !text.isEmpty)
         }
-        if let pending = try store.query(PendingQuery.byEvent, event).first {
+        if let pending = try store.query(SearchTableSQL.pendingByEvent, event).first {
             return .pending(pending)
         }
         return .none
@@ -105,7 +105,7 @@ struct IndexTransition {
             return .notCounted
         case .waiting:
             try removeDocument(in: &txn)
-            try txn.execute(PendingWrite.upsert, Parameters(event, SearchPendingReason.awaitingPlaintext), effect: .bookkeeping)
+            try txn.execute(SearchTableSQL.upsertPending, Parameters(event, SearchPendingReason.awaitingPlaintext), effect: .bookkeeping)
             return .waitingForKeys
         case .unindexable(let counted):
             guard try putDocument(counted, text: "", kind: .message, tokens: nil, receiveLimit: receiveLimit, in: &txn) else {
@@ -133,7 +133,7 @@ struct IndexTransition {
     /// Replaces any document by a pending row of `reason`.
     private func postpone(_ reason: SearchPendingReason, in txn: inout WriteTransaction) throws(StoreFailure) -> SearchStanding {
         try removeDocument(in: &txn)
-        try txn.execute(PendingWrite.upsert, Parameters(event, reason), effect: .bookkeeping)
+        try txn.execute(SearchTableSQL.upsertPending, Parameters(event, reason), effect: .bookkeeping)
         return .pending
     }
 
@@ -149,10 +149,10 @@ struct IndexTransition {
         case .document(let document, let hasText):
             key = document.key
             if hasText, case .intact = fullText {
-                try txn.execute(IndexRowDelete.byKey, key.rawValue, effect: .bookkeeping)
+                try txn.execute(SearchTableSQL.deleteIndexRow, key.rawValue, effect: .bookkeeping)
             }
             try txn.execute(
-                DocumentUpdate.byKey, Parameters(counted.room, counted.version, sealed, kind, key.rawValue), effect: .bookkeeping)
+                SearchTableSQL.updateDocument, Parameters(counted.room, counted.version, sealed, kind, key.rawValue), effect: .bookkeeping)
         case .pending, .none:
             let timestamp = ClampedTimestamp(counted.originTimestamp, receivedBy: receiveLimit)
             guard let free = try DocumentKeys.free(near: timestamp, in: txn) else {
@@ -160,14 +160,14 @@ struct IndexTransition {
             }
             key = free
             try txn.execute(
-                DocumentWrite.insert, Parameters(key.rawValue, event, counted.room, counted.version, sealed, kind), effect: .bookkeeping)
+                SearchTableSQL.insertDocument, Parameters(key.rawValue, event, counted.room, counted.version, sealed, kind), effect: .bookkeeping)
             // The event is stored again: its row vouches for it, not a kept fact (DC 3.6 "search_kept").
             if case .interned(let id) = try txn.identifier(of: event) {
                 try SearchKeptRows.forget(id, in: &txn)
             }
         }
         if let tokens {
-            try txn.execute(IndexRowWrite.insert, Parameters(key.rawValue, tokens), effect: .bookkeeping)
+            try txn.execute(SearchTableSQL.insertIndexRow, Parameters(key.rawValue, tokens), effect: .bookkeeping)
         }
         return true
     }
@@ -180,9 +180,9 @@ struct IndexTransition {
             return
         }
         if hasText, case .intact = fullText {
-            try txn.execute(IndexRowDelete.byKey, document.key.rawValue, effect: .bookkeeping)
+            try txn.execute(SearchTableSQL.deleteIndexRow, document.key.rawValue, effect: .bookkeeping)
         }
-        try txn.execute(DocumentDelete.byKey, document.key.rawValue, effect: .bookkeeping)
+        try txn.execute(SearchTableSQL.deleteDocument, document.key.rawValue, effect: .bookkeeping)
     }
 
     /// Deletes the event's pending row, if it has one.
@@ -190,7 +190,7 @@ struct IndexTransition {
         guard case .pending = old else {
             return
         }
-        try txn.execute(PendingDelete.byEvent, event, effect: .bookkeeping)
+        try txn.execute(SearchTableSQL.deletePending, event, effect: .bookkeeping)
     }
 }
 
@@ -221,10 +221,10 @@ enum DocumentKeys {
             }
             let first = SearchDocKey.first(of: current)
             let last = SearchDocKey.last(of: current)
-            if try txn.query(KeyTakenQuery.byKey, first.rawValue).isEmpty {
+            if try txn.query(SearchTableSQL.keyTaken, first.rawValue).isEmpty {
                 return first
             }
-            if let gap = try txn.query(FirstGapQuery.inMillisecond, Parameters(first.rawValue, last.rawValue)).first {
+            if let gap = try txn.query(SearchTableSQL.firstGap, Parameters(first.rawValue, last.rawValue)).first {
                 return SearchDocKey(rawValue: gap)
             }
             millisecond = current.previous

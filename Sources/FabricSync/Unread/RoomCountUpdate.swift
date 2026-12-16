@@ -39,7 +39,7 @@ struct RoomCountUpdate {
             return
         }
         let writer = UnreadRowWriter(room: room, nid: nid)
-        let stored = try txn.query(UnreadRowsQuery.ofRoom, nid).map(\.row)
+        let stored = try txn.query(UnreadRowSQL.byRoom, nid).map(\.row)
         let presence = try RoomMetaStore.presence(of: nid, in: txn)
         guard case .known(let meta) = presence, meta.ownMembership == .joined else {
             if !stored.isEmpty {
@@ -96,7 +96,7 @@ struct RoomCountUpdate {
                 }
             }
         case .counting:
-            let bootstrap = try txn.query(UnreadRoomMetaQuery.ofRoom, nid).first?.bootstrap ?? .notNeeded
+            let bootstrap = try txn.query(UnreadScopeSQL.roomMeta, nid).first?.bootstrap ?? .notNeeded
             let counter = try RoomCounter.prepare(
                 room: nid, roomId: room, account: projection.account, facts: try projection.facts(commit: pending, in: txn),
                 plaintext: projection.plaintext, bootstrap: bootstrap, in: txn)
@@ -134,7 +134,7 @@ struct RoomCountUpdate {
         guard marks.levels.contains(.accountData) else {
             return false
         }
-        return try !txn.query(MarkedUnreadWrittenQuery.inPendingCommit, nid).isEmpty
+        return try !txn.query(markedUnreadWrittenQuery, nid).isEmpty
     }
 
     /// What the update has to read: nothing, the push context for adding events, or everything a recount needs
@@ -195,7 +195,7 @@ struct RoomCountUpdate {
                 }
             }
         }
-        let followed = Set(try txn.query(FollowedThreadRootsQuery.ofRoom, writer.nid))
+        let followed = Set(try txn.query(UnreadScopeSQL.followedRoots, writer.nid))
         let total = RoomTotal.row(of: kept, followed: followed, marked: marked)
         if before[.roomTotal] != total {
             try writer.write(total, in: &txn)
@@ -245,15 +245,13 @@ struct IncrementalPlan {
 
 /// Whether the room's `m.marked_unread` was written in the pending commit.
 /// Per counted room with an account-data mark.
-private enum MarkedUnreadWrittenQuery {
-    /// By room, against the pending commit.
-    /// Binds the room.
-    /// A row exists when the document was written in the pending commit.
-    /// Every writer of room account data stamps `updated_commit` with the pending commit.
-    static let inPendingCommit: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery(
-        """
-        SELECT 1 FROM account_data
-        WHERE scope = 2 AND room_nid = ? AND type = 'm.marked_unread' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
-        """
-    )
-}
+/// By room, against the pending commit.
+/// Binds the room.
+/// A row exists when the document was written in the pending commit.
+/// Every writer of room account data stamps `updated_commit` with the pending commit.
+private let markedUnreadWrittenQuery: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery(
+    """
+    SELECT 1 FROM account_data
+    WHERE scope = 2 AND room_nid = ? AND type = 'm.marked_unread' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+    """
+)

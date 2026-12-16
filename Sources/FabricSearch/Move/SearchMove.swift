@@ -79,19 +79,19 @@ package struct SearchMove: Sendable {
     /// Every conversation that holds events, in room-number order, with its walk events below the snapshot's bound
     /// (one past its newest event) counted as the walk reads them.
     static func starts(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SearchMoveStart] {
-        guard let newest = try snapshot.query(MoveNewestEventQuery.newest, NoBindings()).first?.event,
+        guard let newest = try snapshot.query(SearchMoveSQL.newestEvent, NoBindings()).first?.event,
             let below = try? EventNid(newest + 1)
         else {
             return []
         }
         var starts: [SearchMoveStart] = []
         var after: Int64 = 0
-        while let room = try snapshot.query(MoveNextConversationQuery.after, after).first {
+        while let room = try snapshot.query(SearchMoveSQL.nextConversation, after).first {
             after = room.value
             if case .interned(let id) = try snapshot.identifier(of: room) {
                 var toMove: Int64 = 0
                 for type in MoveWalkQuery.types {
-                    toMove += try snapshot.query(MoveCountQuery.below, Parameters(room, type, below.value)).first ?? 0
+                    toMove += try snapshot.query(SearchMoveSQL.countBelow, Parameters(room, type, below.value)).first ?? 0
                 }
                 starts.append(SearchMoveStart(room: id, toMove: Int(toMove), below: below))
             }
@@ -102,7 +102,7 @@ package struct SearchMove: Sendable {
     /// The person's openings the store holds (`room_opened`, DC 16): the use facts R7 starts from.
     static func openings(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SearchMoveUse] {
         var uses: [SearchMoveUse] = []
-        for row in try snapshot.query(MoveOpenedQuery.all, NoBindings()) {
+        for row in try snapshot.query(SearchMoveSQL.opened, NoBindings()) {
             if case .interned(let room) = try snapshot.identifier(of: row.room) {
                 uses.append(.opened(room, atMs: row.milliseconds))
             }
@@ -114,13 +114,13 @@ package struct SearchMove: Sendable {
     /// their identifier.
     static func firstInOrder(_ rooms: Set<RoomId>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomId? {
         var opened: [RoomId: Int64] = [:]
-        for row in try snapshot.query(MoveOpenedQuery.all, NoBindings()) {
+        for row in try snapshot.query(SearchMoveSQL.opened, NoBindings()) {
             if case .interned(let id) = try snapshot.identifier(of: row.room), rooms.contains(id) {
                 opened[id] = row.milliseconds
             }
         }
         var active: [RoomId: Int64] = [:]
-        for row in try snapshot.query(MoveActivityQuery.all, NoBindings()) {
+        for row in try snapshot.query(SearchMoveSQL.activity, NoBindings()) {
             if case .interned(let id) = try snapshot.identifier(of: row.room), rooms.contains(id) {
                 active[id] = row.milliseconds
             }

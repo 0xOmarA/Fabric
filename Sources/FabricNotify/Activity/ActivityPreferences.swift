@@ -19,11 +19,11 @@ package enum ActivitySourcePreference: String, Sendable, CaseIterable, Equatable
 
 package enum ActivityPreferences {
     package static func sources(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivitySources {
-        try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
+        try snapshot.query(ActivityPageSQL.sources, NoBindings()).first?.value ?? ActivitySources()
     }
 
     package static func set(_ preference: ActivitySourcePreference, to value: Bool, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(ActivitySourceWrite.one, Parameters(preference.rawValue, value ? 1 : 0), effect: .changes([.activityInbox: [.account]]))
+        try txn.execute(activitySourceWrite, Parameters(preference.rawValue, value ? 1 : 0), effect: .changes([.activityInbox: [.account]]))
     }
 
     /// An explicit choice takes priority over the room's own push-rule override, when it has one.
@@ -42,7 +42,7 @@ package enum ActivityPreferences {
             try TimelineReads.meta(of: nid, in: txn)?.membership == .joined
         else { return }
         try txn.execute(
-            ActivityRoomPreferenceWrite.one, Parameters(nid, preference.rawValue, value ? 1 : 0),
+            activityRoomPreferenceWrite, Parameters(nid, preference.rawValue, value ? 1 : 0),
             effect: .changes([.activityInbox: [.room(room)]]))
     }
 
@@ -53,7 +53,7 @@ package enum ActivityPreferences {
     ) throws(StoreFailure) -> Bool? {
         guard case .interned(let reference) = try snapshot.lookup(root), case .interned(let nid) = try snapshot.lookup(room),
             reference.container == nid, case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot), meta.ownMembership == .joined,
-            let event = try snapshot.query(StoredEventQuery.byNid, reference.nid).first
+            let event = try snapshot.query(LedgerEventSQL.eventByNid, reference.nid).first
         else { return nil }
         let state = try snapshot.query(ActivityThreadRead(), Parameters(nid, reference.nid)).first
         switch state?.follow ?? .inherit {
@@ -77,9 +77,9 @@ package enum ActivityPreferences {
         let effect = StatementEffect.changes([.activityInbox: [.thread(room, root: root)]])
         switch follow {
         case .inherit:
-            try txn.execute(ActivityFollowRemoval.one, Parameters(nid, reference.nid), effect: effect)
+            try txn.execute(activityFollowRemoval, Parameters(nid, reference.nid), effect: effect)
         case .followed, .off:
-            try txn.execute(ActivityFollowWrite.one, Parameters(nid, reference.nid, follow == .followed ? 1 : 0), effect: effect)
+            try txn.execute(activityFollowWrite, Parameters(nid, reference.nid, follow == .followed ? 1 : 0), effect: effect)
         }
     }
 }
@@ -94,44 +94,36 @@ package struct ActivityRoomPreferences: Sendable, Equatable {
     package let everyThread: Bool
 }
 
-private enum ActivitySourceWrite {
-    static let one: some StoreStatement<Parameters<String, Int>> = NotifyModule.statement(
-        """
-        INSERT INTO activity_sources (id, direct, room_posts, reminders, suggestions, count_thread)
-          VALUES (1, CASE WHEN ?1 = 'directMessages' THEN ?2 ELSE 1 END,
-                     CASE WHEN ?1 = 'roomPosts' THEN ?2 ELSE 1 END, 1, 0,
-                     CASE WHEN ?1 = 'countThreadReplies' THEN ?2 ELSE 1 END)
-        ON CONFLICT(id) DO UPDATE SET
-          direct = CASE WHEN ?1 = 'directMessages' THEN ?2 ELSE direct END,
-          room_posts = CASE WHEN ?1 = 'roomPosts' THEN ?2 ELSE room_posts END,
-          count_thread = CASE WHEN ?1 = 'countThreadReplies' THEN ?2 ELSE count_thread END
-        """
-    )
-}
+private let activitySourceWrite: some StoreStatement<Parameters<String, Int>> = NotifyModule.statement(
+    """
+    INSERT INTO activity_sources (id, direct, room_posts, reminders, suggestions, count_thread)
+      VALUES (1, CASE WHEN ?1 = 'directMessages' THEN ?2 ELSE 1 END,
+                 CASE WHEN ?1 = 'roomPosts' THEN ?2 ELSE 1 END, 1, 0,
+                 CASE WHEN ?1 = 'countThreadReplies' THEN ?2 ELSE 1 END)
+    ON CONFLICT(id) DO UPDATE SET
+      direct = CASE WHEN ?1 = 'directMessages' THEN ?2 ELSE direct END,
+      room_posts = CASE WHEN ?1 = 'roomPosts' THEN ?2 ELSE room_posts END,
+      count_thread = CASE WHEN ?1 = 'countThreadReplies' THEN ?2 ELSE count_thread END
+    """
+)
 
-private enum ActivityRoomPreferenceWrite {
-    static let one: some StoreStatement<Parameters<RoomNid, String, Int>> = NotifyModule.statement(
-        """
-        INSERT INTO activity_room_interest (room_nid, all_posts, every_thread)
-          VALUES (?1, CASE WHEN ?2 = 'allPosts' THEN ?3 END, CASE WHEN ?2 = 'everyThread' THEN ?3 END)
-        ON CONFLICT(room_nid) DO UPDATE SET
-          all_posts = CASE WHEN ?2 = 'allPosts' THEN ?3 ELSE all_posts END,
-          every_thread = CASE WHEN ?2 = 'everyThread' THEN ?3 ELSE every_thread END
-        """
-    )
-}
+private let activityRoomPreferenceWrite: some StoreStatement<Parameters<RoomNid, String, Int>> = NotifyModule.statement(
+    """
+    INSERT INTO activity_room_interest (room_nid, all_posts, every_thread)
+      VALUES (?1, CASE WHEN ?2 = 'allPosts' THEN ?3 END, CASE WHEN ?2 = 'everyThread' THEN ?3 END)
+    ON CONFLICT(room_nid) DO UPDATE SET
+      all_posts = CASE WHEN ?2 = 'allPosts' THEN ?3 ELSE all_posts END,
+      every_thread = CASE WHEN ?2 = 'everyThread' THEN ?3 ELSE every_thread END
+    """
+)
 
-private enum ActivityFollowWrite {
-    static let one: some StoreStatement<Parameters<RoomNid, EventNid, Int>> = NotifyModule.statement(
-        """
-        INSERT INTO activity_thread_follow (room_nid, root_nid, setting) VALUES (?1, ?2, ?3)
-        ON CONFLICT(room_nid, root_nid) DO UPDATE SET setting = excluded.setting
-        """
-    )
-}
+private let activityFollowWrite: some StoreStatement<Parameters<RoomNid, EventNid, Int>> = NotifyModule.statement(
+    """
+    INSERT INTO activity_thread_follow (room_nid, root_nid, setting) VALUES (?1, ?2, ?3)
+    ON CONFLICT(room_nid, root_nid) DO UPDATE SET setting = excluded.setting
+    """
+)
 
-private enum ActivityFollowRemoval {
-    static let one: some StoreStatement<Parameters<RoomNid, EventNid>> = NotifyModule.statement(
-        "DELETE FROM activity_thread_follow WHERE room_nid = ?1 AND root_nid = ?2"
-    )
-}
+private let activityFollowRemoval: some StoreStatement<Parameters<RoomNid, EventNid>> = NotifyModule.statement(
+    "DELETE FROM activity_thread_follow WHERE room_nid = ?1 AND root_nid = ?2"
+)

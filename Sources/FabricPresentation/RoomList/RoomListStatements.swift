@@ -98,12 +98,13 @@ nonisolated enum RoomListPageQuery: StoreQuery, SyncStatement, HotStatement {
     }
 }
 
-/// The newly joined room to keep visible while it is selected, even beyond the current alphabetical page.
-nonisolated enum JoinedRoomRowQuery {
+/// The joined rooms and direct conversations shown in the list.
+nonisolated enum ConversationsSQL {
+    /// The newly joined room to keep visible while it is selected, even beyond the current alphabetical page.
     /// The joined room.
     /// Room ID and optional space ID.
     /// A point lookup that also enforces the scope of a space.
-    static let row: some StoreQuery<Parameters<String, Int64?>, RoomListRow> = SyncModule.query(
+    static let joinedRoom: some StoreQuery<Parameters<String, Int64?>, RoomListRow> = SyncModule.query(
         """
         SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
                u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
@@ -116,15 +117,13 @@ nonisolated enum JoinedRoomRowQuery {
           AND (?2 IS NULL OR EXISTS (SELECT 1 FROM space_closure AS c WHERE c.space_nid = ?2 AND c.room_nid = r.room_nid))
         """
     )
-}
 
-/// The DMs page in preview date order, over all eligible rooms before applying the page limit.
-nonisolated enum DirectMessagePageQuery {
+    /// The DMs page in preview date order, over all eligible rooms before applying the page limit.
     /// Direct chats and the server notices room, optionally restricted to unread rooms.
     /// Binds the probe limit, the account's user ID, the unread-only flag and the candidate offset.
     /// A local echo temporarily replaces the preview event. Keep the previous activity timestamp
     /// until the server assigns the new one, or the room drops below every dated DM for a frame.
-    static let page: some StoreQuery<Parameters<Int64, String, Int64, Int64>, DatedDirectMessageRow> = SyncModule.query(
+    static let directMessagePage: some StoreQuery<Parameters<Int64, String, Int64, Int64>, DatedDirectMessageRow> = SyncModule.query(
         """
         SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
                u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order,

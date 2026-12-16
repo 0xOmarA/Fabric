@@ -21,10 +21,11 @@ struct TimelineRow: SQLRowDecodable, Sendable {
     }
 }
 
-/// A room's main sequence in order.
-enum TimelineProbe {
+/// Reads used to check timeline placement and room coverage.
+enum ProbeSQL {
+    /// A room's main sequence in order.
     /// Binds the room ID.
-    static let main: some StoreQuery<String, TimelineRow> = SyncModule.query(
+    static let mainTimeline: some StoreQuery<String, TimelineRow> = SyncModule.query(
         """
         SELECT er.event_id, e.type, ti.event_nid FROM timeline_item AS ti
         JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
@@ -35,6 +36,44 @@ enum TimelineProbe {
         ORDER BY ti.order_key
         """
     )
+
+    /// The ownership row's query.
+    /// The one row.
+    static let ownership: some StoreQuery<NoBindings, OwnershipRow> = CoreModule.query(
+        "SELECT generation, holder_role, holder_pid FROM ownership WHERE id = 1"
+    )
+
+    /// A room's send queue.
+    /// Binds the room ID.
+    static let outgoingByRoom: some StoreQuery<String, OutgoingRow> = SyncModule.query(
+        "SELECT o.txn_id, o.phase FROM outgoing AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1 ORDER BY o.lane_seq"
+    )
+
+    /// A room's coverage codes.
+    /// `member|state`.
+    /// Binds the room ID.
+    static let textCoverage: some StoreQuery<String, String> = SyncModule.query(
+        "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+    )
+
+    /// The bootstrap plan.
+    /// Every row.
+    static let allPlans: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT state FROM bootstrap_plan ORDER BY priority")
+
+    /// The main-sequence items holding one event.
+    /// Their count.
+    /// Binds the event nid.
+    static let placementCount: some StoreQuery<Int64, Int64> = SyncModule.query(
+        """
+        SELECT COUNT(*) FROM timeline_item AS ti
+        JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
+        WHERE ti.event_nid = ?1
+        """
+    )
+
+    /// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
+    /// Their keys.
+    static let carriedKeys: some StoreQuery<NoBindings, String> = SyncModule.query("SELECT account_key FROM carried_from ORDER BY account_key")
 }
 
 /// The ownership row.
@@ -52,14 +91,6 @@ struct OwnershipRow: SQLRowDecodable, Sendable {
         role = try row.text(1)
         pid = try row.int64(2)
     }
-}
-
-/// The ownership row's query.
-enum OwnershipProbe {
-    /// The one row.
-    static let row: some StoreQuery<NoBindings, OwnershipRow> = CoreModule.query(
-        "SELECT generation, holder_role, holder_pid FROM ownership WHERE id = 1"
-    )
 }
 
 /// One intent.
@@ -122,14 +153,6 @@ struct OutgoingRow: SQLRowDecodable, Sendable {
         transaction = try row.text(0)
         phase = try row.int64(1)
     }
-}
-
-/// A room's send queue.
-enum OutgoingProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, OutgoingRow> = SyncModule.query(
-        "SELECT o.txn_id, o.phase FROM outgoing AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1 ORDER BY o.lane_seq"
-    )
 }
 
 /// The import tombstones.
@@ -238,34 +261,6 @@ enum RoomCountProbe: StoreQuery, SyncStatement {
             "SELECT u.marked_unread FROM room_unread AS u JOIN room_ref AS r ON r.room_nid = u.room_nid WHERE r.room_id = ?1 AND u.thread = 2"
         }
     }
-}
-
-/// A room's coverage codes.
-enum RoomTextProbe {
-    /// `member|state`.
-    /// Binds the room ID.
-    static let coverage: some StoreQuery<String, String> = SyncModule.query(
-        "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    )
-}
-
-/// The bootstrap plan.
-enum PlanProbe {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT state FROM bootstrap_plan ORDER BY priority")
-}
-
-/// The main-sequence items holding one event.
-enum PlacementProbe {
-    /// Their count.
-    /// Binds the event nid.
-    static let count: some StoreQuery<Int64, Int64> = SyncModule.query(
-        """
-        SELECT COUNT(*) FROM timeline_item AS ti
-        JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
-        WHERE ti.event_nid = ?1
-        """
-    )
 }
 
 /// One row of `retired_salvage` (EI 1.5).
@@ -509,10 +504,4 @@ enum GuestProbe: StoreQuery {
         case .directHeld, .heldMarkers: .sync
         }
     }
-}
-
-/// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
-enum CarriedProbe {
-    /// Their keys.
-    static let keys: some StoreQuery<NoBindings, String> = SyncModule.query("SELECT account_key FROM carried_from ORDER BY account_key")
 }

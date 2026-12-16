@@ -130,10 +130,10 @@ struct AdminOwner: Sendable {
         let own = self.own
         let creator = IntentCreator(kinds: kinds)
         try await write { txn throws(StoreFailure) in
-            guard try txn.query(AdminBindingProbe.any, NoBindings()).isEmpty else {
+            guard try txn.query(adminBindingProbe, NoBindings()).isEmpty else {
                 return
             }
-            try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping)
+            try txn.execute(TestEncryptionSQL.insertBinding, NoBindings(), effect: .bookkeeping)
             _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
         }
     }
@@ -306,10 +306,8 @@ struct AdminSyncRun: Sendable {
 }
 
 /// Whether the identity binding exists.
-private enum AdminBindingProbe {
-    /// Any row.
-    static let any: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")
-}
+/// Any row.
+private let adminBindingProbe: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")
 
 /// Reads and waits of the room-administration tests.
 extension AdminOwner {

@@ -219,7 +219,7 @@ struct OwedKeyRecheckIntegrationTests {
 
     /// Carol's device's shares in `store`, each with whether its session is a replaced one.
     static func shares(of carol: TestAccount, in store: E2EEStore) async throws -> [OwedShare] {
-        try await store.read { txn throws(StoreFailure) in try txn.query(CarolShares.ofDevice, carol.deviceID.rawValue) }
+        try await store.read { txn throws(StoreFailure) in try txn.query(carolShares, carol.deviceID.rawValue) }
     }
 }
 
@@ -238,12 +238,10 @@ struct OwedShare: Sendable, SQLRowDecodable {
 }
 
 /// A device's shares, every session.
-private enum CarolShares {
-    /// Binds the device ID.
-    static let ofDevice: some StoreQuery<String, OwedShare> = E2EEModule.query(
-        """
-        SELECT s.state, EXISTS (SELECT 1 FROM retired_outbound AS r WHERE r.session_id = s.session_id) FROM key_share AS s
-        WHERE s.device_id = ?1 ORDER BY s.session_id
-        """
-    )
-}
+/// Binds the device ID.
+private let carolShares: some StoreQuery<String, OwedShare> = E2EEModule.query(
+    """
+    SELECT s.state, EXISTS (SELECT 1 FROM retired_outbound AS r WHERE r.session_id = s.session_id) FROM key_share AS s
+    WHERE s.device_id = ?1 ORDER BY s.session_id
+    """
+)

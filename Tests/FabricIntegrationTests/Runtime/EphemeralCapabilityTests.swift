@@ -80,7 +80,7 @@ struct EphemeralCapabilityTests {
             let event = try await bob.send("barrier \(step)", in: room)
             let readers = surface.readers
             let stored = await CommitWait.until(feed: surface.feed) { () async -> Bool? in
-                let count = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(StoredEventProbe.byID, event.rawValue).first }
+                let count = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(storedEventProbe, event.rawValue).first }
                     .value
                 return (count ?? 0) > 0 ? true : nil
             }
@@ -99,9 +99,7 @@ struct EphemeralCapabilityTests {
 }
 
 /// How many timeline items place an event, by event ID.
-private enum StoredEventProbe {
-    /// Binds the event ID.
-    static let byID: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT count(*) FROM timeline_item AS t JOIN event_ref AS e ON e.event_nid = t.event_nid WHERE e.event_id = ?1 AND t.kind = 1"
-    )
-}
+/// Binds the event ID.
+private let storedEventProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT count(*) FROM timeline_item AS t JOIN event_ref AS e ON e.event_nid = t.event_nid WHERE e.event_id = ?1 AND t.kind = 1"
+)

@@ -131,7 +131,7 @@ struct RankedLiveRows {
         }
         let others = Set(other.map(\.id))
         let read = try await engine.owner.readers.read { snapshot throws(StoreFailure) -> [IntentID] in
-            try snapshot.query(IntentHeaderQuery.live, NoBindings()).map(\.id)
+            try snapshot.query(IntentSQL.liveHeaders, NoBindings()).map(\.id)
         }.value
         let ranked = read.filter { !others.contains($0) }
         board.rank(Array(ranked.dropFirst(2).reversed()))

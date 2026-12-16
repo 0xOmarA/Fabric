@@ -61,35 +61,32 @@ struct SendQueueRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// The newest displayable outgoing item of a room (hot, `outgoing_room`).
-/// Per summarised room.
-enum OutgoingLatestQuery {
+/// Pending sends for a conversation summary.
+enum OutgoingSummarySQL {
+    /// The newest displayable outgoing item of a room (hot, `outgoing_room`).
+    /// Per summarised room.
     /// Binds the room.
     /// Messages, media, stickers, polls and locations outside threads, but no cancelled item kept as a notice
     /// (phase 8, `withdrawn`).
-    static let newest: some HotQuery<RoomNid, OutgoingLatestRow> = SyncModule.hotQuery(
+    static let latest: some HotQuery<RoomNid, OutgoingLatestRow> = SyncModule.hotQuery(
         """
         SELECT txn_id, kind, content, created_commit FROM outgoing
         WHERE room_nid = ? AND kind IN (1, 2, 6, 7, 10) AND thread_root_nid IS NULL AND phase <> 8
         ORDER BY lane_seq DESC LIMIT 1
         """
     )
-}
 
-/// Outgoing items a commit created in a room (hot, `outgoing_room`).
-/// Per summarised room.
-enum OutgoingCreatedQuery {
+    /// Outgoing items a commit created in a room (hot, `outgoing_room`).
+    /// Per summarised room.
     /// Binds the room and the pending commit.
-    static let inCommit: some HotQuery<Parameters<RoomNid, CommitSeq>, Int64> = SyncModule.hotQuery(
+    static let createdInCommit: some HotQuery<Parameters<RoomNid, CommitSeq>, Int64> = SyncModule.hotQuery(
         "SELECT count(*) FROM outgoing WHERE room_nid = ? AND created_commit = ?"
     )
-}
 
-/// The sealed content of one outgoing item (hot).
-/// Per queued edit.
-enum OutgoingContentQuery {
+    /// The sealed content of one outgoing item (hot).
+    /// Per queued edit.
     /// Binds the transaction ID.
-    static let byTransaction: some HotQuery<String, SealedContentRow> = SyncModule.hotQuery(
+    static let contentByTransaction: some HotQuery<String, SealedContentRow> = SyncModule.hotQuery(
         "SELECT content FROM outgoing WHERE txn_id = ?"
     )
 }

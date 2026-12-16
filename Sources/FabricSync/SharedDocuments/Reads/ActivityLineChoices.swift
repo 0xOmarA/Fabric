@@ -105,7 +105,7 @@ nonisolated package enum ActivityLineChoices {
     package static func settings<Store: SharedDocumentReading & RoomStateQuerying & ~Copyable>(in store: borrowing Store)
         throws(StoreFailure) -> ActivityLineSettings
     {
-        let synced = try document(try store.query(AccountDocumentQuery.global, ActivityLinesDocument.type).first)
+        let synced = try document(try store.query(accountDocumentQuery, ActivityLinesDocument.type).first)
         let document = try SharedDocumentPending.overlaid(try key(of: nil), synced: synced, in: store)
         let read = values(of: document, as: ActivityLineSetting.self)
         return ActivityLineSettings(stated: read.values, origin: read.origin)
@@ -114,7 +114,7 @@ nonisolated package enum ActivityLineChoices {
     /// The commit that last stored the account's global document as sync delivered it; nil while none is stored. A
     /// change made after a commit is the server's answer to it once a later commit stored the document.
     package static func settingsStored<Store: RoomStateQuerying & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> Int64? {
-        try store.query(ActivityLinesStoredQuery.global, ActivityLinesDocument.type).first
+        try store.query(activityLinesStoredQuery, ActivityLinesDocument.type).first
     }
 
     /// `room`'s overrides.
@@ -124,7 +124,7 @@ nonisolated package enum ActivityLineChoices {
         let synced: LatestDocument
         switch try store.lookup(room) {
         case .interned(let nid):
-            synced = try document(try store.query(RoomAccountDataQuery.content, Parameters(nid, ActivityLinesDocument.type)).first)
+            synced = try document(try store.query(SummaryInputSQL.accountData, Parameters(nid, ActivityLinesDocument.type)).first)
         case .notInterned: synced = .absent
         }
         let document = try SharedDocumentPending.overlaid(try key(of: room), synced: synced, in: store)
@@ -136,7 +136,7 @@ nonisolated package enum ActivityLineChoices {
     package static func everyConversation<Store: SharedDocumentReading & RoomStateQuerying & ~Copyable>(in store: borrowing Store)
         throws(StoreFailure) -> [RoomId: ConversationActivityLines]
     {
-        var rooms = Set(try store.query(ActivityLinesRoomsQuery.stored, ActivityLinesDocument.type).compactMap { try? RoomId($0) })
+        var rooms = Set(try store.query(activityLinesRoomsQuery, ActivityLinesDocument.type).compactMap { try? RoomId($0) })
         for key in try SharedDocumentPending.liveDocuments(in: store) {
             if case .roomAccountData(let room, let type) = key, type.rawValue == ActivityLinesDocument.type {
                 rooms.insert(room)
@@ -199,20 +199,16 @@ nonisolated package enum ActivityLineChoices {
 }
 
 /// The commit that last wrote a global account-data document of one type.
-private enum ActivityLinesStoredQuery {
-    /// Binds the type.
-    static let global: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT updated_commit FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
-    )
-}
+/// Binds the type.
+private let activityLinesStoredQuery: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT updated_commit FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+)
 
 /// The rooms whose activity line document is stored.
-private enum ActivityLinesRoomsQuery {
-    /// Binds the type.
-    static let stored: some StoreQuery<String, String> = SyncModule.query(
-        "SELECT r.room_id FROM account_data AS a JOIN room_ref AS r ON r.room_nid = a.room_nid WHERE a.scope = 2 AND a.type = ?1"
-    )
-}
+/// Binds the type.
+private let activityLinesRoomsQuery: some StoreQuery<String, String> = SyncModule.query(
+    "SELECT r.room_id FROM account_data AS a JOIN room_ref AS r ON r.room_nid = a.room_nid WHERE a.scope = 2 AND a.type = ?1"
+)
 
 extension ActivityLineVisibility {
     /// What Show Joins and Leaves turned off left out before activity lines (3.8.2): joins, leaves, invitations and

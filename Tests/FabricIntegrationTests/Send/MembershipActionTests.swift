@@ -229,7 +229,7 @@ enum MembershipProbes {
 
     /// `user`'s stored `room_member.membership` code in `room`.
     static func membership(of user: UserId, in room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64? {
-        try snapshot.query(MemberCodeProbe.ofMember, Parameters(room.rawValue, user.rawValue)).first
+        try snapshot.query(memberCodeProbe, Parameters(room.rawValue, user.rawValue)).first
     }
 }
 
@@ -247,15 +247,13 @@ extension SendOwner {
 }
 
 /// One member's stored membership code by room ID and user ID.
-private enum MemberCodeProbe {
-    /// Binds the room ID and the user ID.
-    static let ofMember: some StoreQuery<Parameters<String, String>, Int64> = SyncModule.query(
-        """
-        SELECT m.membership FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid JOIN user_ref AS u ON u.user_nid = m.user_nid
-        WHERE r.room_id = ?1 AND u.user_id = ?2
-        """
-    )
-}
+/// Binds the room ID and the user ID.
+private let memberCodeProbe: some StoreQuery<Parameters<String, String>, Int64> = SyncModule.query(
+    """
+    SELECT m.membership FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid JOIN user_ref AS u ON u.user_nid = m.user_nid
+    WHERE r.room_id = ?1 AND u.user_id = ?2
+    """
+)
 
 /// Server-side membership reads and rooms for the membership tests.
 extension EngineFixture {

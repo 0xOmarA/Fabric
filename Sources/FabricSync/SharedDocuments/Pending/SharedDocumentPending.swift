@@ -22,14 +22,14 @@ package enum SharedDocumentPending {
     static func insert(_ edit: KeyedDocumentEdit, intent: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
         let document = Self.document(edit.key)
         let effect = Self.effect(of: edit.key)
-        try txn.execute(PendingSettledDelete.ofDocument, document, effect: effect)
+        try txn.execute(pendingSettledDelete, document, effect: effect)
         let sealed = try txn.seal(edit.edit.jsonValue().encoded(), column: column, rowKey: intent.bytes)
-        try txn.execute(PendingInsert.row, Parameters(intent.bytes, document, sealed), effect: effect)
+        try txn.execute(pendingInsert, Parameters(intent.bytes, document, sealed), effect: effect)
     }
 
     /// Removes the echo of `intent` when the intent settles.
     static func remove(_ intent: IntentID, key: SharedDocumentKey, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(PendingDelete.ofIntent, intent.bytes, effect: Self.effect(of: key))
+        try txn.execute(pendingDelete, intent.bytes, effect: Self.effect(of: key))
     }
 
     /// Whether the echo of `intent` is still stored. The kind deletes it only when it settles the intent, in the same
@@ -37,14 +37,14 @@ package enum SharedDocumentPending {
     /// withdrawn, and one gone with its echo was settled by its kind (a failure it settles keeps the failed row), which
     /// the window's follower reads as a success whose effect sync brings later (DC 13.2).
     package static func holdsEcho(of intent: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try !snapshot.query(PendingOfIntentQuery.byIntent, intent.bytes).isEmpty
+        try !snapshot.query(pendingOfIntentQuery, intent.bytes).isEmpty
     }
 
     /// The edits of `key`'s live intents, in lane order (the order the server will receive them).
     package static func edits<Store: SharedDocumentReading & ~Copyable>(for key: SharedDocumentKey, in store: borrowing Store)
         throws(StoreFailure) -> [SharedDocumentEdit]
     {
-        try store.query(PendingQuery.liveOfDocument, Self.document(key)).map { row throws(StoreFailure) in
+        try store.query(pendingQuery, Self.document(key)).map { row throws(StoreFailure) in
             let plaintext = try store.unseal(SealedBlob(bytes: row.patch), column: column, rowKey: row.intent)
             do {
                 return try SharedDocumentEdit(json: try JSONDocument.parse(plaintext).root)
@@ -56,7 +56,7 @@ package enum SharedDocumentPending {
 
     /// The documents that have live edits, each once.
     package static func liveDocuments<Store: SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [SharedDocumentKey] {
-        try store.query(PendingDocumentsQuery.live, NoBindings()).compactMap { text in
+        try store.query(pendingDocumentsQuery, NoBindings()).compactMap { text in
             guard let root = try? JSONDocument.parse(Array(text.utf8)).root else {
                 return nil
             }
@@ -104,61 +104,49 @@ extension ReadTransaction: SharedDocumentReading {}
 extension WriteTransaction: SharedDocumentReading {}
 
 /// Inserts one echo row.
-private enum PendingInsert {
-    /// Binds the intent ID, the document key text and the sealed patch.
-    static let row: some StoreStatement<Parameters<[UInt8], String, SealedBlob>> = SyncModule.statement(
-        "INSERT INTO shared_document_pending (intent_id, doc_key, patch) VALUES (?1, ?2, ?3)"
-    )
-}
+/// Binds the intent ID, the document key text and the sealed patch.
+private let pendingInsert: some StoreStatement<Parameters<[UInt8], String, SealedBlob>> = SyncModule.statement(
+    "INSERT INTO shared_document_pending (intent_id, doc_key, patch) VALUES (?1, ?2, ?3)"
+)
 
 /// Deletes the echo row of one intent.
-private enum PendingDelete {
-    /// Binds the intent ID.
-    static let ofIntent: some StoreStatement<[UInt8]> = SyncModule.statement("DELETE FROM shared_document_pending WHERE intent_id = ?1")
-}
+/// Binds the intent ID.
+private let pendingDelete: some StoreStatement<[UInt8]> = SyncModule.statement("DELETE FROM shared_document_pending WHERE intent_id = ?1")
 
 /// Deletes the echo rows of one document whose intents are no longer live (failed by the engine, cancelled,
 /// or settled by a build that left its row).
-private enum PendingSettledDelete {
-    /// Binds the document key text.
-    static let ofDocument: some StoreStatement<String> = SyncModule.statement(
-        """
-        DELETE FROM shared_document_pending WHERE doc_key = ?1 AND NOT EXISTS (
-          SELECT 1 FROM intent WHERE intent.intent_id = shared_document_pending.intent_id AND intent.state IN (1, 2, 3))
-        """
-    )
-}
+/// Binds the document key text.
+private let pendingSettledDelete: some StoreStatement<String> = SyncModule.statement(
+    """
+    DELETE FROM shared_document_pending WHERE doc_key = ?1 AND NOT EXISTS (
+      SELECT 1 FROM intent WHERE intent.intent_id = shared_document_pending.intent_id AND intent.state IN (1, 2, 3))
+    """
+)
 
 /// Whether one intent's echo row exists.
-private enum PendingOfIntentQuery {
-    /// Binds the intent ID.
-    static let byIntent: some StoreQuery<[UInt8], Int64> = SyncModule.query(
-        "SELECT 1 FROM shared_document_pending WHERE intent_id = ?1"
-    )
-}
+/// Binds the intent ID.
+private let pendingOfIntentQuery: some StoreQuery<[UInt8], Int64> = SyncModule.query(
+    "SELECT 1 FROM shared_document_pending WHERE intent_id = ?1"
+)
 
 /// Reads the echo rows of live intents.
-private enum PendingQuery {
-    /// The rows of one document whose intents are pending, awaiting observation or parked, in lane order.
-    /// Binds the document key text.
-    static let liveOfDocument: some StoreQuery<String, PendingRow> = SyncModule.query(
-        """
-        SELECT p.intent_id, p.patch FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
-        WHERE p.doc_key = ?1 AND i.state IN (1, 2, 3) ORDER BY i.lane_seq, i.created_commit
-        """
-    )
-}
+/// The rows of one document whose intents are pending, awaiting observation or parked, in lane order.
+/// Binds the document key text.
+private let pendingQuery: some StoreQuery<String, PendingRow> = SyncModule.query(
+    """
+    SELECT p.intent_id, p.patch FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
+    WHERE p.doc_key = ?1 AND i.state IN (1, 2, 3) ORDER BY i.lane_seq, i.created_commit
+    """
+)
 
 /// The documents with live edits.
-private enum PendingDocumentsQuery {
-    /// Each document key text once, of the rows whose intents are pending, awaiting observation or parked.
-    static let live: some StoreQuery<NoBindings, String> = SyncModule.query(
-        """
-        SELECT DISTINCT p.doc_key FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
-        WHERE i.state IN (1, 2, 3)
-        """
-    )
-}
+/// Each document key text once, of the rows whose intents are pending, awaiting observation or parked.
+private let pendingDocumentsQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
+    """
+    SELECT DISTINCT p.doc_key FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
+    WHERE i.state IN (1, 2, 3)
+    """
+)
 
 /// One echo row.
 private struct PendingRow: Sendable, SQLRowDecodable {

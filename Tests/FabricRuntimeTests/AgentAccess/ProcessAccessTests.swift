@@ -97,7 +97,7 @@ struct ProcessAccessTests {
         let owned = await access.ownership(of: member.key)
         let writer = try #require(await episode.coordinator.runtime(of: member.key)?.writer)
         let committed = try await writer.write(.commandImport(TraceID.random()), context: RuntimeUnit.context) { txn throws(StoreFailure) in
-            try txn.execute(ProbeCommit.touch, NoBindings(), effect: .changes([.serverFacts: [.account]]))
+            try txn.execute(probeCommit, NoBindings(), effect: .changes([.serverFacts: [.account]]))
         }
         await time.settle()
         let carried = subscription.drain()
@@ -145,7 +145,7 @@ struct ProcessAccessTests {
         let subscription = changes.feed.subscribeToEveryCommit()
         let writer = try #require(await episode.coordinator.runtime(of: member.key)?.writer)
         let committed = try await writer.write(.commandImport(TraceID.random()), context: RuntimeUnit.context) { txn throws(StoreFailure) in
-            try txn.execute(ProbeCommit.touch, NoBindings(), effect: .changes([.serverFacts: [.account]]))
+            try txn.execute(probeCommit, NoBindings(), effect: .changes([.serverFacts: [.account]]))
         }
         await time.settle()
 
@@ -233,7 +233,5 @@ struct ProcessAccessTests {
 }
 
 /// A commit that writes nothing of note, marking the server facts so a feed carries a recognisable record.
-private enum ProbeCommit {
-    /// Touches the store's meta row.
-    static let touch: some StoreStatement<NoBindings> = CoreModule.statement("UPDATE store_meta SET id = id WHERE id = 1")
-}
+/// Touches the store's meta row.
+private let probeCommit: some StoreStatement<NoBindings> = CoreModule.statement("UPDATE store_meta SET id = id WHERE id = 1")

@@ -89,7 +89,7 @@ struct KeyMaintenanceTests {
             let plan = UploadPlan(oneTimeKeys: 1, fallback: .include, deviceKeys: .include)
             _ = try KeyBatchGeneration.generate(plan, account: account, device: own, batch: batch, in: &txn)
             try PreKeyStore.markPublished(batch: batch, now: ServerInstant(milliseconds: 1), in: &txn)
-            try txn.execute(UnitIntentWipe.all, NoBindings(), effect: .bookkeeping)
+            try txn.execute(unitIntentWipe, NoBindings(), effect: .bookkeeping)
         }
         let decisions = try await unit.write { txn throws(StoreFailure) in
             [
@@ -155,7 +155,5 @@ private enum UploadContinuation: Equatable {
     case other}
 
 /// Removes every intent: the upload the account creation queued is published by hand in these tests.
-private enum UnitIntentWipe {
-    /// Every row.
-    static let all: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")
-}
+/// Every row.
+private let unitIntentWipe: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")

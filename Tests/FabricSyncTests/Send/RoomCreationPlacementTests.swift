@@ -33,7 +33,7 @@ struct RoomCreationPlacementTests {
     static func edits(_ harness: SendHarness) async throws -> [SharedDocumentEdit] {
         try await harness.read { snapshot throws(StoreFailure) -> [SharedDocumentEdit] in
             var edits: [SharedDocumentEdit] = []
-            for bytes in try snapshot.query(PlacementIntentsOfKind.byKind, Parameters(SharedDocumentEditKind<UserDocuments>.id.rawValue)) {
+            for bytes in try snapshot.query(placementIntentsOfKind, Parameters(SharedDocumentEditKind<UserDocuments>.id.rawValue)) {
                 guard let id = try? IntentID(bytes: bytes),
                     case .found(let payload) = try IntentRecords.payload(of: id, as: SharedDocumentEditKind<UserDocuments>.self, in: snapshot)
                 else {
@@ -125,9 +125,7 @@ enum PlacementTestFailure: Error {
 }
 
 /// The IDs of the intents of one kind, oldest first.
-enum PlacementIntentsOfKind {
-    /// Binds the kind.
-    static let byKind: some StoreQuery<Parameters<String>, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid"
-    )
-}
+/// Binds the kind.
+private let placementIntentsOfKind: some StoreQuery<Parameters<String>, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid"
+)

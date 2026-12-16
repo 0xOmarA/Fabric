@@ -4,33 +4,30 @@ internal import FabricStore
 // The statements over `space_hierarchy_cache` (DC 3.4 schema, 9.6). Every statement reaches its rows through
 // the primary key (space, page); a space holds a handful of pages.
 
-/// The cached pages of one space, first page first.
-enum HierarchyPageQuery {
+/// Cached pages of a space hierarchy.
+enum SpaceHierarchySQL {
+    /// The cached pages of one space, first page first.
     /// Binds the space.
-    static let ofSpace: some StoreQuery<RoomId, HierarchyPageRow> = SyncModule.query(
+    static let page: some StoreQuery<RoomId, HierarchyPageRow> = SyncModule.query(
         "SELECT page, body, fetched_commit FROM space_hierarchy_cache WHERE space_room_id = ? ORDER BY page"
     )
-}
 
-/// Writes or replaces one page, stamped with the commit of the running transaction.
-enum HierarchyPageUpsert {
+    /// Writes or replaces one page, stamped with the commit of the running transaction.
     /// Space, page, body.
     /// The writer advances `commit_seq` by one when this transaction commits, so `commit_seq + 1` is
     /// the commit that stores the page.
-    static let row: some StoreStatement<Parameters<RoomId, Int64, [UInt8]>> = SyncModule.statement(
+    static let upsertPage: some StoreStatement<Parameters<RoomId, Int64, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO space_hierarchy_cache (space_room_id, page, body, fetched_commit)
         VALUES (?1, ?2, ?3, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (space_room_id, page) DO UPDATE SET body = excluded.body, fetched_commit = excluded.fetched_commit
         """
     )
-}
 
-/// Deletes the pages of one space after a page.
-enum HierarchyPageTrim {
+    /// Deletes the pages of one space after a page.
     /// Every page numbered above the bound.
     /// Space and the last page kept.
-    static let after: some StoreStatement<Parameters<RoomId, Int64>> = SyncModule.statement(
+    static let trimPagesAfter: some StoreStatement<Parameters<RoomId, Int64>> = SyncModule.statement(
         "DELETE FROM space_hierarchy_cache WHERE space_room_id = ? AND page > ?"
     )
 }

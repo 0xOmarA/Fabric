@@ -14,12 +14,12 @@ package enum LedgerInspection {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return []
         }
-        return try snapshot.query(InspectCandidatesQuery.ofRoom, nid).map(LedgerCandidate.init)
+        return try snapshot.query(inspectCandidatesQuery, nid).map(LedgerCandidate.init)
     }
 
     /// Every presented row, by decision.
     package static func presented(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [PresentedRow] {
-        try snapshot.query(InspectPresentedQuery.all, NoBindings())
+        try snapshot.query(inspectPresentedQuery, NoBindings())
     }
 
     /// The request a live presented row carries.
@@ -29,12 +29,12 @@ package enum LedgerInspection {
 
     /// Every catch-up episode.
     package static func episodes(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [LedgerEpisode] {
-        try snapshot.query(InspectEpisodesQuery.all, NoBindings()).map(LedgerEpisode.init)
+        try snapshot.query(inspectEpisodesQuery, NoBindings()).map(LedgerEpisode.init)
     }
 
     /// Every gap-work row.
     package static func gapWork(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [LedgerGapWork] {
-        try snapshot.query(InspectGapWorkQuery.all, NoBindings()).map(LedgerGapWork.init)
+        try snapshot.query(inspectGapWorkQuery, NoBindings()).map(LedgerGapWork.init)
     }
 
     /// A room's summary row.
@@ -42,7 +42,7 @@ package enum LedgerInspection {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return nil
         }
-        return try snapshot.query(SummaryQuery.ofRoom, nid).first.map(LedgerSummary.init)
+        return try snapshot.query(EpisodeSQL.roomSummary, nid).first.map(LedgerSummary.init)
     }
 
     /// A room's horizon.
@@ -50,12 +50,12 @@ package enum LedgerInspection {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return nil
         }
-        return try snapshot.query(HorizonQuery.ofRoom, nid).first.map(LedgerHorizon.init)
+        return try snapshot.query(LedgerStateSQL.roomHorizon, nid).first.map(LedgerHorizon.init)
     }
 
     /// An alert's row.
     package static func alert(_ key: AlertKey, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> LedgerAlert? {
-        try snapshot.query(AlertQuery.byKey, key.bytes).first.map(LedgerAlert.init)
+        try snapshot.query(RingAlertSQL.alertByKey, key.bytes).first.map(LedgerAlert.init)
     }
 
     /// A call's ring row.
@@ -63,23 +63,23 @@ package enum LedgerInspection {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return nil
         }
-        return try snapshot.query(RingQuery.byCall, Parameters(nid, callId)).first.map(LedgerRing.init)
+        return try snapshot.query(RingAlertSQL.ringByCall, Parameters(nid, callId)).first.map(LedgerRing.init)
     }
 
     /// The deadlines a new owner's `LedgerDeadlines` rebuilds from the store (PN 1.3.5): the waiting candidates
     /// (treated as expired, their arrival unknown), the open rings and the shown verification alerts.
     package static func pendingDeadlines(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [LedgerDeadline] {
         var deadlines: [LedgerDeadline] = []
-        for row in try snapshot.query(InspectWaitingQuery.all, NoBindings()) {
+        for row in try snapshot.query(LedgerInspectionSQL.waiting, NoBindings()) {
             guard let event = row.event else {
                 continue
             }
             deadlines.append(row.state == .awaitingContext ? .contextGrace(room: row.room, event: event) : .decryptionGrace(room: row.room, event: event))
         }
-        for ring in try snapshot.query(OpenRingsQuery.all, NoBindings()) {
+        for ring in try snapshot.query(RingAlertSQL.openRings, NoBindings()) {
             deadlines.append(.ringEnd(room: ring.room, callId: ring.callId))
         }
-        for alert in try snapshot.query(ShownExpiringAlertsQuery.all, NoBindings()) {
+        for alert in try snapshot.query(RingAlertSQL.shownExpiringAlerts, NoBindings()) {
             deadlines.append(.alertExpiry(alert.key))
         }
         return deadlines
@@ -254,37 +254,34 @@ package struct LedgerRing: Sendable, Equatable {
 }
 
 /// Reads a room's candidates.
-enum InspectCandidatesQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, CandidateRow> = NotifyModule.query(
-        """
-        SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,
-               age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
-        FROM notify_candidate WHERE room_nid = ?1 ORDER BY subject_nid
-        """
-    )
-}
+/// Binds the room.
+private let inspectCandidatesQuery: some StoreQuery<RoomNid, CandidateRow> = NotifyModule.query(
+    """
+    SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,
+           age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
+    FROM notify_candidate WHERE room_nid = ?1 ORDER BY subject_nid
+    """
+)
 
-/// Reads the candidates waiting for decryption or context.
-enum InspectWaitingQuery {
+/// Waiting notifications and their placeholders.
+enum LedgerInspectionSQL {
+    /// Reads the candidates waiting for decryption or context.
     /// Every waiting candidate.
     /// Served by `notify_candidate_waiting`, whose condition it repeats word for word (SQLite uses a partial
     /// index only for a query whose `WHERE` holds the index's own terms), so it reads the waiting candidates alone.
-    static let all: some StoreQuery<NoBindings, CandidateRow> = NotifyModule.query(
+    static let waiting: some StoreQuery<NoBindings, CandidateRow> = NotifyModule.query(
         """
         SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,
                age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
         FROM notify_candidate WHERE state IN (1, 2) AND source = 1
         """
     )
-}
 
-/// Reads the shown placeholders.
-enum ShownPlaceholdersQuery {
+    /// Reads the shown placeholders.
     /// Every shown placeholder.
     /// The SQL (4 is `CandidateState.placeholderShown.code`); walks the candidates once, when an owner takes over the
     /// placeholders whose update a previous owner held (`NotificationLedger.adoptHeldUpdates`).
-    static let all: some StoreQuery<NoBindings, CandidateRow> = NotifyModule.query(
+    static let shownPlaceholders: some StoreQuery<NoBindings, CandidateRow> = NotifyModule.query(
         """
         SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,
                age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
@@ -294,25 +291,19 @@ enum ShownPlaceholdersQuery {
 }
 
 /// Reads every presented row.
-enum InspectPresentedQuery {
-    /// By decision.
-    static let all: some StoreQuery<NoBindings, PresentedRow> = NotifyModule.query(
-        "SELECT identifier, lane, state, decision_seq, revision, added_revision, added_build, payload, reason FROM notify_presented ORDER BY decision_seq"
-    )
-}
+/// By decision.
+private let inspectPresentedQuery: some StoreQuery<NoBindings, PresentedRow> = NotifyModule.query(
+    "SELECT identifier, lane, state, decision_seq, revision, added_revision, added_build, payload, reason FROM notify_presented ORDER BY decision_seq"
+)
 
 /// Reads every episode.
-enum InspectEpisodesQuery {
-    /// By ID.
-    static let all: some StoreQuery<NoBindings, EpisodeRow> = NotifyModule.query(
-        "SELECT episode_id, since_digest, response, individual_used, sound FROM notify_episode ORDER BY episode_id"
-    )
-}
+/// By ID.
+private let inspectEpisodesQuery: some StoreQuery<NoBindings, EpisodeRow> = NotifyModule.query(
+    "SELECT episode_id, since_digest, response, individual_used, sound FROM notify_episode ORDER BY episode_id"
+)
 
 /// Reads every gap-work row.
-enum InspectGapWorkQuery {
-    /// By origin.
-    static let all: some StoreQuery<NoBindings, GapWorkRow> = NotifyModule.query(
-        "SELECT intent_id, room_nid, gap_id, gap_key, priority, origin_commit, pages_done, episode FROM notify_gap_work ORDER BY origin_commit"
-    )
-}
+/// By origin.
+private let inspectGapWorkQuery: some StoreQuery<NoBindings, GapWorkRow> = NotifyModule.query(
+    "SELECT intent_id, room_nid, gap_id, gap_key, priority, origin_commit, pages_done, episode FROM notify_gap_work ORDER BY origin_commit"
+)

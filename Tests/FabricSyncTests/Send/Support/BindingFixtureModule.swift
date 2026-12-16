@@ -23,12 +23,20 @@ enum BindingFixtureModule: SchemaModule {
     static let steps: [MigrationStep] = []
 }
 
-/// Writes the binding row of the fixture module.
-enum BindingFixtureStatement {
+/// Immediate and gated binding inserts.
+enum TestBindingSQL {
+    /// Writes the binding row of the fixture module.
     /// The one row, naming the interned user and the harness's device.
     /// Binds the user's integer.
     static let insert: some StoreStatement<UserNid> = BindingFixtureModule.statement(
         "INSERT INTO identity_binding (id, user_nid, device_id) VALUES (1, ?, 'SENDDEVICE')"
+    )
+
+    /// Writes the gated fixture's binding row: the user, the harness's device, no watermark, a zero boot session, the gate
+    /// pending (1) on the server-marker basis (1).
+    /// Binds the user's integer.
+    static let insertGated: some StoreStatement<UserNid> = GatedBindingFixtureModule.statement(
+        "INSERT INTO identity_binding (id, user_nid, device_id, watermark, watermark_commit, boot_session, gate, gate_basis) VALUES (1, ?, 'SENDDEVICE', 0, NULL, zeroblob(16), 1, 1)"
     )
 }
 
@@ -70,15 +78,6 @@ enum GatedBindingFixtureModule: SchemaModule {
     ]
     /// No steps.
     static let steps: [MigrationStep] = []
-}
-
-/// Writes the gated fixture's binding row: the user, the harness's device, no watermark, a zero boot session, the gate
-/// pending (1) on the server-marker basis (1).
-enum GatedBindingFixtureStatement {
-    /// Binds the user's integer.
-    static let insert: some StoreStatement<UserNid> = GatedBindingFixtureModule.statement(
-        "INSERT INTO identity_binding (id, user_nid, device_id, watermark, watermark_commit, boot_session, gate, gate_basis) VALUES (1, ?, 'SENDDEVICE', 0, NULL, zeroblob(16), 1, 1)"
-    )
 }
 
 /// Breaks the fixture's binding row as a damaged store would, for the reads that must call it corrupt.

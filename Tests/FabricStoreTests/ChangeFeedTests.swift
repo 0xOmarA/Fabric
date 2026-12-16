@@ -126,7 +126,7 @@ struct ChangeFeedTests {
         let failure = await #expect(throws: StoreFailure.self) {
             try await writer.write(.otherProcess, context: StoreFixture.context) { txn throws(StoreFailure) in
                 try txn.execute(
-                    ProbeInsert.item, Parameters("!probe:example.org", "claimed", Int64(1)),
+                    TestProbeSQL.insert, Parameters("!probe:example.org", "claimed", Int64(1)),
                     effect: .changes([.timeline: [scope]]))
             }
         }
@@ -147,10 +147,10 @@ struct ChangeFeedTests {
         let fixture = try StoreFixture.fresh()
         let readers = try fixture.readers()
         let writer = try await fixture.writer()
-        let first = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }
+        let first = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(TestProbeSQL.labels, NoBindings()) }
 
         let record = try await writer.insertProbe(label: "new")
-        let second = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }
+        let second = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(TestProbeSQL.labels, NoBindings()) }
 
         #expect(first.value == [])
         #expect(first.version == StoreVersion(generation: try OwnershipGeneration(1), commitSeq: try CommitSeq(0)))

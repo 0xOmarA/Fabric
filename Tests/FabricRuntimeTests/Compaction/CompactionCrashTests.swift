@@ -215,7 +215,7 @@ struct Fingerprint: Sendable, Equatable, CustomStringConvertible {
             let orphanSearch = try snapshot.query(CountProbe.orphanSearchRows, NoBindings()).first ?? 0
             let orphanDerived = try snapshot.query(CountProbe.orphanDerivedRows, NoBindings()).first ?? 0
             return Fingerprint(
-                main: try snapshot.query(MainItemsProbe.ofRoom, history).map { $0.event ?? "gap" }, forgotten: left, counts: counts,
+                main: try snapshot.query(mainItemsProbe, history).map { $0.event ?? "gap" }, forgotten: left, counts: counts,
                 orphans: orphanSearch + orphanDerived)
         }
     }

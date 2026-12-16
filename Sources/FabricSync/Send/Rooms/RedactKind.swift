@@ -149,7 +149,7 @@ package struct RedactKind: ReplayableIntentKind {
     {
         let nid = try txn.intern(payload.room)
         let eventNid = try txn.intern(response, receivedIn: nid).nid
-        try txn.execute(EventTransactionInsert.link, Parameters(payload.transaction.rawValue, eventNid, [UInt8]?.none), effect: .bookkeeping)
+        try txn.execute(OutgoingSQL.linkTransaction, Parameters(payload.transaction.rawValue, eventNid, [UInt8]?.none), effect: .bookkeeping)
         guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
             return .succeeded
         }

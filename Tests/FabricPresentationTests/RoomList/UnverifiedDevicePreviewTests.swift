@@ -138,7 +138,7 @@ struct UnverifiedDevicePreviewTests {
                     throw .constraint(ConstraintName(kind: .storeInvariant, detail: "missing preview fixture"))
                 }
                 try txn.execute(
-                    LegacyPreviewOwner.assign, Parameters(PresentationStore.bob.rawValue, reference.nid), effect: .bookkeeping)
+                    legacyPreviewOwner, Parameters(PresentationStore.bob.rawValue, reference.nid), effect: .bookkeeping)
             case .verifiedIdentityChanged:
                 try replacement.install([], in: &txn)
             }
@@ -180,14 +180,12 @@ struct UnverifiedDevicePreviewTests {
 }
 
 /// Simulates an older build's still-cached preview of a decryption with a different session owner.
-private enum LegacyPreviewOwner {
-    static let assign: some StoreStatement<Parameters<String, EventNid>> = E2EEModule.statement(
-        """
-        UPDATE decrypted_event SET sender_evidence = CAST(json_set(CAST(sender_evidence AS TEXT), '$.owner', ?1) AS BLOB)
-        WHERE event_nid = ?2
-        """
-    )
-}
+private let legacyPreviewOwner: some StoreStatement<Parameters<String, EventNid>> = E2EEModule.statement(
+    """
+    UPDATE decrypted_event SET sender_evidence = CAST(json_set(CAST(sender_evidence AS TEXT), '$.owner', ?1) AS BLOB)
+    WHERE event_nid = ?2
+    """
+)
 
 /// Encrypted messages decrypted by EI's own service in the commit that places them.
 extension PresentationStore {

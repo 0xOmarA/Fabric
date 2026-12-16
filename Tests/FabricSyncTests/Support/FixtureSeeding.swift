@@ -18,7 +18,7 @@ enum FixtureSeeding {
             }
             if module == .dataCore {
                 try txn.startMigrationJob(FixtureContent.job, total: 10)
-                try txn.execute(FixtureJobProgress.advance, NoBindings(), effect: .bookkeeping)
+                try txn.execute(fixtureJobProgress, NoBindings(), effect: .bookkeeping)
             }
         }
     }
@@ -223,9 +223,7 @@ enum FixtureInsert: StoreStatement, CaseIterable {
 }
 
 /// Moves the sample data job's cursor.
-enum FixtureJobProgress {
-    /// After item 7 of 10.
-    static let advance: some StoreStatement<NoBindings> = DataCoreModule.statement(
-        "UPDATE migration_job SET cursor = x'0000000000000007', processed = 7 WHERE job_id = 'fixture.pending'"
-    )
-}
+/// After item 7 of 10.
+private let fixtureJobProgress: some StoreStatement<NoBindings> = DataCoreModule.statement(
+    "UPDATE migration_job SET cursor = x'0000000000000007', processed = 7 WHERE job_id = 'fixture.pending'"
+)

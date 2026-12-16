@@ -40,7 +40,7 @@ struct RelationFormulas {
         case .notStored:
             return nil
         case .none:
-            let found = try store.query(RelationEventQuery.byNid, nid).first
+            let found = try store.query(RelationsSQL.event, nid).first
             events[nid] = found.map(CachedEvent.stored) ?? .notStored
             return found
         }
@@ -111,7 +111,7 @@ struct RelationFormulas {
         throws(StoreFailure) -> RelationRowValue?
     {
         guard case .relation(let relation) = event.link else {
-            guard case .redacted(let redaction) = event.redaction, let rawType = try store.query(RedactedRelationQuery.ofEvent, event.nid).first else {
+            guard case .redacted(let redaction) = event.redaction, let rawType = try store.query(RedactedRelationSQL.byEvent, event.nid).first else {
                 return nil
             }
             return RelationRowValue.removed(event, rawType: rawType, redaction: redaction)

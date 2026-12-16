@@ -28,13 +28,13 @@ enum AcceptedDirectInvites {
     /// event carried `is_direct: true`, the inviter is known, and no `m.direct` entry names the room yet.
     static func pendingListing(of room: RoomId, account: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> DirectListing {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn),
-            meta.ownMembership == .invited, let invite = try txn.query(InviteRowQuery.byRoom, nid).first, invite.kind == .invite,
+            meta.ownMembership == .invited, let invite = try txn.query(SummaryInputSQL.invite, nid).first, invite.kind == .invite,
             let inviterNid = invite.inviter, case .interned(let inviter) = try txn.identifier(of: inviterNid), inviter != account
         else {
             return .notNeeded
         }
         let own = StrippedState(bytes: invite.stripped).content(type: StateTypes.member, stateKey: account.rawValue)
-        guard let own, (try? MemberContent(json: own))?.isDirect == true, try txn.query(DirectEntryQuery.forRoom, room.rawValue).isEmpty,
+        guard let own, (try? MemberContent(json: own))?.isDirect == true, try txn.query(SummaryInputSQL.directEntry, room.rawValue).isEmpty,
             try !HeldDirectChats.isHeld(nid, in: txn)
         else {
             return .notNeeded

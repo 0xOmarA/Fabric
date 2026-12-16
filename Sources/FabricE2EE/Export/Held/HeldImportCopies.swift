@@ -22,12 +22,12 @@ enum HeldImportCopies {
         throws(StoreFailure) -> ImportHoldOutcome
     {
         let firstIndex = Int64(copy.state.firstKnownIndex.value)
-        if let held = try txn.query(HeldImportFirstIndex.bySession, copy.session.rawValue).first, held <= firstIndex {
+        if let held = try txn.query(heldImportFirstIndex, copy.session.rawValue).first, held <= firstIndex {
             return .alreadyHeld
         }
         let ratchet = try CryptoStateCodec.seal(copy.state, at: location(of: copy.session), in: txn)
         try txn.execute(
-            HeldImportWrite.upsert,
+            heldImportWrite,
             Parameters(copy.session.rawValue, room, copy.senderKey.bytes, claimed.bytes, firstIndex, copy.sharedHistory, ratchet),
             effect: .bookkeeping)
         return .held
@@ -35,7 +35,7 @@ enum HeldImportCopies {
 
     /// The copy held for `session`, if one is.
     static func copy(of session: FabricCore.MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> HeldImportCopy? {
-        guard let row = try txn.query(HeldImportQuery.bySession, session.rawValue).first else {
+        guard let row = try txn.query(heldImportQuery, session.rawValue).first else {
             return nil
         }
         let state = try CryptoStateCodec.open(row.ratchet, as: MegolmInboundState.self, at: location(of: session), in: txn)
@@ -44,7 +44,7 @@ enum HeldImportCopies {
 
     /// Drops the copy held for `session`.
     static func drop(_ session: FabricCore.MegolmSessionId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(HeldImportDelete.bySession, session.rawValue, effect: .bookkeeping)
+        try txn.execute(heldImportDelete, session.rawValue, effect: .bookkeeping)
     }
 
     /// Where the ratchet of `session`'s held copy is sealed.
@@ -102,35 +102,27 @@ private struct HeldImportRow: SQLRowDecodable {
 }
 
 /// Holds one copy.
-private enum HeldImportWrite {
-    /// Insert or replace.
-    /// Binds the session, room, keys, first index, shared-history flag and sealed ratchet.
-    static let upsert: some StoreStatement<
-        Parameters<String, RoomNid, [UInt8], [UInt8], Int64, SharedHistory, SealedBlob>
-    > = E2EEModule.statement(
-        "INSERT INTO import_held_copy (session_id, room_nid, sender_curve, claimed_ed25519, first_index, shared_history, ratchet) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session_id) DO UPDATE SET room_nid = excluded.room_nid, sender_curve = excluded.sender_curve, claimed_ed25519 = excluded.claimed_ed25519, first_index = excluded.first_index, shared_history = excluded.shared_history, ratchet = excluded.ratchet"
-    )
-}
+/// Insert or replace.
+/// Binds the session, room, keys, first index, shared-history flag and sealed ratchet.
+private let heldImportWrite: some StoreStatement<
+    Parameters<String, RoomNid, [UInt8], [UInt8], Int64, SharedHistory, SealedBlob>
+> = E2EEModule.statement(
+    "INSERT INTO import_held_copy (session_id, room_nid, sender_curve, claimed_ed25519, first_index, shared_history, ratchet) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session_id) DO UPDATE SET room_nid = excluded.room_nid, sender_curve = excluded.sender_curve, claimed_ed25519 = excluded.claimed_ed25519, first_index = excluded.first_index, shared_history = excluded.shared_history, ratchet = excluded.ratchet"
+)
 
 /// Reads one session's held copy.
 /// Runs for every message whose session this Mac does not hold.
-private enum HeldImportQuery {
-    /// Binds the session.
-    static let bySession: some HotQuery<String, HeldImportRow> = E2EEModule.hotQuery(
-        "SELECT room_nid, sender_curve, claimed_ed25519, shared_history, ratchet FROM import_held_copy WHERE session_id = ?"
-    )
-}
+/// Binds the session.
+private let heldImportQuery: some HotQuery<String, HeldImportRow> = E2EEModule.hotQuery(
+    "SELECT room_nid, sender_curve, claimed_ed25519, shared_history, ratchet FROM import_held_copy WHERE session_id = ?"
+)
 
 /// Reads the first index of one session's held copy.
-private enum HeldImportFirstIndex {
-    /// Binds the session.
-    static let bySession: some StoreQuery<String, Int64> = E2EEModule.query(
-        "SELECT first_index FROM import_held_copy WHERE session_id = ?"
-    )
-}
+/// Binds the session.
+private let heldImportFirstIndex: some StoreQuery<String, Int64> = E2EEModule.query(
+    "SELECT first_index FROM import_held_copy WHERE session_id = ?"
+)
 
 /// Drops one session's held copy.
-private enum HeldImportDelete {
-    /// Binds the session.
-    static let bySession: some StoreStatement<String> = E2EEModule.statement("DELETE FROM import_held_copy WHERE session_id = ?")
-}
+/// Binds the session.
+private let heldImportDelete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM import_held_copy WHERE session_id = ?")

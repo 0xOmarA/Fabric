@@ -256,7 +256,7 @@ package actor CredentialStore: CredentialSource {
     private static func stored(in readers: ReaderPool) async -> StoredCredentials {
         do throws(StoreFailure) {
             return try await readers.read { snapshot throws(StoreFailure) -> StoredCredentials in
-                guard let row = try snapshot.query(CredentialsQuery.current, NoBindings()).first else {
+                guard let row = try snapshot.query(credentialsQuery, NoBindings()).first else {
                     return .notWritten
                 }
                 let token = try snapshot.unseal(
@@ -375,9 +375,7 @@ private struct CredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the token and generation.
-private enum CredentialsQuery {
-    /// The decoded columns.
-    static let current: some StoreQuery<NoBindings, CredentialsRow> = AccountModule.query(
-        "SELECT generation, access_token, access FROM credentials WHERE id = 1"
-    )
-}
+/// The decoded columns.
+private let credentialsQuery: some StoreQuery<NoBindings, CredentialsRow> = AccountModule.query(
+    "SELECT generation, access_token, access FROM credentials WHERE id = 1"
+)

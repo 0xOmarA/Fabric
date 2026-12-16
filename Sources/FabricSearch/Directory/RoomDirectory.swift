@@ -41,7 +41,7 @@ enum RoomDirectory {
     static func computed<Store: SearchReading & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> RoomDirectoryRow?
     {
-        guard let code = try store.query(OwnMembershipQuery.ofRoom, room).first, let membership = OwnMembership(rawValue: code) else {
+        guard let code = try store.query(DirectorySQL.ownMembership, room).first, let membership = OwnMembership(rawValue: code) else {
             return nil
         }
         switch membership {
@@ -61,12 +61,12 @@ enum RoomDirectory {
         let description = RoomDescriptionText(
             name: try stateContent(room, "m.room.name", in: store), alias: try stateContent(room, "m.room.canonical_alias", in: store),
             topic: try stateContent(room, "m.room.topic", in: store))
-        let present = try store.query(PresentMembersQuery.ofRoom, room).first ?? 0
-        let direct = (try store.query(DirectnessQuery.ofRoom, room).first ?? 1) == 2
+        let present = try store.query(DirectorySQL.presentMembers, room).first ?? 0
+        let direct = (try store.query(DirectorySQL.directness, room).first ?? 1) == 2
         var members = ""
         if direct || present <= Int64(RoomDirectoryRow.memberLimit) {
             members = try store.query(
-                SmallRoomMembersQuery.ofRoom, Parameters(room, Int64(RoomDirectoryRow.memberLimit + 1))
+                DirectorySQL.smallRoomMembers, Parameters(room, Int64(RoomDirectoryRow.memberLimit + 1))
             ).map { member in [member.displayName, member.userId].compactMap { $0 }.joined(separator: " ") }
                 .joined(separator: "\n")
         }
@@ -77,7 +77,7 @@ enum RoomDirectory {
     private static func stateContent<Store: SearchReading & ~Copyable>(
         _ room: RoomNid, _ type: String, in store: borrowing Store
     ) throws(StoreFailure) -> JSONView? {
-        guard let raw = try store.query(RoomStateRawQuery.byType, Parameters(room, type)).first else {
+        guard let raw = try store.query(DirectorySQL.rawStateByType, Parameters(room, type)).first else {
             return nil
         }
         return try? JSONDocument.parse(raw).root["content"]
@@ -87,7 +87,7 @@ enum RoomDirectory {
     private static func strippedRow<Store: SearchReading & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> RoomDirectoryRow
     {
-        guard let raw = try store.query(InviteStrippedQuery.ofRoom, room).first, let events = try? JSONDocument.parse(raw).root.elements()
+        guard let raw = try store.query(DirectorySQL.strippedInvite, room).first, let events = try? JSONDocument.parse(raw).root.elements()
         else {
             return RoomDirectoryRow(name: "", aliases: "", topic: "", members: "")
         }

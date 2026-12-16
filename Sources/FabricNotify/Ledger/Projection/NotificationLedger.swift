@@ -109,7 +109,7 @@ package struct NotificationLedger: Projection {
     /// list, since every other decryption updates or withdraws it in its own transaction. Their graces restart, and a
     /// settled list releases them as it does this owner's own.
     package func adoptHeldUpdates(in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
-        for row in try snapshot.query(ShownPlaceholdersQuery.all, NoBindings()) {
+        for row in try snapshot.query(LedgerInspectionSQL.shownPlaceholders, NoBindings()) {
             guard let event = row.event, case .decrypted = try configuration.plaintext.plaintext(of: event, in: snapshot) else {
                 continue
             }

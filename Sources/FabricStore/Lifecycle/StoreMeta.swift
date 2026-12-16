@@ -70,19 +70,19 @@ package struct StoreMeta: Sendable, Equatable, SQLRowDecodable {
 extension WriteTransaction {
     /// Moves the store to `lifecycle` (FabricSync sets `initialized` in the skeleton's final segment).
     package mutating func setLifecycle(_ lifecycle: StoreLifecycle) throws(StoreFailure) {
-        try execute(CoreLifecycleStatement.set, lifecycle, effect: .bookkeeping)
+        try execute(StoreMetaSQL.setLifecycle, lifecycle, effect: .bookkeeping)
     }
 
     /// The store's `store_meta` row as this transaction sees it.
     package func storeMeta() throws(StoreFailure) -> StoreMeta {
-        try CoreQueries.single(query(CoreMetaQuery.meta, NoBindings()))
+        try CoreQueries.single(query(StoreMetaSQL.metadata, NoBindings()))
     }
 }
 
 extension ReadTransaction {
     /// The store's `store_meta` row in this snapshot.
     package func storeMeta() throws(StoreFailure) -> StoreMeta {
-        try CoreQueries.single(query(CoreMetaQuery.meta, NoBindings()))
+        try CoreQueries.single(query(StoreMetaSQL.metadata, NoBindings()))
     }
 }
 
@@ -97,19 +97,29 @@ enum CoreQueries {
     }
 }
 
-/// Reads `store_meta`.
-enum CoreMetaQuery {
+/// Store lifecycle and ownership information.
+enum StoreMetaSQL {
+    /// Reads `store_meta`.
     /// The one row.
-    static let meta: some StoreQuery<NoBindings, StoreMeta> = CoreModule.query(
+    static let metadata: some StoreQuery<NoBindings, StoreMeta> = CoreModule.query(
         "SELECT store_id, commit_seq, lifecycle FROM store_meta WHERE id = 1"
     )
-}
 
-/// Writes `store_meta.lifecycle`.
-enum CoreLifecycleStatement {
+    /// Writes `store_meta.lifecycle`.
     /// Sets the lifecycle code.
     /// Binds the lifecycle.
-    static let set: some StoreStatement<StoreLifecycle> = CoreModule.statement("UPDATE store_meta SET lifecycle = ? WHERE id = 1")
+    static let setLifecycle: some StoreStatement<StoreLifecycle> = CoreModule.statement("UPDATE store_meta SET lifecycle = ? WHERE id = 1")
+
+    /// The acquisition's generation bump (backbone 3.2 step 4).
+    /// `generation + 1` with the new holder, returning the new generation.
+    /// Holder role, pid and build.
+    static let bumpOwnership: some StoreQuery<Parameters<String, Int64, BuildNumber>, Int64> = CoreModule.query(
+        """
+        UPDATE ownership SET generation = generation + 1, holder_role = ?, holder_pid = ?, holder_build = ?,
+          acquired_commit = (SELECT commit_seq FROM store_meta WHERE id = 1)
+        WHERE id = 1 RETURNING generation
+        """
+    )
 }
 
 /// The writer's own statements on `store_meta` and `ownership` (backbone 3.2).
@@ -131,19 +141,6 @@ enum CoreWriterQuery: StoreQuery, CoreStatement {
         case .advanceCommitSeq: "UPDATE store_meta SET commit_seq = commit_seq + 1 WHERE id = 1 RETURNING commit_seq"
         }
     }
-}
-
-/// The acquisition's generation bump (backbone 3.2 step 4).
-enum CoreOwnershipQuery {
-    /// `generation + 1` with the new holder, returning the new generation.
-    /// Holder role, pid and build.
-    static let bump: some StoreQuery<Parameters<String, Int64, BuildNumber>, Int64> = CoreModule.query(
-        """
-        UPDATE ownership SET generation = generation + 1, holder_role = ?, holder_pid = ?, holder_build = ?,
-          acquired_commit = (SELECT commit_seq FROM store_meta WHERE id = 1)
-        WHERE id = 1 RETURNING generation
-        """
-    )
 }
 
 /// Writes the first rows of a new account store (backbone 3.8), or gives a copy of a created store its own identity

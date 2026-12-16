@@ -175,7 +175,7 @@ enum WiredMoveState {
     /// The state of the file whose salt is `salt`.
     static func read(salt: SearchFileSalt, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SearchMoveState {
         var rows: [RoomId: SearchMoveProgress] = [:]
-        for row in try snapshot.query(WiredMoveRowsQuery.all, NoBindings()) {
+        for row in try snapshot.query(SearchWiringSQL.moveRows, NoBindings()) {
             rows[row.room] = row.progress
         }
         let moved = try SearchMoveMirror.moved(in: snapshot) == salt

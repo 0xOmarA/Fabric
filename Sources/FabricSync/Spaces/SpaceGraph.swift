@@ -45,7 +45,7 @@ package struct SpaceGraph: Projection {
         }
         var spaces = changedParents
         for parent in changedParents {
-            spaces.formUnion(try txn.query(SpaceAncestorQuery.ofRoom, parent))
+            spaces.formUnion(try txn.query(SpaceSQL.ancestors, parent))
         }
         for space in spaces.sorted() {
             try writeClosure(of: space, in: &txn)
@@ -84,7 +84,7 @@ package struct SpaceGraph: Projection {
             return Self.digest(edges: [], closure: [:])
         }
         let closure = Dictionary(
-            try snapshot.query(SpaceClosureQuery.ofSpace, room).map { ($0.room, $0.depth) }, uniquingKeysWith: { first, _ in first })
+            try snapshot.query(SpaceSQL.closure, room).map { ($0.room, $0.depth) }, uniquingKeysWith: { first, _ in first })
         return Self.digest(edges: try snapshot.query(SpaceEdgeQuery.ofParent, room), closure: closure)
     }
 
@@ -93,7 +93,7 @@ package struct SpaceGraph: Projection {
     package static func closure<Store: SummaryReading & ~Copyable>(of space: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> [RoomNid: Int64]
     {
-        guard try store.query(SpaceRoomQuery.ofRoom, space).first?.isJoinedSpace == true else {
+        guard try store.query(SpaceSQL.room, space).first?.isJoinedSpace == true else {
             return [:]
         }
         return try walk(from: space) { node throws(StoreFailure) in try displayedChildren(of: node, in: store) }
@@ -141,10 +141,10 @@ package struct SpaceGraph: Projection {
         let marks = try marks(for: [pair.parent, pair.child], in: txn)
         if let computed {
             try txn.execute(
-                SpaceEdgeUpsert.row,
+                SpaceSQL.upsertEdge,
                 Parameters(computed.parent, computed.child, computed.origin, computed.order?.rawValue, computed.timestamp), effect: marks)
         } else {
-            try txn.execute(SpaceEdgeDelete.row, Parameters(pair.parent, pair.child), effect: marks)
+            try txn.execute(SpaceSQL.deleteEdge, Parameters(pair.parent, pair.child), effect: marks)
         }
         return true
     }
@@ -153,16 +153,16 @@ package struct SpaceGraph: Projection {
     private func writeClosure(of space: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         let computed = try Self.closure(of: space, in: txn)
         let stored = Dictionary(
-            try txn.query(SpaceClosureQuery.ofSpace, space).map { ($0.room, $0.depth) }, uniquingKeysWith: { first, _ in first })
+            try txn.query(SpaceSQL.closure, space).map { ($0.room, $0.depth) }, uniquingKeysWith: { first, _ in first })
         guard computed != stored else {
             return
         }
         let marks = try marks(for: [space], in: txn)
         for room in stored.keys.sorted() where computed[room] == nil {
-            try txn.execute(SpaceClosureDelete.row, Parameters(space, room), effect: marks)
+            try txn.execute(SpaceSQL.deleteClosure, Parameters(space, room), effect: marks)
         }
         for (room, depth) in computed.sorted(by: { $0.key < $1.key }) where stored[room] != depth {
-            try txn.execute(SpaceClosureUpsert.row, Parameters(space, room, depth), effect: marks)
+            try txn.execute(SpaceSQL.upsertClosure, Parameters(space, room, depth), effect: marks)
         }
     }
 

@@ -22,7 +22,7 @@ package enum RoomStateWriter {
         throws(StoreFailure) -> KeyWriteOutcome
     {
         if case .streamWins(let issuedAt) = context.protection,
-            let existing = try txn.query(StateRowQuery.byKey, Parameters(context.nid, item.type.rawValue, item.stateKey.rawValue)).first,
+            let existing = try txn.query(RoomStateSQL.rowByKey, Parameters(context.nid, item.type.rawValue, item.stateKey.rawValue)).first,
             case .streamDelta = existing.source, existing.writtenCommit > issuedAt
         {
             try recordInviteTokens(item, context: context, in: &txn)
@@ -37,7 +37,7 @@ package enum RoomStateWriter {
         let reading = MemberReading(item)
         let validity = validity(of: item, member: reading, rules: context.rules)
         try txn.execute(
-            StateUpsert.upsert,
+            RoomStateSQL.upsert,
             Parameters(context.nid, item.type.rawValue, item.stateKey.rawValue, reference.nid, validity, source, context.commit),
             effect: .changes([.roomState: [.room(context.room)]]))
         let member = try index(reading, validity: validity, context: context, in: &txn)
@@ -58,17 +58,17 @@ package enum RoomStateWriter {
         let effect = StatementEffect.changes([.roomState: [.room(context.room)]])
         switch (selection, context.protection) {
         case (.all, .none):
-            try txn.execute(AbsentStateDelete.everyType, Parameters(context.nid, firstCommit), effect: effect)
+            try txn.execute(RoomStateSQL.deleteAbsent, Parameters(context.nid, firstCommit), effect: effect)
         case (.all, .streamWins(let issuedAt)):
-            try txn.execute(ProtectedAbsentStateDelete.everyType, Parameters(context.nid, firstCommit, issuedAt), effect: effect)
+            try txn.execute(RoomStateSQL.deleteProtectedAbsent, Parameters(context.nid, firstCommit, issuedAt), effect: effect)
         case (.listed(let types), .none):
             for type in types where type.rawValue != StateTypes.member && type.rawValue != StateTypes.create {
-                try txn.execute(AbsentTypedStateDelete.listedType, Parameters(context.nid, firstCommit, type.rawValue), effect: effect)
+                try txn.execute(RoomStateSQL.deleteAbsentByType, Parameters(context.nid, firstCommit, type.rawValue), effect: effect)
             }
         case (.listed(let types), .streamWins(let issuedAt)):
             for type in types where type.rawValue != StateTypes.member && type.rawValue != StateTypes.create {
                 try txn.execute(
-                    ProtectedAbsentTypedStateDelete.listedType, Parameters(context.nid, firstCommit, type.rawValue, issuedAt),
+                    RoomStateSQL.deleteProtectedAbsentByType, Parameters(context.nid, firstCommit, type.rawValue, issuedAt),
                     effect: effect)
             }
         }
@@ -81,7 +81,7 @@ package enum RoomStateWriter {
     package static func revalidate(_ type: String, rules: StateValidationRules, context: StateWriteContext, in txn: inout WriteTransaction)
         throws(StoreFailure) -> FabricStore.StateContentValidity?
     {
-        guard let row = try txn.query(StateContentQuery.byKey, Parameters(context.nid, type, "")).first,
+        guard let row = try txn.query(RoomStateSQL.contentByKey, Parameters(context.nid, type, "")).first,
             let eventType = try? EventType(type)
         else {
             return nil
@@ -92,7 +92,7 @@ package enum RoomStateWriter {
             return validity
         }
         try txn.execute(
-            StateValidityUpdate.byKey, Parameters(validity, context.nid, type, ""), effect: .changes([.roomState: [.room(context.room)]]))
+            RoomStateSQL.updateValidity, Parameters(validity, context.nid, type, ""), effect: .changes([.roomState: [.room(context.room)]]))
         return validity
     }
 
@@ -111,7 +111,7 @@ package enum RoomStateWriter {
     {
         let sender = try txn.intern(item.sender)
         try txn.execute(
-            StateEventInsert.insertIfAbsent,
+            RoomStateSQL.insertEventIfAbsent,
             Parameters(
                 event, context.nid, sender, item.type.rawValue, item.stateKey.rawValue, item.originServerTimestamp.milliseconds,
                 item.decodeOutcome, item.raw.bytes, Int64(item.raw.bytes.count), context.arrival.code, context.commit),
@@ -148,21 +148,21 @@ package enum RoomStateWriter {
             return nil
         }
         let userNid = try txn.intern(user)
-        let before = try txn.query(MemberRowQuery.byUser, Parameters(context.nid, userNid)).first.map { MemberIndexState.present($0.membership) }
+        let before = try txn.query(RoomStateSQL.memberByUser, Parameters(context.nid, userNid)).first.map { MemberIndexState.present($0.membership) }
             ?? .absent
         let effect = StatementEffect.changes([.membership: [.room(context.room)], .roomState: [.room(context.room)]])
         let after: MemberIndexState
         if case .valid = validity, let content {
             let name = content.displayName
             try txn.execute(
-                MemberUpsert.upsert,
+                RoomStateSQL.upsertMember,
                 Parameters(
                     context.nid, userNid, user.rawValue, Membership(content.membership), name, content.avatarUrl?.rawValue,
                     name.flatMap(MemberNameInput.usable).flatMap(MemberNameKey.of)?.text),
                 effect: effect)
             after = .present(Membership(content.membership))
         } else {
-            try txn.execute(MemberDelete.byUser, Parameters(context.nid, userNid), effect: effect)
+            try txn.execute(RoomStateSQL.deleteMember, Parameters(context.nid, userNid), effect: effect)
             after = .absent
         }
         switch (before.isJoinedOrInvited, after.isJoinedOrInvited) {

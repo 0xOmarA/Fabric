@@ -254,7 +254,7 @@ private enum SeedActivity: AgentStatement {
         try await database.write { txn throws(StoreFailure) in
             try txn.execute(SeedActivity.accountless, Int64(accountless))
             try txn.execute(SeedActivity.account, Int64(accountRows))
-            try txn.execute(SeedInserts.alice, aliceInserts)
+            try txn.execute(seedInserts, aliceInserts)
         }
     }
 
@@ -262,19 +262,17 @@ private enum SeedActivity: AgentStatement {
     static func setInserts(_ paths: FabricPaths, alice: Int64) async throws {
         let database = try await SharedDatabase.open(paths.agentStore, kind: .agentStatus, modules: try SchemaModuleSet.agentStatus, profile: .host).database
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(SeedInserts.alice, alice)
+            try txn.execute(seedInserts, alice)
         }
     }
 }
 
 /// Sets alice's insert count, as that many inserts would leave it.
-private enum SeedInserts {
-    /// Alice's count.
-    /// Binds the count.
-    static let alice: some StoreStatement<Int64> = AgentModule.statement(
-        """
-        INSERT INTO access_activity_inserts (account_key, inserts) VALUES (CAST('11111111111111111111111111111111' AS BLOB), ?)
-        ON CONFLICT (account_key) DO UPDATE SET inserts = excluded.inserts
-        """
-    )
-}
+/// Alice's count.
+/// Binds the count.
+private let seedInserts: some StoreStatement<Int64> = AgentModule.statement(
+    """
+    INSERT INTO access_activity_inserts (account_key, inserts) VALUES (CAST('11111111111111111111111111111111' AS BLOB), ?)
+    ON CONFLICT (account_key) DO UPDATE SET inserts = excluded.inserts
+    """
+)

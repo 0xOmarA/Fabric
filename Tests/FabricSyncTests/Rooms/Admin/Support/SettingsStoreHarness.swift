@@ -67,21 +67,21 @@ struct SettingsStoreHarness {
         try await write { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
             try txn.execute(
-                TestRoomAccountData.upsert, Parameters(nid.value, type, Array(content.utf8)), effect: .changes([.accountData: [.room(room)]]))
+                TestAccountDataSQL.upsertRoom, Parameters(nid.value, type, Array(content.utf8)), effect: .changes([.accountData: [.room(room)]]))
         }
     }
 
     /// Writes a global account-data document as the sync pipeline stores it.
     func setGlobalAccountData(type: String, content: String) async throws {
         try await write { txn throws(StoreFailure) in
-            try txn.execute(TestGlobalAccountData.upsert, Parameters(type, Array(content.utf8)), effect: .changes([.accountData: [.account]]))
+            try txn.execute(TestAccountDataSQL.upsertGlobal, Parameters(type, Array(content.utf8)), effect: .changes([.accountData: [.account]]))
         }
     }
 
     /// Writes one `m.direct` entry the way the sync pipeline stores it.
     func setDirectEntry(user: UserId, room: RoomId) async throws {
         try await write { txn throws(StoreFailure) in
-            try txn.execute(AdminDirectEntry.insert, Parameters(user.rawValue, room.rawValue), effect: .bookkeeping)
+            try txn.execute(adminDirectEntry, Parameters(user.rawValue, room.rawValue), effect: .bookkeeping)
         }
     }
 
@@ -98,10 +98,8 @@ struct SettingsStoreHarness {
 }
 
 /// Writes one `direct_entry` row.
-enum AdminDirectEntry {
-    /// Inserts the entry as a valid one.
-    /// Binds the user and the room.
-    static let insert: some StoreStatement<Parameters<String, String>> = SyncModule.statement(
-        "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?1, ?2, 1)"
-    )
-}
+/// Inserts the entry as a valid one.
+/// Binds the user and the room.
+private let adminDirectEntry: some StoreStatement<Parameters<String, String>> = SyncModule.statement(
+    "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?1, ?2, 1)"
+)

@@ -107,7 +107,7 @@ struct NotificationGapFillTests {
         let gap = try #require(try await fixture.shape().gaps.last?.id)
         let fill = try await fixture.run(try await fixture.createGapFill(gap))
         let after = try await fixture.read { snapshot throws(StoreFailure) in try ResidueRows(roomID, user: PaginationFixture.me, in: snapshot) }
-        let key = try #require(try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(MainKeyProbe.ofEvent, read.rawValue).first })
+        let key = try #require(try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(TestUnreadSQL.mainKey, read.rawValue).first })
 
         #expect(outcome.residue == .applied)
         #expect(before == ResidueRows(receipt: [ResidueRow(event: read.rawValue, resolved: nil)], fullyRead: [ResidueRow(event: read.rawValue, resolved: nil)]))
@@ -142,7 +142,7 @@ struct NotificationGapFillTests {
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
         let gap = try #require(try await fixture.shape().gaps.first?.id)
         try await fixture.write { txn throws(StoreFailure) in
-            try txn.execute(DamageStatement.keyAfterGap, Parameters(gap.value, "$mfe31"), effect: .bookkeeping)
+            try txn.execute(damageStatement, Parameters(gap.value, "$mfe31"), effect: .bookkeeping)
         }
         let intent = try await fixture.createGapFill(gap)
         let payload = NotificationGapFillPayload(intent: intent, room: fixture.room.room)
@@ -158,7 +158,7 @@ struct NotificationGapFillTests {
         let fill = try await fixture.fill(of: gap)
         let roomID = fixture.room.room
         let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
-        let placed = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(PlacedCount.all, NoBindings()).first ?? 0 }
+        let placed = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(placedCount, NoBindings()).first ?? 0 }
 
         #expect(response == .committed(.unavailable))
         #expect(step == "succeeded")
@@ -265,27 +265,23 @@ enum QuarantineFixture {
 }
 
 /// The account's unthreaded `m.read` receipt rows of a room, by event ID and resolved key.
-enum ReadReceiptProbe {
-    /// Room ID and user ID.
-    static let unthreaded: some StoreQuery<Parameters<String, String>, ResidueRow> = SyncModule.query(
-        """
-        SELECT e.event_id, r.resolved_key FROM receipt AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid
-        JOIN user_ref AS u ON u.user_nid = r.user_nid JOIN event_ref AS e ON e.event_nid = r.event_nid
-        WHERE rr.room_id = ?1 AND u.user_id = ?2 AND r.raw_type = 'm.read' AND r.thread = 1
-        """
-    )
-}
+/// Room ID and user ID.
+private let readReceiptProbe: some StoreQuery<Parameters<String, String>, ResidueRow> = SyncModule.query(
+    """
+    SELECT e.event_id, r.resolved_key FROM receipt AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid
+    JOIN user_ref AS u ON u.user_nid = r.user_nid JOIN event_ref AS e ON e.event_nid = r.event_nid
+    WHERE rr.room_id = ?1 AND u.user_id = ?2 AND r.raw_type = 'm.read' AND r.thread = 1
+    """
+)
 
 /// A room's `fully_read` rows, by event ID and resolved key.
-enum FullyReadProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, ResidueRow> = SyncModule.query(
-        """
-        SELECT e.event_id, f.resolved_key FROM fully_read AS f JOIN room_ref AS rr ON rr.room_nid = f.room_nid
-        JOIN event_ref AS e ON e.event_nid = f.event_nid WHERE rr.room_id = ?1
-        """
-    )
-}
+/// Binds the room ID.
+let fullyReadProbe: some StoreQuery<String, ResidueRow> = SyncModule.query(
+    """
+    SELECT e.event_id, f.resolved_key FROM fully_read AS f JOIN room_ref AS rr ON rr.room_nid = f.room_nid
+    JOIN event_ref AS e ON e.event_nid = f.event_nid WHERE rr.room_id = ?1
+    """
+)
 
 /// The residue rows of one room.
 struct ResidueRows: Sendable, Equatable {
@@ -302,8 +298,8 @@ struct ResidueRows: Sendable, Equatable {
 
     /// Both kinds of rows of `room` for `user`.
     init(_ room: RoomId, user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
-        receipt = try snapshot.query(ReadReceiptProbe.unthreaded, Parameters(room.rawValue, user.rawValue))
-        fullyRead = try snapshot.query(FullyReadProbe.ofRoom, room.rawValue)
+        receipt = try snapshot.query(readReceiptProbe, Parameters(room.rawValue, user.rawValue))
+        fullyRead = try snapshot.query(fullyReadProbe, room.rawValue)
     }
 }
 
@@ -328,19 +324,15 @@ struct ResidueRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Damages one timeline row for fault tests.
-enum DamageStatement {
-    /// Gives an event's item a malformed key (a trailing zero byte) that sorts right after the gap's key.
-    /// Binds the gap, the event ID.
-    static let keyAfterGap: some StoreStatement<Parameters<Int64, String>> = SyncModule.statement(
-        """
-        UPDATE timeline_item SET order_key = CAST((SELECT order_key FROM timeline_item WHERE gap_id = ?1) || x'00' AS BLOB)
-        WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?2)
-        """
-    )
-}
+/// Gives an event's item a malformed key (a trailing zero byte) that sorts right after the gap's key.
+/// Binds the gap, the event ID.
+private let damageStatement: some StoreStatement<Parameters<Int64, String>> = SyncModule.statement(
+    """
+    UPDATE timeline_item SET order_key = CAST((SELECT order_key FROM timeline_item WHERE gap_id = ?1) || x'00' AS BLOB)
+    WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?2)
+    """
+)
 
 /// Counts placed events.
-enum PlacedCount {
-    /// Every event item.
-    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM timeline_item WHERE kind = 1")
-}
+/// Every event item.
+private let placedCount: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM timeline_item WHERE kind = 1")

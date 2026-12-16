@@ -85,7 +85,7 @@ struct AnswerDeliveryTests {
 
     /// The intent carrying the one queued answer.
     static func batch(in unit: DecryptionUnit) async throws -> IntentID {
-        let bytes = try await unit.read { snapshot throws(StoreFailure) -> [UInt8]? in try snapshot.query(AnswerBatch.of, NoBindings()).first }
+        let bytes = try await unit.read { snapshot throws(StoreFailure) -> [UInt8]? in try snapshot.query(answerBatch, NoBindings()).first }
         return try IntentID(bytes: try #require(bytes))
     }
 
@@ -125,9 +125,7 @@ struct RequestStates: Equatable {
 }
 
 /// The intent carrying the one answering request's answer.
-private enum AnswerBatch {
-    /// The intent's ID bytes.
-    static let of: some StoreQuery<NoBindings, [UInt8]> = E2EEModule.query(
-        "SELECT answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL"
-    )
-}
+/// The intent's ID bytes.
+private let answerBatch: some StoreQuery<NoBindings, [UInt8]> = E2EEModule.query(
+    "SELECT answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL"
+)

@@ -52,7 +52,7 @@ extension RoomStateIngest {
         let context = try snapshotContext(room: room, issuedAt: issuedAt, events: [], in: &txn)
         let before = try RoomEncryptionStore.encryption(of: context.nid, in: txn)
         try RoomStateWriter.deleteAbsent(of: .all, firstCommit: firstChunkCommit, context: context, in: &txn)
-        if try txn.query(StateRowQuery.byKey, Parameters(context.nid, StateTypes.encryption, "")).isEmpty {
+        if try txn.query(RoomStateSQL.rowByKey, Parameters(context.nid, StateTypes.encryption, "")).isEmpty {
             try RoomEncryptionStore.observe(
                 .confirmedAbsent(SnapshotRef(evidence: .fullStateSnapshot, commit: context.commit)), evidence: .fullStateSnapshot, room: room,
                 nid: context.nid, in: &txn)

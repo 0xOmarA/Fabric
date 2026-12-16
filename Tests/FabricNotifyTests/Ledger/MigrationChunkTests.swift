@@ -127,7 +127,7 @@ struct ReorderedEventBytes: DataMigration {
             case .after(let key): key
             case .beforeFirst, .notAKey: 0
             }
-        let rows = try txn.query(TestEventBytesQuery.after, after)
+        let rows = try txn.query(testEventBytesQuery, after)
         for row in rows {
             guard let root = try? JSONDocument.parse(row.raw).root, let members = try? root.members() else {
                 continue
@@ -139,7 +139,7 @@ struct ReorderedEventBytes: DataMigration {
                 }
                 reordered.append(JSONObject.Member(key: member.key, value: value))
             }
-            try txn.execute(TestEventBytesWrite.raw, Parameters(JSONValue.object(JSONObject(members: reordered)).encoded(), row.nid), effect: .bookkeeping)
+            try txn.execute(testEventBytesWrite, Parameters(JSONValue.object(JSONObject(members: reordered)).encoded(), row.nid), effect: .bookkeeping)
         }
         guard let last = rows.last else {
             return .finished(processed: 0)
@@ -163,22 +163,18 @@ struct TestEventBytes: Sendable, SQLRowDecodable {
 }
 
 /// Reads events after a cursor.
-enum TestEventBytesQuery {
-    /// The next event.
-    /// Binds the cursor's event nid.
-    static let after: some StoreQuery<Int64, TestEventBytes> = SyncModule.query(
-        "SELECT event_nid, raw FROM event WHERE event_nid > ?1 ORDER BY event_nid LIMIT 1"
-    )
-}
+/// The next event.
+/// Binds the cursor's event nid.
+private let testEventBytesQuery: some StoreQuery<Int64, TestEventBytes> = SyncModule.query(
+    "SELECT event_nid, raw FROM event WHERE event_nid > ?1 ORDER BY event_nid LIMIT 1"
+)
 
 /// Rewrites one event's bytes.
-enum TestEventBytesWrite {
-    /// The bytes.
-    /// Bytes and event.
-    static let raw: some StoreStatement<Parameters<[UInt8], Int64>> = SyncModule.statement(
-        "UPDATE event SET raw = ?1, raw_size = length(?1) WHERE event_nid = ?2"
-    )
-}
+/// The bytes.
+/// Bytes and event.
+private let testEventBytesWrite: some StoreStatement<Parameters<[UInt8], Int64>> = SyncModule.statement(
+    "UPDATE event SET raw = ?1, raw_size = length(?1) WHERE event_nid = ?2"
+)
 
 /// Counts events.
 enum TestRewrittenQuery: StoreQuery, SyncStatement {

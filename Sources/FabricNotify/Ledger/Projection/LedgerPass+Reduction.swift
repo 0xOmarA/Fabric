@@ -21,7 +21,7 @@ extension LedgerPass {
                 subjects.insert(reference.nid.value)
             }
         }
-        let open = try txn.query(OpenCandidatesQuery.ofRoom, room)
+        let open = try txn.query(CandidateSQL.openByRoom, room)
         memory.read(candidates: open.count)
         var closed = subjects
         for row in open {
@@ -49,7 +49,7 @@ extension LedgerPass {
             return
         }
         try releaseHeldUpdates(trust, in: &txn)
-        for row in try txn.query(InspectWaitingQuery.all, NoBindings()) where row.state == .awaitingContext {
+        for row in try txn.query(LedgerInspectionSQL.waiting, NoBindings()) where row.state == .awaitingContext {
             guard row.arrivalCommit != commit, let event = row.event, let stored = try EventReads.event(event, in: txn),
                 case .interned(let sender) = try txn.identifier(of: stored.sender), trust.names(sender),
                 case .interned(let roomId) = try txn.identifier(of: row.room),
@@ -234,9 +234,9 @@ extension LedgerPass {
     ) throws(StoreFailure) {
         let reducible: [ReducibleCandidateRow]
         if let mainThrough {
-            reducible = try txn.query(CoveredCandidatesQuery.ofRoom, Parameters(room, mainThrough))
+            reducible = try txn.query(CandidateReductionSQL.coveredByRoom, Parameters(room, mainThrough))
         } else {
-            reducible = try txn.query(ReducibleCandidatesQuery.ofRoom, room)
+            reducible = try txn.query(CandidateReductionSQL.reducibleByRoom, room)
         }
         memory.read(candidates: reducible.count)
         for open in reducible {
@@ -329,7 +329,7 @@ extension LedgerPass {
         guard state.privacy != .hidden else {
             return
         }
-        let open = try txn.query(OpenCandidatesQuery.ofRoom, room)
+        let open = try txn.query(CandidateSQL.openByRoom, room)
         memory.read(candidates: open.count)
         for row in open where row.source == .timeline && row.arrivalCommit != commit {
             switch row.state {
@@ -344,7 +344,7 @@ extension LedgerPass {
     /// stands then; refreshing it here would post its content without that wait.
     private mutating func refresh(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let identifier = try builder.identifier(.event(room: row.room, event: try eventNid(row)))
-        guard let presented = try txn.query(PresentedQuery.byIdentifier, identifier.rawValue).first,
+        guard let presented = try txn.query(PresentedSQL.byIdentifier, identifier.rawValue).first,
             presented.state == .pending || presented.state == .delivered, let current = try PresentedPayload.request(of: presented, in: txn),
             let event = row.event, let stored = try EventReads.event(event, in: txn), case .interned(let sender) = try txn.identifier(of: stored.sender)
         else {
@@ -392,7 +392,7 @@ extension LedgerPass {
     /// Withdraws the open candidates of senders the user now ignores, in every room (PN 1.7.8).
     mutating func withdrawIgnoredSenders(in txn: inout WriteTransaction) throws(StoreFailure) {
         for sender in account.ignoredNids.sorted() {
-            for found in try txn.query(OpenCandidatesBySenderQuery.ofSender, sender) {
+            for found in try txn.query(openCandidatesBySenderQuery, sender) {
                 guard let row = try txn.query(CandidateQuery.bySubject, Parameters(found.room.value, found.subject)).first,
                     case .interned(let roomId) = try txn.identifier(of: found.room)
                 else {
@@ -406,8 +406,8 @@ extension LedgerPass {
     /// Withdraws the open invite candidates whose invite DC 9.2's `InviteVisibility` now hides, in every room: the
     /// account's ignore list or `m.invite_permission_config` changed (PN 1.7.8).
     mutating func withdrawHiddenInvites(in txn: inout WriteTransaction) throws(StoreFailure) {
-        for found in try txn.query(OpenInviteCandidatesQuery.all, NoBindings()) {
-            guard let invite = try txn.query(InviteRowQuery.ofRoom, found.room).first,
+        for found in try txn.query(openInviteCandidatesQuery, NoBindings()) {
+            guard let invite = try txn.query(inviteRowQuery, found.room).first,
                 case .hidden = try InviteVisibility.of(inviter: invite.inviter, in: txn),
                 let row = try txn.query(CandidateQuery.bySubject, Parameters(found.room.value, found.subject)).first,
                 case .interned(let roomId) = try txn.identifier(of: found.room)
@@ -426,7 +426,7 @@ extension LedgerPass {
     mutating func inviteCandidate(room: RoomNid, roomId: RoomId, meta: LedgerRoomMeta, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .stream = origin, meta.membership == .invited,
             try txn.query(CandidateQuery.bySubject, Parameters(room.value, meta.membershipEpoch)).isEmpty,
-            let invite = try txn.query(InviteRowQuery.ofRoom, room).first
+            let invite = try txn.query(inviteRowQuery, room).first
         else {
             return
         }
@@ -503,27 +503,23 @@ struct SenderCandidate: Sendable, SQLRowDecodable {
 }
 
 /// Reads the open invite candidates of every room.
-enum OpenInviteCandidatesQuery {
-    /// All of them.
-    /// Walks the open candidates (`notify_candidate_open`), of which a user has at most one invite per
-    /// invited room.
-    static let all: some StoreQuery<NoBindings, SenderCandidate> = NotifyModule.query(
-        "SELECT room_nid, subject_nid FROM notify_candidate WHERE state IN (1, 2, 3, 4, 5, 6) AND source = 2"
-    )
-}
+/// All of them.
+/// Walks the open candidates (`notify_candidate_open`), of which a user has at most one invite per
+/// invited room.
+private let openInviteCandidatesQuery: some StoreQuery<NoBindings, SenderCandidate> = NotifyModule.query(
+    "SELECT room_nid, subject_nid FROM notify_candidate WHERE state IN (1, 2, 3, 4, 5, 6) AND source = 2"
+)
 
 /// Reads the open timeline candidates of one sender.
 /// Reads DC's `event`.
-enum OpenCandidatesBySenderQuery {
-    /// Binds the sender.
-    /// Walks the open candidates (`notify_candidate_open`) and each one's event by primary key.
-    static let ofSender: some StoreQuery<UserNid, SenderCandidate> = NotifyModule.query(
-        """
-        SELECT c.room_nid, c.subject_nid FROM notify_candidate AS c JOIN event AS e ON e.event_nid = c.subject_nid
-        WHERE c.state IN (1, 2, 3, 4, 5, 6) AND c.source = 1 AND e.sender_nid = ?1
-        """
-    )
-}
+/// Binds the sender.
+/// Walks the open candidates (`notify_candidate_open`) and each one's event by primary key.
+private let openCandidatesBySenderQuery: some StoreQuery<UserNid, SenderCandidate> = NotifyModule.query(
+    """
+    SELECT c.room_nid, c.subject_nid FROM notify_candidate AS c JOIN event AS e ON e.event_nid = c.subject_nid
+    WHERE c.state IN (1, 2, 3, 4, 5, 6) AND c.source = 1 AND e.sender_nid = ?1
+    """
+)
 
 /// Whether a placeholder's update may wait for its sender's device list (PN 1.7.6).
 enum SenderDeviceWait: Sendable, Equatable {

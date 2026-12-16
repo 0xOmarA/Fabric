@@ -17,13 +17,13 @@ struct SealingTests {
         let moved: [UInt8] = Array("row B".utf8)
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             let blob = try txn.seal(Array("secret of A".utf8), column: ProbeModule.secretColumn, rowKey: original)
-            try txn.execute(ProbeSecretWrite.put, Parameters(original, blob), effect: .bookkeeping)
-            try txn.execute(ProbeSecretWrite.put, Parameters(moved, blob), effect: .bookkeeping)
+            try txn.execute(TestProbeSQL.putSecret, Parameters(original, blob), effect: .bookkeeping)
+            try txn.execute(TestProbeSQL.putSecret, Parameters(moved, blob), effect: .bookkeeping)
         }
 
         let results = try await fixture.readers().read { snapshot throws(StoreFailure) in
             try [original, moved].map { key throws(StoreFailure) -> String in
-                let stored = try snapshot.query(ProbeSecretRead.value, key)
+                let stored = try snapshot.query(TestProbeSQL.readSecret, key)
                 do throws(StoreFailure) {
                     let opened = try snapshot.unseal(SealedBlob(bytes: stored.first ?? []), column: ProbeModule.secretColumn, rowKey: key)
                     return String(decoding: opened, as: UTF8.self)

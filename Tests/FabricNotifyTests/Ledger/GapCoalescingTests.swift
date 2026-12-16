@@ -30,7 +30,7 @@ struct GapCoalescingTests {
         try await fixture.runWorkJob()
         let survivorWork = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestWorkDelete.all, NoBindings(), effect: .bookkeeping)
+            try txn.execute(testWorkDelete, NoBindings(), effect: .bookkeeping)
         }
         let deleted = try await fixture.insertGap(Self.room, after: survivor, marked: .timeline)
         let work = try #require(try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }.first)
@@ -72,8 +72,8 @@ struct GapCoalescingTests {
         let olderPriority = try #require(priorities.randomElement(using: &generator))
         let newerPriority = try #require(priorities.randomElement(using: &generator))
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestWorkPriority.ofGap, Parameters(olderPriority, survivor), effect: .bookkeeping)
-            try txn.execute(TestWorkPriority.ofGap, Parameters(newerPriority, deleted), effect: .bookkeeping)
+            try txn.execute(testWorkPriority, Parameters(olderPriority, survivor), effect: .bookkeeping)
+            try txn.execute(testWorkPriority, Parameters(newerPriority, deleted), effect: .bookkeeping)
         }
         let before = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
         let older = try #require(before.first { $0.gap == survivor })
@@ -112,15 +112,11 @@ struct GapCoalescingTests {
 }
 
 /// Deletes every gap-work row (a test's setup of a survivor without work).
-enum TestWorkDelete {
-    /// Every row.
-    static let all: some StoreStatement<NoBindings> = NotifyModule.statement("DELETE FROM notify_gap_work")
-}
+/// Every row.
+private let testWorkDelete: some StoreStatement<NoBindings> = NotifyModule.statement("DELETE FROM notify_gap_work")
 
 /// Sets a work row's priority.
-enum TestWorkPriority {
-    /// Priority and gap.
-    static let ofGap: some StoreStatement<Parameters<GapPriority, GapID>> = NotifyModule.statement(
-        "UPDATE notify_gap_work SET priority = ?1 WHERE gap_id = ?2"
-    )
-}
+/// Priority and gap.
+let testWorkPriority: some StoreStatement<Parameters<GapPriority, GapID>> = NotifyModule.statement(
+    "UPDATE notify_gap_work SET priority = ?1 WHERE gap_id = ?2"
+)

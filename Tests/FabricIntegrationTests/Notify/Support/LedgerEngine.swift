@@ -137,7 +137,7 @@ enum LedgerEngine {
 
     /// The ledger's candidate state of `event` in `room`, absent when it has none.
     static func candidate(_ event: EventId, in room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CandidateState? {
-        guard let nid = try snapshot.query(EventNidQuery.byId, event.rawValue).first else {
+        guard let nid = try snapshot.query(eventNidQuery, event.rawValue).first else {
             return nil
         }
         return try LedgerInspection.candidates(of: room, in: snapshot).first { $0.event?.value == nid }?.state
@@ -145,7 +145,5 @@ enum LedgerEngine {
 }
 
 /// Reads an event's numeric ID.
-enum EventNidQuery {
-    /// Binds the event ID.
-    static let byId: some StoreQuery<String, Int64> = SyncModule.query("SELECT event_nid FROM event_ref WHERE event_id = ?1")
-}
+/// Binds the event ID.
+let eventNidQuery: some StoreQuery<String, Int64> = SyncModule.query("SELECT event_nid FROM event_ref WHERE event_id = ?1")

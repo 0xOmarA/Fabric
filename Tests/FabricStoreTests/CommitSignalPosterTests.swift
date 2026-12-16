@@ -59,7 +59,7 @@ struct CommitSignalPosterTests {
         await time.settle()
 
         let record = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
-            try txn.execute(ProbeInsert.item, Parameters("!r:example.org", "bookkeeping", Int64(1)), effect: .bookkeeping)
+            try txn.execute(TestProbeSQL.insert, Parameters("!r:example.org", "bookkeeping", Int64(1)), effect: .bookkeeping)
         }.record
         await time.settle()
         let beforeTheWindowEnds = signals.posted

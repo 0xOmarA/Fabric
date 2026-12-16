@@ -22,25 +22,25 @@ package enum DeviceBootstrap {
     /// Inserts every item as `pending`, keeping items that exist.
     package static func seed(in txn: inout WriteTransaction) throws(StoreFailure) {
         for item in BootstrapItem.allCases {
-            try txn.execute(BootstrapSeed.pending, item, effect: .bookkeeping)
+            try txn.execute(bootstrapSeed, item, effect: .bookkeeping)
         }
     }
 
     /// The checklist as stored: every item with its state and recorded intent.
     package static func rows(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [BootstrapRow] {
-        try snapshot.query(BootstrapQuery.all, NoBindings())
+        try snapshot.query(bootstrapQuery, NoBindings())
     }
 
     /// The checklist as the owner's transaction sees it (its own writes included).
     package static func rows(in txn: borrowing WriteTransaction) throws(StoreFailure) -> [BootstrapRow] {
-        try txn.query(BootstrapQuery.all, NoBindings())
+        try txn.query(bootstrapQuery, NoBindings())
     }
 
     /// Records `state` for `item` (the user declined it, PN reports its own item done, the old-sessions offer was
     /// answered, or a done item whose condition no longer holds returns to `pending`) and forgets its intent.
     package static func record(_ item: BootstrapItem, as state: BootstrapState, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(BootstrapSeed.pending, item, effect: .bookkeeping)
-        try txn.execute(BootstrapUpdate.state, Parameters(state.rawValue, Optional<[UInt8]>.none, item.rawValue), effect: .bookkeeping)
+        try txn.execute(bootstrapSeed, item, effect: .bookkeeping)
+        try txn.execute(bootstrapUpdate, Parameters(state.rawValue, Optional<[UInt8]>.none, item.rawValue), effect: .bookkeeping)
     }
 
     /// Re-evaluates every pending item with the driver registered for it and returns where each item stands.
@@ -48,7 +48,7 @@ package enum DeviceBootstrap {
         -> BootstrapChecklist
     {
         try seed(in: &txn)
-        let stored = try txn.query(BootstrapQuery.all, NoBindings())
+        let stored = try txn.query(bootstrapQuery, NoBindings())
         var standing: [BootstrapItem: BootstrapStanding] = [:]
         for row in stored {
             standing[row.item] = try evaluate(row, driver: drivers.driver(for: row.item), in: &txn)
@@ -70,7 +70,7 @@ package enum DeviceBootstrap {
         }
         if case .met = try driver.condition(in: txn) {
             try txn.execute(
-                BootstrapUpdate.state, Parameters(BootstrapState.done.rawValue, Optional<[UInt8]>.none, row.item.rawValue),
+                bootstrapUpdate, Parameters(BootstrapState.done.rawValue, Optional<[UInt8]>.none, row.item.rawValue),
                 effect: .bookkeeping)
             return .done
         }
@@ -84,7 +84,7 @@ package enum DeviceBootstrap {
             case .awaitingUser: nil
             }
         try txn.execute(
-            BootstrapUpdate.state, Parameters(BootstrapState.pending.rawValue, recorded, row.item.rawValue), effect: .bookkeeping)
+            bootstrapUpdate, Parameters(BootstrapState.pending.rawValue, recorded, row.item.rawValue), effect: .bookkeeping)
         switch started {
         case .intent(let id): return .inProgress(id)
         case .awaitingUser: return .awaitingUser
@@ -208,27 +208,21 @@ package enum BootstrapWork: Sendable, Equatable {
 }
 
 /// Inserts a pending item unless it exists.
-private enum BootstrapSeed {
-    /// `INSERT OR IGNORE` at `pending`.
-    /// Binds the item.
-    static let pending: some StoreStatement<BootstrapItem> = AccountModule.statement(
-        "INSERT OR IGNORE INTO device_bootstrap (item, state, intent_id) VALUES (?, 1, NULL)"
-    )
-}
+/// `INSERT OR IGNORE` at `pending`.
+/// Binds the item.
+private let bootstrapSeed: some StoreStatement<BootstrapItem> = AccountModule.statement(
+    "INSERT OR IGNORE INTO device_bootstrap (item, state, intent_id) VALUES (?, 1, NULL)"
+)
 
 /// Sets an item's state and intent.
-private enum BootstrapUpdate {
-    /// State and intent of one item.
-    /// State code, intent ID, item code.
-    static let state: some StoreStatement<Parameters<Int64, [UInt8]?, Int64>> = AccountModule.statement(
-        "UPDATE device_bootstrap SET state = ?, intent_id = ? WHERE item = ?"
-    )
-}
+/// State and intent of one item.
+/// State code, intent ID, item code.
+private let bootstrapUpdate: some StoreStatement<Parameters<Int64, [UInt8]?, Int64>> = AccountModule.statement(
+    "UPDATE device_bootstrap SET state = ?, intent_id = ? WHERE item = ?"
+)
 
 /// Every item.
-private enum BootstrapQuery {
-    /// In item order.
-    static let all: some StoreQuery<NoBindings, BootstrapRow> = AccountModule.query(
-        "SELECT item, state, intent_id FROM device_bootstrap ORDER BY item"
-    )
-}
+/// In item order.
+private let bootstrapQuery: some StoreQuery<NoBindings, BootstrapRow> = AccountModule.query(
+    "SELECT item, state, intent_id FROM device_bootstrap ORDER BY item"
+)

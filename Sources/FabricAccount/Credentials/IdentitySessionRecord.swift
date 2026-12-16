@@ -18,7 +18,7 @@ package enum IdentitySessionRecord {
     package static func token<Store: IdentitySessionReading & ~Copyable>(for server: IdentityServerURL, in store: borrowing Store)
         throws(StoreFailure) -> StoredIdentityToken
     {
-        guard let row = try store.query(IdentitySessionQuery.ofServer, server.baseText).first, let sealed = row.token else {
+        guard let row = try store.query(identitySessionQuery, server.baseText).first, let sealed = row.token else {
             return .none
         }
         let plaintext = try store.unseal(sealed, column: AccountSealedColumns.identityToken, rowKey: Array(server.baseText.utf8))
@@ -28,12 +28,12 @@ package enum IdentitySessionRecord {
     /// Stores `token` as the one Fabric holds for `server`, replacing an earlier one.
     package static func store(_ token: IdentityAccessToken, for server: IdentityServerURL, in txn: inout WriteTransaction) throws(StoreFailure) {
         let sealed = try TokenSealing.seal(token, server: server.baseText, in: txn)
-        try txn.execute(IdentityTokenWrite.token, Parameters(server.baseText, sealed), effect: .bookkeeping)
+        try txn.execute(identityTokenWrite, Parameters(server.baseText, sealed), effect: .bookkeeping)
     }
 
     /// Forgets the token of `server`, keeping the lookup consent.
     package static func forget(_ server: IdentityServerURL, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(IdentitySessionClear.token, server.baseText, effect: .bookkeeping)
+        try txn.execute(identitySessionClear, server.baseText, effect: .bookkeeping)
     }
 
     /// Every token Fabric holds for a server other than `kept`, the ones to log out when the user moves to `kept` or
@@ -42,7 +42,7 @@ package enum IdentitySessionRecord {
         throws(StoreFailure) -> [HeldIdentityToken]
     {
         var held: [HeldIdentityToken] = []
-        for row in try txn.query(IdentityTokensQuery.held, NoBindings()) where row.server != kept?.baseText {
+        for row in try txn.query(identityTokensQuery, NoBindings()) where row.server != kept?.baseText {
             guard let sealed = row.token else {
                 continue
             }
@@ -54,19 +54,19 @@ package enum IdentitySessionRecord {
 
     /// Forgets the token stored under `serverText`, the exact text a `HeldIdentityToken` names.
     package static func forget(serverText: String, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(IdentitySessionClear.token, serverText, effect: .bookkeeping)
+        try txn.execute(identitySessionClear, serverText, effect: .bookkeeping)
     }
 
     /// Whether the user agreed to clear-text lookups at `server`.
     package static func unhashedConsent<Store: IdentitySessionReading & ~Copyable>(for server: IdentityServerURL, in store: borrowing Store)
         throws(StoreFailure) -> UnhashedLookupConsent
     {
-        try store.query(IdentitySessionQuery.ofServer, server.baseText).first?.consent ?? .notGiven
+        try store.query(identitySessionQuery, server.baseText).first?.consent ?? .notGiven
     }
 
     /// Records that the user agreed to clear-text lookups at `server`.
     package static func recordUnhashedConsent(for server: IdentityServerURL, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(IdentityConsentWrite.consent, Parameters(server.baseText, UnhashedLookupConsent.given), effect: .bookkeeping)
+        try txn.execute(identityConsentWrite, Parameters(server.baseText, UnhashedLookupConsent.given), effect: .bookkeeping)
     }
 }
 
@@ -130,42 +130,32 @@ private struct IdentitySessionRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the row of one server.
-private enum IdentitySessionQuery {
-    /// Binds the server text.
-    static let ofServer: some StoreQuery<String, IdentitySessionRow> = AccountModule.query(
-        "SELECT server, token, unhashed FROM identity_session WHERE server = ?1"
-    )
-}
+/// Binds the server text.
+private let identitySessionQuery: some StoreQuery<String, IdentitySessionRow> = AccountModule.query(
+    "SELECT server, token, unhashed FROM identity_session WHERE server = ?1"
+)
 
 /// Reads every row that holds a token.
-private enum IdentityTokensQuery {
-    /// In server order.
-    static let held: some StoreQuery<NoBindings, IdentitySessionRow> = AccountModule.query(
-        "SELECT server, token, unhashed FROM identity_session WHERE token IS NOT NULL ORDER BY server"
-    )
-}
+/// In server order.
+private let identityTokensQuery: some StoreQuery<NoBindings, IdentitySessionRow> = AccountModule.query(
+    "SELECT server, token, unhashed FROM identity_session WHERE token IS NOT NULL ORDER BY server"
+)
 
 /// Writes a token, creating the row when the server has none.
-private enum IdentityTokenWrite {
-    /// Binds the server text and the sealed token.
-    static let token: some StoreStatement<Parameters<String, SealedBlob>> = AccountModule.statement(
-        "INSERT INTO identity_session (server, token) VALUES (?1, ?2) ON CONFLICT (server) DO UPDATE SET token = excluded.token"
-    )
-}
+/// Binds the server text and the sealed token.
+private let identityTokenWrite: some StoreStatement<Parameters<String, SealedBlob>> = AccountModule.statement(
+    "INSERT INTO identity_session (server, token) VALUES (?1, ?2) ON CONFLICT (server) DO UPDATE SET token = excluded.token"
+)
 
 /// Writes the consent, creating the row when the server has none.
-private enum IdentityConsentWrite {
-    /// Binds the server text and the consent.
-    static let consent: some StoreStatement<Parameters<String, UnhashedLookupConsent>> = AccountModule.statement(
-        "INSERT INTO identity_session (server, unhashed) VALUES (?1, ?2) ON CONFLICT (server) DO UPDATE SET unhashed = excluded.unhashed"
-    )
-}
+/// Binds the server text and the consent.
+private let identityConsentWrite: some StoreStatement<Parameters<String, UnhashedLookupConsent>> = AccountModule.statement(
+    "INSERT INTO identity_session (server, unhashed) VALUES (?1, ?2) ON CONFLICT (server) DO UPDATE SET unhashed = excluded.unhashed"
+)
 
 /// Clears a token.
-private enum IdentitySessionClear {
-    /// The token of one server.
-    /// Binds the server text.
-    static let token: some StoreStatement<String> = AccountModule.statement(
-        "UPDATE identity_session SET token = NULL WHERE server = ?1"
-    )
-}
+/// The token of one server.
+/// Binds the server text.
+private let identitySessionClear: some StoreStatement<String> = AccountModule.statement(
+    "UPDATE identity_session SET token = NULL WHERE server = ?1"
+)

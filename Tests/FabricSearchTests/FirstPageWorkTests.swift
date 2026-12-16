@@ -55,7 +55,7 @@ struct FirstPageWorkTests {
     private static func candidatePlan(of store: SearchStore) throws -> [String] {
         let connection = try SQLiteConnection(path: store.location.paths.store.path(percentEncoded: false), mode: .readOnly)
         defer { connection.close() }
-        let statement = try connection.prepareUncached("EXPLAIN QUERY PLAN \(CandidateQuery.below.sql)")
+        let statement = try connection.prepareUncached("EXPLAIN QUERY PLAN \(SearchRepositorySQL.candidatesBelow.sql)")
         var details: [String] = []
         while try statement.step() == .row {
             if case .text(let detail) = statement.column(at: 3) {
@@ -68,7 +68,7 @@ struct FirstPageWorkTests {
     /// The documents of `search_fts`, counted in its `_docsize` shadow table (one row per document), which a count
     /// over the B-tree answers without scanning the index.
     private static func indexRows(of store: SearchStore) async throws -> Int64 {
-        try await store.read { snapshot throws(StoreFailure) in try snapshot.query(IndexRowCount.all, NoBindings()).first ?? 0 }
+        try await store.read { snapshot throws(StoreFailure) in try snapshot.query(indexRowCount, NoBindings()).first ?? 0 }
     }
 
     /// The first page of every query, each through its own `SearchSession` on `readers`.
@@ -86,7 +86,5 @@ struct FirstPageWorkTests {
 }
 
 /// Counts the index's documents.
-private enum IndexRowCount {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT count(*) FROM search_fts_docsize")
-}
+/// Every row.
+private let indexRowCount: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT count(*) FROM search_fts_docsize")

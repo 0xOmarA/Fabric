@@ -18,7 +18,7 @@ package enum RelationsRead {
     package static func plainMainEvents(among events: [EventNid], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<EventNid> {
         guard !events.isEmpty else { return [] }
         let numbers = "[" + events.map { String($0.value) }.joined(separator: ",") + "]"
-        return Set(try snapshot.query(PlainMainEventsQuery.page, Parameters(numbers, ThreadAssignmentKind.main)))
+        return Set(try snapshot.query(RelationsSQL.mainEvents, Parameters(numbers, ThreadAssignmentKind.main)))
     }
 
     /// The effective content pointer of `event`.
@@ -31,7 +31,7 @@ package enum RelationsRead {
 
     /// The effective content of a row whose storage identity came from this snapshot.
     package static func effectiveContent(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> EffectiveContentRead {
-        guard let row = try snapshot.query(StoredEffectiveQuery.ofEvent, event).first else { return .notComputed }
+        guard let row = try snapshot.query(RelationsSQL.effectiveEvent, event).first else { return .notComputed }
         let edit: EditState =
             switch row.edit {
             case .some(let nid): .edited(by: try eventID(nid, in: snapshot))
@@ -63,14 +63,14 @@ package enum RelationsRead {
 
     /// Reactions on a row already located in this snapshot, including the same ignored-sender filtering.
     package static func reactions(on event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [ReactionGroup] {
-        let rows = try snapshot.query(StoredAggregateQuery.ofTarget, event)
+        let rows = try snapshot.query(RelationsSQL.aggregate, event)
             .sorted { ($0.firstOrder, $0.key) < ($1.firstOrder, $1.key) }
         guard !rows.isEmpty else {
             return []
         }
         let home = try EventHomeQuery.home(of: event, in: snapshot)
         let hidden = Dictionary(
-            try snapshot.query(IgnoredAnnotationQuery.sendersPerKey, Parameters(event, home)).map { ($0.key, $0.senders) },
+            try snapshot.query(ignoredAnnotationQuery, Parameters(event, home)).map { ($0.key, $0.senders) },
             uniquingKeysWith: +)
         var groups: [ReactionGroup] = []
         for row in rows {
@@ -84,7 +84,7 @@ package enum RelationsRead {
             guard count > 0 || own != .none else {
                 continue
             }
-            let display = try snapshot.query(DisplayKeyQuery.first, Parameters(event, home, row.key.text)).first
+            let display = try snapshot.query(displayKeyQuery, Parameters(event, home, row.key.text)).first
             groups.append(ReactionGroup(key: display ?? row.key.text, groupKey: row.key.text, count: count, own: own))
         }
         return groups
@@ -108,11 +108,11 @@ package enum RelationsRead {
 
     /// The thread summary when the root's storage identity came from this snapshot.
     package static func threadSummary(of root: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ThreadSummaryRead {
-        guard let row = try snapshot.query(StoredSummaryQuery.ofRoot, root).first else { return .noReplies }
+        guard let row = try snapshot.query(RelationsSQL.summary, root).first else { return .noReplies }
         var shown = ShownThread(replies: row.replyCount, latest: row.latest, activityCommit: row.activityCommit)
-        if let hidden = try snapshot.query(IgnoredThreadReplyQuery.count, Parameters(root, row.room)).first, hidden > 0 {
+        if let hidden = try snapshot.query(ignoredThreadReplyQuery, Parameters(root, row.room)).first, hidden > 0 {
             var replies: [ThreadReplyInput] = []
-            for reply in try snapshot.query(ShownThreadReplyQuery.ofRoot, Parameters(root, row.room)) {
+            for reply in try snapshot.query(shownThreadReplyQuery, Parameters(root, row.room)) {
                 replies.append(ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: snapshot)))
             }
             guard let summary = ThreadSummaryFormula.summary(of: root, replies: replies, rootEvent: nil, ownUser: nil) else {
@@ -141,7 +141,7 @@ package enum RelationsRead {
         guard summary.knownReplies > 1, limit > 1, case .interned(let reference) = try snapshot.lookup(root) else {
             return [summary.latest]
         }
-        let rows = try snapshot.query(PreviewReplyQuery.newest, Parameters(reference.nid, Int64(limit)))
+        let rows = try snapshot.query(previewReplyQuery, Parameters(reference.nid, Int64(limit)))
         var replies: [EventId] = []
         for row in rows.reversed() {
             replies.append(try eventID(row, in: snapshot))
@@ -159,7 +159,7 @@ package enum RelationsRead {
 
     /// The thread assignment of a row already located in this snapshot.
     package static func threadAssignment(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ThreadAssignmentRead {
-        guard let row = try snapshot.query(StoredAssignmentQuery.ofEvent, event).first else { return .notComputed }
+        guard let row = try snapshot.query(RelationsSQL.assignment, event).first else { return .notComputed }
         switch row.assignment {
         case .main: return .main
         case .thread(let root): return .thread(root: try eventID(root, in: snapshot))
@@ -172,7 +172,7 @@ package enum RelationsRead {
         -> RelationRead
     {
         guard case .interned(let reference) = try snapshot.lookup(event),
-            let row = try snapshot.query(StoredRelationQuery.byRelating, reference.nid).first
+            let row = try snapshot.query(RelationsSQL.storedRelation, reference.nid).first
         else {
             return .none
         }
@@ -185,7 +185,7 @@ package enum RelationsRead {
     /// deleted message (owner report R19). False for an event that is not redacted, and for one with no record (received
     /// already redacted, or redacted by an older build).
     package static func changedAnother(_ event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        guard let row = try snapshot.query(StoredRelationQuery.byRelating, event).first else {
+        guard let row = try snapshot.query(RelationsSQL.storedRelation, event).first else {
             return false
         }
         return row.validity == .redacted && RelationRowValue.changesAnotherTypes.contains(row.rawType)
@@ -341,37 +341,33 @@ package struct StoredRelation: Sendable, Equatable {
 /// the annotations of the target's home only, the ones its aggregate counts (`AnnotationInputQuery`), so a stale
 /// valid row of another room never names the group; an ignored sender's annotation never names it either (DC 9.9).
 /// Runs per displayed group.
-private enum DisplayKeyQuery {
-    /// The key.
-    /// target, its home, grouping key.
-    static let first: some HotQuery<Parameters<EventNid, RoomNid, String>, String> = SyncModule.hotQuery(
-        """
-        SELECT key FROM event_relation
-        WHERE target_nid = ?1 AND rel_type = 2 AND validity = 1 AND room_nid = ?2 AND key_norm = ?3
-          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = sender_nid)
-        ORDER BY relating_nid LIMIT 1
-        """
-    )
-}
+/// The key.
+/// target, its home, grouping key.
+private let displayKeyQuery: some HotQuery<Parameters<EventNid, RoomNid, String>, String> = SyncModule.hotQuery(
+    """
+    SELECT key FROM event_relation
+    WHERE target_nid = ?1 AND rel_type = 2 AND validity = 1 AND room_nid = ?2 AND key_norm = ?3
+      AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = sender_nid)
+    ORDER BY relating_nid LIMIT 1
+    """
+)
 
 /// The distinct ignored senders among a target's counted annotations, per grouping key (hot: per event with reactions
 /// in a timeline read): the same rows `AnnotationInputQuery` folds (valid, in the target's home), restricted to
 /// senders in `ignored_user`, so subtracting them from the stored count gives the count without them (DC 9.9).
 /// Runs per event with reactions in a read.
-private enum IgnoredAnnotationQuery {
-    /// The counts.
-    /// Target, its home.
-    /// One grouping key and its ignored senders.
-    /// Seeks `event_relation_target` and the primary key of `ignored_user`.
-    static let sendersPerKey: some HotQuery<Parameters<EventNid, RoomNid>, IgnoredAnnotationCount> = SyncModule.hotQuery(
-        """
-        SELECT r.key_norm, COUNT(DISTINCT r.sender_nid) FROM event_relation AS r
-        WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1 AND r.room_nid = ?2
-          AND EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
-        GROUP BY r.key_norm
-        """
-    )
-}
+/// The counts.
+/// Target, its home.
+/// One grouping key and its ignored senders.
+/// Seeks `event_relation_target` and the primary key of `ignored_user`.
+private let ignoredAnnotationQuery: some HotQuery<Parameters<EventNid, RoomNid>, IgnoredAnnotationCount> = SyncModule.hotQuery(
+    """
+    SELECT r.key_norm, COUNT(DISTINCT r.sender_nid) FROM event_relation AS r
+    WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1 AND r.room_nid = ?2
+      AND EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+    GROUP BY r.key_norm
+    """
+)
 
 /// What a thread shows once ignored senders' replies are left out (DC 9.9).
 private struct ShownThread {
@@ -387,47 +383,41 @@ private struct ShownThread {
 /// sent by users in `ignored_user` (hot: per thread root in a timeline or thread-list read; seeks `event_relation_target`
 /// and the primary key of `ignored_user`).
 /// Runs per thread root in a read.
-private enum IgnoredThreadReplyQuery {
-    /// Binds the root, its home.
-    static let count: some HotQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.hotQuery(
-        """
-        SELECT COUNT(*) FROM event_relation AS r
-        WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
-          AND EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
-        """
-    )
-}
+/// Binds the root, its home.
+private let ignoredThreadReplyQuery: some HotQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.hotQuery(
+    """
+    SELECT COUNT(*) FROM event_relation AS r
+    WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
+      AND EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+    """
+)
 
 /// Scan the replies of this root and look up their main timeline positions, even in a room with a long history.
 /// Order by the room's sequence, never by sender clocks. Use the same visibility rules as the thread summary.
-private enum PreviewReplyQuery {
-    static let newest: some StoreQuery<Parameters<EventNid, Int64>, EventNid> = SyncModule.query(
-        """
-        SELECT r.relating_nid FROM event_relation AS r
-        CROSS JOIN timeline_item AS i ON i.event_nid = r.relating_nid
-        JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id AND s.room_nid = r.room_nid AND s.role = 1
-        WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1
-          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
-        ORDER BY i.order_key DESC LIMIT ?2
-        """
-    )
-}
+private let previewReplyQuery: some StoreQuery<Parameters<EventNid, Int64>, EventNid> = SyncModule.query(
+    """
+    SELECT r.relating_nid FROM event_relation AS r
+    CROSS JOIN timeline_item AS i ON i.event_nid = r.relating_nid
+    JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id AND s.room_nid = r.room_nid AND s.role = 1
+    WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1
+      AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+    ORDER BY i.order_key DESC LIMIT ?2
+    """
+)
 
 /// A root's counted thread replies whose senders are not ignored, as `ThreadReplyInputQuery` reads them (hot: per thread
 /// root with an ignored reply in a read).
 /// Runs per thread root with an ignored reply in a read.
-private enum ShownThreadReplyQuery {
-    /// The replies.
-    /// Binds the root and its home.
-    static let ofRoot: some HotQuery<Parameters<EventNid, RoomNid>, ThreadReplyRow> = SyncModule.hotQuery(
-        """
-        SELECT r.relating_nid, r.room_nid, r.sender_nid, e.first_commit
-        FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
-        WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
-          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
-        """
-    )
-}
+/// The replies.
+/// Binds the root and its home.
+private let shownThreadReplyQuery: some HotQuery<Parameters<EventNid, RoomNid>, ThreadReplyRow> = SyncModule.hotQuery(
+    """
+    SELECT r.relating_nid, r.room_nid, r.sender_nid, e.first_commit
+    FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
+    WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
+      AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+    """
+)
 
 /// The ignored senders of one grouping key.
 private struct IgnoredAnnotationCount: SQLRowDecodable, Sendable {

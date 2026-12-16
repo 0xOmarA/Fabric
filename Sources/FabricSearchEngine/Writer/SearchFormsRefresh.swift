@@ -25,11 +25,11 @@ enum SearchFormsMeta {
     static func state<Transaction: SearchFileTransaction & ~Copyable>(
         for revision: AnalyzerRevision, in txn: borrowing Transaction
     ) throws(StoreFailure) -> SearchFormsState {
-        if let cursor = try txn.query(SearchMetaIntegerQuery.value, cursorKey).first {
+        if let cursor = try txn.query(SearchFileSQL.metaInteger, cursorKey).first {
             return .owed(below: cursor)
         }
-        let build = try txn.query(SearchMetaQuery.value, SearchMetaKey.formsBuild.rawValue).first
-        let analyzer = try txn.query(SearchMetaIntegerQuery.value, SearchMetaKey.analyzer.rawValue).first
+        let build = try txn.query(SearchFileSQL.metaValue, SearchMetaKey.formsBuild.rawValue).first
+        let analyzer = try txn.query(SearchFileSQL.metaInteger, SearchMetaKey.analyzer.rawValue).first
         guard build == Array(revision.systemBuild.utf8), analyzer == revision.fabric else {
             return .owed(below: Int64.max)
         }
@@ -42,30 +42,26 @@ enum SearchFormsMeta {
     ) throws(StoreFailure) {
         try txn.execute(SearchMetaStatement.set, .value(.formsBuild, Array(revision.systemBuild.utf8)))
         try txn.execute(SearchMetaStatement.set, .integer(.analyzer, revision.fabric))
-        try txn.execute(SearchMetaDelete.byKey, cursorKey)
+        try txn.execute(searchMetaDelete, cursorKey)
     }
 
     /// Moves the cursor below `key`.
     static func advance<Transaction: SearchFileTransaction & ~Copyable>(
         below key: Int64, in txn: inout Transaction
     ) throws(StoreFailure) {
-        try txn.execute(SearchMetaRawSet.set, Parameters(cursorKey, key))
+        try txn.execute(searchMetaRawSet, Parameters(cursorKey, key))
     }
 }
 
 /// Deletes one `search_meta` key.
-enum SearchMetaDelete {
-    /// Binds the key.
-    static let byKey: some StoreStatement<String> = SearchFileModule.statement("DELETE FROM search_meta WHERE key = ?")
-}
+/// Binds the key.
+private let searchMetaDelete: some StoreStatement<String> = SearchFileModule.statement("DELETE FROM search_meta WHERE key = ?")
 
 /// Sets a `search_meta` key the writer owns beside `SearchMetaKey`'s.
-enum SearchMetaRawSet {
-    /// Binds the key and the value.
-    static let set: some StoreStatement<Parameters<String, Int64>> = SearchFileModule.statement(
-        "INSERT INTO search_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
-    )
-}
+/// Binds the key and the value.
+private let searchMetaRawSet: some StoreStatement<Parameters<String, Int64>> = SearchFileModule.statement(
+    "INSERT INTO search_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
+)
 
 extension SearchFileWriter {
     /// Cuts `record`'s row again with `tokens` and records the running analysis, keeping everything else.

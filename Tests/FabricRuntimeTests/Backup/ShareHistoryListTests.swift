@@ -142,14 +142,14 @@ private enum ShareRig {
 
     /// The copies of the share waiting for the loop, with their one dependency.
     static func copies(in unit: CoreUnitStore) async throws -> [WaitingCopy] {
-        try await unit.read { txn throws(StoreFailure) in try txn.query(ShareCopyQuery.waiting, NoBindings()) }
+        try await unit.read { txn throws(StoreFailure) in try txn.query(shareCopyQuery, NoBindings()) }
     }
 
     /// The devices every queued `m.room_key_bundle` notice goes to, in ID order.
     static func noticeRecipients(in unit: CoreUnitStore) async throws -> [DeviceId] {
         try await unit.read { txn throws(StoreFailure) in
             var devices: [DeviceId] = []
-            for bytes in try txn.query(ShareIntentQuery.toDevice, NoBindings()) {
+            for bytes in try txn.query(shareIntentQuery, NoBindings()) {
                 guard let id = try? IntentID(bytes: bytes), case .found(let payload) = try IntentRecords.payload(of: id, as: SendToDeviceKind.self, in: txn),
                     case .encrypted(let type, _, let recipients) = payload.message, type.rawValue == ShareHistoryKind.bundleType
                 else {
@@ -187,24 +187,20 @@ private struct WaitingCopy: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// The share copies' dependencies.
-private enum ShareCopyQuery {
-    /// Every live share with a dependency.
-    static let waiting: some StoreQuery<NoBindings, WaitingCopy> = WorkModule.query(
-        """
-        SELECT d.kind, (SELECT t.kind = 'e2ee.queryKeys' FROM intent AS t WHERE t.intent_id = d.depends_on)
-        FROM intent AS i JOIN intent_dependency AS d ON d.intent_id = i.intent_id
-        WHERE i.kind = 'e2ee.shareHistory' ORDER BY i.intent_id
-        """
-    )
-}
+/// Every live share with a dependency.
+private let shareCopyQuery: some StoreQuery<NoBindings, WaitingCopy> = WorkModule.query(
+    """
+    SELECT d.kind, (SELECT t.kind = 'e2ee.queryKeys' FROM intent AS t WHERE t.intent_id = d.depends_on)
+    FROM intent AS i JOIN intent_dependency AS d ON d.intent_id = i.intent_id
+    WHERE i.kind = 'e2ee.shareHistory' ORDER BY i.intent_id
+    """
+)
 
 /// The to-device intents.
-private enum ShareIntentQuery {
-    /// Every `e2ee.sendToDevice` intent.
-    static let toDevice: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY intent_id"
-    )
-}
+/// Every `e2ee.sendToDevice` intent.
+private let shareIntentQuery: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY intent_id"
+)
 
 /// A homeserver that records every request and answers none.
 private final class RecordingServer: RequestSender, Sendable {

@@ -135,8 +135,8 @@ struct CustodyFixture {
     static func advanceWatermark(_ writer: FencedWriter) async throws -> UInt64 {
         let committed = try await writer.write(.commandImport(TraceID.random()), context: context) {
             txn throws(StoreFailure) -> Int64? in
-            try txn.execute(WatermarkAdvance.advance, NoBindings(), effect: .bookkeeping)
-            return try txn.query(WatermarkRead.current, NoBindings()).first
+            try txn.execute(watermarkAdvance, NoBindings(), effect: .bookkeeping)
+            return try txn.query(watermarkRead, NoBindings()).first
         }
         guard let value = committed.value, let watermark = UInt64(exactly: value) else {
             throw FixtureError.storeSetup
@@ -157,7 +157,7 @@ struct CustodyFixture {
         let sealed = try txn.seal(
             Array(credentials.token.utf8), column: AccountSealedColumns.accessToken,
             rowKey: AccountSealedColumns.credentialsRowKey)
-        try txn.execute(CredentialsWrite.upsert, Parameters(credentials.generation, sealed), effect: .bookkeeping)
+        try txn.execute(credentialsWrite, Parameters(credentials.generation, sealed), effect: .bookkeeping)
     }
 
     /// The registry of this root, opened as `writer`, with the account registered and moved to `active` by the
@@ -277,29 +277,25 @@ private struct HostAnswers {
 }
 
 /// Advances the custody watermark once, as FabricE2EE's repositories do.
-enum WatermarkAdvance {
-    /// `+1`, recording this transaction's commit.
-    static let advance: some StoreStatement<NoBindings> = AccountModule.statement(
-        """
-        UPDATE identity_binding
-        SET watermark = watermark + 1, watermark_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
-        WHERE id = 1
-        """
-    )
-}
+/// `+1`, recording this transaction's commit.
+private let watermarkAdvance: some StoreStatement<NoBindings> = AccountModule.statement(
+    """
+    UPDATE identity_binding
+    SET watermark = watermark + 1, watermark_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+    WHERE id = 1
+    """
+)
 
 /// Writes the one `credentials` row (legacy API, idle refresh, no schedule).
-enum CredentialsWrite {
-    /// Insert or replace the row.
-    /// Generation and sealed access token.
-    static let upsert: some StoreStatement<Parameters<Int64, SealedBlob>> = AccountModule.statement(
-        """
-        INSERT OR REPLACE INTO credentials
-          (id, generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at)
-        VALUES (1, ?, 1, ?, NULL, NULL, 1, NULL, NULL)
-        """
-    )
-}
+/// Insert or replace the row.
+/// Generation and sealed access token.
+private let credentialsWrite: some StoreStatement<Parameters<Int64, SealedBlob>> = AccountModule.statement(
+    """
+    INSERT OR REPLACE INTO credentials
+      (id, generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at)
+    VALUES (1, ?, 1, ?, NULL, NULL, 1, NULL, NULL)
+    """
+)
 
 /// A fixture step that could not be set up.
 enum FixtureError: Error {
@@ -310,10 +306,8 @@ enum FixtureError: Error {
 }
 
 /// Reads the custody watermark.
-enum WatermarkRead {
-    /// The watermark.
-    static let current: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT watermark FROM identity_binding WHERE id = 1")
-}
+/// The watermark.
+private let watermarkRead: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT watermark FROM identity_binding WHERE id = 1")
 
 /// CryptoKit computations of EI's documented formulas, independent of FabricAccount's code.
 enum CryptoOracle {

@@ -39,7 +39,7 @@ struct LateCatchUpDecryptionTests {
     static func prepared() async throws -> LedgerFixture {
         let fixture = try await LedgerFixture.make()
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestRulesWrite.global, mentionsOnlyEncrypted.encoded(), effect: .changes([.pushRules: [.account]]))
+            try txn.execute(testRulesWrite, mentionsOnlyEncrypted.encoded(), effect: .changes([.pushRules: [.account]]))
         }
         try await fixture.createRoom(room, members: [alice, bob])
         return fixture

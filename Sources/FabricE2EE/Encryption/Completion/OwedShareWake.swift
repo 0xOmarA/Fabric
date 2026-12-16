@@ -42,7 +42,7 @@ package struct OwedShareWake: OpenedChannels {
             guard case .interned(let user) = try txn.lookup(device.user) else {
                 continue
             }
-            for owed in try txn.query(OwedSessions.ofDevice, Parameters(user, device.device.rawValue)) where woken.insert(owed.session).inserted {
+            for owed in try txn.query(owedSessions, Parameters(user, device.device.rawValue)) where woken.insert(owed.session).inserted {
                 guard let session = try? MegolmSessionId(owed.session), case .interned(let room) = try txn.identifier(of: owed.room) else {
                     continue
                 }
@@ -58,22 +58,20 @@ package struct OwedShareWake: OpenedChannels {
 }
 
 /// The keys, current or replaced, with a share still owed to one device, each with its room.
-private enum OwedSessions {
-    /// Binds the user and the device.
-    /// `state` 1 is `pending`, 5 `withheldRetrying`.
-    static let ofDevice: some StoreQuery<Parameters<UserNid, String>, DeferredSession> = E2EEModule.query(
-        """
-        SELECT o.room_nid, s.session_id FROM key_share AS s
-        JOIN outbound_megolm AS o ON o.session_id = s.session_id
-        WHERE s.user_nid = ?1 AND s.device_id = ?2 AND s.state IN (1, 5)
-        UNION
-        SELECT r.room_nid, s.session_id FROM key_share AS s
-        JOIN retired_outbound AS r ON r.session_id = s.session_id
-        WHERE s.user_nid = ?1 AND s.device_id = ?2 AND s.state IN (1, 5)
-        ORDER BY 1, 2
-        """
-    )
-}
+/// Binds the user and the device.
+/// `state` 1 is `pending`, 5 `withheldRetrying`.
+private let owedSessions: some StoreQuery<Parameters<UserNid, String>, DeferredSession> = E2EEModule.query(
+    """
+    SELECT o.room_nid, s.session_id FROM key_share AS s
+    JOIN outbound_megolm AS o ON o.session_id = s.session_id
+    WHERE s.user_nid = ?1 AND s.device_id = ?2 AND s.state IN (1, 5)
+    UNION
+    SELECT r.room_nid, s.session_id FROM key_share AS s
+    JOIN retired_outbound AS r ON r.session_id = s.session_id
+    WHERE s.user_nid = ?1 AND s.device_id = ?2 AND s.state IN (1, 5)
+    ORDER BY 1, 2
+    """
+)
 
 /// Whether a device still qualifies for another key claim (the audit's B-3): it is listed and its keys are not in
 /// conflict, it has no Olm channel yet, and a room key, current or replaced and kept for it, still owes it a share.
@@ -85,24 +83,22 @@ enum OwedDevices {
         else {
             return false
         }
-        return try !txn.query(StillOwed.listed, Parameters(user, device.device.rawValue)).isEmpty
+        return try !txn.query(stillOwed, Parameters(user, device.device.rawValue)).isEmpty
     }
 }
 
 /// A listed device without a key conflict that a current or kept room key owes a share.
-private enum StillOwed {
-    /// Binds the user and the device.
-    /// `listing` 1 is listed, `conflict` 1 none; share `state` 1 is `pending`, 5 `withheldRetrying`.
-    static let listed: some StoreQuery<Parameters<UserNid, String>, Int64> = E2EEModule.query(
-        """
-        SELECT 1 FROM device AS d
-        WHERE d.user_nid = ?1 AND d.device_id = ?2 AND d.listing = 1 AND d.conflict = 1
-          AND EXISTS (
-            SELECT 1 FROM key_share AS s
-            WHERE s.user_nid = ?1 AND s.device_id = ?2 AND s.state IN (1, 5)
-              AND (EXISTS (SELECT 1 FROM outbound_megolm AS o WHERE o.session_id = s.session_id)
-                OR EXISTS (SELECT 1 FROM retired_outbound AS r WHERE r.session_id = s.session_id)))
-        LIMIT 1
-        """
-    )
-}
+/// Binds the user and the device.
+/// `listing` 1 is listed, `conflict` 1 none; share `state` 1 is `pending`, 5 `withheldRetrying`.
+private let stillOwed: some StoreQuery<Parameters<UserNid, String>, Int64> = E2EEModule.query(
+    """
+    SELECT 1 FROM device AS d
+    WHERE d.user_nid = ?1 AND d.device_id = ?2 AND d.listing = 1 AND d.conflict = 1
+      AND EXISTS (
+        SELECT 1 FROM key_share AS s
+        WHERE s.user_nid = ?1 AND s.device_id = ?2 AND s.state IN (1, 5)
+          AND (EXISTS (SELECT 1 FROM outbound_megolm AS o WHERE o.session_id = s.session_id)
+            OR EXISTS (SELECT 1 FROM retired_outbound AS r WHERE r.session_id = s.session_id)))
+    LIMIT 1
+    """
+)

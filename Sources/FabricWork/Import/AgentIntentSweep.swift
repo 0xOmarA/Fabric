@@ -31,7 +31,7 @@ package enum AgentIntentSweep {
         do {
             live = try await readers.read { snapshot throws(StoreFailure) -> [GatedCommand] in
                 var commands: [GatedCommand] = []
-                for bytes in try snapshot.query(LiveAgentIntentQuery.all, NoBindings()) {
+                for bytes in try snapshot.query(liveAgentIntentQuery, NoBindings()) {
                     guard let id = try? CommandID(bytes: bytes), case .found(let kept) = try AgentCommands.payload(of: id, in: snapshot),
                         case .agentAccess(let origin) = kept.origin, let payload = try? kept.payload.root.value()
                     else {
@@ -91,9 +91,7 @@ extension AgentIntentSweep {
 }
 
 /// The command IDs of `agent_command` rows whose intent is live.
-private enum LiveAgentIntentQuery {
-    /// Every one.
-    static let all: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
-        "SELECT a.command_id FROM agent_command a JOIN intent i ON i.intent_id = a.command_id"
-    )
-}
+/// Every one.
+private let liveAgentIntentQuery: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+    "SELECT a.command_id FROM agent_command a JOIN intent i ON i.intent_id = a.command_id"
+)

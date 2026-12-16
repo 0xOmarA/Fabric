@@ -34,7 +34,7 @@ struct RoomDescription: Sendable, Equatable {
     static func read<Store: SummaryReading & ~Copyable>(
         room: SummaryRoom, names: MemberNameSource, in store: borrowing Store
     ) throws(StoreFailure) -> RoomDescription {
-        let invite = try store.query(InviteRowQuery.byRoom, room.nid).first
+        let invite = try store.query(SummaryInputSQL.invite, room.nid).first
         let source = try RoomStateSource.load(room: room, invite: invite, in: store)
         let create = source.content(StateTypes.create).flatMap { try? RoomCreateContent(json: $0) }
         let facts = try RoomNameFacts.read(room: room, source: source, invite: invite, names: names, in: store)
@@ -45,7 +45,7 @@ struct RoomDescription: Sendable, Equatable {
             predecessor: try create?.predecessor.map { predecessor throws(StoreFailure) in try store.roomReference(predecessor.roomId) },
             successor: try source.content("m.room.tombstone").flatMap { try? TombstoneContent(json: $0) }
                 .map { tombstone throws(StoreFailure) in try store.roomReference(tombstone.replacementRoom) },
-            health: try store.query(RoomHealthQuery.state, room.nid).isEmpty ? .healthy : .degraded,
+            health: try store.query(SummaryInputSQL.health, room.nid).isEmpty ? .healthy : .degraded,
             sendQueue: try sendQueue(room: room, in: store))
     }
 
@@ -93,7 +93,7 @@ struct RoomDescription: Sendable, Equatable {
     ) throws(StoreFailure) -> MxcUri? {
         guard facts.name == nil, facts.alias == nil, case .known(let members) = facts.members, members.othersPresent == 1,
             let hero = members.heroUsers.first,
-            let content = try store.query(StateContentQuery.byKey, Parameters(room.nid, StateTypes.member, hero.rawValue)).first?
+            let content = try store.query(RoomStateSQL.contentByKey, Parameters(room.nid, StateTypes.member, hero.rawValue)).first?
                 .validContent()
         else {
             return nil
@@ -116,7 +116,7 @@ struct RoomDescription: Sendable, Equatable {
     private static func directness<Store: SummaryReading & ~Copyable>(
         room: SummaryRoom, invite: InviteRecord?, source: RoomStateSource, in store: borrowing Store
     ) throws(StoreFailure) -> Directness {
-        let entries = try store.query(DirectEntryQuery.forRoom, room.id.rawValue)
+        let entries = try store.query(SummaryInputSQL.directEntry, room.id.rawValue)
         let held = try HeldDirectChats.isHeld(room.nid, in: store)
         if held || entries.contains(where: { $0.validity == .valid }) {
             return .direct
@@ -212,7 +212,7 @@ struct RoomStateSource {
             for key in keys(account: room.account) {
                 let displayKey = ["m.room.name", "m.room.canonical_alias", "m.room.avatar"].contains(key.type)
                 let useInvite = room.meta.ownMembership == .joined ? displayKey : key.type != StateTypes.member
-                stored[key] = try store.query(StateContentQuery.byKey, Parameters(room.nid, key.type, key.stateKey)).first?.validContent()
+                stored[key] = try store.query(RoomStateSQL.contentByKey, Parameters(room.nid, key.type, key.stateKey)).first?.validContent()
                     ?? (useInvite ? kept?.content(type: key.type, stateKey: key.stateKey) : nil)
             }
             return RoomStateSource(origin: .stored, stored: stored)

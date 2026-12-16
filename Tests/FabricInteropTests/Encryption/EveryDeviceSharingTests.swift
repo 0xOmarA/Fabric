@@ -166,7 +166,7 @@ struct EveryDeviceSharingTests {
             return try catchUp.pass(creator: creator, in: &txn)
         }
         let fourth = try await unit.core.write { txn throws(StoreFailure) in try catchUp.pass(creator: creator, in: &txn) }
-        let completions = try await unit.core.read { txn throws(StoreFailure) in try txn.query(CatchUpCompletions.count, NoBindings()).first ?? 0 }
+        let completions = try await unit.core.read { txn throws(StoreFailure) in try txn.query(catchUpCompletions, NoBindings()).first ?? 0 }
 
         #expect(first == ShareCatchUp.sessionsPerPass)
         #expect(markedAfterFirst == 1)
@@ -213,20 +213,16 @@ struct EveryDeviceSharingTests {
 
     /// The users marked for the catch-up.
     private static func marks(in unit: EncryptionUnit) async throws -> Int64 {
-        try await unit.core.read { txn throws(StoreFailure) in try txn.query(CatchUpMarkCount.count, NoBindings()).first ?? 0 }
+        try await unit.core.read { txn throws(StoreFailure) in try txn.query(catchUpMarkCount, NoBindings()).first ?? 0 }
     }
 }
 
 /// The marks of the catch-up.
-private enum CatchUpMarkCount {
-    /// The count.
-    static let count: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM share_catch_up")
-}
+/// The count.
+private let catchUpMarkCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM share_catch_up")
 
 /// The share completions queued.
-private enum CatchUpCompletions {
-    /// The count.
-    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
-        "SELECT count(*) FROM intent WHERE kind = 'e2ee.completeShares'"
-    )
-}
+/// The count.
+private let catchUpCompletions: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+    "SELECT count(*) FROM intent WHERE kind = 'e2ee.completeShares'"
+)

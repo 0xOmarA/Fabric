@@ -307,11 +307,11 @@ private struct Fixture {
         try await store.write { txn throws(StoreFailure) in
             let spaceNid = try txn.intern(space)
             let directNid = try txn.intern(direct)
-            try txn.execute(RoomShapeWrite.shape, Parameters(spaceNid, RoomKind.space.rawValue, Directness.notDirect.rawValue), effect: .bookkeeping)
-            try txn.execute(RoomShapeWrite.shape, Parameters(directNid, RoomKind.room.rawValue, Directness.direct.rawValue), effect: .bookkeeping)
+            try txn.execute(TestTimelineSQL.writeShape, Parameters(spaceNid, RoomKind.space.rawValue, Directness.notDirect.rawValue), effect: .bookkeeping)
+            try txn.execute(TestTimelineSQL.writeShape, Parameters(directNid, RoomKind.room.rawValue, Directness.direct.rawValue), effect: .bookkeeping)
             for child in [review, generalHere, left] {
                 let childNid = try txn.intern(child)
-                try txn.execute(SpaceClosureWrite.row, Parameters(spaceNid, childNid, Int64(1)), effect: .bookkeeping)
+                try txn.execute(TestTimelineSQL.writeClosure, Parameters(spaceNid, childNid, Int64(1)), effect: .bookkeeping)
             }
         }
         _ = try await store.drain()

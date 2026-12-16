@@ -89,9 +89,9 @@ enum GuestReadPositions {
     static func reading(of launch: GuestLaunch) async throws -> GuestReadPositionReading {
         try await launch.owner().readers.read { snapshot throws(StoreFailure) in
             GuestReadPositionReading(
-                outbox: try snapshot.query(GuestOutboxProbe.rows, NoBindings()),
-                publishing: try snapshot.query(GuestPublishingProbe.count, NoBindings()).first ?? 0,
-                unsent: try snapshot.query(GuestUnsentProbe.count, NoBindings()).first ?? 0)
+                outbox: try snapshot.query(guestOutboxProbe, NoBindings()),
+                publishing: try snapshot.query(guestPublishingProbe, NoBindings()).first ?? 0,
+                unsent: try snapshot.query(guestUnsentProbe, NoBindings()).first ?? 0)
         }.value
     }
 
@@ -119,28 +119,22 @@ enum GuestReadPositions {
 }
 
 /// The read positions of a store's outbox.
-private enum GuestOutboxProbe {
-    /// `room event`, by room: `kind` 1 is the read receipt.
-    static let rows: some StoreQuery<NoBindings, String> = SyncModule.query(
-        """
-        SELECT r.room_id || ' ' || e.event_id FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
-        JOIN event_ref AS e ON e.event_nid = o.event_nid WHERE o.kind = 1 ORDER BY r.room_id
-        """
-    )
-}
+/// `room event`, by room: `kind` 1 is the read receipt.
+private let guestOutboxProbe: some StoreQuery<NoBindings, String> = SyncModule.query(
+    """
+    SELECT r.room_id || ' ' || e.event_id FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
+    JOIN event_ref AS e ON e.event_nid = o.event_nid WHERE o.kind = 1 ORDER BY r.room_id
+    """
+)
 
 /// The outbox rows not sent yet.
-private enum GuestUnsentProbe {
-    /// The count.
-    static let count: some StoreQuery<NoBindings, Int64> = SyncModule.query(
-        "SELECT COUNT(*) FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key"
-    )
-}
+/// The count.
+private let guestUnsentProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+    "SELECT COUNT(*) FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key"
+)
 
 /// A store's marker publications.
-private enum GuestPublishingProbe {
-    /// `sync.publishMarker` intents, in any state.
-    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
-        "SELECT COUNT(*) FROM intent WHERE kind = 'sync.publishMarker'"
-    )
-}
+/// `sync.publishMarker` intents, in any state.
+private let guestPublishingProbe: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+    "SELECT COUNT(*) FROM intent WHERE kind = 'sync.publishMarker'"
+)

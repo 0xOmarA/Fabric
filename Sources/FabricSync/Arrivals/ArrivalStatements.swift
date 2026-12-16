@@ -1,21 +1,20 @@
 internal import FabricStore
 
-/// Starts an epoch when none exists, its oldest sequence the one the next row takes (agent access 8.2).
-enum ArrivalEpochStart {
+/// Arrival epochs and unresolved mentions.
+enum ArrivalSQL {
+    /// Starts an epoch when none exists, its oldest sequence the one the next row takes (agent access 8.2).
     /// Binds the new epoch's bytes.
-    static let ifAbsent: some StoreStatement<[UInt8]> = SyncModule.statement(
+    static let startEpochIfAbsent: some StoreStatement<[UInt8]> = SyncModule.statement(
         """
         INSERT INTO access_arrival_epoch (id, epoch, oldest_seq)
         VALUES (1, ?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM access_arrival))
         ON CONFLICT (id) DO NOTHING
         """
     )
-}
 
-/// Appends one row in this commit.
-enum ArrivalInsert {
+    /// Appends one row in this commit.
     /// Source, type, room, event, sender, state key, settled row, flags, arrival time.
-    static let row: some StoreStatement<
+    static let insert: some StoreStatement<
         Parameters<ArrivalSource, String, Int64?, Int64?, Int64?, String?, Int64?, Int64, Int64>
     > = SyncModule.statement(
         """
@@ -24,13 +23,34 @@ enum ArrivalInsert {
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     )
-}
 
-/// Clears `highlight_pending` (bit 5) on every row of an event and sets `mentions_me` (bit 0) as decided.
-enum ArrivalMentionSettle {
+    /// Clears `highlight_pending` (bit 5) on every row of an event and sets `mentions_me` (bit 0) as decided.
     /// Binds the decided `mentions_me` bit and the event.
-    static let ofEvent: some StoreStatement<Parameters<Int64, EventNid>> = SyncModule.statement(
+    static let settleMention: some StoreStatement<Parameters<Int64, EventNid>> = SyncModule.statement(
         "UPDATE access_arrival SET flags = (flags & ~(32 | 1)) | ?1 WHERE event_nid = ?2 AND (flags & 32) != 0"
+    )
+
+    /// Whether an event has a row.
+    /// Any row of the event.
+    /// Binds the event.
+    static let event: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT 1 FROM access_arrival WHERE event_nid = ?1 LIMIT 1")
+
+    /// The epoch row.
+    /// The epoch and the oldest sequence.
+    static let currentEpoch: some StoreQuery<NoBindings, ArrivalEpochRow> = SyncModule.query(
+        "SELECT epoch, oldest_seq FROM access_arrival_epoch WHERE id = 1"
+    )
+
+    /// An event's pending row.
+    /// The row of an event flagged `decryption_pending` with no settle row of the event.
+    /// Binds the event.
+    static let pending: some StoreQuery<EventNid, ArrivalPendingRow> = SyncModule.query(
+        """
+        SELECT seq, type, room_nid, sender_nid, state_key, flags FROM access_arrival AS a
+        WHERE a.event_nid = ?1 AND a.source IN (1, 2) AND (a.flags & 16) != 0
+          AND NOT EXISTS (SELECT 1 FROM access_arrival AS s WHERE s.event_nid = ?1 AND s.source = 3)
+        ORDER BY seq LIMIT 1
+        """
     )
 }
 
@@ -99,21 +119,6 @@ enum ArrivalScalarQuery: StoreQuery, SyncStatement {
     }
 }
 
-/// Whether an event has a row.
-enum ArrivalEventQuery {
-    /// Any row of the event.
-    /// Binds the event.
-    static let anyRow: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT 1 FROM access_arrival WHERE event_nid = ?1 LIMIT 1")
-}
-
-/// The epoch row.
-enum ArrivalEpochQuery {
-    /// The epoch and the oldest sequence.
-    static let current: some StoreQuery<NoBindings, ArrivalEpochRow> = SyncModule.query(
-        "SELECT epoch, oldest_seq FROM access_arrival_epoch WHERE id = 1"
-    )
-}
-
 /// The epoch and the oldest sequence kept.
 struct ArrivalEpochRow: Sendable, SQLRowDecodable {
     /// The epoch.
@@ -126,20 +131,6 @@ struct ArrivalEpochRow: Sendable, SQLRowDecodable {
         epoch = ArrivalEpoch(bytes: try row.blob(0))
         oldest = try row.int64(1)
     }
-}
-
-/// An event's pending row.
-enum ArrivalPendingQuery {
-    /// The row of an event flagged `decryption_pending` with no settle row of the event.
-    /// Binds the event.
-    static let awaitingSettle: some StoreQuery<EventNid, ArrivalPendingRow> = SyncModule.query(
-        """
-        SELECT seq, type, room_nid, sender_nid, state_key, flags FROM access_arrival AS a
-        WHERE a.event_nid = ?1 AND a.source IN (1, 2) AND (a.flags & 16) != 0
-          AND NOT EXISTS (SELECT 1 FROM access_arrival AS s WHERE s.event_nid = ?1 AND s.source = 3)
-        ORDER BY seq LIMIT 1
-        """
-    )
 }
 
 /// A row a settle row points at.

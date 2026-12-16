@@ -125,7 +125,7 @@ final class BackupDevice: Sendable {
         _ = try await engine.runUntilQuiescent()
         let result: Swift.Result<Void, any Error>
         do {
-            while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
+            while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(liveIntentProbe, NoBindings()) }).first {
                 let outcome = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
                 if case .engineStopped = outcome {
                     throw E2EEDeviceError.engineStopped(next.kind)

@@ -67,7 +67,7 @@ struct SettingsIntegrationTests {
                 let settings = try await owner.untilCommitted("every setting has arrived in the synced store") { snapshot throws(StoreFailure) -> SettingsOutcome? in
                     let settings = try Self.read(home, in: snapshot)
                     let guestsKnown = if case .known = settings.guests { true } else { false }
-                    let invitesStored = try !snapshot.query(GlobalDocumentProbe.ofType, "m.invite_permission_config").isEmpty
+                    let invitesStored = try !snapshot.query(globalDocumentProbe, "m.invite_permission_config").isEmpty
                     let arrived = settings.packs.packs.count == 2 && guestsKnown && invitesStored && settings.emoji.recent.count == 2
                     return arrived ? settings : nil
                 }

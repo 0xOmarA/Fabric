@@ -73,7 +73,7 @@ struct InviteLaunch: Sendable {
     func imported(_ invite: IntentID) async throws -> ImportedInvite {
         try await launch.owner.readers.read { snapshot throws(StoreFailure) in
             var shares: [IntentID] = []
-            for bytes in try snapshot.query(LaunchIntentQuery.ofKind, ShareHistoryKind.id.rawValue) {
+            for bytes in try snapshot.query(launchIntentQuery, ShareHistoryKind.id.rawValue) {
                 guard let id = try? IntentID(bytes: bytes) else {
                     continue
                 }
@@ -85,7 +85,7 @@ struct InviteLaunch: Sendable {
                 case .noRow: nil
                 }
             return ImportedInvite(
-                shares: shares, inviteState: state, dependencies: try snapshot.query(LaunchDependencyQuery.of, invite.bytes))
+                shares: shares, inviteState: state, dependencies: try snapshot.query(launchDependencyQuery, invite.bytes))
         }.value
     }
 
@@ -213,17 +213,13 @@ struct LaunchDependency: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// The intents of one kind, oldest first.
-private enum LaunchIntentQuery {
-    /// Binds the kind.
-    static let ofKind: some StoreQuery<String, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, intent_id"
-    )
-}
+/// Binds the kind.
+private let launchIntentQuery: some StoreQuery<String, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, intent_id"
+)
 
 /// The dependencies of one intent.
-private enum LaunchDependencyQuery {
-    /// Binds the dependent's ID bytes.
-    static let of: some StoreQuery<[UInt8], LaunchDependency> = WorkModule.query(
-        "SELECT depends_on, kind FROM intent_dependency WHERE intent_id = ? ORDER BY depends_on"
-    )
-}
+/// Binds the dependent's ID bytes.
+private let launchDependencyQuery: some StoreQuery<[UInt8], LaunchDependency> = WorkModule.query(
+    "SELECT depends_on, kind FROM intent_dependency WHERE intent_id = ? ORDER BY depends_on"
+)

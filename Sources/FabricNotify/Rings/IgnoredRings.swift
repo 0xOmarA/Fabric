@@ -16,7 +16,7 @@ package import FabricStore
 package enum IgnoredRings {
     /// The recorded reason for `invite`, or `nil` when its ring was not suppressed for one of these reasons.
     package static func reason(of invite: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IgnoredRingReason? {
-        guard let code = try snapshot.query(IgnoredRingQuery.ofInvite, invite).first else {
+        guard let code = try snapshot.query(ignoredRingQuery, invite).first else {
             return nil
         }
         guard let reason = IgnoredRingReason(rawValue: code) else {
@@ -29,7 +29,7 @@ package enum IgnoredRings {
     static func record(_ invite: EventNid, room: RoomNid, roomId: RoomId, reason: IgnoredRingReason, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        try txn.execute(IgnoredRingWrite.once, Parameters(invite, room, reason), effect: CandidateStore.effect(roomId))
+        try txn.execute(ignoredRingWrite, Parameters(invite, room, reason), effect: CandidateStore.effect(roomId))
     }
 }
 
@@ -45,20 +45,16 @@ package enum IgnoredRingReason: Int64, PersistedCode, CaseIterable, Sendable {
 
 /// Writes `notify_ring_ignored`.
 /// Per suppressed ring.
-enum IgnoredRingWrite {
-    /// Inserts a row unless the invite has one.
-    /// Invite, room, reason.
-    static let once: some HotStatement<Parameters<EventNid, RoomNid, IgnoredRingReason>> = NotifyModule.hotStatement(
-        "INSERT OR IGNORE INTO notify_ring_ignored (invite_nid, room_nid, reason) VALUES (?1, ?2, ?3)"
-    )
-}
+/// Inserts a row unless the invite has one.
+/// Invite, room, reason.
+private let ignoredRingWrite: some HotStatement<Parameters<EventNid, RoomNid, IgnoredRingReason>> = NotifyModule.hotStatement(
+    "INSERT OR IGNORE INTO notify_ring_ignored (invite_nid, room_nid, reason) VALUES (?1, ?2, ?3)"
+)
 
 /// Reads one invite's row.
 /// Per call-invite timeline row.
-enum IgnoredRingQuery {
-    /// Binds the invite.
-    /// By primary key.
-    static let ofInvite: some HotQuery<EventNid, Int64> = NotifyModule.hotQuery(
-        "SELECT reason FROM notify_ring_ignored WHERE invite_nid = ?1"
-    )
-}
+/// Binds the invite.
+/// By primary key.
+private let ignoredRingQuery: some HotQuery<EventNid, Int64> = NotifyModule.hotQuery(
+    "SELECT reason FROM notify_ring_ignored WHERE invite_nid = ?1"
+)

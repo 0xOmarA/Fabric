@@ -28,7 +28,7 @@ package enum KnownRoomAddresses {
             return [:]
         }
         var rooms: [RoomAlias: [RoomId]] = [:]
-        for row in try snapshot.query(CanonicalAliasStateQuery.everyRoom, NoBindings()) {
+        for row in try snapshot.query(canonicalAliasStateQuery, NoBindings()) {
             guard let content = row.content else {
                 continue
             }
@@ -45,19 +45,17 @@ package enum KnownRoomAddresses {
 }
 
 /// Every room's current `m.room.canonical_alias` with the bytes of the event in effect.
-private enum CanonicalAliasStateQuery {
-    /// Every room the store knows.
-    /// `room_meta` holds one row per room, a small table, and each room's state row is reached by its primary
-    /// key.
-    static let everyRoom: some StoreQuery<NoBindings, CanonicalAliasRow> = SyncModule.query(
-        """
-        SELECT m.room_nid, e.raw FROM room_meta AS m
-        JOIN room_state AS s ON s.room_nid = m.room_nid AND s.type = 'm.room.canonical_alias' AND s.state_key = ''
-        JOIN event AS e ON e.event_nid = s.event_nid
-        ORDER BY m.room_nid
-        """
-    )
-}
+/// Every room the store knows.
+/// `room_meta` holds one row per room, a small table, and each room's state row is reached by its primary
+/// key.
+private let canonicalAliasStateQuery: some StoreQuery<NoBindings, CanonicalAliasRow> = SyncModule.query(
+    """
+    SELECT m.room_nid, e.raw FROM room_meta AS m
+    JOIN room_state AS s ON s.room_nid = m.room_nid AND s.type = 'm.room.canonical_alias' AND s.state_key = ''
+    JOIN event AS e ON e.event_nid = s.event_nid
+    ORDER BY m.room_nid
+    """
+)
 
 /// One room's canonical-alias event.
 private struct CanonicalAliasRow: Sendable, SQLRowDecodable {

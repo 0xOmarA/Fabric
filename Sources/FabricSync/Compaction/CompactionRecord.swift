@@ -34,12 +34,12 @@ package struct CompactionRecord: Sendable, Equatable {
 
     /// The record in a snapshot.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CompactionRecord {
-        try snapshot.query(CompactionStateQuery.row, NoBindings()).first ?? .initial
+        try snapshot.query(compactionStateQuery, NoBindings()).first ?? .initial
     }
 
     /// The record as the writing transaction sees it.
     package static func read(in txn: borrowing WriteTransaction) throws(StoreFailure) -> CompactionRecord {
-        try txn.query(CompactionStateQuery.row, NoBindings()).first ?? .initial
+        try txn.query(compactionStateQuery, NoBindings()).first ?? .initial
     }
 
     /// Writes the record; no projection reads it, so it marks nothing (settings read it on demand).
@@ -50,7 +50,7 @@ package struct CompactionRecord: Sendable, Equatable {
             case .overBudget(let reached, let commit): OverBudgetColumns(bytes: reached.value, commit: commit)
             }
         try txn.execute(
-            CompactionStateWrite.upsert,
+            compactionStateWrite,
             Parameters(lastRunCommit, over.bytes, over.commit, checkpoint, settings.budget.value, settings.encryptedHistory),
             effect: .bookkeeping)
     }
@@ -107,30 +107,26 @@ private struct OverBudgetColumns {
 }
 
 /// Reads the record.
-enum CompactionStateQuery {
-    /// The record.
-    static let row: some StoreQuery<NoBindings, CompactionRecord> = SyncModule.query(
-        """
-        SELECT last_run_commit, over_budget_bytes, over_budget_commit, checkpoint, budget_bytes, encrypted_history
-        FROM compaction_state WHERE id = 1
-        """
-    )
-}
+/// The record.
+private let compactionStateQuery: some StoreQuery<NoBindings, CompactionRecord> = SyncModule.query(
+    """
+    SELECT last_run_commit, over_budget_bytes, over_budget_commit, checkpoint, budget_bytes, encrypted_history
+    FROM compaction_state WHERE id = 1
+    """
+)
 
 /// Writes the record.
-enum CompactionStateWrite {
-    /// Inserts or replaces the row.
-    /// Last run commit, over-budget bytes and commit, checkpoint, budget, encrypted history.
-    static let upsert: some StoreStatement<
-        Parameters<Int64, Int64?, Int64?, CheckpointStanding, Int64, EncryptedHistoryRetention>
-    > = SyncModule.statement(
-        """
-        INSERT INTO compaction_state (id, last_run_commit, over_budget_bytes, over_budget_commit, checkpoint, budget_bytes,
-                                      encrypted_history)
-        VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
-        ON CONFLICT (id) DO UPDATE SET last_run_commit = excluded.last_run_commit,
-          over_budget_bytes = excluded.over_budget_bytes, over_budget_commit = excluded.over_budget_commit,
-          checkpoint = excluded.checkpoint, budget_bytes = excluded.budget_bytes, encrypted_history = excluded.encrypted_history
-        """
-    )
-}
+/// Inserts or replaces the row.
+/// Last run commit, over-budget bytes and commit, checkpoint, budget, encrypted history.
+private let compactionStateWrite: some StoreStatement<
+    Parameters<Int64, Int64?, Int64?, CheckpointStanding, Int64, EncryptedHistoryRetention>
+> = SyncModule.statement(
+    """
+    INSERT INTO compaction_state (id, last_run_commit, over_budget_bytes, over_budget_commit, checkpoint, budget_bytes,
+                                  encrypted_history)
+    VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
+    ON CONFLICT (id) DO UPDATE SET last_run_commit = excluded.last_run_commit,
+      over_budget_bytes = excluded.over_budget_bytes, over_budget_commit = excluded.over_budget_commit,
+      checkpoint = excluded.checkpoint, budget_bytes = excluded.budget_bytes, encrypted_history = excluded.encrypted_history
+    """
+)

@@ -178,7 +178,7 @@ nonisolated package struct GuestJoinKnowledge: Sendable, Equatable {
     private static func strippedState<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> StrippedState?
     {
-        guard case .interned(let nid) = try store.lookup(room), let invite = try store.query(InviteRowQuery.byRoom, nid).first else {
+        guard case .interned(let nid) = try store.lookup(room), let invite = try store.query(SummaryInputSQL.invite, nid).first else {
             return nil
         }
         return StrippedState(bytes: invite.stripped)
@@ -195,7 +195,7 @@ nonisolated package enum FailedJoins {
     /// The newest failed `sync.membership` join on `room`'s lane, or none.
     package static func newest(in room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FailedJoinLookup {
         let lane = LaneKey.room(room).encoded
-        for bytes in try snapshot.query(FailedMembershipQuery.onLane, lane) {
+        for bytes in try snapshot.query(failedMembershipQuery, lane) {
             guard let id = try? IntentID(bytes: bytes), case .found(let header) = try IntentRecords.header(of: id, in: snapshot),
                 case .known(let reason) = header.terminalReason,
                 case .found(let payload) = try IntentRecords.payload(of: id, as: MembershipKind.self, in: snapshot),
@@ -235,11 +235,9 @@ nonisolated package struct FailedJoin: Sendable, Equatable {
 }
 
 /// The failed membership intents of one serial lane.
-nonisolated enum FailedMembershipQuery {
-    /// By the lane's stored key, newest first.
-    /// Binds the lane's key text.
-    /// State 5 is `failed`, served by `intent_runnable` (state, lane, lane_seq).
-    static let onLane: some StoreQuery<String, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE state = 5 AND lane = ?1 AND kind = 'sync.membership' ORDER BY lane_seq DESC"
-    )
-}
+/// By the lane's stored key, newest first.
+/// Binds the lane's key text.
+/// State 5 is `failed`, served by `intent_runnable` (state, lane, lane_seq).
+nonisolated let failedMembershipQuery: some StoreQuery<String, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE state = 5 AND lane = ?1 AND kind = 'sync.membership' ORDER BY lane_seq DESC"
+)

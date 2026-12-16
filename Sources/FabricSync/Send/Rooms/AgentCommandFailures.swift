@@ -50,16 +50,16 @@ package enum InviteDismissals {
     /// Dismisses the invitation the store holds for `room`, for `reason`; whether there was one to dismiss.
     @discardableResult
     package static func dismiss(_ room: RoomId, reason: DismissReason, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
-        guard case .interned(let nid) = try txn.lookup(room), let digest = try txn.query(InviteDigestQuery.byRoom, Parameters(nid)).first else {
+        guard case .interned(let nid) = try txn.lookup(room), let digest = try txn.query(inviteDigestQuery, Parameters(nid)).first else {
             return false
         }
-        try txn.execute(InviteDismissalUpsert.upsert, Parameters(nid, digest, reason), effect: .changes([.membership: [.room(room)]]))
+        try txn.execute(inviteDismissalUpsert, Parameters(nid, digest, reason), effect: .changes([.membership: [.room(room)]]))
         return true
     }
 
     /// Whether the store holds an invitation to `room` that the user dismissed.
     package static func isDismissed(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        guard case .interned(let nid) = try snapshot.lookup(room), let row = try snapshot.query(ListInviteQuery.ofRoom, nid).first else {
+        guard case .interned(let nid) = try snapshot.lookup(room), let row = try snapshot.query(RoomListSQL.invite, nid).first else {
             return false
         }
         return row.dismissal == .dismissed
@@ -68,22 +68,18 @@ package enum InviteDismissals {
 
 /// The digest of a room's stored invitation.
 /// Once per refused answer to an invitation.
-enum InviteDigestQuery {
-    /// Binds the room.
-    static let byRoom: some StoreQuery<Parameters<RoomNid>, [UInt8]> = SyncModule.query(
-        "SELECT digest FROM room_invite WHERE room_nid = ?"
-    )
-}
+/// Binds the room.
+private let inviteDigestQuery: some StoreQuery<Parameters<RoomNid>, [UInt8]> = SyncModule.query(
+    "SELECT digest FROM room_invite WHERE room_nid = ?"
+)
 
 /// Records a local dismissal of a room's invitation, replacing an earlier one.
 /// Once per dismissal.
-enum InviteDismissalUpsert {
-    /// Insert or replace.
-    /// Binds the room, the invitation's digest and the reason.
-    static let upsert: some StoreStatement<Parameters<RoomNid, [UInt8], DismissReason>> = SyncModule.statement(
-        """
-        INSERT INTO invite_dismissal (room_nid, digest, reason) VALUES (?, ?, ?)
-        ON CONFLICT(room_nid) DO UPDATE SET digest = excluded.digest, reason = excluded.reason
-        """
-    )
-}
+/// Insert or replace.
+/// Binds the room, the invitation's digest and the reason.
+private let inviteDismissalUpsert: some StoreStatement<Parameters<RoomNid, [UInt8], DismissReason>> = SyncModule.statement(
+    """
+    INSERT INTO invite_dismissal (room_nid, digest, reason) VALUES (?, ?, ?)
+    ON CONFLICT(room_nid) DO UPDATE SET digest = excluded.digest, reason = excluded.reason
+    """
+)

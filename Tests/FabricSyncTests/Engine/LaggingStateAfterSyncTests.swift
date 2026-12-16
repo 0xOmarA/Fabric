@@ -201,18 +201,18 @@ struct LaggingStateAfterSyncTests {
     /// The joined members the store holds in `room`.
     private static func joinedMembers(of room: String, _ local: LocalEngine) async throws -> Int64 {
         let room = try RoomId(room)
-        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalJoinedCount.ofRoom, room.rawValue).first ?? 0 }
+        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(TestEngineSQL.joinedCount, room.rawValue).first ?? 0 }
     }
 
     /// The rooms of the `sync.refreshRoomState` intents, oldest first.
     private static func refreshes(_ local: LocalEngine) async throws -> [String] {
-        try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LaggingRefreshQuery.all, NoBindings()).map(\.room) }
+        try await local.read { snapshot throws(StoreFailure) in try snapshot.query(laggingRefreshQuery, NoBindings()).map(\.room) }
     }
 
     /// The room's coverage codes, `member|state`.
     private static func coverage(_ local: LocalEngine) async throws -> String? {
         let room = try RoomId(Self.room)
-        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalCoverage.ofRoom, room.rawValue).first }
+        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(TestEngineSQL.coverage, room.rawValue).first }
     }
 }
 
@@ -235,12 +235,10 @@ struct OtherStateChange: Sendable, CustomTestStringConvertible {
 }
 
 /// The natural keys (`refresh:<room>`) of the `sync.refreshRoomState` intents.
-private enum LaggingRefreshQuery {
-    /// Every refresh, oldest first.
-    static let all: some StoreQuery<NoBindings, LaggingRefreshKey> = WorkModule.query(
-        "SELECT idempotency_key FROM intent WHERE kind = 'sync.refreshRoomState' ORDER BY created_commit, rowid"
-    )
-}
+/// Every refresh, oldest first.
+private let laggingRefreshQuery: some StoreQuery<NoBindings, LaggingRefreshKey> = WorkModule.query(
+    "SELECT idempotency_key FROM intent WHERE kind = 'sync.refreshRoomState' ORDER BY created_commit, rowid"
+)
 
 /// One refresh intent's room.
 private struct LaggingRefreshKey: SQLRowDecodable, Sendable {

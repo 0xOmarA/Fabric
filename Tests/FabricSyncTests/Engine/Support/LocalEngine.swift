@@ -345,20 +345,18 @@ extension LocalEngine {
     /// Writes the stored position directly, as an earlier build or another process left it.
     func storePosition(token: String, epoch: Int64, digest: [UInt8]) async throws {
         try await SchemaFixture.write(writer) { txn throws(StoreFailure) in
-            try txn.execute(LocalPositionWrite.streaming, Parameters(token, epoch, digest), effect: .bookkeeping)
+            try txn.execute(localPositionWrite, Parameters(token, epoch, digest), effect: .bookkeeping)
             try txn.setLifecycle(.initialized)
         }
     }
 }
 
 /// Writes a streaming `sync_position` row.
-enum LocalPositionWrite {
-    /// Token, epoch, digest.
-    static let streaming: some StoreStatement<Parameters<String, Int64, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, ?1, ?2, ?3)
-        ON CONFLICT (id) DO UPDATE SET stream_phase = 2, token = excluded.token, continuity_epoch = excluded.continuity_epoch,
-          filter_digest = excluded.filter_digest
-        """
-    )
-}
+/// Token, epoch, digest.
+private let localPositionWrite: some StoreStatement<Parameters<String, Int64, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, ?1, ?2, ?3)
+    ON CONFLICT (id) DO UPDATE SET stream_phase = 2, token = excluded.token, continuity_epoch = excluded.continuity_epoch,
+      filter_digest = excluded.filter_digest
+    """
+)

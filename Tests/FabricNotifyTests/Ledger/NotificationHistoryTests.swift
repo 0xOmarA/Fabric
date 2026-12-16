@@ -194,7 +194,7 @@ struct NotificationHistoryTests {
                     named.insert(event)
                     continue
                 }
-                try txn.execute(TestEventRowDelete.event, event, effect: .bookkeeping)
+                try txn.execute(testEventRowDelete, event, effect: .bookkeeping)
                 try txn.releaseEventReference(event)
             }
             return named
@@ -217,7 +217,7 @@ struct NotificationHistoryTests {
     @Test func roomMentionFromAPermittedSenderIsAHighlightRecord() async throws {
         let fixture = try await LedgerFixture.make()
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestRulesWrite.global, Self.legacyRoomRule.encoded(), effect: .changes([.pushRules: [.account]]))
+            try txn.execute(testRulesWrite, Self.legacyRoomRule.encoded(), effect: .changes([.pushRules: [.account]]))
         }
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
         try await fixture.placeState(Self.lounge, Self.roomState(moderator: Self.alice))
@@ -395,7 +395,7 @@ extension LedgerFixture {
     /// Every stored record as `event kind`: the highlight records, then the notify records, each oldest first.
     func historyRows() async throws -> [String] {
         try await read { snapshot throws(StoreFailure) in
-            try snapshot.query(TestHistoryQuery.all, NoBindings()).map { "\($0.event) \($0.kind == .highlight ? "highlight" : "notify")" }
+            try snapshot.query(testHistoryQuery, NoBindings()).map { "\($0.event) \($0.kind == .highlight ? "highlight" : "notify")" }
         }
     }
 
@@ -424,17 +424,13 @@ struct TestHistoryRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads every stored record.
-enum TestHistoryQuery {
-    /// In the order of recording.
-    static let all: some StoreQuery<NoBindings, TestHistoryRow> = NotifyModule.query(
-        "SELECT event_id, kind FROM notify_history ORDER BY kind, origin_ts, record_id"
-    )
-}
+/// In the order of recording.
+private let testHistoryQuery: some StoreQuery<NoBindings, TestHistoryRow> = NotifyModule.query(
+    "SELECT event_id, kind FROM notify_history ORDER BY kind, origin_ts, record_id"
+)
 
 /// Deletes an event's row, as compaction's purge does before it releases the integer.
 /// Deletes DC's `event` like the ledger's statements that read it.
-enum TestEventRowDelete {
-    /// By integer.
-    /// Binds the event.
-    static let event: some StoreStatement<EventNid> = NotifyModule.statement("DELETE FROM event WHERE event_nid = ?1")
-}
+/// By integer.
+/// Binds the event.
+private let testEventRowDelete: some StoreStatement<EventNid> = NotifyModule.statement("DELETE FROM event WHERE event_nid = ?1")

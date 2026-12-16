@@ -16,7 +16,7 @@ extension AgentStatusStore {
     /// `maximumActivityPerAccount` rows per account) and then followed in memory.
     package func openActivity() async throws(StoreFailure) -> [OpenActivity] {
         try await database.read { txn throws(StoreFailure) in
-            try txn.query(AccessActivityOpenQuery.all, NoBindings())
+            try txn.query(accessActivityOpenQuery, NoBindings())
         }
     }
 
@@ -30,16 +30,16 @@ extension AgentStatusStore {
         let fresh = RuntimeRandom.sixteenBytes()
         let lineage = lineage
         return try await database.write { txn throws(StoreFailure) in
-            try txn.execute(AccessActivitySettle.outcome, Parameters(to.text, seq, from.text))
+            try txn.execute(accessActivitySettle, Parameters(to.text, seq, from.text))
             guard try txn.changes() == 1 else {
                 return false
             }
             if let answer {
                 try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
                 try txn.execute(AccessActivityInsert.row, ActivityBinding(answer, aggregate: nil).parameters)
-                let inserted = try txn.query(LastInsertQuery.rowid, NoBindings()).first ?? 0
+                let inserted = try txn.query(AccessActivitySQL.lastRowID, NoBindings()).first ?? 0
                 if let detail {
-                    try txn.execute(AccessActivityDetail.set, Parameters(try detail(inserted).bytes, inserted))
+                    try txn.execute(AccessActivitySQL.setDetail, Parameters(try detail(inserted).bytes, inserted))
                 }
             }
             return true
@@ -90,21 +90,17 @@ package struct OpenActivity: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// The rows still waiting for their operation.
-enum AccessActivityOpenQuery {
-    /// Every one, oldest first.
-    static let all: some StoreQuery<NoBindings, OpenActivity> = AgentModule.query(
-        """
-        SELECT seq, client_key, account_key, tool, outcome, operation, detail FROM access_activity
-        WHERE operation IS NOT NULL AND outcome IN ('in_progress', 'asked') ORDER BY seq
-        """
-    )
-}
+/// Every one, oldest first.
+private let accessActivityOpenQuery: some StoreQuery<NoBindings, OpenActivity> = AgentModule.query(
+    """
+    SELECT seq, client_key, account_key, tool, outcome, operation, detail FROM access_activity
+    WHERE operation IS NOT NULL AND outcome IN ('in_progress', 'asked') ORDER BY seq
+    """
+)
 
 /// Settles one row's outcome.
-enum AccessActivitySettle {
-    /// From the outcome it was read with to the new one.
-    /// Binds the new outcome, the seq, the outcome it must still hold.
-    static let outcome: some StoreStatement<Parameters<String, Int64, String>> = AgentModule.statement(
-        "UPDATE access_activity SET outcome = ? WHERE seq = ? AND outcome = ?"
-    )
-}
+/// From the outcome it was read with to the new one.
+/// Binds the new outcome, the seq, the outcome it must still hold.
+private let accessActivitySettle: some StoreStatement<Parameters<String, Int64, String>> = AgentModule.statement(
+    "UPDATE access_activity SET outcome = ? WHERE seq = ? AND outcome = ?"
+)

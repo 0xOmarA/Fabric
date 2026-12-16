@@ -3,34 +3,31 @@ internal import FabricStore
 // The timeline reads of the latest-event pointer (DC 10.3): an event's slot through the unique index
 // `timeline_item_event`, and items before a key through the primary key, newest first and bounded.
 
-/// Where an event is placed, with the commit that placed it (hot).
-/// Per changed event.
-enum EventSlotQuery {
+/// The event slot and the latest items at or below it.
+enum LatestEventSQL {
+    /// Where an event is placed, with the commit that placed it (hot).
+    /// Per changed event.
     /// Binds the event.
-    static let ofEvent: some HotQuery<EventNid, EventSlot> = SyncModule.hotQuery(
+    static let slot: some HotQuery<EventNid, EventSlot> = SyncModule.hotQuery(
         "SELECT sequence_id, order_key, inserted_commit FROM timeline_item WHERE event_nid = ?"
     )
-}
 
-/// The items of a sequence before a key, newest first, at most a bound (hot: the pointer's bounded scan).
-/// Bounded by the scan limit.
-enum ItemsBelowQuery {
+    /// The items of a sequence before a key, newest first, at most a bound (hot: the pointer's bounded scan).
+    /// Bounded by the scan limit.
     /// Items before the key.
     /// Binds the sequence, the key and the bound.
-    static let newestFirst: some HotQuery<Parameters<SequenceID, OrderKey, Int64>, ScannedItem> = SyncModule.hotQuery(
+    static let newestBelow: some HotQuery<Parameters<SequenceID, OrderKey, Int64>, ScannedItem> = SyncModule.hotQuery(
         """
         SELECT order_key, event_nid FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2
         ORDER BY order_key DESC LIMIT ?3
         """
     )
-}
 
-/// The newest items of a sequence, at most a bound (hot: the start of a scan without a pointer).
-/// Bounded by the scan limit.
-enum NewestItemsQuery {
+    /// The newest items of a sequence, at most a bound (hot: the start of a scan without a pointer).
+    /// Bounded by the scan limit.
     /// The newest items.
     /// Binds the sequence and the bound.
-    static let newestFirst: some HotQuery<Parameters<SequenceID, Int64>, ScannedItem> = SyncModule.hotQuery(
+    static let newest: some HotQuery<Parameters<SequenceID, Int64>, ScannedItem> = SyncModule.hotQuery(
         "SELECT order_key, event_nid FROM timeline_item WHERE sequence_id = ?1 ORDER BY order_key DESC LIMIT ?2"
     )
 }

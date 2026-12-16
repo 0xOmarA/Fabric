@@ -29,7 +29,7 @@ package struct SuiteFootprintMigration: DataMigration {
 
     /// The number of stored events.
     package func estimateTotal(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64 {
-        try txn.query(SuiteFootprintQuery.eventCount, NoBindings()).first ?? 0
+        try txn.query(suiteFootprintQuery, NoBindings()).first ?? 0
     }
 
     /// Reads the next `chunkSize` events after `cursor`; finishes with the first chunk that comes back short.
@@ -39,7 +39,7 @@ package struct SuiteFootprintMigration: DataMigration {
             case .after(let key): key
             case .beforeFirst, .notAKey: 0
             }
-        let events = try txn.query(SuiteFootprintEvents.after, Parameters(after, Self.chunkSize))
+        let events = try txn.query(suiteFootprintEvents, Parameters(after, Self.chunkSize))
         let bytes = events.reduce(0) { $0 + $1.raw.count }
         Log.migration.debug("suite footprint chunk read \(events.count, privacy: .public) events, \(bytes, privacy: .public) bytes")
         guard let last = events.last, Int64(events.count) == Self.chunkSize else {
@@ -50,19 +50,15 @@ package struct SuiteFootprintMigration: DataMigration {
 }
 
 /// The number of stored events.
-private enum SuiteFootprintQuery {
-    /// The count.
-    static let eventCount: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM event")
-}
+/// The count.
+private let suiteFootprintQuery: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM event")
 
 /// The events after a key, in key order, up to a limit.
-private enum SuiteFootprintEvents {
-    /// The chunk's events.
-    /// Binds the key and the limit.
-    static let after: some StoreQuery<Parameters<Int64, Int64>, SuiteFootprintEvent> = SyncModule.query(
-        "SELECT event_nid, raw FROM event WHERE event_nid > ? ORDER BY event_nid LIMIT ?"
-    )
-}
+/// The chunk's events.
+/// Binds the key and the limit.
+private let suiteFootprintEvents: some StoreQuery<Parameters<Int64, Int64>, SuiteFootprintEvent> = SyncModule.query(
+    "SELECT event_nid, raw FROM event WHERE event_nid > ? ORDER BY event_nid LIMIT ?"
+)
 
 /// One event's key and stored bytes.
 private struct SuiteFootprintEvent: SQLRowDecodable, Sendable {

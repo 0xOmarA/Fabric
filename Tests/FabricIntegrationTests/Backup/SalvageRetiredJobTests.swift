@@ -237,7 +237,7 @@ struct SalvageJobRig: Sendable {
     func reading() async throws -> SalvageJobReading {
         let account = sourceDevice.account
         return try await target.read { snapshot throws(StoreFailure) in
-            let rows = try snapshot.query(SalvagedSessionsQuery.all, NoBindings())
+            let rows = try snapshot.query(salvagedSessionsQuery, NoBindings())
             return SalvageJobReading(
                 progress: try RetiredSalvageRecords.progress(of: account, in: snapshot), sessions: rows.map(\.sessionId).sorted(),
                 importedFromRetiredStore: rows.filter { $0.provenance.contains("retiredStore") }.count, backedUp: rows.filter(\.backedUp).count)
@@ -280,12 +280,10 @@ private struct SalvagedSessionRow: SQLRowDecodable, Sendable {
 }
 
 /// Every inbound session of a store.
-private enum SalvagedSessionsQuery {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, SalvagedSessionRow> = E2EEModule.query(
-        "SELECT session_id, provenance_ref, backed_up_gen IS NOT NULL FROM inbound_megolm ORDER BY session_id"
-    )
-}
+/// All of them.
+private let salvagedSessionsQuery: some StoreQuery<NoBindings, SalvagedSessionRow> = E2EEModule.query(
+    "SELECT session_id, provenance_ref, backed_up_gen IS NOT NULL FROM inbound_megolm ORDER BY session_id"
+)
 
 /// The retired store as a test scripts it: always readable through its readers, its previous owner holding
 /// `owner.lock` while the test says so.

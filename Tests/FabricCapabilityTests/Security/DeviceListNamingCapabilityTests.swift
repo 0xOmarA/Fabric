@@ -46,7 +46,7 @@ struct DeviceListNamingCapabilityTests {
             let user = bob.user
             let read = { () async throws -> (generation: Int64, freshSeq: Int64?, fresh: Bool) in
                 try await readers.read { snapshot throws(StoreFailure) -> (generation: Int64, freshSeq: Int64?, fresh: Bool) in
-                    guard case .interned(let nid) = try snapshot.lookup(user), let row = try snapshot.query(TrackedRowQuery.ofUser, nid).first else {
+                    guard case .interned(let nid) = try snapshot.lookup(user), let row = try snapshot.query(trackedRowQuery, nid).first else {
                         return (0, nil, false)
                     }
                     return (row.generation, row.freshSeq, row.listState == 2)
@@ -138,9 +138,7 @@ private struct TrackedRow: Sendable, SQLRowDecodable {
 }
 
 /// One user's tracked row.
-private enum TrackedRowQuery {
-    /// Binds the user.
-    static let ofUser: some StoreQuery<UserNid, TrackedRow> = E2EEModule.query(
-        "SELECT dirty_gen, fresh_seq, list_state FROM tracked_user WHERE user_nid = ?1"
-    )
-}
+/// Binds the user.
+private let trackedRowQuery: some StoreQuery<UserNid, TrackedRow> = E2EEModule.query(
+    "SELECT dirty_gen, fresh_seq, list_state FROM tracked_user WHERE user_nid = ?1"
+)

@@ -18,7 +18,7 @@ package enum HeldActs {
     /// The held acts of `room`, oldest first.
     package static func inRoom(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [HeldAct] {
         var acts: [HeldAct] = []
-        for bytes in try snapshot.query(HeldActQuery.all, NoBindings()) {
+        for bytes in try snapshot.query(heldActQuery, NoBindings()) {
             guard let id = try? IntentID(bytes: bytes), case .found(let header) = try IntentRecords.header(of: id, in: snapshot),
                 OutgoingHeld.isHeld(header), let read = try act(of: header, in: snapshot), read.room == room
             else {
@@ -32,7 +32,7 @@ package enum HeldActs {
                     intent: id, act: read.act, standing: try standing(of: read.act, in: room, snapshot: snapshot), reach: reach,
                     lanePosition: position, writtenInOlderVersion: try IntentRecords.writtenInOlderVersion(id, in: snapshot)))
         }
-        for row in try snapshot.query(WaitingActQuery.all, NoBindings()) {
+        for row in try snapshot.query(waitingActQuery, NoBindings()) {
             guard let id = try? IntentID(bytes: row.intent), let blocker = row.blocker,
                 case .found(let header) = try IntentRecords.header(of: id, in: snapshot), let read = try act(of: header, in: snapshot), read.room == room
             else {
@@ -224,39 +224,35 @@ extension RoomAdminAction {
 }
 
 /// The held intents of the person's room and setting kinds (`state` 3 parked, `noConnection`), oldest first.
-enum HeldActQuery {
-    /// Every one.
-    static let all: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
-        """
-        SELECT intent_id FROM intent
-        WHERE state = 3 AND park_reason = '["noConnection"]'
-          AND kind IN ('sync.membership', 'sync.setState', 'sync.setRoomPhoto', 'sync.sharedDocumentEdit', 'sync.roomAdmin')
-        ORDER BY created_commit
-        """
-    )
-}
+/// Every one.
+private let heldActQuery: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+    """
+    SELECT intent_id FROM intent
+    WHERE state = 3 AND park_reason = '["noConnection"]'
+      AND kind IN ('sync.membership', 'sync.setState', 'sync.setRoomPhoto', 'sync.sharedDocumentEdit', 'sync.roomAdmin')
+    ORDER BY created_commit
+    """
+)
 
 /// The pending room acts on a serial lane with something ahead of them that was not sent or done (parked or failed), each
 /// with the kind of the first such one, oldest first.
-enum WaitingActQuery {
-    /// Every one.
-    /// The intent ID and the kind ahead.
-    static let all: some StoreQuery<NoBindings, WaitingActRow> = WorkModule.query(
-        """
-        SELECT intent_id, blocker FROM (
-          SELECT a.intent_id, a.created_commit,
-            (SELECT h.kind FROM intent h
-             WHERE h.lane = a.lane AND h.lane_seq < a.lane_seq AND h.state IN (3, 5)
-             ORDER BY h.lane_seq LIMIT 1) AS blocker
-          FROM intent a
-          WHERE a.state = 1 AND a.lane IS NOT NULL
-            AND a.kind IN ('sync.membership', 'sync.setState', 'sync.setRoomPhoto', 'sync.sharedDocumentEdit', 'sync.roomAdmin')
-        )
-        WHERE blocker IS NOT NULL
-        ORDER BY created_commit
-        """
+/// Every one.
+/// The intent ID and the kind ahead.
+private let waitingActQuery: some StoreQuery<NoBindings, WaitingActRow> = WorkModule.query(
+    """
+    SELECT intent_id, blocker FROM (
+      SELECT a.intent_id, a.created_commit,
+        (SELECT h.kind FROM intent h
+         WHERE h.lane = a.lane AND h.lane_seq < a.lane_seq AND h.state IN (3, 5)
+         ORDER BY h.lane_seq LIMIT 1) AS blocker
+      FROM intent a
+      WHERE a.state = 1 AND a.lane IS NOT NULL
+        AND a.kind IN ('sync.membership', 'sync.setState', 'sync.setRoomPhoto', 'sync.sharedDocumentEdit', 'sync.roomAdmin')
     )
-}
+    WHERE blocker IS NOT NULL
+    ORDER BY created_commit
+    """
+)
 
 /// A waiting act's intent ID and the kind of what holds its lane.
 struct WaitingActRow: Sendable, SQLRowDecodable {

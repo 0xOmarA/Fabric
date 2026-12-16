@@ -138,7 +138,7 @@ struct OwedKeyClaimIntegrationTests {
 
     /// The key claims still live in `store`.
     static func liveClaims(in store: E2EEStore) async throws -> Int {
-        try await store.read { txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }
+        try await store.read { txn throws(StoreFailure) in try txn.query(liveIntentProbe, NoBindings()) }
             .filter { $0.kind == ClaimKeysKind.id.rawValue }.count
     }
 

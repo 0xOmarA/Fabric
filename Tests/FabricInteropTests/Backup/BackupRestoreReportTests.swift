@@ -69,7 +69,7 @@ struct BackupRestoreReportTests {
         let after = try Self.bytesOnDisk(core.writer.store.paths.directory)
         let summary = try await core.read { txn throws(StoreFailure) in try RestoreProgressStore.summary(version, in: txn) }
         let stored = try await FabricBackedUpSessions.heldFromBackup(made.ids, on: core)
-        let held = try await core.read { txn throws(StoreFailure) in try txn.query(HeldCopyCount.all, NoBindings()).first ?? 0 }
+        let held = try await core.read { txn throws(StoreFailure) in try txn.query(heldCopyCount, NoBindings()).first ?? 0 }
 
         switch creators {
         case .listedDevice:
@@ -154,7 +154,5 @@ final class MainActorTicks {
 }
 
 /// Counts the held backup copies.
-private enum HeldCopyCount {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")
-}
+/// All of them.
+private let heldCopyCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")

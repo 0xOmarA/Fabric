@@ -83,10 +83,10 @@ struct EngineOwner: Sendable {
         let own = self.own
         let creator = IntentCreator(kinds: kinds)
         try await write { txn throws(StoreFailure) in
-            guard try txn.query(BindingProbe.any, NoBindings()).isEmpty else {
+            guard try txn.query(bindingProbe, NoBindings()).isEmpty else {
                 return
             }
-            try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping)
+            try txn.execute(TestEncryptionSQL.insertBinding, NoBindings(), effect: .bookkeeping)
             _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
         }
     }
@@ -96,7 +96,7 @@ struct EngineOwner: Sendable {
     /// be `keyNotYetReceived` (EI 1.20).
     func recordDeviceSinceEpoch() async throws {
         try await write { txn throws(StoreFailure) in
-            try txn.execute(DeviceSince.epoch, NoBindings(), effect: .bookkeeping)
+            try txn.execute(deviceSince, NoBindings(), effect: .bookkeeping)
         }
     }
 
@@ -260,10 +260,8 @@ final class StopOnceHeld: RequestSender {
 }
 
 /// Whether the identity binding exists.
-private enum BindingProbe {
-    /// Any row.
-    static let any: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")
-}
+/// Any row.
+private let bindingProbe: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")
 
 /// Whether the intents `EngineOwner.settleIntents` runs first await the observation of their effect for a window.
 enum ObservationWait: Sendable {
@@ -295,9 +293,7 @@ enum LiveIntentsOfKind: StoreQuery, WorkStatement {
 }
 
 /// Sets `identity_binding.device_since`.
-private enum DeviceSince {
-    /// To the epoch.
-    static let epoch: some StoreStatement<NoBindings> = AccountModule.statement(
-        "UPDATE identity_binding SET device_since = 0 WHERE id = 1"
-    )
-}
+/// To the epoch.
+private let deviceSince: some StoreStatement<NoBindings> = AccountModule.statement(
+    "UPDATE identity_binding SET device_since = 0 WHERE id = 1"
+)

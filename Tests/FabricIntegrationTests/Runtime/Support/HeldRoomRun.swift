@@ -93,7 +93,7 @@ struct HeldView: Sendable, Equatable {
             holds[room] = try RoomFacts(account: account).hold(of: room, in: snapshot)
         }
         var listed: [RoomId: RoomListStanding] = [:]
-        for row in try snapshot.query(HeldListProbe.all, NoBindings()) where rooms.contains(row.room) {
+        for row in try snapshot.query(heldListProbe, NoBindings()) where rooms.contains(row.room) {
             listed[row.room] = row.standing
         }
         return HeldView(holds: holds, listed: listed)
@@ -142,7 +142,7 @@ extension RuntimeScenario {
         let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: custodian.sealingKey(for: device.account.key), feed: ChangeFeed())
         _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
-            try txn.execute(FilterDigestOverwrite.stale, NoBindings(), effect: .bookkeeping)
+            try txn.execute(filterDigestOverwrite, NoBindings(), effect: .bookkeeping)
         }
         await writer.release()
     }
@@ -169,18 +169,14 @@ struct StreamStanding: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the stream's standing.
-enum StreamStandingProbe {
-    /// The standing.
-    static let current: some StoreQuery<NoBindings, StreamStanding> = SyncModule.query(
-        "SELECT stream_phase, continuity_epoch FROM sync_position"
-    )
-}
+/// The standing.
+let streamStandingProbe: some StoreQuery<NoBindings, StreamStanding> = SyncModule.query(
+    "SELECT stream_phase, continuity_epoch FROM sync_position"
+)
 
 /// Overwrites the stored live-filter digest with one no build computes.
-private enum FilterDigestOverwrite {
-    /// The overwrite.
-    static let stale: some StoreStatement<NoBindings> = SyncModule.statement("UPDATE sync_position SET filter_digest = x'00'")
-}
+/// The overwrite.
+private let filterDigestOverwrite: some StoreStatement<NoBindings> = SyncModule.statement("UPDATE sync_position SET filter_digest = x'00'")
 
 /// One listed room with its standing.
 struct HeldListRow: Sendable, SQLRowDecodable {
@@ -207,12 +203,10 @@ struct HeldListRow: Sendable, SQLRowDecodable {
 }
 
 /// Every listed room with its hold.
-enum HeldListProbe {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, HeldListRow> = SyncModule.query(
-        """
-        SELECT r.room_id, h.kind FROM room_list_entry AS e JOIN room_ref AS r ON r.room_nid = e.room_nid
-        LEFT JOIN held_room AS h ON h.room_nid = e.room_nid ORDER BY e.sort_key
-        """
-    )
-}
+/// Every row.
+private let heldListProbe: some StoreQuery<NoBindings, HeldListRow> = SyncModule.query(
+    """
+    SELECT r.room_id, h.kind FROM room_list_entry AS e JOIN room_ref AS r ON r.room_nid = e.room_nid
+    LEFT JOIN held_room AS h ON h.room_nid = e.room_nid ORDER BY e.sort_key
+    """
+)

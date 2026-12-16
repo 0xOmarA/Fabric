@@ -24,7 +24,7 @@ struct LiveRowBuffer: LiveRowCollection {
     /// The live rows of `snapshot` in creation order (`IntentHeaderQuery.live`), kept in the array the query decoded
     /// them into and counted in `census`.
     init(reading snapshot: borrowing ReadTransaction, census: ResourceCensus) throws(StoreFailure) {
-        storage = LiveRowStorage(rows: try snapshot.query(IntentHeaderQuery.live, NoBindings()), census: census)
+        storage = LiveRowStorage(rows: try snapshot.query(IntentSQL.liveHeaders, NoBindings()), census: census)
     }
 
     /// The first position.

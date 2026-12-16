@@ -34,9 +34,9 @@ struct SchemaEvolutionTests {
         ).database
 
         let failure = await #expect(throws: StoreFailure.self) {
-            try await older.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "from the old build") }
+            try await older.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "from the old build") }
         }
-        let bodies = try await older.read { txn throws(StoreFailure) in try txn.query(NoteBodies.all, NoBindings()) }
+        let bodies = try await older.read { txn throws(StoreFailure) in try txn.query(TestNoteSQL.bodies, NoBindings()) }
 
         #expect(older.access == .readOnly(ProbeVersions.two))
         #expect(failure == .schemaTooNew(ProbeVersions.two))
@@ -53,13 +53,13 @@ struct SchemaEvolutionTests {
             url, kind: .agentStatus, modules: try SchemaModuleSet([NoteModuleAddedColumn.self]), profile: .agent,
             build: Builds.newer
         ).database
-        try await newer.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "new") }
+        try await newer.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "new") }
         let older = try await SharedDatabase.open(
             url, kind: .agentStatus, modules: try SchemaModuleSet([NoteModule.self]), profile: .agent, build: Builds.older
         ).database
 
-        try await older.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "old") }
-        let bodies = try await newer.read { txn throws(StoreFailure) in try txn.query(NoteBodies.all, NoBindings()) }
+        try await older.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "old") }
+        let bodies = try await newer.read { txn throws(StoreFailure) in try txn.query(TestNoteSQL.bodies, NoBindings()) }
 
         #expect(older.access == .writable)
         #expect(bodies == ["new", "old"])
@@ -92,7 +92,7 @@ struct SchemaEvolutionTests {
         let first = try await writer.runPendingMigrations(upgraded.modules, trace: StoreFixture.trace, context: StoreFixture.context)
         let second = try await writer.runPendingMigrations(upgraded.modules, trace: StoreFixture.trace, context: StoreFixture.context)
         let notes = try await upgraded.readers().read { snapshot throws(StoreFailure) in
-            try snapshot.query(ProbeNotes.all, NoBindings())
+            try snapshot.query(probeNotes, NoBindings())
         }
 
         #expect(first == .migrated(steps: 1, followUps: []))
@@ -164,7 +164,7 @@ struct SchemaEvolutionTests {
             url, kind: .registry, modules: try SchemaModuleSet([NoteModuleRaisedWriters.self]), profile: .app,
             build: Builds.newer
         ).database
-        try await newer.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "from the new build") }
+        try await newer.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "from the new build") }
     }
 }
 
@@ -204,7 +204,5 @@ private enum ProbeModuleMissingStep: SchemaModule {
 }
 
 /// Reads the column the probe module's version 2 adds.
-private enum ProbeNotes {
-    /// Every note.
-    static let all: some StoreQuery<NoBindings, String> = ProbeModule.query("SELECT note FROM probe_item ORDER BY id")
-}
+/// Every note.
+private let probeNotes: some StoreQuery<NoBindings, String> = ProbeModule.query("SELECT note FROM probe_item ORDER BY id")

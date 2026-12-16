@@ -56,7 +56,7 @@ struct LocalSearchStore {
                 let reference = try txn.intern(event.eventId, receivedIn: roomNid)
                 let sender = try txn.intern(event.sender)
                 try txn.execute(
-                    LocalEventInsert.ifAbsent,
+                    localEventInsert,
                     Parameters(
                         reference.nid, roomNid, sender, event.type.rawValue, event.originServerTimestamp.milliseconds, bytes.bytes,
                         Int64(bytes.bytes.count)),
@@ -103,17 +103,15 @@ final class LocalSearchKeys: SealingKeyProvider {
 }
 
 /// Inserts one event the way DC's timeline writers store it.
-enum LocalEventInsert {
-    /// event, room, sender, type, timestamp, bytes, size.
-    static let ifAbsent: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, String, Int64, [UInt8], Int64>> = SyncModule.statement(
-        """
-        INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
-                           raw, raw_size, first_arrival, first_commit, timeline_entry)
-        VALUES (?, ?, ?, ?, NULL, ?, 1, 1, NULL, ?, ?, 1, 1, 2)
-        ON CONFLICT (event_nid) DO NOTHING
-        """
-    )
-}
+/// event, room, sender, type, timestamp, bytes, size.
+private let localEventInsert: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, String, Int64, [UInt8], Int64>> = SyncModule.statement(
+    """
+    INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
+                       raw, raw_size, first_arrival, first_commit, timeline_entry)
+    VALUES (?, ?, ?, ?, NULL, ?, 1, 1, NULL, ?, ?, 1, 1, 2)
+    ON CONFLICT (event_nid) DO NOTHING
+    """
+)
 
 /// The room rows a stored partial history implies.
 enum LocalRoomSetup: SyncStatement {

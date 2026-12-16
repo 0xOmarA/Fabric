@@ -127,7 +127,7 @@ struct AdminHarness {
 
     /// The kinds and states of every intent, oldest first, as `kind:state`.
     func intents() async throws -> [String] {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(SendIntentsProbe.all, NoBindings()) }
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(sendIntentsProbe, NoBindings()) }
     }
 
     /// Runs `body` in one commit.

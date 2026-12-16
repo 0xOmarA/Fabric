@@ -104,7 +104,7 @@ package struct FirstMessageSends: Sendable {
             case .blocked, .failed, .withdrawn: return .notSent
             }
         }
-        if let nid = try snapshot.query(EventTransactionQuery.byTransaction, message.transaction.rawValue).first,
+        if let nid = try snapshot.query(eventTransactionQuery, message.transaction.rawValue).first,
             case .interned(let event) = try snapshot.identifier(of: nid)
         {
             return .sent(event)

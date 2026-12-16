@@ -54,7 +54,7 @@ struct SeededIndex {
                 try insertInFull(position, templates: templates, in: &txn)
             }
             try txn.execute(
-                FillerInsert.positions,
+                fillerInsert,
                 Parameters(
                     Int64(endPosition - initialCount), Int64(endPosition), templates.json, templates.roomsJSON,
                     Int64(endPosition - initialCount), Int64(quietStride), Int64(quietCount), Int64(endPosition - newestInFull)),
@@ -70,7 +70,7 @@ struct SeededIndex {
         let end = Self.endPosition - documents
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(
-                FillerInsert.positions,
+                fillerInsert,
                 Parameters(
                     Int64(first), Int64(end), templates.json, templates.roomsJSON, Int64(Self.endPosition - Self.initialCount),
                     Int64(Self.quietStride), Int64(Self.quietCount), Int64(Self.endPosition - Self.newestInFull)),
@@ -134,8 +134,8 @@ struct SeededIndex {
         let event = try txn.intern(TestIDs.event("seed\(position)"), receivedIn: roomNid).nid
         let key = key(at: position)
         let sealed = try txn.seal(Array(text.utf8), column: SearchDocText.column, rowKey: SearchDocText.rowKey(event))
-        try txn.execute(DocumentWrite.insert, Parameters(key.rawValue, event, roomNid, [UInt8](), sealed, .message), effect: .bookkeeping)
-        try txn.execute(IndexRowWrite.insert, Parameters(key.rawValue, templates.column(template, in: room)), effect: .bookkeeping)
+        try txn.execute(SearchTableSQL.insertDocument, Parameters(key.rawValue, event, roomNid, [UInt8](), sealed, .message), effect: .bookkeeping)
+        try txn.execute(SearchTableSQL.insertIndexRow, Parameters(key.rawValue, templates.column(template, in: room)), effect: .bookkeeping)
     }
 }
 
@@ -235,30 +235,28 @@ private struct Templates: Sendable {
 }
 
 /// Index rows of every position in a range that is not written in full, in one statement.
-private enum FillerInsert {
-    /// Positions `?1 ..< ?2`, with the template columns `?3` and room tokens `?4`; the quiet room starts at `?5`, every
-    /// `?6`th document of `?7`; positions from `?8` are written in full elsewhere.
-    /// first, end, templates, rooms, quiet start, quiet stride, quiet count, first newest written in full.
-    /// The template and room of a position follow `SeededIndex.template(at:)` and `room(at:)`.
-    static let positions: some StoreStatement<
-        Parameters<Int64, Int64, String, String, Int64, Int64, Int64, Int64>
-    > = SearchModule.statement(
-        """
-        WITH RECURSIVE
-          position(p) AS (SELECT ?1 UNION ALL SELECT p + 1 FROM position WHERE p + 1 < ?2),
-          mixed(p, h, quiet) AS (
-            SELECT p, (p * 2654435761) % 4294967296, p >= ?5 AND (p - ?5) % ?6 = 0 AND (p - ?5) / ?6 < ?7 FROM position
-          ),
-          template(id, tokens) AS MATERIALIZED (SELECT CAST(key AS INTEGER), value FROM json_each(?3)),
-          room(id, token) AS MATERIALIZED (SELECT CAST(key AS INTEGER), value FROM json_each(?4))
-        INSERT INTO search_fts (rowid, tokens)
-        SELECT (1500000000000 + mixed.p * 250) * 65536, template.tokens || ' ' || room.token
-        FROM mixed
-        JOIN template ON template.id =
-          (CASE WHEN mixed.h % 100 < 60 THEN 4 ELSE 0 END + CASE WHEN (mixed.h / 100) % 10 = 0 THEN 2 ELSE 0 END
-           + CASE WHEN (mixed.h / 100) % 20 IN (0, 11) THEN 1 ELSE 0 END) * 100 + (mixed.h / 10000) % 100
-        JOIN room ON room.id = CASE WHEN mixed.quiet THEN 200 ELSE mixed.p % 200 END
-        WHERE NOT mixed.quiet AND mixed.p < ?8
-        """
-    )
-}
+/// Positions `?1 ..< ?2`, with the template columns `?3` and room tokens `?4`; the quiet room starts at `?5`, every
+/// `?6`th document of `?7`; positions from `?8` are written in full elsewhere.
+/// first, end, templates, rooms, quiet start, quiet stride, quiet count, first newest written in full.
+/// The template and room of a position follow `SeededIndex.template(at:)` and `room(at:)`.
+private let fillerInsert: some StoreStatement<
+    Parameters<Int64, Int64, String, String, Int64, Int64, Int64, Int64>
+> = SearchModule.statement(
+    """
+    WITH RECURSIVE
+      position(p) AS (SELECT ?1 UNION ALL SELECT p + 1 FROM position WHERE p + 1 < ?2),
+      mixed(p, h, quiet) AS (
+        SELECT p, (p * 2654435761) % 4294967296, p >= ?5 AND (p - ?5) % ?6 = 0 AND (p - ?5) / ?6 < ?7 FROM position
+      ),
+      template(id, tokens) AS MATERIALIZED (SELECT CAST(key AS INTEGER), value FROM json_each(?3)),
+      room(id, token) AS MATERIALIZED (SELECT CAST(key AS INTEGER), value FROM json_each(?4))
+    INSERT INTO search_fts (rowid, tokens)
+    SELECT (1500000000000 + mixed.p * 250) * 65536, template.tokens || ' ' || room.token
+    FROM mixed
+    JOIN template ON template.id =
+      (CASE WHEN mixed.h % 100 < 60 THEN 4 ELSE 0 END + CASE WHEN (mixed.h / 100) % 10 = 0 THEN 2 ELSE 0 END
+       + CASE WHEN (mixed.h / 100) % 20 IN (0, 11) THEN 1 ELSE 0 END) * 100 + (mixed.h / 10000) % 100
+    JOIN room ON room.id = CASE WHEN mixed.quiet THEN 200 ELSE mixed.p % 200 END
+    WHERE NOT mixed.quiet AND mixed.p < ?8
+    """
+)

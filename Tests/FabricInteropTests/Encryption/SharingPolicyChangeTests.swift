@@ -181,15 +181,13 @@ private enum PolicyShares {
     /// The share row of `device` in `session`.
     static func row(of device: DeviceId, in session: OutboundSessionRef, unit: EncryptionUnit) async throws -> PolicyShareRow? {
         try await unit.core.read { txn throws(StoreFailure) in
-            try txn.query(PolicyShareQuery.byDevice, Parameters(session.sessionId.rawValue, device.rawValue)).first
+            try txn.query(policyShareQuery, Parameters(session.sessionId.rawValue, device.rawValue)).first
         }
     }
 }
 
 /// Reads one device's share of one session.
-private enum PolicyShareQuery {
-    /// Binds the session ID and the device ID.
-    static let byDevice: some StoreQuery<Parameters<String, String>, PolicyShareRow> = E2EEModule.query(
-        "SELECT state, from_index, withheld_code FROM key_share WHERE session_id = ? AND device_id = ?"
-    )
-}
+/// Binds the session ID and the device ID.
+private let policyShareQuery: some StoreQuery<Parameters<String, String>, PolicyShareRow> = E2EEModule.query(
+    "SELECT state, from_index, withheld_code FROM key_share WHERE session_id = ? AND device_id = ?"
+)

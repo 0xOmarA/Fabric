@@ -12,13 +12,13 @@ package enum NotificationHistory {
     /// The matching IDs and the extent of retained history in the same snapshot.
     package static func searchHighlights(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MentionHistoryWindow {
         let records = try highlights(in: snapshot)
-        let retained = try snapshot.query(HistoryMentionFloorQuery.every, retainedPerKind).first
+        let retained = try snapshot.query(historyMentionFloorQuery, retainedPerKind).first
         return MentionHistoryWindow(eventIDs: records.map(\.event), oldest: retained?.oldest, full: retained?.count == retainedPerKind)
     }
 
     /// Validated highlights in descending timestamp and recording order, without resolving each room.
     static func highlights(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [StoredHistoryRecord] {
-        try snapshot.query(HistoryHighlightsQuery.every, Parameters(Int64.max, Int64.max, retainedPerKind, CompactionJob.name.rawValue))
+        try snapshot.query(historyHighlightsQuery, Parameters(Int64.max, Int64.max, retainedPerKind, CompactionJob.name.rawValue))
     }
 }
 
@@ -58,22 +58,20 @@ struct StoredHistoryRecord: Sendable, SQLRowDecodable {
 /// Reads highlight records of every room newest first, after a cursor, leaving out records whose event was redacted
 /// and records of a forgotten room waiting for deletion.
 /// Reads DC's `event_ref` and `event`.
-private enum HistoryHighlightsQuery {
-    /// In every room.
-    /// Binds the cursor's time and record, the limit, and the compaction job's name.
-    /// Walks `notify_history_newest` from the cursor, DC's `event_ref` by its unique ID and `event` by primary
-    /// key for the redaction, and `room_ref` and `job_mark` by primary key for the forget.
-    static let every: some StoreQuery<Parameters<Int64, Int64, Int64, String>, StoredHistoryRecord> = NotifyModule.query(
-        """
-        SELECT h.record_id, h.room_nid, h.event_id, h.thread_kind, h.thread_root_id, h.kind, h.origin_ts
-        FROM notify_history AS h LEFT JOIN event_ref AS r ON r.event_id = h.event_id LEFT JOIN event AS e ON e.event_nid = r.event_nid
-        WHERE h.kind = 1 AND (h.origin_ts < ?1 OR (h.origin_ts = ?1 AND h.record_id < ?2)) AND coalesce(e.redaction, 1) <> 2
-          AND NOT EXISTS (
-            SELECT 1 FROM room_ref AS f JOIN job_mark AS m ON m.job = ?4 AND m.item = CAST(f.room_id AS BLOB) WHERE f.room_nid = h.room_nid)
-        ORDER BY h.origin_ts DESC, h.record_id DESC LIMIT ?3
-        """
-    )
-}
+/// In every room.
+/// Binds the cursor's time and record, the limit, and the compaction job's name.
+/// Walks `notify_history_newest` from the cursor, DC's `event_ref` by its unique ID and `event` by primary
+/// key for the redaction, and `room_ref` and `job_mark` by primary key for the forget.
+private let historyHighlightsQuery: some StoreQuery<Parameters<Int64, Int64, Int64, String>, StoredHistoryRecord> = NotifyModule.query(
+    """
+    SELECT h.record_id, h.room_nid, h.event_id, h.thread_kind, h.thread_root_id, h.kind, h.origin_ts
+    FROM notify_history AS h LEFT JOIN event_ref AS r ON r.event_id = h.event_id LEFT JOIN event AS e ON e.event_nid = r.event_nid
+    WHERE h.kind = 1 AND (h.origin_ts < ?1 OR (h.origin_ts = ?1 AND h.record_id < ?2)) AND coalesce(e.redaction, 1) <> 2
+      AND NOT EXISTS (
+        SELECT 1 FROM room_ref AS f JOIN job_mark AS m ON m.job = ?4 AND m.item = CAST(f.room_id AS BLOB) WHERE f.room_nid = h.room_nid)
+    ORDER BY h.origin_ts DESC, h.record_id DESC LIMIT ?3
+    """
+)
 
 /// The part of the account's mention history available to a search in one snapshot.
 package struct MentionHistoryWindow: Sendable {
@@ -86,19 +84,17 @@ package struct MentionHistoryWindow: Sendable {
 }
 
 /// The time range of the ledger itself, including redacted entries that still take up retention space.
-private enum HistoryMentionFloorQuery {
-    /// The newest retained highlights.
-    /// Binds the retention limit.
-    /// The time and density of the retained window.
-    /// The oldest time among the bounded window.
-    static let every: some StoreQuery<Int64, HistoryMentionFloor> = NotifyModule.query(
-        """
-        SELECT min(origin_ts), count(*) FROM (
-            SELECT origin_ts FROM notify_history WHERE kind = 1 ORDER BY origin_ts DESC LIMIT ?1
-        )
-        """
+/// The newest retained highlights.
+/// Binds the retention limit.
+/// The time and density of the retained window.
+/// The oldest time among the bounded window.
+private let historyMentionFloorQuery: some StoreQuery<Int64, HistoryMentionFloor> = NotifyModule.query(
+    """
+    SELECT min(origin_ts), count(*) FROM (
+        SELECT origin_ts FROM notify_history WHERE kind = 1 ORDER BY origin_ts DESC LIMIT ?1
     )
-}
+    """
+)
 
 /// The range of the retained ledger before hiding records that cannot be opened.
 private struct HistoryMentionFloor: Sendable, SQLRowDecodable {

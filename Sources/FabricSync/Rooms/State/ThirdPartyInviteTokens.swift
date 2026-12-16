@@ -24,7 +24,7 @@ enum AcceptedInviteTokens {
     /// Records the tokens `raw` (a member event's received bytes) names in its content and its `unsigned.prev_content`.
     static func record(memberEvent raw: [UInt8], room: RoomNid, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         for token in tokens(in: raw) {
-            try txn.execute(AcceptedTokenInsert.token, Parameters(room, token), effect: .changes([.roomState: [.room(roomId)]]))
+            try txn.execute(acceptedTokenInsert, Parameters(room, token), effect: .changes([.roomState: [.room(roomId)]]))
         }
     }
 
@@ -67,8 +67,8 @@ package struct RoomThirdPartyInvites: Sendable, Equatable {
         guard case .interned(let nid) = try store.lookup(room) else {
             return RoomThirdPartyInvites(invitations: [], acceptedTokens: [])
         }
-        let invitations = try store.query(ThirdPartyInviteStateQuery.ofRoom, nid).compactMap(\.invitation)
-        let tokens = try store.query(AcceptedTokenQuery.ofRoom, nid)
+        let invitations = try store.query(thirdPartyInviteStateQuery, nid).compactMap(\.invitation)
+        let tokens = try store.query(acceptedTokenQuery, nid)
         return RoomThirdPartyInvites(invitations: invitations, acceptedTokens: Set(tokens))
     }
 }
@@ -117,30 +117,24 @@ private struct ThirdPartyInviteRow: SQLRowDecodable {
 }
 
 /// A room's `m.room.third_party_invite` keys with their events, through the `room_state` primary key prefix.
-private enum ThirdPartyInviteStateQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, ThirdPartyInviteRow> = SyncModule.query(
-        """
-        SELECT s.state_key, s.validity, e.raw, u.user_id FROM room_state AS s
-        JOIN event AS e ON e.event_nid = s.event_nid JOIN user_ref AS u ON u.user_nid = e.sender_nid
-        WHERE s.room_nid = ?1 AND s.type = 'm.room.third_party_invite' ORDER BY s.state_key
-        """
-    )
-}
+/// Binds the room.
+private let thirdPartyInviteStateQuery: some StoreQuery<RoomNid, ThirdPartyInviteRow> = SyncModule.query(
+    """
+    SELECT s.state_key, s.validity, e.raw, u.user_id FROM room_state AS s
+    JOIN event AS e ON e.event_nid = s.event_nid JOIN user_ref AS u ON u.user_nid = e.sender_nid
+    WHERE s.room_nid = ?1 AND s.type = 'm.room.third_party_invite' ORDER BY s.state_key
+    """
+)
 
 /// A room's accepted tokens.
-private enum AcceptedTokenQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, String> = SyncModule.query(
-        "SELECT token FROM accepted_invite_token WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let acceptedTokenQuery: some StoreQuery<RoomNid, String> = SyncModule.query(
+    "SELECT token FROM accepted_invite_token WHERE room_nid = ?1"
+)
 
 /// Records one accepted token.
-private enum AcceptedTokenInsert {
-    /// The insert, kept when the token is already recorded.
-    /// Binds the room and the token.
-    static let token: some StoreStatement<Parameters<RoomNid, String>> = SyncModule.statement(
-        "INSERT INTO accepted_invite_token (room_nid, token) VALUES (?1, ?2) ON CONFLICT (room_nid, token) DO NOTHING"
-    )
-}
+/// The insert, kept when the token is already recorded.
+/// Binds the room and the token.
+private let acceptedTokenInsert: some StoreStatement<Parameters<RoomNid, String>> = SyncModule.statement(
+    "INSERT INTO accepted_invite_token (room_nid, token) VALUES (?1, ?2) ON CONFLICT (room_nid, token) DO NOTHING"
+)

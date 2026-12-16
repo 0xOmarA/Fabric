@@ -64,7 +64,7 @@ struct BackupSendIntegrationTests {
                 let generation = try BackupStateStore.current(in: txn).generation
                 return (
                     eligible: try BackupEligibility.count(generation: generation, in: txn),
-                    held: try txn.query(HeldSessionCount.all, NoBindings()).first ?? 0)
+                    held: try txn.query(heldSessionCount, NoBindings()).first ?? 0)
             }
             uploading.cancel()
             _ = await uploading.result
@@ -79,7 +79,5 @@ struct BackupSendIntegrationTests {
 }
 
 /// Counts every inbound session.
-private enum HeldSessionCount {
-    /// The count.
-    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM inbound_megolm")
-}
+/// The count.
+private let heldSessionCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM inbound_megolm")

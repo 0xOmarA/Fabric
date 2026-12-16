@@ -35,8 +35,8 @@ struct ServerSearchIslandsTests {
 
         let stored = try await islands.store(results, receivedAt: fixture.time.continuousNow, rooms: [fixture.room.room], trace: .random())
         let shape = try await fixture.shape().shape
-        let arrival = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ArrivalQuery.ofEvent, "$sse12") }
-        let foreignStored = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ArrivalQuery.ofEvent, "$foreign") }
+        let arrival = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(arrivalQuery, "$sse12") }
+        let foreignStored = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(arrivalQuery, "$foreign") }
 
         #expect(stored.map(\.event) == [try fixture.room.eventID(12), try fixture.room.eventID(14), try fixture.room.eventID(38)])
         #expect(stored.map(\.originServerTimestamp) == [1_700_000_000_012, 1_700_000_000_014, 1_700_000_000_038])
@@ -141,10 +141,8 @@ struct ServerSearchIslandsTests {
 }
 
 /// Reads an event's first arrival code.
-private enum ArrivalQuery {
-    /// Binds the event ID text.
-    /// The `first_arrival` code.
-    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?1"
-    )
-}
+/// Binds the event ID text.
+/// The `first_arrival` code.
+private let arrivalQuery: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?1"
+)

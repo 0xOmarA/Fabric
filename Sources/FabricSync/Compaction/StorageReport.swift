@@ -26,11 +26,11 @@ package struct StorageReport: Sendable, Equatable {
     /// The report of a snapshot.
     package static func measure(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StorageReport {
         var bytes: [StorageClass: Int64] = [:]
-        for row in try snapshot.query(StorageUseQuery.perTable, NoBindings()) {
+        for row in try snapshot.query(storageUseQuery, NoBindings()) {
             let storageClass = StorageClass(table: row.table)
             bytes[storageClass, default: 0] &+= row.bytes
         }
-        let events = try snapshot.query(EventBytesQuery.split, RoomEncryptionState.encrypted).first ?? EventBytes(total: 0, encrypted: 0)
+        let events = try snapshot.query(eventBytesQuery, RoomEncryptionState.encrypted).first ?? EventBytes(total: 0, encrypted: 0)
         return StorageReport(
             space: try StoreSpace.measure(in: snapshot),
             classes: StorageClass.allCases.map { StorageClassUse(storageClass: $0, bytes: StoreBytes(clamping: bytes[$0] ?? 0)) },
@@ -251,16 +251,14 @@ struct TableBytes: Sendable, SQLRowDecodable {
 }
 
 /// Bytes per table, indexes counted with their table.
-enum StorageUseQuery {
-    /// Every b-tree.
-    static let perTable: some StoreQuery<NoBindings, TableBytes> = SyncModule.query(
-        """
-        SELECT coalesce(s.tbl_name, d.name), sum(d.pgsize) FROM dbstat AS d
-        LEFT JOIN sqlite_schema AS s ON s.name = d.name
-        GROUP BY coalesce(s.tbl_name, d.name)
-        """
-    )
-}
+/// Every b-tree.
+private let storageUseQuery: some StoreQuery<NoBindings, TableBytes> = SyncModule.query(
+    """
+    SELECT coalesce(s.tbl_name, d.name), sum(d.pgsize) FROM dbstat AS d
+    LEFT JOIN sqlite_schema AS s ON s.name = d.name
+    GROUP BY coalesce(s.tbl_name, d.name)
+    """
+)
 
 /// The raw bytes of stored events, all and of encrypted rooms.
 struct EventBytes: Sendable, SQLRowDecodable {
@@ -283,13 +281,11 @@ struct EventBytes: Sendable, SQLRowDecodable {
 }
 
 /// Sums `event.raw_size`.
-enum EventBytesQuery {
-    /// All and encrypted.
-    /// Binds the encrypted state's code.
-    static let split: some StoreQuery<RoomEncryptionState, EventBytes> = SyncModule.query(
-        """
-        SELECT coalesce(sum(e.raw_size), 0), coalesce(sum(CASE WHEN r.state = ?1 THEN e.raw_size ELSE 0 END), 0)
-        FROM event AS e LEFT JOIN room_encryption AS r ON r.room_nid = e.room_nid
-        """
-    )
-}
+/// All and encrypted.
+/// Binds the encrypted state's code.
+private let eventBytesQuery: some StoreQuery<RoomEncryptionState, EventBytes> = SyncModule.query(
+    """
+    SELECT coalesce(sum(e.raw_size), 0), coalesce(sum(CASE WHEN r.state = ?1 THEN e.raw_size ELSE 0 END), 0)
+    FROM event AS e LEFT JOIN room_encryption AS r ON r.room_nid = e.room_nid
+    """
+)

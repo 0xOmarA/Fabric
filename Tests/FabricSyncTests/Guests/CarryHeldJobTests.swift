@@ -87,7 +87,7 @@ struct HeldGuestStore {
             try await harness.fixture.write { txn throws(StoreFailure) in
                 let nid = try txn.intern(room)
                 let inviter = try txn.intern(UnreadFixture.alice)
-                try txn.execute(TestHeldDirect.hold, Parameters(nid, inviter), effect: .bookkeeping)
+                try txn.execute(testHeldDirect, Parameters(nid, inviter), effect: .bookkeeping)
             }
         }
         return HeldGuestStore(harness: harness)
@@ -108,7 +108,7 @@ struct CarryTarget {
         try await fixture.join(joined)
         try await fixture.sync(joined, [.message("$first0"), .message("$read0")], edges: try UnreadEdges.first())
         try await fixture.write { txn throws(StoreFailure) in
-            try txn.execute(TestLifecycle.initialized, NoBindings(), effect: .bookkeeping)
+            try txn.execute(testLifecycle, NoBindings(), effect: .bookkeeping)
         }
         let server = ScriptedMarkerServer()
         let editor = SharedDocumentEditor(account: UnreadFixture.me, accountKey: fixture.schema.store.account, sender: server)
@@ -199,18 +199,14 @@ final class ScriptedHeldSources: HeldValueSources {
 }
 
 /// Writes a held direct chat as a guest's accepted invite does.
-private enum TestHeldDirect {
-    /// Room and inviter.
-    static let hold: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
-        "INSERT INTO direct_held (room_nid, inviter_nid, held_commit) VALUES (?1, ?2, 1)"
-    )
-}
+/// Room and inviter.
+private let testHeldDirect: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
+    "INSERT INTO direct_held (room_nid, inviter_nid, held_commit) VALUES (?1, ?2, 1)"
+)
 
 /// Marks the store's first sync committed.
-private enum TestLifecycle {
-    /// `initialized`.
-    static let initialized: some StoreStatement<NoBindings> = CoreModule.statement("UPDATE store_meta SET lifecycle = 3 WHERE id = 1")
-}
+/// `initialized`.
+private let testLifecycle: some StoreStatement<NoBindings> = CoreModule.statement("UPDATE store_meta SET lifecycle = 3 WHERE id = 1")
 
 /// Reads of the carry's results.
 private enum CarryProbe: StoreQuery {

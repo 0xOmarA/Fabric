@@ -157,7 +157,7 @@ private struct IdentityDocumentsUnit {
     /// Writes a streaming `sync_position`, as the skeleton's final segment leaves it.
     func startStreaming() async throws {
         try await write { txn throws(StoreFailure) in
-            try txn.execute(IdentityDocumentsPosition.streaming, Parameters("s1", Int64(0), [UInt8](repeating: 0, count: 32)), effect: .bookkeeping)
+            try txn.execute(identityDocumentsPosition, Parameters("s1", Int64(0), [UInt8](repeating: 0, count: 32)), effect: .bookkeeping)
         }
     }
 
@@ -186,9 +186,7 @@ private struct IdentityDocumentsUnit {
 }
 
 /// Writes a streaming `sync_position` row.
-private enum IdentityDocumentsPosition {
-    /// Token, epoch, digest.
-    static let streaming: some StoreStatement<Parameters<String, Int64, [UInt8]>> = SyncModule.statement(
-        "INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, ?1, ?2, ?3)"
-    )
-}
+/// Token, epoch, digest.
+private let identityDocumentsPosition: some StoreStatement<Parameters<String, Int64, [UInt8]>> = SyncModule.statement(
+    "INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, ?1, ?2, ?3)"
+)

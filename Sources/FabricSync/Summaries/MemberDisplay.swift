@@ -41,7 +41,7 @@ enum MemberDisplay {
     static func update(room: RoomNid, commit: CommitSeq, scopes: Set<DirtyScope>, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        let changed = try txn.query(ChangedMemberQuery.inCommit, Parameters(room, commit))
+        let changed = try txn.query(MemberDisplaySQL.changedMembers, Parameters(room, commit))
         guard !changed.isEmpty else {
             return
         }
@@ -49,24 +49,24 @@ enum MemberDisplay {
             changed.flatMap { member in
                 [member.current?.displayName, member.stored.map { baseName(of: $0, user: member.id) }].compactMap { $0 }
             }.compactMap(MemberNameKey.of))
-        let sharing = affected.isEmpty ? [] : try txn.query(MemberNameInputQuery.named, Parameters(room, DisplayNameSet(affected)))
+        let sharing = affected.isEmpty ? [] : try txn.query(MemberDisplaySQL.nameInput, Parameters(room, DisplayNameSet(affected)))
         let present = changed.compactMap { member in member.current.map { MemberNameState(input: $0, stored: member.stored) } }
         let members = Dictionary((present + sharing).map { ($0.input.user, $0) }, uniquingKeysWith: { first, _ in first })
         let computed = names(of: members.values.map(\.input))
         for (user, name) in computed.sorted(by: { $0.key < $1.key }) where members[user]?.stored != name {
-            try txn.execute(MemberDisplayWrite.upsert, Parameters(room, user, name), effect: .changes([.summary: scopes]))
+            try txn.execute(MemberDisplaySQL.upsert, Parameters(room, user, name), effect: .changes([.summary: scopes]))
         }
         for removed in changed where removed.current == nil && removed.stored != nil {
-            try txn.execute(MemberDisplayDelete.one, Parameters(room, removed.user), effect: .changes([.summary: scopes]))
+            try txn.execute(MemberDisplaySQL.delete, Parameters(room, removed.user), effect: .changes([.summary: scopes]))
         }
     }
 
     /// Rewrites every name of the room from its member index in one pass (a whole-room rebuild).
     static func rebuild(room: RoomNid, scopes: Set<DirtyScope>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(MemberDisplayClear.room, room, effect: .changes([.summary: scopes]))
-        let computed = names(of: try txn.query(RoomMemberNamesQuery.ofRoom, room))
+        try txn.execute(MemberDisplaySQL.clear, room, effect: .changes([.summary: scopes]))
+        let computed = names(of: try txn.query(MemberDisplaySQL.roomNames, room))
         for (user, name) in computed.sorted(by: { $0.key < $1.key }) {
-            try txn.execute(MemberDisplayWrite.upsert, Parameters(room, user, name), effect: .changes([.summary: scopes]))
+            try txn.execute(MemberDisplaySQL.upsert, Parameters(room, user, name), effect: .changes([.summary: scopes]))
         }
     }
 
@@ -91,7 +91,7 @@ enum MemberDisplay {
             let name = name(of: member.state.input, sharedBy: member.sharing)
             if member.state.stored != name {
                 try txn.execute(
-                    MemberDisplayWrite.upsert, Parameters(room, member.state.input.user, name), effect: .changes([.summary: scopes]))
+                    MemberDisplaySQL.upsert, Parameters(room, member.state.input.user, name), effect: .changes([.summary: scopes]))
             }
         }
         let last = batch.count < rebuildBatch ? nil : batch.last?.state.input.user
@@ -109,7 +109,7 @@ enum MemberDisplay {
     static func computed<Store: SummaryReading & ~Copyable>(room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> [UserNid: String]
     {
-        names(of: try store.query(RoomMemberNamesQuery.ofRoom, room))
+        names(of: try store.query(MemberDisplaySQL.roomNames, room))
     }
 
     /// The stored names of the room.
@@ -117,7 +117,7 @@ enum MemberDisplay {
         -> [UserNid: String]
     {
         Dictionary(
-            try store.query(MemberDisplayRowQuery.ofRoom, room).map { ($0.user, $0.name) }, uniquingKeysWith: { first, _ in first })
+            try store.query(MemberDisplaySQL.rows, room).map { ($0.user, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The name of `member` when `sharedBy` present members (itself included) use its display name.

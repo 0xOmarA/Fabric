@@ -73,7 +73,7 @@ struct QuarantineTests {
         let scope = DirtyScope.room(try RoomId("!future:example.org"))
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             try txn.recordQuarantinedDelta(scope, failure: .busy, raw: .plain([1]))
-            try txn.execute(QuarantineFailureOverwrite.name, Parameters("failureOfTheFuture", scope.encoded), effect: .bookkeeping)
+            try txn.execute(quarantineFailureOverwrite, Parameters("failureOfTheFuture", scope.encoded), effect: .bookkeeping)
         }
 
         let state = try await fixture.readers().read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: scope) }
@@ -111,10 +111,8 @@ struct QuarantineTests {
 }
 
 /// Rewrites a scope's stored failure name, standing in for a row written by a newer build.
-private enum QuarantineFailureOverwrite {
-    /// The overwrite.
-    /// Binds the stored name and the scope.
-    static let name: some StoreStatement<Parameters<String, String>> = CoreModule.statement(
-        "UPDATE quarantine SET failure = ?1 WHERE scope = ?2"
-    )
-}
+/// The overwrite.
+/// Binds the stored name and the scope.
+private let quarantineFailureOverwrite: some StoreStatement<Parameters<String, String>> = CoreModule.statement(
+    "UPDATE quarantine SET failure = ?1 WHERE scope = ?2"
+)

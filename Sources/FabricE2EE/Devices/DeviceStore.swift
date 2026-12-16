@@ -18,14 +18,14 @@ package enum DeviceStore {
     package static func devices<Source: CryptoStateSource & ~Copyable>(
         of user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> [StoredDevice] {
-        try source.query(DeviceByUserQuery.byUser, user).map(\.device)
+        try source.query(deviceByUserQuery, user).map(\.device)
     }
 
     /// The device `id` of `user`.
     package static func device<Source: CryptoStateSource & ~Copyable>(
         _ id: DeviceId, of user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> DeviceLookup {
-        guard let row = try source.query(DeviceByIdQuery.one, Parameters(user, id.rawValue)).first else {
+        guard let row = try source.query(deviceByIdQuery, Parameters(user, id.rawValue)).first else {
             return .confirmedAbsent
         }
         return .found(row.device)
@@ -36,7 +36,7 @@ package enum DeviceStore {
     package static func devices<Source: CryptoStateSource & ~Copyable>(
         withCurve curve: Curve25519PublicKey, in source: borrowing Source
     ) throws(StoreFailure) -> [StoredDevice] {
-        try source.query(DeviceByCurveQuery.byCurve, curve.bytes).map(\.device)
+        try source.query(deviceByCurveQuery, curve.bytes).map(\.device)
     }
 
     /// Stores a device the server lists: a new ID is inserted, a known ID with the same keys is marked listed
@@ -49,13 +49,13 @@ package enum DeviceStore {
         switch try self.device(device.id, of: user, in: txn) {
         case .confirmedAbsent:
             try txn.execute(
-                DeviceInsert.insert,
+                deviceInsert,
                 Parameters(user, device.id.rawValue, device.ed25519.bytes, device.curve25519.bytes, device.signedJSON),
                 effect: .changes([.trust: [scope]]))
             return .inserted
         case .found(let stored) where stored.ed25519 == device.ed25519 && stored.curve25519 == device.curve25519:
             try txn.execute(
-                DeviceRelist.relist, Parameters(device.signedJSON, user, device.id.rawValue),
+                deviceRelist, Parameters(device.signedJSON, user, device.id.rawValue),
                 effect: .changes([.trust: [scope]]))
             return stored.listing == .listed ? .unchanged : .relisted
         case .found(let stored) where stored.listing != .listed:
@@ -65,10 +65,10 @@ package enum DeviceStore {
             // held goes, so the new one is planned like any new device, from the next message on (the owner's report 9,
             // 2026-11-22: before, it stayed refused for good, and no message from Fabric reached it).
             try txn.execute(
-                DeviceReplace.replace,
+                deviceReplace,
                 Parameters(device.ed25519.bytes, device.curve25519.bytes, device.signedJSON, user, device.id.rawValue),
                 effect: .changes([.trust: [scope]]))
-            try txn.execute(DeviceSharesForget.forget, Parameters(user, device.id.rawValue), effect: .bookkeeping)
+            try txn.execute(deviceSharesForget, Parameters(user, device.id.rawValue), effect: .bookkeeping)
             return .replacedAfterDeletion
         case .found(let stored):
             if case .none = stored.conflict {
@@ -159,81 +159,67 @@ private struct DeviceRow: SQLRowDecodable, Sendable {
 
 /// Reads the devices of one user.
 /// Runs per recipient list and per query response.
-private enum DeviceByUserQuery {
-    /// Every device of one user.
-    /// Binds the user.
-    static let byUser: some HotQuery<UserNid, DeviceRow> = E2EEModule.hotQuery(
-        """
-        SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
-        FROM device WHERE user_nid = ? ORDER BY device_id
-        """
-    )
-}
+/// Every device of one user.
+/// Binds the user.
+private let deviceByUserQuery: some HotQuery<UserNid, DeviceRow> = E2EEModule.hotQuery(
+    """
+    SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
+    FROM device WHERE user_nid = ? ORDER BY device_id
+    """
+)
 
 /// Reads the devices with one identity key.
 /// Runs per to-device sender.
-private enum DeviceByCurveQuery {
-    /// Every device with one identity key.
-    /// Binds the key bytes.
-    static let byCurve: some HotQuery<[UInt8], DeviceRow> = E2EEModule.hotQuery(
-        """
-        SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
-        FROM device WHERE curve25519 = ? ORDER BY user_nid, device_id
-        """
-    )
-}
+/// Every device with one identity key.
+/// Binds the key bytes.
+private let deviceByCurveQuery: some HotQuery<[UInt8], DeviceRow> = E2EEModule.hotQuery(
+    """
+    SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
+    FROM device WHERE curve25519 = ? ORDER BY user_nid, device_id
+    """
+)
 
 /// Reads one device.
 /// Runs per listed device of a query response.
-private enum DeviceByIdQuery {
-    /// Binds the user and the device ID.
-    static let one: some HotQuery<Parameters<UserNid, String>, DeviceRow> = E2EEModule.hotQuery(
-        """
-        SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
-        FROM device WHERE user_nid = ? AND device_id = ?
-        """
-    )
-}
+/// Binds the user and the device ID.
+private let deviceByIdQuery: some HotQuery<Parameters<UserNid, String>, DeviceRow> = E2EEModule.hotQuery(
+    """
+    SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
+    FROM device WHERE user_nid = ? AND device_id = ?
+    """
+)
 
 /// Inserts a listed device.
-private enum DeviceInsert {
-    /// The insert, first seen in this commit.
-    /// User, device ID, keys and signed bytes.
-    static let insert: some StoreStatement<Parameters<UserNid, String, [UInt8], [UInt8], [UInt8]>> = E2EEModule.statement(
-        """
-        INSERT INTO device (user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq)
-        VALUES (?, ?, ?, ?, ?, 1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// The insert, first seen in this commit.
+/// User, device ID, keys and signed bytes.
+private let deviceInsert: some StoreStatement<Parameters<UserNid, String, [UInt8], [UInt8], [UInt8]>> = E2EEModule.statement(
+    """
+    INSERT INTO device (user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq)
+    VALUES (?, ?, ?, ?, ?, 1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// Lists a known device again with its newest signed bytes.
-private enum DeviceRelist {
-    /// Signed bytes, user and device ID.
-    static let relist: some StoreStatement<Parameters<[UInt8], UserNid, String>> = E2EEModule.statement(
-        "UPDATE device SET signed_json = ?, listing = 1 WHERE user_nid = ? AND device_id = ?"
-    )
-}
+/// Signed bytes, user and device ID.
+private let deviceRelist: some StoreStatement<Parameters<[UInt8], UserNid, String>> = E2EEModule.statement(
+    "UPDATE device SET signed_json = ?, listing = 1 WHERE user_nid = ? AND device_id = ?"
+)
 
 /// Gives a deleted device's ID the keys of the new device listed under it, listed and with no conflict, first seen now.
-private enum DeviceReplace {
-    /// Binds the new keys and signed bytes, the user and the device ID.
-    static let replace: some StoreStatement<Parameters<[UInt8], [UInt8], [UInt8], UserNid, String>> = E2EEModule.statement(
-        """
-        UPDATE device SET ed25519 = ?, curve25519 = ?, signed_json = ?, listing = 1, conflict = 1,
-          first_seen_seq = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
-        WHERE user_nid = ? AND device_id = ?
-        """
-    )
-}
+/// Binds the new keys and signed bytes, the user and the device ID.
+private let deviceReplace: some StoreStatement<Parameters<[UInt8], [UInt8], [UInt8], UserNid, String>> = E2EEModule.statement(
+    """
+    UPDATE device SET ed25519 = ?, curve25519 = ?, signed_json = ?, listing = 1, conflict = 1,
+      first_seen_seq = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+    WHERE user_nid = ? AND device_id = ?
+    """
+)
 
 /// Forgets every share of one device ID, so a new device under it is planned as new.
-private enum DeviceSharesForget {
-    /// Binds the user and the device ID.
-    static let forget: some StoreStatement<Parameters<UserNid, String>> = E2EEModule.statement(
-        "DELETE FROM key_share WHERE user_nid = ? AND device_id = ?"
-    )
-}
+/// Binds the user and the device ID.
+private let deviceSharesForget: some StoreStatement<Parameters<UserNid, String>> = E2EEModule.statement(
+    "DELETE FROM key_share WHERE user_nid = ? AND device_id = ?"
+)
 
 /// Marks one device.
 private enum DeviceMark: E2EEStatement {

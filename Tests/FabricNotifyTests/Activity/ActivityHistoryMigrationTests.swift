@@ -22,7 +22,7 @@ struct ActivityHistoryMigrationTests {
         try await owner.sync(room, prior, origin: LedgerOrigins.live())
         let migration = ActivityHistoryMigration()
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(LegacyHighlights.seed, NoBindings(), effect: .bookkeeping)
+            try txn.execute(legacyHighlights, NoBindings(), effect: .bookkeeping)
             try txn.startMigrationJob(ActivityHistoryMigration.id, total: migration.estimateTotal(in: txn))
         }
 
@@ -59,14 +59,12 @@ struct ActivityHistoryMigrationTests {
 }
 
 /// Represents the highlight rows an earlier Fabric build persisted before Activity existed.
-private enum LegacyHighlights {
-    static let seed: some StoreStatement<NoBindings> = NotifyModule.statement(
-        """
-        INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
-        SELECT e.room_nid, r.event_id, 1, NULL, 1, e.origin_ts
-        FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid
-        WHERE r.event_id LIKE '$history-%' ORDER BY e.event_nid
-        ON CONFLICT (event_id) DO UPDATE SET kind = excluded.kind
-        """
-    )
-}
+private let legacyHighlights: some StoreStatement<NoBindings> = NotifyModule.statement(
+    """
+    INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
+    SELECT e.room_nid, r.event_id, 1, NULL, 1, e.origin_ts
+    FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid
+    WHERE r.event_id LIKE '$history-%' ORDER BY e.event_nid
+    ON CONFLICT (event_id) DO UPDATE SET kind = excluded.kind
+    """
+)

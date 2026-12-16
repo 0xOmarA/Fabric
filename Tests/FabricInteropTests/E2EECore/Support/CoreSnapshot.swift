@@ -39,8 +39,8 @@ struct CoreSnapshot: Sendable, Equatable, SQLRowDecodable {
     /// The snapshot of `device`'s store, with its intent count.
     static func of(_ device: CoreDevice) async throws -> StoreCounts {
         try await device.read { txn throws(StoreFailure) in
-            guard let tables = try txn.query(CoreSnapshotProbe.tables, NoBindings()).first,
-                let intents = try txn.query(CoreIntentCount.all, NoBindings()).first
+            guard let tables = try txn.query(coreSnapshotProbe, NoBindings()).first,
+                let intents = try txn.query(coreIntentCount, NoBindings()).first
             else {
                 throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "no counts"))
             }
@@ -58,20 +58,16 @@ struct StoreCounts: Sendable, Equatable {
 }
 
 /// Counts the crypto tables.
-private enum CoreSnapshotProbe {
-    /// One row of counts.
-    static let tables: some StoreQuery<NoBindings, CoreSnapshot> = E2EEModule.query(
-        """
-        SELECT (SELECT count(*) FROM olm_session), (SELECT coalesce(sum(row_version), 0) FROM olm_session),
-               (SELECT count(*) FROM inbound_megolm), (SELECT coalesce(sum(row_version), 0) FROM inbound_megolm),
-               (SELECT count(*) FROM prekey), (SELECT count(*) FROM olm_seen), (SELECT count(*) FROM tracked_user),
-               (SELECT count(*) FROM incoming_request WHERE state = 1), (SELECT count(*) FROM incoming_request WHERE state = 4)
-        """
-    )
-}
+/// One row of counts.
+private let coreSnapshotProbe: some StoreQuery<NoBindings, CoreSnapshot> = E2EEModule.query(
+    """
+    SELECT (SELECT count(*) FROM olm_session), (SELECT coalesce(sum(row_version), 0) FROM olm_session),
+           (SELECT count(*) FROM inbound_megolm), (SELECT coalesce(sum(row_version), 0) FROM inbound_megolm),
+           (SELECT count(*) FROM prekey), (SELECT count(*) FROM olm_seen), (SELECT count(*) FROM tracked_user),
+           (SELECT count(*) FROM incoming_request WHERE state = 1), (SELECT count(*) FROM incoming_request WHERE state = 4)
+    """
+)
 
 /// Counts intents.
-private enum CoreIntentCount {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent")
-}
+/// Every row.
+private let coreIntentCount: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent")

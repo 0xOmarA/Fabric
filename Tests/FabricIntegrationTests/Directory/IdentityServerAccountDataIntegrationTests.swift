@@ -40,7 +40,7 @@ struct IdentityServerAccountDataIntegrationTests {
 
     /// The `base_url` member of the synced `m.identity_server`, nil while the store holds no such event or member.
     private static func baseURL(in snapshot: borrowing ReadTransaction) -> JSONValue? {
-        guard let bytes = try? snapshot.query(GlobalDocumentProbe.ofType, "m.identity_server").first,
+        guard let bytes = try? snapshot.query(globalDocumentProbe, "m.identity_server").first,
             let object = try? JSONObject(json: JSONDocument.parse(bytes).root)
         else {
             return nil

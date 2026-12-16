@@ -111,20 +111,30 @@ struct StoredEditEvent: SQLRowDecodable, Sendable {
     }
 }
 
-/// Reads the winning edit of an event.
-/// Once per edited dirty event.
-enum StoredEditQuery {
+/// The current content and position of a timeline event.
+enum EventSQL {
+    /// Reads the winning edit of an event.
+    /// Once per edited dirty event.
     /// By the edit's integer.
     /// Binds the edit.
-    static let byNid: some HotQuery<EventNid, StoredEditEvent> = SyncModule.hotQuery("SELECT type, raw FROM event WHERE event_nid = ?")
-}
+    static let editByNid: some HotQuery<EventNid, StoredEditEvent> = SyncModule.hotQuery("SELECT type, raw FROM event WHERE event_nid = ?")
 
-/// Reads only the content version of an event, for the fast path that skips unchanged documents.
-/// Once per dirty event.
-enum ContentVersionQuery {
+    /// Reads only the content version of an event, for the fast path that skips unchanged documents.
+    /// Once per dirty event.
     /// Binds the event.
-    static let byNid: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery(
+    static let contentVersion: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery(
         "SELECT content_version FROM event_effective WHERE event_nid = ?"
+    )
+
+    /// Reads the top item of a room's main sequence.
+    /// Once per room a transaction touches.
+    /// Binds the room.
+    static let topItem: some HotQuery<RoomNid, TopItemRow> = SyncModule.hotQuery(
+        """
+        SELECT ti.kind, ti.boundary FROM timeline_sequence AS s
+        JOIN timeline_item AS ti ON ti.sequence_id = s.sequence_id
+        WHERE s.room_nid = ? AND s.role = 1 ORDER BY ti.order_key LIMIT 1
+        """
     )
 }
 
@@ -157,17 +167,4 @@ struct TopItemRow: SQLRowDecodable, Sendable {
         case (.boundary, .none), (.event, _), (.gap, _): .gapsRemain
         }
     }
-}
-
-/// Reads the top item of a room's main sequence.
-/// Once per room a transaction touches.
-enum TopItemQuery {
-    /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, TopItemRow> = SyncModule.hotQuery(
-        """
-        SELECT ti.kind, ti.boundary FROM timeline_sequence AS s
-        JOIN timeline_item AS ti ON ti.sequence_id = s.sequence_id
-        WHERE s.room_nid = ? AND s.role = 1 ORDER BY ti.order_key LIMIT 1
-        """
-    )
 }

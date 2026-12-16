@@ -136,7 +136,7 @@ private struct ParityProbeStore {
 
     /// The labels and the database file's digest of `store`.
     private static func reading(of store: StoreLocation, readers: ReaderPool) async throws -> ParityProbeReading {
-        let labels = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ParityProbeLabels.all, NoBindings()) }.value
+        let labels = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(parityProbeLabels, NoBindings()) }.value
         let file = SHA256.hash(data: try Data(contentsOf: store.paths.store)).map { String($0, radix: 16) }.joined()
         return ParityProbeReading(labels: labels, file: file)
     }
@@ -147,7 +147,7 @@ private struct ParityProbeStore {
         _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
             txn throws(StoreFailure) in
             for label in labels {
-                try txn.execute(ParityProbeInsert.row, label, effect: .bookkeeping)
+                try txn.execute(parityProbeInsert, label, effect: .bookkeeping)
             }
         }
     }
@@ -209,13 +209,9 @@ private enum ParityProbeModule: SchemaModule {
 }
 
 /// Inserts one labelled row.
-private enum ParityProbeInsert {
-    /// Binds the label.
-    static let row: some StoreStatement<String> = ParityProbeModule.statement("INSERT INTO parity_row (label) VALUES (?1)")
-}
+/// Binds the label.
+private let parityProbeInsert: some StoreStatement<String> = ParityProbeModule.statement("INSERT INTO parity_row (label) VALUES (?1)")
 
 /// Every label, in insertion order.
-private enum ParityProbeLabels {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, String> = ParityProbeModule.query("SELECT label FROM parity_row ORDER BY id")
-}
+/// All of them.
+private let parityProbeLabels: some StoreQuery<NoBindings, String> = ParityProbeModule.query("SELECT label FROM parity_row ORDER BY id")

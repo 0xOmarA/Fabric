@@ -37,7 +37,7 @@ struct PublicHistoryReadingIntegrationTests {
             let searched = try await fixture.read { snapshot throws(StoreFailure) in
                 (try SearchedRooms.of(in: snapshot), try SearchedHistoryReading.of([open], in: snapshot))
             }
-            let listed = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ListedRoomsQuery.all, NoBindings()) }
+            let listed = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(listedRoomsQuery, NoBindings()) }
             try await fixture.bobSends(5, prefix: "later", in: open)
             let second = try await Self.passToEnd(reading, fixture)
             let laterOrder = try await fixture.storedOrder(of: open)
@@ -195,7 +195,7 @@ struct PublicHistoryReadingIntegrationTests {
 
     /// `room_meta.own_membership` of `room`, nil when the store does not know it.
     static func membership(of room: RoomId, _ fixture: HistoryFixture) async throws -> Int64? {
-        try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(OwnMembershipCodeQuery.ofRoom, Parameters(room.rawValue)).first }
+        try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ownMembershipCodeQuery, Parameters(room.rawValue)).first }
     }
 
     /// The joined members of `room` as Bob reads them.
@@ -214,15 +214,11 @@ enum PublicHistoryTestFailure: Error {
 }
 
 /// A room's own membership code by its ID.
-enum OwnMembershipCodeQuery {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<Parameters<String>, Int64> = SyncModule.query(
-        "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+private let ownMembershipCodeQuery: some StoreQuery<Parameters<String>, Int64> = SyncModule.query(
+    "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+)
 
 /// How many rooms the room list holds.
-enum ListedRoomsQuery {
-    /// Every one.
-    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM room_list_entry")
-}
+/// Every one.
+private let listedRoomsQuery: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM room_list_entry")

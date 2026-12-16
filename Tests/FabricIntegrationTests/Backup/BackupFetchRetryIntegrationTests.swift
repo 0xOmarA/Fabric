@@ -118,7 +118,7 @@ private struct RetryFixture: Sendable {
         let started = try await scenario.device.store.write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
             let event = try txn.intern(eventId, receivedIn: roomNid)
-            try txn.execute(WaitingInsert.insert, Parameters(event.nid, roomNid, session.rawValue), effect: .changes([.decryption: [.account]]))
+            try txn.execute(waitingInsert, Parameters(event.nid, roomNid, session.rawValue), effect: .changes([.decryption: [.account]]))
             return try fetches.ensureOnce(session, room: room, in: &txn)
         }
         try #require(started)
@@ -169,12 +169,10 @@ private final class RetryTimer: Sendable {
 
 /// Inserts an undecryptable row for a session, reason 1 (`keyNotYetReceived`), background priority, as the decryption
 /// service records one.
-private enum WaitingInsert {
-    /// Event, room, session.
-    static let insert: some StoreStatement<Parameters<EventNid, RoomNid, String>> = E2EEModule.statement(
-        """
-        INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, reason_detail, priority, first_seq)
-        VALUES (?1, ?2, ?3, 1, 1, NULL, 4, 1)
-        """
-    )
-}
+/// Event, room, session.
+private let waitingInsert: some StoreStatement<Parameters<EventNid, RoomNid, String>> = E2EEModule.statement(
+    """
+    INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, reason_detail, priority, first_seq)
+    VALUES (?1, ?2, ?3, 1, 1, NULL, 4, 1)
+    """
+)

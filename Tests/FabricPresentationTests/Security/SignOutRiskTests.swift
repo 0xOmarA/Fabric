@@ -72,15 +72,15 @@ struct SignOutRiskTests {
 
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(
-                SecurityAccountDataWrite.global, Parameters("m.key_backup", Array(#"{"enabled":false}"#.utf8)), effect: .changes([.accountData: [.account]]))
+                TestSecuritySQL.writeAccountData, Parameters("m.key_backup", Array(#"{"enabled":false}"#.utf8)), effect: .changes([.accountData: [.account]]))
         }
         let turnedOff = await SignOutRisk.read(from: store.readers)
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(
-                SecurityAccountDataWrite.global, Parameters("m.secret_storage.default_key", Array(#"{"key":"k1"}"#.utf8)),
+                TestSecuritySQL.writeAccountData, Parameters("m.secret_storage.default_key", Array(#"{"key":"k1"}"#.utf8)),
                 effect: .changes([.accountData: [.account]]))
             try txn.execute(
-                SecurityAccountDataWrite.global, Parameters("m.secret_storage.key.k1", Array(#"{"algorithm":"m.secret_storage.v1.aes-hmac-sha2"}"#.utf8)),
+                TestSecuritySQL.writeAccountData, Parameters("m.secret_storage.key.k1", Array(#"{"algorithm":"m.secret_storage.v1.aes-hmac-sha2"}"#.utf8)),
                 effect: .changes([.accountData: [.account]]))
         }
         let withRecovery = await SignOutRisk.read(from: store.readers)

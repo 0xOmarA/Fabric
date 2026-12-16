@@ -38,7 +38,7 @@ extension RoomHistoryScenario {
 
     /// The room's stored state keys as `type|state_key|event_id`, sorted.
     func storedState(of room: RoomId) async throws -> [String] {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(StoredStateQuery.ofRoom, room.rawValue) }.sorted()
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(storedStateQuery, room.rawValue) }.sorted()
     }
 
     /// tuwunel's `GET /rooms/{roomId}/state` as Alice, as `type|state_key|event_id`, sorted.
@@ -159,16 +159,14 @@ enum RepairFixtureError: Error {
 }
 
 /// Reads a room's state keys.
-enum StoredStateQuery {
-    /// Binds the room ID.
-    /// `type|state_key|event_id`.
-    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT s.type || '|' || s.state_key || '|' || r.event_id FROM room_state AS s JOIN event_ref AS r ON r.event_nid = s.event_nid
-        WHERE s.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)
-        """
-    )
-}
+/// Binds the room ID.
+/// `type|state_key|event_id`.
+private let storedStateQuery: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT s.type || '|' || s.state_key || '|' || r.event_id FROM room_state AS s JOIN event_ref AS r ON r.event_nid = s.event_nid
+    WHERE s.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)
+    """
+)
 
 /// The damage `corruptNameEncryptionAndCounts` writes.
 enum RoomCorruption: SyncStatement, CaseIterable {

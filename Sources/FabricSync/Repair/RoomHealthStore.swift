@@ -35,7 +35,7 @@ package enum RoomHealthStore {
     package static func health<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing T) throws(StoreFailure)
         -> RoomHealth
     {
-        guard case .interned(let nid) = try store.lookup(room), let row = try store.query(HealthRowQuery.byRoom, nid).first else {
+        guard case .interned(let nid) = try store.lookup(room), let row = try store.query(healthRowQuery, nid).first else {
             return .healthy
         }
         let record = RoomHealthRecord(reason: row.reason, detected: row.detected, repairs: row.repairs)
@@ -48,7 +48,7 @@ package enum RoomHealthStore {
     /// Records `reason` as the room's anomaly with `repairs` consecutive unsuccessful repairs.
     static func markDegraded(_ room: RoomId, reason: RoomAnomaly, repairs: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            RoomHealthUpsert.row, Parameters(try txn.intern(room), RoomHealthState.degraded, reason, repairs),
+            roomHealthUpsert, Parameters(try txn.intern(room), RoomHealthState.degraded, reason, repairs),
             effect: .changes([.health: [.room(room)]]))
     }
 
@@ -60,13 +60,13 @@ package enum RoomHealthStore {
             case .degraded(let record), .repairing(let record): record
             }
         try txn.execute(
-            RoomHealthUpsert.row, Parameters(try txn.intern(room), RoomHealthState.repairing, kept?.reason ?? reason, kept?.repairs ?? 0),
+            roomHealthUpsert, Parameters(try txn.intern(room), RoomHealthState.repairing, kept?.reason ?? reason, kept?.repairs ?? 0),
             effect: .changes([.health: [.room(room)]]))
     }
 
     /// Deletes the room's row: the room is healthy.
     static func clear(_ room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(RoomHealthDelete.byRoom, try txn.intern(room), effect: .changes([.health: [.room(room)]]))
+        try txn.execute(roomHealthDelete, try txn.intern(room), effect: .changes([.health: [.room(room)]]))
     }
 }
 
@@ -95,29 +95,23 @@ private struct RoomHealthRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's health row.
-private enum HealthRowQuery {
-    /// Binds the room.
-    static let byRoom: some StoreQuery<RoomNid, RoomHealthRow> = SyncModule.query(
-        "SELECT state, reason, detected_commit, repairs FROM room_health WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let healthRowQuery: some StoreQuery<RoomNid, RoomHealthRow> = SyncModule.query(
+    "SELECT state, reason, detected_commit, repairs FROM room_health WHERE room_nid = ?1"
+)
 
 /// Writes a room's health row; the detecting commit is the one being built.
-private enum RoomHealthUpsert {
-    /// Room, state, reason, repairs.
-    static let row: some StoreStatement<Parameters<RoomNid, RoomHealthState, RoomAnomaly, Int64>> = SyncModule.statement(
-        """
-        INSERT INTO room_health (room_nid, state, reason, detected_commit, repairs)
-        VALUES (?1, ?2, ?3, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), ?4)
-        ON CONFLICT (room_nid) DO UPDATE SET
-          state = excluded.state, reason = excluded.reason, detected_commit = excluded.detected_commit,
-          repairs = excluded.repairs
-        """
-    )
-}
+/// Room, state, reason, repairs.
+private let roomHealthUpsert: some StoreStatement<Parameters<RoomNid, RoomHealthState, RoomAnomaly, Int64>> = SyncModule.statement(
+    """
+    INSERT INTO room_health (room_nid, state, reason, detected_commit, repairs)
+    VALUES (?1, ?2, ?3, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), ?4)
+    ON CONFLICT (room_nid) DO UPDATE SET
+      state = excluded.state, reason = excluded.reason, detected_commit = excluded.detected_commit,
+      repairs = excluded.repairs
+    """
+)
 
 /// Deletes a room's health row.
-private enum RoomHealthDelete {
-    /// Binds the room.
-    static let byRoom: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_health WHERE room_nid = ?1")
-}
+/// Binds the room.
+private let roomHealthDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_health WHERE room_nid = ?1")

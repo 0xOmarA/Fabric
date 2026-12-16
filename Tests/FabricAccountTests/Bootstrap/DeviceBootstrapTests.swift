@@ -125,13 +125,13 @@ struct BootstrapFixture {
     /// The stored rows.
     func rows() async throws -> [BootstrapRow] {
         try await store { txn throws(StoreFailure) in
-            try txn.query(BootstrapRowsProbe.all, NoBindings())
+            try txn.query(bootstrapRowsProbe, NoBindings())
         }
     }
 
     /// Marks `intent` failed, as the engine does after a definitive rejection.
     func fail(_ intent: IntentID) async throws {
-        try await store { txn throws(StoreFailure) in try txn.execute(FailIntent.byID, intent.bytes, effect: .bookkeeping) }
+        try await store { txn throws(StoreFailure) in try txn.execute(failIntent, intent.bytes, effect: .bookkeeping) }
     }
 
     /// Runs `body` in one fenced write.
@@ -207,17 +207,13 @@ private struct SwitchState {
 }
 
 /// Every stored checklist row.
-enum BootstrapRowsProbe {
-    /// All rows.
-    static let all: some StoreQuery<NoBindings, BootstrapRow> = AccountModule.query(
-        "SELECT item, state, intent_id FROM device_bootstrap ORDER BY item"
-    )
-}
+/// All rows.
+private let bootstrapRowsProbe: some StoreQuery<NoBindings, BootstrapRow> = AccountModule.query(
+    "SELECT item, state, intent_id FROM device_bootstrap ORDER BY item"
+)
 
 /// Marks an intent failed.
-enum FailIntent {
-    /// Binds the ID bytes.
-    static let byID: some StoreStatement<[UInt8]> = WorkModule.statement(
-        #"UPDATE intent SET state = 5, terminal_reason = '["gaveUp"]' WHERE intent_id = ?"#
-    )
-}
+/// Binds the ID bytes.
+private let failIntent: some StoreStatement<[UInt8]> = WorkModule.statement(
+    #"UPDATE intent SET state = 5, terminal_reason = '["gaveUp"]' WHERE intent_id = ?"#
+)

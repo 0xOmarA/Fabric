@@ -192,7 +192,7 @@ enum InterruptedUpgrade {
     /// The sources the member store `account` recorded as carried.
     static func carried(into account: AccountKey, in app: LifecycleProcess) async throws -> [AccountKey] {
         try await app.owner(of: account).readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(CarriedFromKeys.all, NoBindings())
+            try snapshot.query(carriedFromKeys, NoBindings())
         }.value.map { try AccountKey($0) }
     }
 
@@ -500,7 +500,7 @@ struct HeldReadPosition: Sendable, SQLRowDecodable {
     /// The guest's outbox row of its public read receipt at `event`.
     static func read(at event: EventId, of account: AccountKey, in app: LifecycleProcess) async throws -> HeldReadPosition {
         let rows = try await app.owner(of: account).readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(HeldReadPositionQuery.atEvent, event.rawValue)
+            try snapshot.query(heldReadPositionQuery, event.rawValue)
         }.value
         guard let row = rows.first else {
             throw LifecycleFailure.unexpected("the guest's outbox holds no read position at \(event.rawValue)")
@@ -533,7 +533,7 @@ struct YieldingGuestOwner: Sendable {
         let now = time.continuousNow
         _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
             txn throws(StoreFailure) in
-            try txn.execute(HeldReadPositionMove.move, Parameters(position.event, position.key, room.rawValue), effect: .bookkeeping)
+            try txn.execute(heldReadPositionMove, Parameters(position.event, position.key, room.rawValue), effect: .bookkeeping)
         }
     }
 
@@ -544,33 +544,27 @@ struct YieldingGuestOwner: Sendable {
 }
 
 /// The guest outbox's public read receipt at an event.
-private enum HeldReadPositionQuery {
-    /// Binds the event ID.
-    /// Kind 1 is a public read receipt.
-    static let atEvent: some StoreQuery<String, HeldReadPosition> = SyncModule.query(
-        """
-        SELECT o.event_nid, o.desired_key FROM receipt_outbox AS o JOIN event_ref AS e ON e.event_nid = o.event_nid
-        WHERE e.event_id = ?1 AND o.kind = 1
-        """
-    )
-}
+/// Binds the event ID.
+/// Kind 1 is a public read receipt.
+private let heldReadPositionQuery: some StoreQuery<String, HeldReadPosition> = SyncModule.query(
+    """
+    SELECT o.event_nid, o.desired_key FROM receipt_outbox AS o JOIN event_ref AS e ON e.event_nid = o.event_nid
+    WHERE e.event_id = ?1 AND o.kind = 1
+    """
+)
 
 /// Sets a room's held read position.
-private enum HeldReadPositionMove {
-    /// To an event at its key.
-    /// Binds the event's integer, its key and the room ID.
-    /// Kind 1 is a public read receipt.
-    static let move: some StoreStatement<Parameters<Int64, [UInt8], String>> = SyncModule.statement(
-        """
-        UPDATE receipt_outbox SET event_nid = ?1, desired_key = ?2
-        WHERE kind = 1 AND room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?3)
-        """
-    )
-}
+/// To an event at its key.
+/// Binds the event's integer, its key and the room ID.
+/// Kind 1 is a public read receipt.
+private let heldReadPositionMove: some StoreStatement<Parameters<Int64, [UInt8], String>> = SyncModule.statement(
+    """
+    UPDATE receipt_outbox SET event_nid = ?1, desired_key = ?2
+    WHERE kind = 1 AND room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?3)
+    """
+)
 
 /// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
-private enum CarriedFromKeys {
-    /// Every one.
-    static let all: some StoreQuery<NoBindings, String> = SyncModule.query("SELECT account_key FROM carried_from ORDER BY account_key")
-}
+/// Every one.
+private let carriedFromKeys: some StoreQuery<NoBindings, String> = SyncModule.query("SELECT account_key FROM carried_from ORDER BY account_key")
 

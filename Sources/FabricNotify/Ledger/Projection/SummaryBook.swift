@@ -48,7 +48,7 @@ struct SummaryBook {
 
     /// Writes one room's changes.
     private func flush(room: RoomNid, roomId: RoomId, pass: inout LedgerPass, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let stored = try txn.query(SummaryQuery.ofRoom, room).first
+        let stored = try txn.query(EpisodeSQL.roomSummary, room).first
         let moreState: MoreMessages = more[room] != nil ? .unfilledGap : stored?.more ?? .none
         let label = try EventReads.roomLabel(room: room, roomId: roomId, in: txn)
         let joining = joins[room] ?? []
@@ -128,7 +128,7 @@ struct SummaryBook {
     /// Writes a summary row.
     private func write(_ row: SummaryRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            SummaryWrite.upsert, Parameters(row.room, row.generation, row.counted, row.highlights, row.more, row.state),
+            EpisodeSQL.upsertSummary, Parameters(row.room, row.generation, row.counted, row.highlights, row.more, row.state),
             effect: CandidateStore.effect(roomId))
     }
 }

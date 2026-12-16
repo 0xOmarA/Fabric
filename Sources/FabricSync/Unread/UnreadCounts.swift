@@ -92,7 +92,7 @@ package struct UnreadCounts: Projection {
             return UnreadAuditRows(stored: [], rebuilt: [])
         }
         let facts = try AccountCountingFacts.read(account: account, in: snapshot)
-        let stored = try snapshot.query(UnreadRowsQuery.ofRoom, nid).map(\.row)
+        let stored = try snapshot.query(UnreadRowSQL.byRoom, nid).map(\.row)
         let unkept = Set(stored.filter { $0.flags.contains(.gap) && $0.firstGap == nil }.map(\.scope))
         let rows = try computedRows(room: room, nid: nid, facts: facts, in: snapshot)
         return UnreadAuditRows(
@@ -106,7 +106,7 @@ package struct UnreadCounts: Projection {
         guard case .inside(let room) = scope.room, case .interned(let nid) = try snapshot.lookup(room) else {
             return Self.digest(of: [])
         }
-        return Self.digest(of: try snapshot.query(UnreadRowsQuery.ofRoom, nid).map(\.row))
+        return Self.digest(of: try snapshot.query(UnreadRowSQL.byRoom, nid).map(\.row))
     }
 
     /// Recounts `room` from primary data and replaces its rows: `rebuild`, the recount job and the rooms whose
@@ -144,29 +144,29 @@ package struct UnreadCounts: Projection {
     func computedRows<Store: UnreadReading & ~Copyable>(room: RoomId, nid: RoomNid, facts: AccountCountingFacts, in store: borrowing Store)
         throws(StoreFailure) -> [UnreadRow]
     {
-        guard let meta = try store.query(UnreadRoomMetaQuery.ofRoom, nid).first, meta.membership == .joined else {
+        guard let meta = try store.query(UnreadScopeSQL.roomMeta, nid).first, meta.membership == .joined else {
             return []
         }
         let marked = try MarkedUnreadFlag.read(room: nid, in: store)
         let counter = try RoomCounter.prepare(
             room: nid, roomId: room, account: account, facts: facts, plaintext: plaintext, bootstrap: meta.bootstrap, in: store)
         let main = try counter.count(.main, marked: marked, in: store)
-        let threads = try store.query(RoomThreadRootsQuery.all, nid).map { root throws(StoreFailure) in
+        let threads = try store.query(UnreadScopeSQL.threadRoots, nid).map { root throws(StoreFailure) in
             try counter.count(.thread(root: root), marked: marked, in: store)
         }.filter { !$0.tally.isEmpty }
         let timelines = [main] + threads
-        let followed = Set(try store.query(FollowedThreadRootsQuery.ofRoom, nid))
+        let followed = Set(try store.query(UnreadScopeSQL.followedRoots, nid))
         let followedRow = RoomTotal.followedRow(of: timelines, followed: followed)
         return [RoomTotal.row(of: timelines, followed: followed, marked: marked)] + (followedRow.tally.isEmpty ? [] : [followedRow]) + timelines
     }
 
     /// Flags every room with unread events `rulesChanged` and queues it for the recount job (DC 4.2).
     private func flagRulesChanged(in txn: inout WriteTransaction) throws(StoreFailure) {
-        for nid in try txn.query(UnreadActiveRoomsQuery.withActivity, NoBindings()) {
+        for nid in try txn.query(UnreadRowSQL.activeRooms, NoBindings()) {
             guard case .interned(let room) = try txn.identifier(of: nid) else {
                 continue
             }
-            try txn.execute(UnreadRulesChangedUpdate.room, nid, effect: .changes([.unreadCounts: [.room(room)]]))
+            try txn.execute(UnreadRowSQL.updateRulesChanged, nid, effect: .changes([.unreadCounts: [.room(room)]]))
             try JobMarks.add(job: UnreadRecountJob.name, item: UnreadRecountJob.item(nid), priority: MarkPriority(0), in: &txn)
         }
     }
@@ -208,7 +208,7 @@ struct UnreadRowWriter {
     /// Inserts or replaces `row`.
     func write(_ row: UnreadRow, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            UnreadRowUpsert.row,
+            UnreadRowSQL.upsert,
             Parameters(
                 nid, row.scope.code, row.scope.rootValue, Int64(row.tally.unread), Int64(row.tally.notify), Int64(row.tally.highlight),
                 StoredCertainty(flags: row.flags, undecryptable: row.tally.undecryptable, firstGap: row.firstGap).value,
@@ -218,7 +218,7 @@ struct UnreadRowWriter {
 
     /// Deletes the row of `scope`.
     func delete(_ scope: UnreadScope, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(UnreadRowDelete.scope, Parameters(nid, scope.code, scope.rootValue), effect: effect)
+        try txn.execute(UnreadRowSQL.deleteScope, Parameters(nid, scope.code, scope.rootValue), effect: effect)
     }
 
     /// Deletes every thread row.

@@ -52,7 +52,7 @@ struct CatchUpHistoryTests {
     @Test func mentionsDecryptedAfterTheirResponseAreRecordedTooOldOnesToo() async throws {
         let fixture = try await LedgerFixture.make()
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestRulesWrite.global, Self.encryptedRuleOff.encoded(), effect: .changes([.pushRules: [.account]]))
+            try txn.execute(testRulesWrite, Self.encryptedRuleOff.encoded(), effect: .changes([.pushRules: [.account]]))
         }
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
         try await fixture.sync(

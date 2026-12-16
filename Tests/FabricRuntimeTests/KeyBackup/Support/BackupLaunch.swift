@@ -151,8 +151,8 @@ struct BackupLaunch: Sendable {
             let row = try DeviceBootstrap.rows(in: snapshot).first { $0.item == .backupDecided }
             return BackupReading(
                 state: try BackupStateStore.current(in: snapshot), decided: row?.state, decidedWork: row?.work ?? .none,
-                keyBackupStored: try snapshot.query(LaunchAccountData.count, "m.key_backup").first ?? 0 > 0,
-                versionReads: try snapshot.query(LaunchIntentCount.ofKind, ReadBackupVersionKind.id.rawValue).first ?? 0)
+                keyBackupStored: try snapshot.query(launchAccountData, "m.key_backup").first ?? 0 > 0,
+                versionReads: try snapshot.query(launchIntentCount, ReadBackupVersionKind.id.rawValue).first ?? 0)
         }.value
     }
 
@@ -274,18 +274,14 @@ struct BackupAnswers: Sendable, Equatable {
 }
 
 /// Whether a global account-data document of a type is stored.
-private enum LaunchAccountData {
-    /// Binds the type.
-    static let count: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT count(*) FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?"
-    )
-}
+/// Binds the type.
+private let launchAccountData: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT count(*) FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?"
+)
 
 /// The live intents of one kind.
-private enum LaunchIntentCount {
-    /// Binds the kind.
-    /// States 1 to 3 are pending, awaiting observation and parked.
-    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query(
-        "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
-    )
-}
+/// Binds the kind.
+/// States 1 to 3 are pending, awaiting observation and parked.
+private let launchIntentCount: some StoreQuery<String, Int64> = WorkModule.query(
+    "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
+)

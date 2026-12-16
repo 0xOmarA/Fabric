@@ -33,10 +33,10 @@ struct SearchFileConnectionTests {
         let store = files.store.path(percentEncoded: false)
 
         let storeCommitted = try await connection.write { txn throws(StoreFailure) in
-            try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(3)))
+            try txn.execute(searchMetaTestWrite, Parameters("appliedCommit", Int64(3)))
             return Self.storeWriterCommits(store)
         }
-        let applied = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "appliedCommit").first }
+        let applied = try await connection.read { txn throws(StoreFailure) in try txn.query(searchMetaTestRead, "appliedCommit").first }
         await connection.close()
 
         #expect(storeCommitted)
@@ -72,7 +72,7 @@ struct SearchFileConnectionTests {
         let failed: StoreFailure?
         do throws(StoreFailure) {
             try await connection.write { txn throws(StoreFailure) in
-                _ = try txn.query(SearchMetaTestRead.value, "appliedCommit")
+                _ = try txn.query(searchMetaTestRead, "appliedCommit")
                 let other = try SearchFileScratch.checkpointer(store, search: attachment)
                 defer { other.close() }
                 do throws(SQLiteFailure) {
@@ -80,15 +80,15 @@ struct SearchFileConnectionTests {
                 } catch {
                     throw StoreFailure(error)
                 }
-                try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(9)))
+                try txn.execute(searchMetaTestWrite, Parameters("appliedCommit", Int64(9)))
             }
             failed = nil
         } catch {
             failed = error
         }
-        let visible = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "checkpointedCommit").first }
-        try await connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(10))) }
-        let applied = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "appliedCommit").first }
+        let visible = try await connection.read { txn throws(StoreFailure) in try txn.query(searchMetaTestRead, "checkpointedCommit").first }
+        try await connection.write { txn throws(StoreFailure) in try txn.execute(searchMetaTestWrite, Parameters("appliedCommit", Int64(10))) }
+        let applied = try await connection.read { txn throws(StoreFailure) in try txn.query(searchMetaTestRead, "appliedCommit").first }
         await connection.close()
 
         #expect(failed == .busy)
@@ -104,16 +104,16 @@ struct SearchFileConnectionTests {
         let failed: StoreFailure?
         do throws(StoreFailure) {
             try await connection.write { txn throws(StoreFailure) in
-                try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(9)))
+                try txn.execute(searchMetaTestWrite, Parameters("appliedCommit", Int64(9)))
                 throw .io(code: 5)
             }
             failed = nil
         } catch {
             failed = error
         }
-        try await connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("moveBatch", Int64(1))) }
-        let applied = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "appliedCommit").first }
-        let batch = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "moveBatch").first }
+        try await connection.write { txn throws(StoreFailure) in try txn.execute(searchMetaTestWrite, Parameters("moveBatch", Int64(1))) }
+        let applied = try await connection.read { txn throws(StoreFailure) in try txn.query(searchMetaTestRead, "appliedCommit").first }
+        let batch = try await connection.read { txn throws(StoreFailure) in try txn.query(searchMetaTestRead, "moveBatch").first }
         await connection.close()
 
         #expect(failed == .io(code: 5))
@@ -129,9 +129,9 @@ struct SearchFileConnectionTests {
     @Test func aCommitMovesTheCheckpointedCommitForward() async throws {
         let (_, connection) = try Self.opened("checkpointed", policy: .passive(after: try CheckpointThreshold(frames: 1)))
 
-        try await connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(7))) }
+        try await connection.write { txn throws(StoreFailure) in try txn.execute(searchMetaTestWrite, Parameters("appliedCommit", Int64(7))) }
         let history = await connection.checkpointer.settled()
-        let sealed = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "sealedWrites").first }
+        let sealed = try await connection.read { txn throws(StoreFailure) in try txn.query(searchMetaTestRead, "sealedWrites").first }
         await connection.close()
 
         #expect(history.searchPasses >= 1)
@@ -150,7 +150,7 @@ struct SearchFileConnectionTests {
             "told", policy: .passive(after: try CheckpointThreshold(frames: 1)), onSearchCheckpoint: { commit in told.withLock { $0.append(commit) } })
 
         for commit in [Int64(7), 7, 9] {
-            try await connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", commit)) }
+            try await connection.write { txn throws(StoreFailure) in try txn.execute(searchMetaTestWrite, Parameters("appliedCommit", commit)) }
             _ = await connection.checkpointer.settled()
             connection.checkpointer.committed(.attached(SearchFileModule.schemaName), WALFrameCount(frames: 1_000))
             _ = await connection.checkpointer.settled()
@@ -162,16 +162,12 @@ struct SearchFileConnectionTests {
 }
 
 /// Sets one `search_meta` value.
-enum SearchMetaTestWrite {
-    /// One value.
-    /// Binds the key and the value.
-    static let set: some StoreStatement<Parameters<String, Int64>> = SearchFileModule.statement(
-        "INSERT INTO search.search_meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
-    )
-}
+/// One value.
+/// Binds the key and the value.
+private let searchMetaTestWrite: some StoreStatement<Parameters<String, Int64>> = SearchFileModule.statement(
+    "INSERT INTO search.search_meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
+)
 
 /// Reads one `search_meta` value.
-enum SearchMetaTestRead {
-    /// Binds the key.
-    static let value: some StoreQuery<String, Int64> = SearchFileModule.query("SELECT value FROM search.search_meta WHERE key = ?1")
-}
+/// Binds the key.
+private let searchMetaTestRead: some StoreQuery<String, Int64> = SearchFileModule.query("SELECT value FROM search.search_meta WHERE key = ?1")

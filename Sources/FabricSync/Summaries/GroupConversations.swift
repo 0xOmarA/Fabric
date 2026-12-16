@@ -34,8 +34,8 @@ package enum GroupConversations {
         guard wanted.count >= 2 else {
             return .none
         }
-        for candidate in try snapshot.query(GroupCandidateQuery.joined, NoBindings()) {
-            let others = try snapshot.query(GroupMembersQuery.others, Parameters(candidate.room, accountNid))
+        for candidate in try snapshot.query(groupCandidateQuery, NoBindings()) {
+            let others = try snapshot.query(groupMembersQuery, Parameters(candidate.room, accountNid))
             if Set(others) == wanted, others.count == wanted.count {
                 return .existing(candidate.id)
             }
@@ -45,27 +45,23 @@ package enum GroupConversations {
 }
 
 /// Joined, unnamed, non-direct rooms whose member list is complete, most recently active first.
-private enum GroupCandidateQuery {
-    /// Joined ones.
-    /// `own_membership` 1 is joined, `directness` 1 not direct, `kind` 1 a room, `name_source` 3 named from its
-    /// members, `member_coverage` 1 partial.
-    static let joined: some StoreQuery<NoBindings, GroupCandidate> = SyncModule.query(
-        """
-        SELECT s.room_nid, r.room_id FROM room_summary AS s JOIN room_meta AS m ON m.room_nid = s.room_nid
-        JOIN room_ref AS r ON r.room_nid = s.room_nid
-        WHERE m.own_membership = 1 AND s.directness = 1 AND s.kind = 1 AND s.name_source = 3 AND m.member_coverage IS NOT 1
-        ORDER BY s.bump_commit DESC, s.bump_ts DESC, s.room_nid
-        """
-    )
-}
+/// Joined ones.
+/// `own_membership` 1 is joined, `directness` 1 not direct, `kind` 1 a room, `name_source` 3 named from its
+/// members, `member_coverage` 1 partial.
+private let groupCandidateQuery: some StoreQuery<NoBindings, GroupCandidate> = SyncModule.query(
+    """
+    SELECT s.room_nid, r.room_id FROM room_summary AS s JOIN room_meta AS m ON m.room_nid = s.room_nid
+    JOIN room_ref AS r ON r.room_nid = s.room_nid
+    WHERE m.own_membership = 1 AND s.directness = 1 AND s.kind = 1 AND s.name_source = 3 AND m.member_coverage IS NOT 1
+    ORDER BY s.bump_commit DESC, s.bump_ts DESC, s.room_nid
+    """
+)
 
 /// The joined or invited members of a room other than the account.
-private enum GroupMembersQuery {
-    /// Binds the room and the account's integer, when interned.
-    static let others: some StoreQuery<Parameters<RoomNid, UserNid?>, UserNid> = SyncModule.query(
-        "SELECT user_nid FROM room_member WHERE room_nid = ?1 AND membership IN (1, 2) AND user_nid IS NOT ?2 ORDER BY user_nid"
-    )
-}
+/// Binds the room and the account's integer, when interned.
+private let groupMembersQuery: some StoreQuery<Parameters<RoomNid, UserNid?>, UserNid> = SyncModule.query(
+    "SELECT user_nid FROM room_member WHERE room_nid = ?1 AND membership IN (1, 2) AND user_nid IS NOT ?2 ORDER BY user_nid"
+)
 
 /// One candidate room.
 private struct GroupCandidate: Sendable, SQLRowDecodable {

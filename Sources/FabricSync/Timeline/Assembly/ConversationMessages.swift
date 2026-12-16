@@ -655,7 +655,7 @@ private struct MessageAssembler {
     /// not cross-signed, whose text is never shown.
     private func editedContent(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> EditedContent {
         guard case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot), case .edited(let editing) = effective.edit,
-            case .interned(let reference) = try snapshot.lookup(editing), let stored = try snapshot.query(RelationEventQuery.byNid, reference.nid).first
+            case .interned(let reference) = try snapshot.lookup(editing), let stored = try snapshot.query(RelationsSQL.event, reference.nid).first
         else {
             return .unedited
         }

@@ -79,7 +79,7 @@ struct GrantAsksUpgradeTests {
 
         let set = try await world.verified()
         let grant = try #require(set.grants[GrantWorld.claude.key]?.first)
-        let version = try await raw.read { txn throws(StoreFailure) in try txn.query(ModuleVersionQuery.agentAccess, NoBindings()).first }
+        let version = try await raw.read { txn throws(StoreFailure) in try txn.query(moduleVersionQuery, NoBindings()).first }
 
         #expect(version == 3)
         #expect(set.damaged.isEmpty)
@@ -116,9 +116,7 @@ private enum AgentAccessModuleVersionTwo: SchemaModule {
 }
 
 /// The version `schema_module` records for `agent_access`.
-private enum ModuleVersionQuery {
-    /// Its version.
-    static let agentAccess: some StoreQuery<NoBindings, Int64> = AgentAccessModule.query(
-        "SELECT version FROM schema_module WHERE module = 'agent_access'"
-    )
-}
+/// Its version.
+private let moduleVersionQuery: some StoreQuery<NoBindings, Int64> = AgentAccessModule.query(
+    "SELECT version FROM schema_module WHERE module = 'agent_access'"
+)

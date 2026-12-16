@@ -13,14 +13,14 @@ struct IndexRows: Sendable, Equatable {
     /// The rows of `store`, with `room`'s counters.
     static func read(_ store: SearchStore, room: RoomId) async throws -> IndexRows {
         try await store.read { snapshot throws(StoreFailure) in
-            let documents = try snapshot.query(RowCountQuery.documents, NoBindings()).first ?? 0
+            let documents = try snapshot.query(rowCountQuery, NoBindings()).first ?? 0
             var pending: [Int64: Int64] = [:]
-            for row in try snapshot.query(PendingCountQuery.byReason, NoBindings()) {
+            for row in try snapshot.query(pendingCountQuery, NoBindings()) {
                 pending[row.reason] = row.count
             }
             let coverage: CoverageRow?
             switch try snapshot.lookup(room) {
-            case .interned(let nid): coverage = try snapshot.query(CoverageRowQuery.ofRoom, nid).first
+            case .interned(let nid): coverage = try snapshot.query(coverageRowQuery, nid).first
             case .notInterned: coverage = nil
             }
             return IndexRows(documents: documents, pending: pending, coverage: coverage)
@@ -61,18 +61,14 @@ struct CoverageRow: SQLRowDecodable, Sendable, Equatable {
 }
 
 /// Reads one room's coverage row.
-enum CoverageRowQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, CoverageRow> = SearchModule.query(
-        "SELECT indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage WHERE room_nid = ?"
-    )
-}
+/// Binds the room.
+private let coverageRowQuery: some StoreQuery<RoomNid, CoverageRow> = SearchModule.query(
+    "SELECT indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage WHERE room_nid = ?"
+)
 
 /// Counts rows.
-enum RowCountQuery {
-    /// `search_doc` rows.
-    static let documents: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT count(*) FROM search_doc")
-}
+/// `search_doc` rows.
+private let rowCountQuery: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT count(*) FROM search_doc")
 
 /// One reason's pending count.
 struct PendingCount: SQLRowDecodable, Sendable {
@@ -89,16 +85,12 @@ struct PendingCount: SQLRowDecodable, Sendable {
 }
 
 /// Counts pending rows by reason.
-enum PendingCountQuery {
-    /// Grouped.
-    static let byReason: some StoreQuery<NoBindings, PendingCount> = SearchModule.query(
-        "SELECT reason, count(*) FROM search_pending GROUP BY reason ORDER BY reason"
-    )
-}
+/// Grouped.
+private let pendingCountQuery: some StoreQuery<NoBindings, PendingCount> = SearchModule.query(
+    "SELECT reason, count(*) FROM search_pending GROUP BY reason ORDER BY reason"
+)
 
 /// Counts the `search_fts` rows an FTS5 query matches as it is written: a plain word matches only an index that holds the
 /// word itself rather than its blind token.
-enum PlainMatchQuery {
-    /// One FTS5 query string.
-    static let count: some StoreQuery<String, Int64> = SearchModule.query("SELECT count(*) FROM search_fts WHERE search_fts MATCH ?")
-}
+/// One FTS5 query string.
+let plainMatchQuery: some StoreQuery<String, Int64> = SearchModule.query("SELECT count(*) FROM search_fts WHERE search_fts MATCH ?")

@@ -694,7 +694,7 @@ nonisolated struct TimelineSnapshot {
         case .gallery(let links):
             var edits: Set<EventNid> = []
             if let first = windowRows.first?.cursor, let last = windowRows.last?.cursor {
-                edits = Set(try snapshot.query(GalleryEditsQuery.inWindow, Parameters(first.sequence, first.order, last.order)))
+                edits = Set(try snapshot.query(TimelineSQL.editsInWindow, Parameters(first.sequence, first.order, last.order)))
             }
             // Keep the boundary and its neighbour verbatim. They determine the next cursor and
             // whether a leading gap before the creation event is really the start of the room.
@@ -957,7 +957,7 @@ nonisolated struct TimelineSnapshot {
             }
         case .around(let event):
             if case .interned(let reference) = try snapshot.lookup(event),
-                let key = try snapshot.query(ThreadReadingOrder.ofEvent, Parameters(root, reference.nid)).first
+                let key = try snapshot.query(TimelineSQL.threadReadingOrder, Parameters(root, reference.nid)).first
             {
                 let before = try snapshot.query(ThreadWindowRowsQuery.before, Parameters(root, count / 2, key))
                 let remaining = count - Int64(before.count)
@@ -967,7 +967,7 @@ nonisolated struct TimelineSnapshot {
         case .liveEnd, .before, .after, .readPosition:
             break
         }
-        return (try snapshot.query(ThreadRowsQuery.latest, Parameters(root, count)).reversed(), true)
+        return (try snapshot.query(TimelineSQL.latestThreadRows, Parameters(root, count)).reversed(), true)
     }
 
     /// The name of the window row `id` holding `content`: an own event sent from this device takes its transaction's
@@ -1174,7 +1174,7 @@ nonisolated struct SourceEventReader {
     private func referenced(_ event: EventId, depth: ReadDepth, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReferencedSource {
         switch try KnownFetch.read(event, in: room, snapshot) {
         case .stored(let loaded):
-            guard let row = try snapshot.query(ReferencedEventQuery.byNid, loaded.nid.value).first else {
+            guard let row = try snapshot.query(TimelineSQL.referencedEvent, loaded.nid.value).first else {
                 return .missing(.fetching)
             }
             guard !row.blocked else {
@@ -1442,7 +1442,7 @@ nonisolated struct SourceEventReader {
             return (.edited(.clear(EditEnvelope(raw: Array(#"{"content":"#.utf8) + content + Array("}".utf8)))), nil)
         }
         guard case .edited(let editing) = effective.edit, case .interned(let reference) = try snapshot.lookup(editing),
-            let envelope = try snapshot.query(ReferencedEventQuery.byNid, reference.nid.value).first
+            let envelope = try snapshot.query(TimelineSQL.referencedEvent, reference.nid.value).first
         else {
             return (.unedited, nil)
         }

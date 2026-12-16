@@ -30,7 +30,7 @@ enum JoinTerm: Sendable, Equatable {
     static func resolve<Store: UnreadReading & ~Copyable>(
         room: RoomNid, account: UserId, main: SequenceID, in store: borrowing Store
     ) throws(StoreFailure) -> JoinTerm {
-        guard let current = try store.query(StateContentQuery.byKey, Parameters(room, StateTypes.member, account.rawValue)).first else {
+        guard let current = try store.query(RoomStateSQL.contentByKey, Parameters(room, StateTypes.member, account.rawValue)).first else {
             return .absent
         }
         switch try followChain(from: OwnMemberEvent(nid: current.event, raw: current.raw), room: room, account: account, main: main, in: store) {
@@ -52,7 +52,7 @@ enum JoinTerm: Sendable, Equatable {
             }
             switch try event.classify(room: room, account: account, in: store) {
             case .transition:
-                guard let slot = try store.query(UnreadEventSlotQuery.ofEvent, event.nid).first, slot.sequence == main else {
+                guard let slot = try store.query(UnreadScopeSQL.eventSlot, event.nid).first, slot.sequence == main else {
                     return .decided(.absent)
                 }
                 return .decided(.at(key: slot.key, event: event.nid))
@@ -70,7 +70,7 @@ enum JoinTerm: Sendable, Equatable {
     private static func newestPlacedTransition<Store: UnreadReading & ~Copyable>(
         room: RoomNid, account: UserId, main: SequenceID, in store: borrowing Store
     ) throws(StoreFailure) -> JoinTerm {
-        for row in try store.query(OwnPlacedMemberQuery.newestFirst, Parameters(room, account.rawValue, main)) {
+        for row in try store.query(ownPlacedMemberQuery, Parameters(room, account.rawValue, main)) {
             let event = OwnMemberEvent(nid: row.event, raw: row.raw)
             guard event.membership == .join, case .transition = try event.classify(room: room, account: account, in: store) else {
                 continue
@@ -133,7 +133,7 @@ private struct OwnMemberEvent {
         -> OwnMemberEvent?
     {
         if let replaces, case .interned(let reference) = try store.lookup(replaces),
-            let raw = try store.query(EventRawQuery.ofEvent, reference.nid).first
+            let raw = try store.query(eventRawQuery, reference.nid).first
         {
             return OwnMemberEvent(nid: reference.nid, raw: raw)
         }
@@ -173,30 +173,26 @@ private enum MemberEventMembership: Equatable {
 
 /// Reads the stored bytes of one event.
 /// Runs per own member event followed.
-enum EventRawQuery {
-    /// Binds the event.
-    static let ofEvent: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery("SELECT raw FROM event WHERE event_nid = ?1")
-}
+/// Binds the event.
+private let eventRawQuery: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery("SELECT raw FROM event WHERE event_nid = ?1")
 
 /// Reads the user's own member events placed in a main sequence, for the join term's fallback when the
 /// newest own join cannot be classified.
 /// Runs per read position whose newest own join is unclassified.
-enum OwnPlacedMemberQuery {
-    /// Binds the room, the user's ID as the state key, and the main sequence.
-    /// One placed own member event.
-    /// `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot,
-    /// so the cost is the user's own member events in the room. `CROSS JOIN` keeps them as the outer loop: without it
-    /// SQLite walks the whole main sequence newest first to skip the sort, reading every item's event (DC 11.4: a
-    /// recount's cost stays bounded by the cap, not by the room's history).
-    static let newestFirst: some HotQuery<Parameters<RoomNid, String, SequenceID>, OwnPlacedMemberRow> = SyncModule.hotQuery(
-        """
-        SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
-        CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
-        WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND ti.sequence_id = ?3
-        ORDER BY ti.order_key DESC
-        """
-    )
-}
+/// Binds the room, the user's ID as the state key, and the main sequence.
+/// One placed own member event.
+/// `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot,
+/// so the cost is the user's own member events in the room. `CROSS JOIN` keeps them as the outer loop: without it
+/// SQLite walks the whole main sequence newest first to skip the sort, reading every item's event (DC 11.4: a
+/// recount's cost stays bounded by the cap, not by the room's history).
+private let ownPlacedMemberQuery: some HotQuery<Parameters<RoomNid, String, SequenceID>, OwnPlacedMemberRow> = SyncModule.hotQuery(
+    """
+    SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
+    CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
+    WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND ti.sequence_id = ?3
+    ORDER BY ti.order_key DESC
+    """
+)
 
 /// One own member event placed in main, as `OwnPlacedMemberQuery` reads it.
 struct OwnPlacedMemberRow: Sendable, SQLRowDecodable {

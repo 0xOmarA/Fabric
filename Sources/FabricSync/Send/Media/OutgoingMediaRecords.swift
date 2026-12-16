@@ -34,7 +34,7 @@ package struct OutgoingMediaRecords: Sendable {
         let lookup: IntentPayloadLookup<StagedMediaPayload>
         do {
             lookup = try await readers.read { snapshot throws(StoreFailure) -> IntentPayloadLookup<StagedMediaPayload> in
-                guard let holder = try snapshot.query(LiveIntentByKeyQuery.holder, StagedMediaKind.key(of: uri).bytes).first,
+                guard let holder = try snapshot.query(liveIntentByKeyQuery, StagedMediaKind.key(of: uri).bytes).first,
                     let id = try? IntentID(bytes: holder)
                 else {
                     return .noRow
@@ -71,10 +71,8 @@ package struct HeldUpload: Sendable, Equatable {
 }
 
 /// The live intent holding an idempotency key (`intent_live_key`).
-enum LiveIntentByKeyQuery {
-    /// Binds the key bytes.
-    /// Failed and cancelled rows never hold a key.
-    static let holder: some StoreQuery<[UInt8], [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE idempotency_key = ?1 AND state NOT IN (5, 6)"
-    )
-}
+/// Binds the key bytes.
+/// Failed and cancelled rows never hold a key.
+private let liveIntentByKeyQuery: some StoreQuery<[UInt8], [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE idempotency_key = ?1 AND state NOT IN (5, 6)"
+)

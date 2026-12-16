@@ -10,13 +10,13 @@ package struct ActivityHistoryMigration: DataMigration {
     package init() {}
 
     package func estimateTotal(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64 {
-        try txn.query(ActivityHistoryCount.all, NoBindings()).first ?? 0
+        try txn.query(activityHistoryCount, NoBindings()).first ?? 0
     }
 
     package func migrateChunk(after cursor: MigrationCursor, in txn: inout WriteTransaction) throws(StoreFailure) -> DataMigrationChunk {
         let previous: Int64
         if case .after(let key) = cursor.key { previous = key } else { previous = 0 }
-        let records = try txn.query(ActivityHistoryPage.next, Parameters(previous, Self.batch + 1))
+        let records = try txn.query(activityHistoryPage, Parameters(previous, Self.batch + 1))
         let batch = records.prefix(Int(Self.batch))
         guard let last = batch.last else { return .finished(processed: 0) }
         try ActivityHistoryImport.publish(after: previous, through: last, in: &txn)
@@ -26,24 +26,20 @@ package struct ActivityHistoryMigration: DataMigration {
     }
 }
 
-private enum ActivityHistoryCount {
-    static let all: some StoreQuery<NoBindings, Int64> = NotifyModule.query(
-        """
-        SELECT count(*) FROM notify_history AS h WHERE kind = 1
-          AND NOT EXISTS (SELECT 1 FROM activity_occurrence AS a WHERE a.occurrence_id = h.event_id)
-        """
-    )
-}
+private let activityHistoryCount: some StoreQuery<NoBindings, Int64> = NotifyModule.query(
+    """
+    SELECT count(*) FROM notify_history AS h WHERE kind = 1
+      AND NOT EXISTS (SELECT 1 FROM activity_occurrence AS a WHERE a.occurrence_id = h.event_id)
+    """
+)
 
-private enum ActivityHistoryPage {
-    static let next: some StoreQuery<Parameters<Int64, Int64>, Int64> = NotifyModule.query(
-        """
-        SELECT record_id FROM notify_history AS h WHERE record_id > ?1 AND kind = 1
-          AND NOT EXISTS (SELECT 1 FROM activity_occurrence AS a WHERE a.occurrence_id = h.event_id)
-        ORDER BY record_id LIMIT ?2
-        """
-    )
-}
+private let activityHistoryPage: some StoreQuery<Parameters<Int64, Int64>, Int64> = NotifyModule.query(
+    """
+    SELECT record_id FROM notify_history AS h WHERE record_id > ?1 AND kind = 1
+      AND NOT EXISTS (SELECT 1 FROM activity_occurrence AS a WHERE a.occurrence_id = h.event_id)
+    ORDER BY record_id LIMIT ?2
+    """
+)
 
 enum ActivityHistoryImport: NotifyStatement {
     case rows

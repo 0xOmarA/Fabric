@@ -55,7 +55,7 @@ struct StoredStateIntegrityTests {
         let room = RoomEvents.room
         let intact = try await harness.read { txn throws(StoreFailure) in try facts.historyVisibility(of: room, in: txn) }
         try await harness.write { txn throws(StoreFailure) in
-            try txn.execute(StoredRawCorruption.byEventID, "$visibility", effect: .changes([.roomState: [.room(room)]]))
+            try txn.execute(storedRawCorruption, "$visibility", effect: .changes([.roomState: [.room(room)]]))
         }
 
         let failure = try await harness.read { txn throws(StoreFailure) -> StoreFailure? in
@@ -81,7 +81,7 @@ struct StoredStateIntegrityTests {
         let delta = try RoomEvents.join(
             RoomEvents.after([try RoomEvents.state("m.room.power_levels", "", #"{"users":{"@alice:example.org":50}}"#, id: "$power2")]))
         try await harness.write { txn throws(StoreFailure) in
-            try txn.execute(StoredRawCorruption.byEventID, "$create", effect: .changes([.roomState: [.room(room)]]))
+            try txn.execute(storedRawCorruption, "$create", effect: .changes([.roomState: [.room(room)]]))
         }
 
         let failure = try await harness.write { txn throws(StoreFailure) -> StoreFailure? in
@@ -98,9 +98,7 @@ struct StoredStateIntegrityTests {
 }
 
 /// Overwrites one stored event's bytes with text that is not JSON, as store damage would.
-private enum StoredRawCorruption {
-    /// Binds the event ID.
-    static let byEventID: some StoreStatement<String> = SyncModule.statement(
-        "UPDATE event SET raw = CAST('{{not json' AS BLOB) WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?)"
-    )
-}
+/// Binds the event ID.
+private let storedRawCorruption: some StoreStatement<String> = SyncModule.statement(
+    "UPDATE event SET raw = CAST('{{not json' AS BLOB) WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?)"
+)

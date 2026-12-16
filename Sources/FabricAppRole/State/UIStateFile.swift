@@ -67,7 +67,7 @@ package actor SelectionStore {
     /// The stored selection.
     package func selection() async throws(StoreFailure) -> StoredSelection {
         let row = try await database.read { txn throws(StoreFailure) in
-            try txn.query(SelectionQuery.current, NoBindings()).first
+            try txn.query(selectionQuery, NoBindings()).first
         }
         guard let row, let account = try? AccountKey(String(decoding: row.account, as: UTF8.self)), let room = try? RoomId(row.room) else {
             return .none
@@ -88,7 +88,7 @@ package actor SelectionStore {
     package func keepOnly(_ accounts: Set<AccountKey>) async throws(StoreFailure) -> Bool {
         let kept = Set(accounts.map { Array($0.rawValue.utf8) })
         return try await database.write { txn throws(StoreFailure) in
-            guard let row = try txn.query(SelectionQuery.current, NoBindings()).first, !kept.contains(row.account) else {
+            guard let row = try txn.query(selectionQuery, NoBindings()).first, !kept.contains(row.account) else {
                 return false
             }
             try txn.execute(SelectionStatement.clear, SelectionBindings.none)

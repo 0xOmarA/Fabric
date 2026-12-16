@@ -186,18 +186,18 @@ package struct BoundReading: Sendable, Equatable {
 enum IntentBound {
     /// The mark of `id`, `nil` when it has no row.
     static func mark(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentBoundMark? {
-        try snapshot.query(IntentBoundQuery.byID, id.bytes).first?.mark
+        try snapshot.query(intentBoundQuery, id.bytes).first?.mark
     }
 
     /// The mark of `id`, `nil` when it has no row.
     static func mark(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentBoundMark? {
-        try txn.query(IntentBoundQuery.byID, id.bytes).first?.mark
+        try txn.query(intentBoundQuery, id.bytes).first?.mark
     }
 
     /// Writes `mark` as the mark of `id`.
     static func set(_ mark: IntentBoundMark, for id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            IntentBoundStatement.upsert,
+            intentBoundStatement,
             Parameters(
                 id.bytes, mark.since.milliseconds, mark.waited.map(BoundMachineTime.milliseconds(of:)), mark.machine?.boot,
                 mark.machine.map { BoundMachineTime.milliseconds(of: $0.sinceBoot) }, mark.read?.milliseconds),
@@ -206,7 +206,7 @@ enum IntentBound {
 
     /// Deletes the row of `id`.
     static func forget(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(IntentBoundDeleteStatement.byID, id.bytes, effect: .bookkeeping)
+        try txn.execute(intentBoundDeleteStatement, id.bytes, effect: .bookkeeping)
     }
 }
 
@@ -318,31 +318,25 @@ struct IntentBoundRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads `intent_bound`.
-enum IntentBoundQuery {
-    /// The instant of one intent's row.
-    /// Binds the intent ID.
-    static let byID: some StoreQuery<[UInt8], IntentBoundRow> = WorkModule.query(
-        "SELECT since_ms, waited_ms, boot, mono_ms, read_ms FROM intent_bound WHERE intent_id = ?"
-    )
-}
+/// The instant of one intent's row.
+/// Binds the intent ID.
+private let intentBoundQuery: some StoreQuery<[UInt8], IntentBoundRow> = WorkModule.query(
+    "SELECT since_ms, waited_ms, boot, mono_ms, read_ms FROM intent_bound WHERE intent_id = ?"
+)
 
 /// Writes one row of `intent_bound`.
-enum IntentBoundStatement {
-    /// Inserts or replaces one intent's row.
-    /// Binds the intent ID and the mark's columns.
-    static let upsert: some StoreStatement<Parameters<[UInt8], Int64, Int64?, [UInt8]?, Int64?, Int64?>> = WorkModule.statement(
-        """
-        INSERT INTO intent_bound (intent_id, since_ms, waited_ms, boot, mono_ms, read_ms) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT (intent_id) DO UPDATE SET
-          since_ms = excluded.since_ms, waited_ms = excluded.waited_ms, boot = excluded.boot, mono_ms = excluded.mono_ms,
-          read_ms = excluded.read_ms
-        """
-    )
-}
+/// Inserts or replaces one intent's row.
+/// Binds the intent ID and the mark's columns.
+private let intentBoundStatement: some StoreStatement<Parameters<[UInt8], Int64, Int64?, [UInt8]?, Int64?, Int64?>> = WorkModule.statement(
+    """
+    INSERT INTO intent_bound (intent_id, since_ms, waited_ms, boot, mono_ms, read_ms) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (intent_id) DO UPDATE SET
+      since_ms = excluded.since_ms, waited_ms = excluded.waited_ms, boot = excluded.boot, mono_ms = excluded.mono_ms,
+      read_ms = excluded.read_ms
+    """
+)
 
 /// Deletes one row of `intent_bound`.
-enum IntentBoundDeleteStatement {
-    /// Deletes one intent's row.
-    /// Binds the intent ID.
-    static let byID: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent_bound WHERE intent_id = ?")
-}
+/// Deletes one intent's row.
+/// Binds the intent ID.
+private let intentBoundDeleteStatement: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent_bound WHERE intent_id = ?")

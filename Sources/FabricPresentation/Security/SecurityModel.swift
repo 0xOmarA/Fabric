@@ -197,7 +197,7 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
     /// without this device's mark (`KeyBackupWriterMark`, which Fabric writes beside its own `enabled: false`); this Mac
     /// otherwise, including while this Mac's own write has not come back with a sync batch yet.
     private func backupWriter(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KeyBackupWriter {
-        guard let content = try snapshot.query(GlobalAccountDataQuery.ofType, SecretStorageDocument.keyBackup.eventType).first,
+        guard let content = try snapshot.query(globalAccountDataQuery, SecretStorageDocument.keyBackup.eventType).first,
             let document = try? JSONDocument.parse(content), let object = try? JSONObject(json: document.root), object["enabled"] == .bool(false)
         else {
             return .thisMac
@@ -216,9 +216,9 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
         guard case .stored(let position) = try snapshot.streamPosition(), case .streaming = position.phase else {
             return .notLoaded
         }
-        guard let pointer = try snapshot.query(GlobalAccountDataQuery.ofType, "m.secret_storage.default_key").first,
+        guard let pointer = try snapshot.query(globalAccountDataQuery, "m.secret_storage.default_key").first,
             let document = try? JSONDocument.parse(pointer), let content = try? DefaultKeyContent(json: document.root),
-            try snapshot.query(GlobalAccountDataQuery.ofType, "m.secret_storage.key." + content.key).first != nil
+            try snapshot.query(globalAccountDataQuery, "m.secret_storage.key." + content.key).first != nil
         else {
             return .loaded(.notConfigured)
         }
@@ -356,9 +356,7 @@ package enum SecurityContent {
 
 /// One global account-data document's content by type (`account_data` primary key).
 /// Runs per security-pane update.
-nonisolated enum GlobalAccountDataQuery {
-    /// Binds the type.
-    static let ofType: some StoreQuery<String, [UInt8]> = SyncModule.query(
-        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
-    )
-}
+/// Binds the type.
+nonisolated private let globalAccountDataQuery: some StoreQuery<String, [UInt8]> = SyncModule.query(
+    "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+)

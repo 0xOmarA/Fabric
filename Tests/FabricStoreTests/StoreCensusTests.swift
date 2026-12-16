@@ -57,7 +57,7 @@ struct StoreCensusTests {
         let readers = try ReaderPool(
             store: fixture.store, connections: ReaderCount(2), profile: .host, sealing: fixture.keys, census: census)
         for _ in 0..<2 {
-            _ = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }
+            _ = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(TestProbeSQL.labels, NoBindings()) }
         }
         _ = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeTotals.stored, "!probe:example.org") }
         return census.snapshot()
@@ -131,11 +131,11 @@ struct StoreCensusTests {
             checkpoints: .passive(after: try CheckpointThreshold(frames: 1))
         ).database
         let opened = census.snapshot()[Self.connections]
-        try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "before the close") }
+        try await database.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "before the close") }
 
         await database.close()
         let closed = census.snapshot()
-        let later: Void? = try? await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "after the close") }
+        let later: Void? = try? await database.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "after the close") }
 
         #expect(opened > 0)
         #expect(closed[Self.connections] == 0)

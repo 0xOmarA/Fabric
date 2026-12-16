@@ -86,7 +86,7 @@ package struct KeyCancellationJob: DeferredJob {
 
     /// Starts a cancellation for each of the next `budget` owed ones; ends the pass when none is owed or live.
     package func commit(_ budget: Int, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
-        let owed = try txn.query(OwedCancellations.next, Int64(budget))
+        let owed = try txn.query(owedCancellations, Int64(budget))
         var started = 0
         for row in owed {
             guard let session = try? MegolmSessionId(row.session), case .interned(let room) = try txn.identifier(of: row.room) else {
@@ -102,7 +102,7 @@ package struct KeyCancellationJob: DeferredJob {
                 switch insertion {
                 case .inserted(let inserted), .alreadyPresent(let inserted), .alreadyLive(let inserted): inserted
                 }
-            try txn.execute(OwedCancellationClaim.claim, Parameters(row.session, intent.bytes), effect: .bookkeeping)
+            try txn.execute(owedCancellationClaim, Parameters(row.session, intent.bytes), effect: .bookkeeping)
             started += 1
         }
         guard started > 0 else {
@@ -274,13 +274,11 @@ private struct OwedCancellation: SQLRowDecodable, Sendable {
 }
 
 /// The owed cancellations, oldest request first.
-private enum OwedCancellations {
-    /// The next ones, at most the bound.
-    /// Binds the bound.
-    static let next: some StoreQuery<Int64, OwedCancellation> = E2EEModule.query(
-        "SELECT session_id, request_id, room_nid FROM key_request WHERE state = 5 AND intent_id IS NULL ORDER BY request_id LIMIT ?"
-    )
-}
+/// The next ones, at most the bound.
+/// Binds the bound.
+private let owedCancellations: some StoreQuery<Int64, OwedCancellation> = E2EEModule.query(
+    "SELECT session_id, request_id, room_nid FROM key_request WHERE state = 5 AND intent_id IS NULL ORDER BY request_id LIMIT ?"
+)
 
 /// Owed cancellations, counted.
 private enum CancellationCount: StoreQuery, E2EEStatement {
@@ -304,10 +302,8 @@ private enum CancellationCount: StoreQuery, E2EEStatement {
 }
 
 /// An owed cancellation handed to its intent.
-private enum OwedCancellationClaim {
-    /// Records the intent.
-    /// Binds the session and the intent.
-    static let claim: some StoreStatement<Parameters<String, [UInt8]>> = E2EEModule.statement(
-        "UPDATE key_request SET intent_id = ?2 WHERE session_id = ?1 AND state = 5"
-    )
-}
+/// Records the intent.
+/// Binds the session and the intent.
+private let owedCancellationClaim: some StoreStatement<Parameters<String, [UInt8]>> = E2EEModule.statement(
+    "UPDATE key_request SET intent_id = ?2 WHERE session_id = ?1 AND state = 5"
+)

@@ -258,7 +258,7 @@ extension SendRoomEventCommand: RegisteredCommandPayload {
             }
             return .succeeded(RoomEventSuccess(room: payload.room, event: event))
         }
-        guard let nid = try snapshot.query(EventTransactionQuery.byTransaction, payload.transaction.rawValue).first,
+        guard let nid = try snapshot.query(eventTransactionQuery, payload.transaction.rawValue).first,
             case .interned(let event) = try snapshot.identifier(of: nid)
         else {
             return .unknown
@@ -499,7 +499,7 @@ extension MembershipCommand {
     /// The membership the store shows for `person` in the command's room; nil when it shows none.
     func membership(of person: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ExpectedMembership? {
         guard case .interned(let nid) = try snapshot.lookup(room), case .interned(let user) = try snapshot.lookup(person),
-            let stored = try snapshot.query(MemberMembershipQuery.ofMember, Parameters(nid, user)).first?.membership
+            let stored = try snapshot.query(memberMembershipQuery, Parameters(nid, user)).first?.membership
         else {
             return nil
         }
@@ -582,7 +582,7 @@ extension SetStateCommand {
     /// Whether the room's state at this command's key holds `event`.
     func stateHolds(_ event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         guard case .interned(let nid) = try snapshot.lookup(room), case .interned(let reference) = try snapshot.lookup(event),
-            let row = try snapshot.query(StateRowQuery.byKey, Parameters(nid, eventType.rawValue, stateKey.rawValue)).first
+            let row = try snapshot.query(RoomStateSQL.rowByKey, Parameters(nid, eventType.rawValue, stateKey.rawValue)).first
         else {
             return false
         }

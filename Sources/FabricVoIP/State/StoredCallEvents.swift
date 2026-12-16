@@ -17,7 +17,7 @@ struct StoredCallEvents: Sendable {
     func signal<Store: CallStoreReading & ~Copyable>(of event: EventNid, in store: borrowing Store) throws(StoreFailure)
         -> StoredCallEvent?
     {
-        guard let row = try store.query(StoredEventQuery.row, event).first,
+        guard let row = try store.query(CallSQL.storedEvent, event).first,
             case .interned(let sender) = try store.identifier(of: row.sender),
             let document = try? JSONDocument.parse(row.raw)
         else {

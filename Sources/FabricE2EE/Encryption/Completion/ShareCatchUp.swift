@@ -41,7 +41,7 @@ package final class ShareCatchUp: Sendable {
     /// Marks `users` whose refused devices may qualify now; a user with no withheld share is not marked.
     package static func mark(_ users: [UserNid], in txn: inout WriteTransaction) throws(StoreFailure) {
         for user in users {
-            try txn.execute(CatchUpUserMark.insert, user, effect: .bookkeeping)
+            try txn.execute(catchUpUserMark, user, effect: .bookkeeping)
         }
     }
 
@@ -49,21 +49,21 @@ package final class ShareCatchUp: Sendable {
     /// account's choice changed).
     package static func markRefused(in room: RoomNid?, in txn: inout WriteTransaction) throws(StoreFailure) {
         switch room {
-        case .some(let room): try txn.execute(CatchUpRoomMark.insert, room, effect: .bookkeeping)
-        case .none: try txn.execute(CatchUpEveryoneMark.insert, NoBindings(), effect: .bookkeeping)
+        case .some(let room): try txn.execute(catchUpRoomMark, room, effect: .bookkeeping)
+        case .none: try txn.execute(catchUpEveryoneMark, NoBindings(), effect: .bookkeeping)
         }
     }
 
     /// Queues the share completions of the oldest marks' sessions, at most `sessionsPerPass`; returns how many it queued.
     @discardableResult
     package func pass(creator: IntentCreator, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
-        let marks = try txn.query(CatchUpMarks.oldest, Self.marksPerPass)
+        let marks = try txn.query(catchUpMarks, Self.marksPerPass)
         guard !marks.isEmpty, creator.registers(CompleteSharesKind.self) else {
             return 0
         }
         var budget = Self.sessionsPerPass
         for mark in marks {
-            let candidates = try txn.query(CatchUpSessions.ofUser, mark.user)
+            let candidates = try txn.query(catchUpSessions, mark.user)
             let fresh = queued.withLock { queued in candidates.filter { !queued.contains(Self.pair(mark, $0.session)) } }
             for candidate in fresh.prefix(budget) {
                 guard let session = try? MegolmSessionId(candidate.session), let room = try? RoomId(candidate.room) else {
@@ -80,7 +80,7 @@ package final class ShareCatchUp: Sendable {
             let taken = min(fresh.count, budget)
             budget -= taken
             if taken == fresh.count {
-                try txn.execute(CatchUpDone.delete, mark.user, effect: .bookkeeping)
+                try txn.execute(catchUpDone, mark.user, effect: .bookkeeping)
             }
             if budget == 0 {
                 break
@@ -128,73 +128,61 @@ private struct CatchUpSessionRow: SQLRowDecodable, Sendable {
 }
 
 /// The oldest marks.
-private enum CatchUpMarks {
-    /// Oldest first.
-    /// Binds the limit.
-    static let oldest: some StoreQuery<Int64, CatchUpMarkRow> = E2EEModule.query(
-        "SELECT user_nid, marked_seq FROM share_catch_up ORDER BY marked_seq, user_nid LIMIT ?"
-    )
-}
+/// Oldest first.
+/// Binds the limit.
+private let catchUpMarks: some StoreQuery<Int64, CatchUpMarkRow> = E2EEModule.query(
+    "SELECT user_nid, marked_seq FROM share_catch_up ORDER BY marked_seq, user_nid LIMIT ?"
+)
 
 /// The sessions this Mac still holds whose share to one of the user's devices is withheld as unverified.
-private enum CatchUpSessions {
-    /// Binds the user.
-    /// The user's withheld shares through `key_share_by_user`, of sessions still held, active or retired.
-    static let ofUser: some StoreQuery<UserNid, CatchUpSessionRow> = E2EEModule.query(
-        """
-        SELECT DISTINCT k.session_id, r.room_id FROM key_share AS k
-        JOIN (SELECT session_id, room_nid FROM outbound_megolm UNION ALL SELECT session_id, room_nid FROM retired_outbound) AS s
-          ON s.session_id = k.session_id
-        JOIN room_ref AS r ON r.room_nid = s.room_nid
-        WHERE k.user_nid = ?1 AND k.state = 4 AND k.withheld_code = 'm.unverified'
-        ORDER BY k.session_id
-        """
-    )
-}
+/// Binds the user.
+/// The user's withheld shares through `key_share_by_user`, of sessions still held, active or retired.
+private let catchUpSessions: some StoreQuery<UserNid, CatchUpSessionRow> = E2EEModule.query(
+    """
+    SELECT DISTINCT k.session_id, r.room_id FROM key_share AS k
+    JOIN (SELECT session_id, room_nid FROM outbound_megolm UNION ALL SELECT session_id, room_nid FROM retired_outbound) AS s
+      ON s.session_id = k.session_id
+    JOIN room_ref AS r ON r.room_nid = s.room_nid
+    WHERE k.user_nid = ?1 AND k.state = 4 AND k.withheld_code = 'm.unverified'
+    ORDER BY k.session_id
+    """
+)
 
 /// Marks one user, when a withheld share of theirs exists; a mark keeps the commit that first made it.
-private enum CatchUpUserMark {
-    /// Binds the user.
-    static let insert: some StoreStatement<UserNid> = E2EEModule.statement(
-        """
-        INSERT INTO share_catch_up (user_nid, marked_seq)
-        SELECT ?1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
-        WHERE EXISTS (SELECT 1 FROM key_share WHERE user_nid = ?1 AND state = 4 AND withheld_code = 'm.unverified')
-        ON CONFLICT (user_nid) DO NOTHING
-        """
-    )
-}
+/// Binds the user.
+private let catchUpUserMark: some StoreStatement<UserNid> = E2EEModule.statement(
+    """
+    INSERT INTO share_catch_up (user_nid, marked_seq)
+    SELECT ?1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+    WHERE EXISTS (SELECT 1 FROM key_share WHERE user_nid = ?1 AND state = 4 AND withheld_code = 'm.unverified')
+    ON CONFLICT (user_nid) DO NOTHING
+    """
+)
 
 /// Marks every user with a withheld share of a session of one room.
-private enum CatchUpRoomMark {
-    /// Binds the room.
-    static let insert: some StoreStatement<RoomNid> = E2EEModule.statement(
-        """
-        INSERT INTO share_catch_up (user_nid, marked_seq)
-        SELECT DISTINCT k.user_nid, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1) FROM key_share AS k
-        JOIN (SELECT session_id, room_nid FROM outbound_megolm UNION ALL SELECT session_id, room_nid FROM retired_outbound) AS s
-          ON s.session_id = k.session_id
-        WHERE s.room_nid = ?1 AND k.state = 4 AND k.withheld_code = 'm.unverified'
-        ON CONFLICT (user_nid) DO NOTHING
-        """
-    )
-}
+/// Binds the room.
+private let catchUpRoomMark: some StoreStatement<RoomNid> = E2EEModule.statement(
+    """
+    INSERT INTO share_catch_up (user_nid, marked_seq)
+    SELECT DISTINCT k.user_nid, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1) FROM key_share AS k
+    JOIN (SELECT session_id, room_nid FROM outbound_megolm UNION ALL SELECT session_id, room_nid FROM retired_outbound) AS s
+      ON s.session_id = k.session_id
+    WHERE s.room_nid = ?1 AND k.state = 4 AND k.withheld_code = 'm.unverified'
+    ON CONFLICT (user_nid) DO NOTHING
+    """
+)
 
 /// Marks every user with a withheld share.
-private enum CatchUpEveryoneMark {
-    /// The insert.
-    static let insert: some StoreStatement<NoBindings> = E2EEModule.statement(
-        """
-        INSERT INTO share_catch_up (user_nid, marked_seq)
-        SELECT DISTINCT user_nid, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1) FROM key_share
-        WHERE state = 4 AND withheld_code = 'm.unverified'
-        ON CONFLICT (user_nid) DO NOTHING
-        """
-    )
-}
+/// The insert.
+private let catchUpEveryoneMark: some StoreStatement<NoBindings> = E2EEModule.statement(
+    """
+    INSERT INTO share_catch_up (user_nid, marked_seq)
+    SELECT DISTINCT user_nid, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1) FROM key_share
+    WHERE state = 4 AND withheld_code = 'm.unverified'
+    ON CONFLICT (user_nid) DO NOTHING
+    """
+)
 
 /// Removes a user's mark once every session of theirs was queued.
-private enum CatchUpDone {
-    /// Binds the user.
-    static let delete: some StoreStatement<UserNid> = E2EEModule.statement("DELETE FROM share_catch_up WHERE user_nid = ?1")
-}
+/// Binds the user.
+private let catchUpDone: some StoreStatement<UserNid> = E2EEModule.statement("DELETE FROM share_catch_up WHERE user_nid = ?1")

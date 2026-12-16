@@ -16,7 +16,7 @@ struct TimelineSlots {
 
     /// The room's main sequence, if one exists yet.
     func mainSequence(_ txn: borrowing WriteTransaction) throws(StoreFailure) -> SequenceID? {
-        try txn.query(MainSequenceQuery.ofRoom, roomNid).first?.sequence
+        try txn.query(TimelineReadSQL.mainSequence, roomNid).first?.sequence
     }
 
     /// Where an event is placed, if it is placed in any sequence.
@@ -61,7 +61,7 @@ struct TimelineSlots {
 
     /// A gap row; a gap item without its row is a broken store invariant.
     func gap(_ gap: GapID, _ txn: borrowing WriteTransaction) throws(StoreFailure) -> GapRecord {
-        guard let record = try txn.query(GapRowQuery.byID, gap).first else {
+        guard let record = try txn.query(TimelineReadSQL.gapByID, gap).first else {
             throw Self.invariant("gap item without its timeline_gap row")
         }
         return record
@@ -69,7 +69,7 @@ struct TimelineSlots {
 
     /// The room's timeline columns of `room_meta`; every room with a timeline has its row (DC 3.2).
     func meta(_ txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomTimelineMeta {
-        guard let meta = try txn.query(RoomTimelineMetaQuery.ofRoom, roomNid).first else {
+        guard let meta = try txn.query(TimelineReadSQL.roomMeta, roomNid).first else {
             throw Self.invariant("timeline merge into a room without room_meta")
         }
         return meta
@@ -79,24 +79,24 @@ struct TimelineSlots {
     func createSequence(_ role: SequenceRole, membershipEpoch: Int64, _ txn: inout WriteTransaction) throws(StoreFailure)
         -> SequenceID
     {
-        try txn.execute(SequenceInsert.sequence, Parameters(roomNid, role, membershipEpoch), effect: roomMark)
+        try txn.execute(TimelineWriteSQL.insertSequence, Parameters(roomNid, role, membershipEpoch), effect: roomMark)
         return try insertedSequence(txn)
     }
 
     /// Removes a sequence row (an island folded into another sequence; its items are already moved).
     func deleteSequence(_ sequence: SequenceID, _ txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SequenceDelete.byID, sequence, effect: roomMark)
+        try txn.execute(TimelineWriteSQL.deleteSequence, sequence, effect: roomMark)
     }
 
     /// Inserts an item; an event item also marks its event.
     func insert(_ item: SlotItem, event: EventId?, _ txn: inout WriteTransaction) throws(StoreFailure) {
         let scopes: Set<DirtyScope> = event.map { [.room(room), .event(room, $0)] } ?? [.room(room)]
-        try txn.execute(ItemInsert.item, item, effect: .changes([.timeline: scopes]))
+        try txn.execute(TimelineWriteSQL.insertItem, item, effect: .changes([.timeline: scopes]))
     }
 
     /// Removes the item at `order` of `sequence`.
     func deleteItem(at order: OrderKey, in sequence: SequenceID, _ txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(ItemDelete.byKey, Parameters(sequence, order), effect: roomMark)
+        try txn.execute(TimelineWriteSQL.deleteItem, Parameters(sequence, order), effect: roomMark)
     }
 
     /// Creates a gap row and returns its ID; the caller inserts its item.
@@ -104,7 +104,7 @@ struct TimelineSlots {
         throws(StoreFailure) -> GapID
     {
         try txn.execute(
-            GapInsert.gap, Parameters(sequence, tokens.backward?.rawValue, tokens.forward?.rawValue, cause), effect: roomMark)
+            TimelineWriteSQL.insertGap, Parameters(sequence, tokens.backward?.rawValue, tokens.forward?.rawValue, cause), effect: roomMark)
         let raw = try insertedRowID(txn)
         do {
             return try GapID(raw)
@@ -116,7 +116,7 @@ struct TimelineSlots {
     /// Rewrites a gap row's sequence, tokens, cause and creation commit.
     func update(_ record: GapRecord, _ txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            GapUpdate.byID,
+            TimelineWriteSQL.updateGap,
             Parameters(
                 record.id, record.sequence, record.tokens.backward?.rawValue, record.tokens.forward?.rawValue, record.cause,
                 record.createdCommit),
@@ -125,7 +125,7 @@ struct TimelineSlots {
 
     /// Removes a gap row; the caller removes its item.
     func deleteGapRow(_ gap: GapID, _ txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(GapDelete.byID, gap, effect: roomMark)
+        try txn.execute(TimelineWriteSQL.deleteGap, gap, effect: roomMark)
     }
 
     /// Stores an event row unless the event is already stored; a member event's accepted third-party invitation tokens
@@ -138,7 +138,7 @@ struct TimelineSlots {
             case .message: nil
             }
         try txn.execute(
-            EventRowInsert.ifAbsent,
+            TimelineWriteSQL.insertEventIfAbsent,
             Parameters(
                 nid, roomNid, sender, event.type.rawValue, stateKey, event.originTimestamp.milliseconds, event.decode,
                 event.raw, Int64(event.raw.count), arrival),
@@ -155,7 +155,7 @@ struct TimelineSlots {
             case .continuous(let epoch): LiveColumns(state: .continuous, epoch: epoch)
             case .sealed: LiveColumns(state: .sealed, epoch: nil)
             }
-        try txn.execute(LiveUpdate.room, Parameters(roomNid, columns.state, columns.epoch, gapSeqStep), effect: roomMark)
+        try txn.execute(TimelineWriteSQL.updateLive, Parameters(roomNid, columns.state, columns.epoch, gapSeqStep), effect: roomMark)
     }
 
     /// The mark of every structural write.
@@ -175,7 +175,7 @@ struct TimelineSlots {
 
     /// The rowid of the last insert on the writer connection.
     private func insertedRowID(_ txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64 {
-        guard let rowID = try txn.query(InsertedRowQuery.lastRowID, NoBindings()).first else {
+        guard let rowID = try txn.query(TimelineReadSQL.lastRowID, NoBindings()).first else {
             throw Self.invariant("last_insert_rowid returned no row")
         }
         return rowID

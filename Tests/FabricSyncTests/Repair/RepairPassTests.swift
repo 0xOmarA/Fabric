@@ -50,7 +50,7 @@ struct RepairPassTests {
         }
         let firstPass = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
         try await fixture.write { txn throws(StoreFailure) in
-            try txn.execute(DowngradedEncryption.insert, roomID.rawValue, effect: .changes([.roomState: [.room(roomID)]]))
+            try txn.execute(TestRepairSQL.insertDowngradedEncryption, roomID.rawValue, effect: .changes([.roomState: [.room(roomID)]]))
         }
         try await driver.finish()
         let secondPass = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }

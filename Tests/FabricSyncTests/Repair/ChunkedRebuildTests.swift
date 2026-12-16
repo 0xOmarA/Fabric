@@ -114,7 +114,7 @@ struct ChunkedRebuildTests {
 
         let chunks = try await ChunkedRebuilds.run(index, room: room, writer: fixture.writer)
         let homes = try await fixture.read { snapshot throws(StoreFailure) in
-            try snapshot.query(AggregateHomes.of, EventID.make("home-original").rawValue)
+            try snapshot.query(aggregateHomes, EventID.make("home-original").rawValue)
         }
         let reactions = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.reactions(on: EventID.make("home-original"), in: snapshot)
@@ -218,7 +218,7 @@ struct ChunkedRebuildTests {
         let chunks = try await ChunkedRebuilds.run(summary, room: roomId, writer: room.fixture.writer)
         let audit = try await room.summaryAudit()
         let names = try await room.fixture.read { snapshot throws(StoreFailure) in
-            try snapshot.query(ChunkedRebuildNames.of, Parameters(roomId.rawValue, "@twin:server.example", "@ghost:server.example"))
+            try snapshot.query(chunkedRebuildNames, Parameters(roomId.rawValue, "@twin:server.example", "@ghost:server.example"))
         }
 
         #expect(chunks == 4)
@@ -277,7 +277,7 @@ enum ChunkedRebuilds {
         let stray = try txn.intern(EventID.make("stray-unstored"), receivedIn: rowRoomNid)
         let target = try txn.intern(original, receivedIn: roomNid)
         let sender = try txn.intern(RelationsFixture.bob)
-        try txn.execute(StrayRelationInsert.replacement, Parameters(stray.nid, rowRoomNid, target.nid, sender), effect: .bookkeeping)
+        try txn.execute(strayRelationInsert, Parameters(stray.nid, rowRoomNid, target.nid, sender), effect: .bookkeeping)
     }
 
     /// Marks the stored relation row of `relating` valid behind the relations index's back, as a row of another
@@ -286,7 +286,7 @@ enum ChunkedRebuilds {
         guard case .interned(let reference) = try txn.lookup(relating) else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "relating event \(relating) is not interned"))
         }
-        try txn.execute(RelationRevalidate.row, reference.nid, effect: .bookkeeping)
+        try txn.execute(relationRevalidate, reference.nid, effect: .bookkeeping)
     }
 
     /// Rewrites the stored home of every aggregate of `target` to `room`, leaving its values as they are.
@@ -295,7 +295,7 @@ enum ChunkedRebuilds {
         guard case .interned(let reference) = try txn.lookup(target) else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "aggregate target \(target) is not interned"))
         }
-        try txn.execute(AggregateHomeMove.ofTarget, Parameters(reference.nid, roomNid), effect: .bookkeeping)
+        try txn.execute(aggregateHomeMove, Parameters(reference.nid, roomNid), effect: .bookkeeping)
     }
 
     /// Deletes the name of `@u1`, renames `@u2` and stores a name for `@ghost`, who is no member of the room.
@@ -304,9 +304,9 @@ enum ChunkedRebuilds {
         let ghost = try txn.intern(Self.ghost)
         let renamed = try txn.intern(Self.renamed)
         let removed = try txn.intern(Self.removed)
-        try txn.execute(MemberNameDelete.one, Parameters(roomNid, removed), effect: .bookkeeping)
-        try txn.execute(MemberNamePut.one, Parameters(roomNid, renamed, "Wrong"), effect: .bookkeeping)
-        try txn.execute(MemberNamePut.one, Parameters(roomNid, ghost, "Ghost"), effect: .bookkeeping)
+        try txn.execute(memberNameDelete, Parameters(roomNid, removed), effect: .bookkeeping)
+        try txn.execute(memberNamePut, Parameters(roomNid, renamed, "Wrong"), effect: .bookkeeping)
+        try txn.execute(memberNamePut, Parameters(roomNid, ghost, "Ghost"), effect: .bookkeeping)
     }
 }
 
@@ -339,68 +339,54 @@ private enum RelationOutputsWipe: SyncStatement, CaseIterable {
 }
 
 /// Writes a valid replacement row behind the relations index's back.
-private enum StrayRelationInsert {
-    /// Relating event, room, original, sender.
-    static let replacement: some StoreStatement<Parameters<EventNid, RoomNid, EventNid, UserNid>> = SyncModule.statement(
-        """
-        INSERT INTO event_relation (relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key, key_norm,
-                                    validity, validity_reason, order_ts)
-        VALUES (?1, ?2, ?3, 1, 'm.replace', ?4, NULL, NULL, 1, NULL, 9999)
-        """
-    )
-}
+/// Relating event, room, original, sender.
+private let strayRelationInsert: some StoreStatement<Parameters<EventNid, RoomNid, EventNid, UserNid>> = SyncModule.statement(
+    """
+    INSERT INTO event_relation (relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key, key_norm,
+                                validity, validity_reason, order_ts)
+    VALUES (?1, ?2, ?3, 1, 'm.replace', ?4, NULL, NULL, 1, NULL, 9999)
+    """
+)
 
 /// Marks one relation row valid behind the relations index's back.
-private enum RelationRevalidate {
-    /// Binds the relating event.
-    static let row: some StoreStatement<EventNid> = SyncModule.statement(
-        "UPDATE event_relation SET validity = 1, validity_reason = NULL WHERE relating_nid = ?"
-    )
-}
+/// Binds the relating event.
+private let relationRevalidate: some StoreStatement<EventNid> = SyncModule.statement(
+    "UPDATE event_relation SET validity = 1, validity_reason = NULL WHERE relating_nid = ?"
+)
 
 /// Rewrites the home of a target's aggregates behind the relations index's back.
-private enum AggregateHomeMove {
-    /// Target and the new home.
-    static let ofTarget: some StoreStatement<Parameters<EventNid, RoomNid>> = SyncModule.statement(
-        "UPDATE reaction_aggregate SET room_nid = ?2 WHERE target_nid = ?1"
-    )
-}
+/// Target and the new home.
+private let aggregateHomeMove: some StoreStatement<Parameters<EventNid, RoomNid>> = SyncModule.statement(
+    "UPDATE reaction_aggregate SET room_nid = ?2 WHERE target_nid = ?1"
+)
 
 /// The rooms a target's aggregates are stored under, by event ID.
-enum AggregateHomes {
-    /// Binds the target's event ID.
-    static let of: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT DISTINCT r.room_id FROM reaction_aggregate AS a JOIN room_ref AS r ON r.room_nid = a.room_nid
-        JOIN event_ref AS f ON f.event_nid = a.target_nid WHERE f.event_id = ? ORDER BY r.room_id
-        """
-    )
-}
+/// Binds the target's event ID.
+let aggregateHomes: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT DISTINCT r.room_id FROM reaction_aggregate AS a JOIN room_ref AS r ON r.room_nid = a.room_nid
+    JOIN event_ref AS f ON f.event_nid = a.target_nid WHERE f.event_id = ? ORDER BY r.room_id
+    """
+)
 
 /// Deletes one stored name behind the summary's back.
-private enum MemberNameDelete {
-    /// Room and user.
-    static let one: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
-        "DELETE FROM member_display WHERE room_nid = ?1 AND user_nid = ?2"
-    )
-}
+/// Room and user.
+private let memberNameDelete: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
+    "DELETE FROM member_display WHERE room_nid = ?1 AND user_nid = ?2"
+)
 
 /// Writes one stored name behind the summary's back.
-private enum MemberNamePut {
-    /// Room, user and name.
-    static let one: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
-        "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)"
-    )
-}
+/// Room, user and name.
+private let memberNamePut: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
+    "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)"
+)
 
 /// The stored names of two users of one room, by room ID.
-private enum ChunkedRebuildNames {
-    /// The names.
-    /// Room ID and two user IDs.
-    static let of: some StoreQuery<Parameters<String, String, String>, String> = SyncModule.query(
-        """
-        SELECT d.name FROM member_display AS d JOIN room_ref AS r ON r.room_nid = d.room_nid
-        JOIN user_ref AS u ON u.user_nid = d.user_nid WHERE r.room_id = ?1 AND u.user_id IN (?2, ?3) ORDER BY u.user_id
-        """
-    )
-}
+/// The names.
+/// Room ID and two user IDs.
+private let chunkedRebuildNames: some StoreQuery<Parameters<String, String, String>, String> = SyncModule.query(
+    """
+    SELECT d.name FROM member_display AS d JOIN room_ref AS r ON r.room_nid = d.room_nid
+    JOIN user_ref AS u ON u.user_nid = d.user_nid WHERE r.room_id = ?1 AND u.user_id IN (?2, ?3) ORDER BY u.user_id
+    """
+)

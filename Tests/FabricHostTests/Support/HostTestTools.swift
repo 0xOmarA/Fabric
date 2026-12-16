@@ -108,15 +108,13 @@ struct OneRowModel: AgentReadable {
 
     /// The one row's value.
     func value() async throws(StoreFailure) -> Int64 {
-        try await scope.readers.read { snapshot throws(StoreFailure) -> Int64 in try snapshot.query(OneRowQuery.one, NoBindings()).first ?? 0 }.value
+        try await scope.readers.read { snapshot throws(StoreFailure) -> Int64 in try snapshot.query(oneRowQuery, NoBindings()).first ?? 0 }.value
     }
 }
 
 /// `SELECT 1`: one statement, one row.
-enum OneRowQuery {
-    /// The query.
-    static let one: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT 1")
-}
+/// The query.
+let oneRowQuery: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT 1")
 
 /// `test_quota_probe`: a command in the `send` rate class, whose daily quota the gateway charges on the account's
 /// homeserver day; it plans a display-name edit and is answered without waiting (`wait_seconds: 0`).

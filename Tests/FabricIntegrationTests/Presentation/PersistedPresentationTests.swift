@@ -32,13 +32,13 @@ struct PersistedPresentationTests {
         let text = String(decoding: request.jsonValue().encoded(), as: UTF8.self).replacingOccurrences(of: "[\"message\"", with: "[\"futureText\"")
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
             let sealed = try txn.seal(Array(text.utf8), column: PresentedPayload.column, rowKey: Array(future.rawValue.utf8))
-            try txn.execute(PayloadOverwrite.set, Parameters(future.rawValue, sealed), effect: .bookkeeping)
+            try txn.execute(payloadOverwrite, Parameters(future.rawValue, sealed), effect: .bookkeeping)
         }
 
         let outcome = try await fixture.reconciler.pass()
         let futureRow = try await fixture.row(future)
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(StateOverwrite.unknown, known.rawValue, effect: .bookkeeping)
+            try txn.execute(stateOverwrite, known.rawValue, effect: .bookkeeping)
         }
         let corrupt = await #expect(throws: StoreFailure.self) { try await fixture.presented() }
 
@@ -91,17 +91,13 @@ struct PersistedPresentationTests {
 }
 
 /// Replaces a presented row's sealed payload.
-enum PayloadOverwrite {
-    /// Identifier, payload.
-    static let set: some StoreStatement<Parameters<String, SealedBlob>> = NotifyModule.statement(
-        "UPDATE notify_presented SET payload = ?2 WHERE identifier = ?1"
-    )
-}
+/// Identifier, payload.
+private let payloadOverwrite: some StoreStatement<Parameters<String, SealedBlob>> = NotifyModule.statement(
+    "UPDATE notify_presented SET payload = ?2 WHERE identifier = ?1"
+)
 
 /// Writes a state code no build knows.
-enum StateOverwrite {
-    /// Identifier.
-    static let unknown: some StoreStatement<String> = NotifyModule.statement(
-        "UPDATE notify_presented SET state = 9, payload = NULL WHERE identifier = ?1"
-    )
-}
+/// Identifier.
+private let stateOverwrite: some StoreStatement<String> = NotifyModule.statement(
+    "UPDATE notify_presented SET state = 9, payload = NULL WHERE identifier = ?1"
+)

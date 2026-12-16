@@ -21,7 +21,7 @@ package enum RoomEncryptionStore {
     package static func encryption<T: RoomStateQuerying & ~Copyable>(of room: RoomNid, in txn: borrowing T)
         throws(StoreFailure) -> RoomEncryption
     {
-        try txn.query(EncryptionRowQuery.byRoom, Parameters(room)).first.map { row throws(StoreFailure) in try decode(row) }
+        try txn.query(RoomMetaSQL.encryption, Parameters(room)).first.map { row throws(StoreFailure) in try decode(row) }
             ?? .unknown
     }
 
@@ -35,7 +35,7 @@ package enum RoomEncryptionStore {
         _ observation: EncryptionObservation, evidence: EncryptionEvidence, room: RoomId, nid: RoomNid,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> EncryptionChange {
-        let row = try txn.query(EncryptionRowQuery.byRoom, Parameters(nid)).first
+        let row = try txn.query(RoomMetaSQL.encryption, Parameters(nid)).first
         let current = try row.map { stored throws(StoreFailure) in try decode(stored) } ?? .unknown
         if case .confirmedAbsent = observation, try ExpectedEncryption.isExpected(nid, in: txn) {
             switch current {
@@ -70,17 +70,17 @@ package enum RoomEncryptionStore {
         let effect = StatementEffect.changes([.roomState: [.room(room)]])
         switch value {
         case .unknown:
-            try txn.execute(EncryptionDelete.byRoom, Parameters(nid), effect: effect)
+            try txn.execute(RoomMetaSQL.deleteEncryption, Parameters(nid), effect: effect)
         case .unencrypted(let confirmation):
             try txn.execute(
-                EncryptionUpsert.upsert,
+                RoomMetaSQL.upsertEncryption,
                 Parameters(nid, RoomEncryptionState.unencrypted, confirmation.evidence, confirmation.commit, String?.none, EventNid?.none,
                     DowngradeObservation.none, Int64?.none, Int64?.none),
                 effect: effect)
         case .encrypted(let settings, let downgrade):
             let recorded = try encryptedEvidence(row: row, observed: evidence, in: txn)
             try txn.execute(
-                EncryptionUpsert.upsert,
+                RoomMetaSQL.upsertEncryption,
                 Parameters(
                     nid, RoomEncryptionState.encrypted, recorded.evidence, recorded.commit, Optional(settings.algorithm.wireValue),
                     Optional(settings.event), downgrade, settings.rotation.period.stored, settings.rotation.messages.stored),
@@ -122,7 +122,7 @@ package enum RoomEncryptionStore {
 enum PendingCommit {
     /// `commit_seq + 1`, read inside the transaction.
     static func read(in txn: borrowing WriteTransaction) throws(StoreFailure) -> CommitSeq {
-        guard let row = try txn.query(PendingCommitQuery.next, NoBindings()).first else {
+        guard let row = try txn.query(RoomStateSQL.nextPendingCommit, NoBindings()).first else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "store_meta has no row"))
         }
         return row.commit

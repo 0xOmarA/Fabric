@@ -13,12 +13,12 @@ package import FabricStore
 package enum LedgerPreferences {
     /// The preferences as stored; the defaults (on, full, public) before the ledger first ran.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> NotificationPreferences {
-        try snapshot.query(PrefsQuery.current, NoBindings()).first ?? .defaults
+        try snapshot.query(prefsQuery, NoBindings()).first ?? .defaults
     }
 
     /// Switches "Notifications on this Mac".
     package static func setDeviceDelivery(_ delivery: DeviceDelivery, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(LedgerPrefsCreate.defaults, NoBindings(), effect: .bookkeeping)
+        try txn.execute(LedgerStateSQL.createDefaultPreferences, NoBindings(), effect: .bookkeeping)
         try txn.execute(PrefsWrite.delivery, delivery.rawValue, effect: effect)
     }
 
@@ -29,14 +29,14 @@ package enum LedgerPreferences {
     /// identifier, so the banner and Notification Center show only that. A level that shows more changes nothing
     /// already shown: content a stricter level never stored cannot come back.
     package static func setPrivacy(_ privacy: NotificationPrivacy, account: UserId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let before = try txn.query(PrefsQuery.current, NoBindings()).first?.privacy ?? NotificationPreferences.defaults.privacy
-        try txn.execute(LedgerPrefsCreate.defaults, NoBindings(), effect: .bookkeeping)
+        let before = try txn.query(prefsQuery, NoBindings()).first?.privacy ?? NotificationPreferences.defaults.privacy
+        try txn.execute(LedgerStateSQL.createDefaultPreferences, NoBindings(), effect: .bookkeeping)
         try txn.execute(PrefsWrite.privacy, privacy.rawValue, effect: effect)
-        guard privacy.rawValue > before.rawValue, let state = try txn.query(LedgerStateQuery.current, NoBindings()).first else {
+        guard privacy.rawValue > before.rawValue, let state = try txn.query(LedgerStateSQL.current, NoBindings()).first else {
             return
         }
         var decisions = PresentedDecisions(next: state.nextDecisionSeq)
-        for row in try txn.query(PresentedLiveQuery.all, NoBindings()) {
+        for row in try txn.query(PresentedSQL.allLive, NoBindings()) {
             guard let request = try PresentedPayload.request(of: row, in: txn) else {
                 continue
             }
@@ -50,7 +50,7 @@ package enum LedgerPreferences {
 
     /// Sets the receipt visibility.
     package static func setReceiptVisibility(_ visibility: ReceiptVisibility, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(LedgerPrefsCreate.defaults, NoBindings(), effect: .bookkeeping)
+        try txn.execute(LedgerStateSQL.createDefaultPreferences, NoBindings(), effect: .bookkeeping)
         try txn.execute(PrefsWrite.receipts, visibility.rawValue, effect: effect)
     }
 
@@ -86,9 +86,7 @@ package struct NotificationPreferences: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the preferences.
-enum PrefsQuery {
-    /// The one row.
-    static let current: some StoreQuery<NoBindings, NotificationPreferences> = NotifyModule.query(
-        "SELECT device_delivery, privacy, receipt_visibility FROM notify_prefs WHERE id = 1"
-    )
-}
+/// The one row.
+private let prefsQuery: some StoreQuery<NoBindings, NotificationPreferences> = NotifyModule.query(
+    "SELECT device_delivery, privacy, receipt_visibility FROM notify_prefs WHERE id = 1"
+)

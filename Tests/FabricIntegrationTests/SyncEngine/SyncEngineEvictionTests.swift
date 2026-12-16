@@ -119,7 +119,7 @@ struct EvictionPages: Sendable {
             if try await SyncEngineEvictionTests.placed(events, in: room, owner: owner) == events.count {
                 return
             }
-            guard let raw = try await owner.read({ snapshot throws(StoreFailure) in try snapshot.query(EvictionTestGap.newestOfMain, room.rawValue).first }) else {
+            guard let raw = try await owner.read({ snapshot throws(StoreFailure) in try snapshot.query(evictionTestGap, room.rawValue).first }) else {
                 return
             }
             _ = await controller.paginate(.notificationGapFill(try GapID(raw)))
@@ -139,16 +139,14 @@ struct EvictionPages: Sendable {
 }
 
 /// The room's newest gap in its main sequence.
-enum EvictionTestGap {
-    /// Binds the room ID.
-    static let newestOfMain: some StoreQuery<String, Int64> = SyncModule.query(
-        """
-        SELECT i.gap_id FROM timeline_sequence AS s JOIN timeline_item AS i ON i.sequence_id = s.sequence_id
-        JOIN room_ref AS r ON r.room_nid = s.room_nid
-        WHERE r.room_id = ?1 AND s.role = 1 AND i.kind = 2 ORDER BY i.order_key DESC LIMIT 1
-        """
-    )
-}
+/// Binds the room ID.
+private let evictionTestGap: some StoreQuery<String, Int64> = SyncModule.query(
+    """
+    SELECT i.gap_id FROM timeline_sequence AS s JOIN timeline_item AS i ON i.sequence_id = s.sequence_id
+    JOIN room_ref AS r ON r.room_nid = s.room_nid
+    WHERE r.room_id = ?1 AND s.role = 1 AND i.kind = 2 ORDER BY i.order_key DESC LIMIT 1
+    """
+)
 
 /// Counts the test compares across a compaction run.
 enum EvictionTestCount: StoreQuery, E2EEStatement {

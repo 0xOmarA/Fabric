@@ -61,7 +61,7 @@ struct StoreFixture {
 
     /// Every probe label, read in a snapshot.
     func labels() async throws -> [String] {
-        try await readers().read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }
+        try await readers().read { snapshot throws(StoreFailure) in try snapshot.query(TestProbeSQL.labels, NoBindings()) }
             .value
     }
 
@@ -87,7 +87,7 @@ extension FencedWriter {
     {
         let scope = DirtyScope.room(try RoomId(room))
         return try write(.commandImport(StoreFixture.trace), context: StoreFixture.context, flush: flush) { txn throws(StoreFailure) in
-            try txn.execute(ProbeInsert.item, Parameters(room, label, amount), effect: .changes([.timeline: [scope]]))
+            try txn.execute(TestProbeSQL.insert, Parameters(room, label, amount), effect: .changes([.timeline: [scope]]))
         }.record
     }
 }

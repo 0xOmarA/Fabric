@@ -154,10 +154,10 @@ package struct SpaceHierarchyCache: Sendable {
         let bytes = received.value.bytes
         do {
             let committed = try await writer.write(.job(Self.job, trace), context: context) { txn throws(StoreFailure) in
-                try txn.execute(HierarchyPageUpsert.row, Parameters(space, number, bytes), effect: .bookkeeping)
+                try txn.execute(SpaceHierarchySQL.upsertPage, Parameters(space, number, bytes), effect: .bookkeeping)
                 switch tail {
                 case .kept: break
-                case .discarded: try txn.execute(HierarchyPageTrim.after, Parameters(space, number), effect: .bookkeeping)
+                case .discarded: try txn.execute(SpaceHierarchySQL.trimPagesAfter, Parameters(space, number), effect: .bookkeeping)
                 }
             }
             return SpaceHierarchyPage(number: number, response: received.value.response, fetched: committed.record.commitSeq)
@@ -170,7 +170,7 @@ package struct SpaceHierarchyCache: Sendable {
     private func discard(_ space: RoomId, after last: Int64, trace: TraceID) async throws(SpaceHierarchyFailure) {
         do {
             _ = try await writer.write(.job(Self.job, trace), context: trimContext()) { txn throws(StoreFailure) in
-                try txn.execute(HierarchyPageTrim.after, Parameters(space, last), effect: .bookkeeping)
+                try txn.execute(SpaceHierarchySQL.trimPagesAfter, Parameters(space, last), effect: .bookkeeping)
             }
         } catch {
             throw .store(error)
@@ -195,7 +195,7 @@ package struct SpaceHierarchyCache: Sendable {
     /// snapshot's commit.
     private func storedPages(of space: RoomId) async throws(SpaceHierarchyFailure) -> StoredHierarchy {
         do {
-            let read = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(HierarchyPageQuery.ofSpace, space) }
+            let read = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(SpaceHierarchySQL.page, space) }
             return StoredHierarchy(rows: read.value, current: read.version.commitSeq)
         } catch {
             throw .store(error)

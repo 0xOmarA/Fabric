@@ -79,7 +79,7 @@ struct SearchHistoryCostReportTests {
                 chunks += 1
             }
             let drainTook = drainStart.duration(to: clock.now)
-            let indexed = try await parts.readers.read { snapshot throws(StoreFailure) in try snapshot.query(IndexedInRoom.count, deep.room.rawValue).first ?? 0 }.value
+            let indexed = try await parts.readers.read { snapshot throws(StoreFailure) in try snapshot.query(indexedInRoom, deep.room.rawValue).first ?? 0 }.value
 
             let rawStart = clock.now
             var rawRequests = 0
@@ -123,12 +123,10 @@ private struct NoSearchPlaintext: SearchPlaintextSource {
 }
 
 /// The documents of one room with text, counted from `search_coverage`.
-private enum IndexedInRoom {
-    /// Binds the room ID.
-    static let count: some StoreQuery<String, Int64> = SearchModule.query(
-        "SELECT c.indexed FROM search_coverage AS c JOIN room_ref AS r ON r.room_nid = c.room_nid WHERE r.room_id = ?"
-    )
-}
+/// Binds the room ID.
+private let indexedInRoom: some StoreQuery<String, Int64> = SearchModule.query(
+    "SELECT c.indexed FROM search_coverage AS c JOIN room_ref AS r ON r.room_nid = c.room_nid WHERE r.room_id = ?"
+)
 
 /// Each projection's statement steps, runs and time, summed over every transaction that ran it.
 final class ProjectionMeter: Sendable {

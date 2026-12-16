@@ -31,7 +31,7 @@ enum EngineProbes {
 
     /// Whether `event` is placed in `room`'s main sequence.
     static func placed(_ event: EventId, in room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try snapshot.query(PlacedEventProbe.inMain, Parameters(event.rawValue, room.rawValue)).first != nil
+        try snapshot.query(placedEventProbe, Parameters(event.rawValue, room.rawValue)).first != nil
     }
 
     /// The decrypted body of `event`, when EI stored a decryption of it.
@@ -47,77 +47,65 @@ enum EngineProbes {
 
     /// The room's member coverage and state coverage codes, `member|state`.
     static func coverage(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
-        try snapshot.query(CoverageProbe.ofRoom, room.rawValue).first
+        try snapshot.query(coverageProbe, room.rawValue).first
     }
 
     /// The room's own membership code.
     static func ownMembership(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64? {
-        try snapshot.query(OwnMembershipProbe.ofRoom, room.rawValue).first
+        try snapshot.query(ownMembershipProbe, room.rawValue).first
     }
 
     /// The number of `room_member` rows of a room with membership `join`.
     static func joinedMembers(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64 {
-        try snapshot.query(JoinedMemberProbe.ofRoom, room.rawValue).first ?? 0
+        try snapshot.query(joinedMemberProbe, room.rawValue).first ?? 0
     }
 
     /// The users EI tracks.
     static func trackedUsers(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64 {
-        try snapshot.query(TrackedUsersProbe.count, NoBindings()).first ?? 0
+        try snapshot.query(trackedUsersProbe, NoBindings()).first ?? 0
     }
 
     /// The bootstrap plan rows by state code.
     static func planStates(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [Int64] {
-        try snapshot.query(PlanStateProbe.all, NoBindings())
+        try snapshot.query(planStateProbe, NoBindings())
     }
 }
 
 /// Whether an event is in a room's main sequence.
-private enum PlacedEventProbe {
-    /// Binds the event ID and the room ID.
-    static let inMain: some StoreQuery<Parameters<String, String>, Int64> = SyncModule.query(
-        """
-        SELECT ti.event_nid FROM timeline_item AS ti
-        JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
-        JOIN event_ref AS er ON er.event_nid = ti.event_nid
-        JOIN room_ref AS r ON r.room_nid = ts.room_nid
-        WHERE er.event_id = ?1 AND r.room_id = ?2
-        """
-    )
-}
+/// Binds the event ID and the room ID.
+private let placedEventProbe: some StoreQuery<Parameters<String, String>, Int64> = SyncModule.query(
+    """
+    SELECT ti.event_nid FROM timeline_item AS ti
+    JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
+    JOIN event_ref AS er ON er.event_nid = ti.event_nid
+    JOIN room_ref AS r ON r.room_nid = ts.room_nid
+    WHERE er.event_id = ?1 AND r.room_id = ?2
+    """
+)
 
 /// A room's coverage codes.
-private enum CoverageProbe {
-    /// Binds the room ID.
-    /// `member|state`.
-    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
-        "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+/// `member|state`.
+private let coverageProbe: some StoreQuery<String, String> = SyncModule.query(
+    "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+)
 
 /// A room's own membership code.
-private enum OwnMembershipProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+private let ownMembershipProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+)
 
 /// A room's joined members.
-private enum JoinedMemberProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1 AND m.membership = 1"
-    )
-}
+/// Binds the room ID.
+private let joinedMemberProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1 AND m.membership = 1"
+)
 
 /// EI's tracked users.
-private enum TrackedUsersProbe {
-    /// Every row.
-    static let count: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM tracked_user")
-}
+/// Every row.
+private let trackedUsersProbe: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM tracked_user")
 
 /// The bootstrap plan's states.
-private enum PlanStateProbe {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT state FROM bootstrap_plan ORDER BY priority")
-}
+/// Every row.
+private let planStateProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT state FROM bootstrap_plan ORDER BY priority")

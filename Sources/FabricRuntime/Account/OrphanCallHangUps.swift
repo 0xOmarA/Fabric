@@ -70,21 +70,21 @@ nonisolated struct OrphanCallHangUps: Sendable {
     /// The calls of `snapshot` this Mac placed or answered that nothing settled and no pending send will end.
     static func orphans(in snapshot: borrowing ReadTransaction, now: ServerInstant) throws(StoreFailure) -> [OrphanCall] {
         var found: [OrphanCall] = []
-        for row in try snapshot.query(UnsettledCallQuery.all, NoBindings()) {
-            guard try snapshot.query(PendingCallSignalQuery.inRoom, row.room).isEmpty, let roomNid = try? RoomNid(row.room),
+        for row in try snapshot.query(unsettledCallQuery, NoBindings()) {
+            guard try snapshot.query(pendingCallSignalQuery, row.room).isEmpty, let roomNid = try? RoomNid(row.room),
                 case .interned(let room) = try snapshot.identifier(of: roomNid)
             else {
                 continue
             }
             let party: String?
-            if row.outgoing, try !snapshot.query(OwnEventQuery.byEvent, row.invite).isEmpty {
+            if row.outgoing, try !snapshot.query(ownEventQuery, row.invite).isEmpty {
                 guard row.answered || now.milliseconds <= row.origin + row.lifetime + Self.expiryMargin else {
                     continue
                 }
                 party = row.callerParty
             } else if row.answeredByOwnUser,
-                let answer = try snapshot.query(AnswerEventQuery.byCall, Parameters(row.room, row.call, row.answerParty)).first,
-                try !snapshot.query(OwnEventQuery.byEvent, answer).isEmpty
+                let answer = try snapshot.query(answerEventQuery, Parameters(row.room, row.call, row.answerParty)).first,
+                try !snapshot.query(ownEventQuery, answer).isEmpty
             {
                 party = row.answerParty
             } else {
@@ -132,16 +132,14 @@ nonisolated struct OrphanCall: Sendable, Equatable {
 }
 
 /// The calls nothing settled: invited or answered.
-nonisolated private enum UnsettledCallQuery {
-    /// Every one.
-    /// The SQL (phase 1 invited, 2 answered; direction 2 outgoing; answer origin 2 own user; level 1 version 0).
-    static let all: some StoreQuery<NoBindings, UnsettledCallRow> = VoIPModule.query(
-        """
-        SELECT room_nid, call_id, direction, caller_party, invite_event_nid, level, phase, answer_origin, answer_party, origin_ts, lifetime_ms
-        FROM call WHERE phase IN (1, 2)
-        """
-    )
-}
+/// Every one.
+/// The SQL (phase 1 invited, 2 answered; direction 2 outgoing; answer origin 2 own user; level 1 version 0).
+nonisolated private let unsettledCallQuery: some StoreQuery<NoBindings, UnsettledCallRow> = VoIPModule.query(
+    """
+    SELECT room_nid, call_id, direction, caller_party, invite_event_nid, level, phase, answer_origin, answer_party, origin_ts, lifetime_ms
+    FROM call WHERE phase IN (1, 2)
+    """
+)
 
 /// One unsettled call.
 nonisolated private struct UnsettledCallRow: SQLRowDecodable, Sendable {
@@ -185,29 +183,23 @@ nonisolated private struct UnsettledCallRow: SQLRowDecodable, Sendable {
 }
 
 /// Whether an event was sent from this device (the server echoed its transaction here).
-nonisolated private enum OwnEventQuery {
-    /// Binds the event's number.
-    static let byEvent: some StoreQuery<Int64, Int64> = SyncModule.query(
-        "SELECT event_nid FROM event_txn WHERE event_nid = ?1"
-    )
-}
+/// Binds the event's number.
+nonisolated private let ownEventQuery: some StoreQuery<Int64, Int64> = SyncModule.query(
+    "SELECT event_nid FROM event_txn WHERE event_nid = ?1"
+)
 
 /// The own user's accepted answer of a call.
-nonisolated private enum AnswerEventQuery {
-    /// By room, call and party.
-    /// Room, call and the answer's party.
-    /// The answer's event number.
-    /// The SQL (kind 2: answer).
-    static let byCall: some StoreQuery<Parameters<Int64, String, String?>, Int64> = VoIPModule.query(
-        "SELECT event_nid FROM call_event WHERE room_nid = ?1 AND call_id = ?2 AND kind = 2 AND party IS ?3"
-    )
-}
+/// By room, call and party.
+/// Room, call and the answer's party.
+/// The answer's event number.
+/// The SQL (kind 2: answer).
+nonisolated private let answerEventQuery: some StoreQuery<Parameters<Int64, String, String?>, Int64> = VoIPModule.query(
+    "SELECT event_nid FROM call_event WHERE room_nid = ?1 AND call_id = ?2 AND kind = 2 AND party IS ?3"
+)
 
 /// A call signal of a room still to be sent (queued, waiting, uploading, sending or blocked).
-nonisolated private enum PendingCallSignalQuery {
-    /// Binds the room's number.
-    /// The SQL (kind 9: call signal; phases 5 sent, 7 failed and 8 withdrawn send nothing more).
-    static let inRoom: some StoreQuery<Int64, Int64> = SyncModule.query(
-        "SELECT room_nid FROM outgoing WHERE room_nid = ?1 AND kind = 9 AND phase NOT IN (5, 7, 8) LIMIT 1"
-    )
-}
+/// Binds the room's number.
+/// The SQL (kind 9: call signal; phases 5 sent, 7 failed and 8 withdrawn send nothing more).
+nonisolated private let pendingCallSignalQuery: some StoreQuery<Int64, Int64> = SyncModule.query(
+    "SELECT room_nid FROM outgoing WHERE room_nid = ?1 AND kind = 9 AND phase NOT IN (5, 7, 8) LIMIT 1"
+)

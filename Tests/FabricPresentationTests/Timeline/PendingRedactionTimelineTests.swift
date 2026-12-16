@@ -104,7 +104,7 @@ struct PendingRedactionTimelineTests {
 
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(
-                PendingTestIgnore.insert, try txn.intern(PresentationStore.bob), effect: .changes([.accountData: [.account, .room(Self.room)]]))
+                pendingTestIgnore, try txn.intern(PresentationStore.bob), effect: .changes([.accountData: [.account, .room(Self.room)]]))
         }
         await frames.run { model.statistics.applications == 2 }
         let after = Self.badge(of: "$root", in: model)
@@ -132,7 +132,7 @@ struct PendingRedactionTimelineTests {
                 case .queued, .sending: nil
                 }
             try txn.execute(
-                PendingTestOutgoing.insert, PendingTestRow(transaction: transaction, room: room, target: targetNid, content: sealed, phase: phase.code, sent: sent),
+                pendingTestOutgoing, PendingTestRow(transaction: transaction, room: room, target: targetNid, content: sealed, phase: phase.code, sent: sent),
                 effect: .changes([.outgoing: [.room(Self.room), .event(Self.room, event)]]))
         }
     }
@@ -141,7 +141,7 @@ struct PendingRedactionTimelineTests {
     nonisolated static func refuse(_ transaction: TransactionId, in store: PresentationStore) async throws {
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(
-                PendingTestRefusal.update, transaction.rawValue, effect: .changes([.outgoing: [.room(Self.room), .event(Self.room, try Self.event("$own"))]]))
+                pendingTestRefusal, transaction.rawValue, effect: .changes([.outgoing: [.room(Self.room), .event(Self.room, try Self.event("$own"))]]))
         }
     }
 
@@ -264,31 +264,25 @@ struct PendingTestRow: SQLBindable {
 }
 
 /// Writes a redaction's `outgoing` row (kind 5, target kind 2).
-enum PendingTestOutgoing {
-    /// Binds the row's columns.
-    static let insert: some StoreStatement<PendingTestRow> = SyncModule.statement(
-        """
-        INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn,
-                              thread_root_nid, content, phase, progress, failure, event_nid, created_commit)
-        VALUES (?1, randomblob(16), ?2, (SELECT count(*) FROM outgoing), 5, 2, ?3, NULL, NULL, ?4, ?5, NULL, NULL, ?6,
-                (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// Binds the row's columns.
+private let pendingTestOutgoing: some StoreStatement<PendingTestRow> = SyncModule.statement(
+    """
+    INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn,
+                          thread_root_nid, content, phase, progress, failure, event_nid, created_commit)
+    VALUES (?1, randomblob(16), ?2, (SELECT count(*) FROM outgoing), 5, 2, ?3, NULL, NULL, ?4, ?5, NULL, NULL, ?6,
+            (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// Writes a redaction row's refusal (`failed`, `rejected(M_FORBIDDEN)`).
-enum PendingTestRefusal {
-    /// Binds the row's transaction ID.
-    static let update: some StoreStatement<String> = SyncModule.statement(
-        #"UPDATE outgoing SET phase = 7, failure = '{"failure":"rejected","code":"M_FORBIDDEN"}', event_nid = NULL WHERE txn_id = ?1"#
-    )
-}
+/// Binds the row's transaction ID.
+private let pendingTestRefusal: some StoreStatement<String> = SyncModule.statement(
+    #"UPDATE outgoing SET phase = 7, failure = '{"failure":"rejected","code":"M_FORBIDDEN"}', event_nid = NULL WHERE txn_id = ?1"#
+)
 
 /// Adds one `ignored_user` row.
-enum PendingTestIgnore {
-    /// Adds the user.
-    /// Binds the user.
-    static let insert: some StoreStatement<UserNid> = SyncModule.statement(
-        "INSERT OR IGNORE INTO ignored_user (user_nid, since_commit) VALUES (?1, 1)"
-    )
-}
+/// Adds the user.
+/// Binds the user.
+private let pendingTestIgnore: some StoreStatement<UserNid> = SyncModule.statement(
+    "INSERT OR IGNORE INTO ignored_user (user_nid, since_commit) VALUES (?1, 1)"
+)

@@ -54,7 +54,7 @@ struct HistoryFetchIntegrationTests {
             _ = await fixture.controller.paginate(.historyFetch(room))
             #expect(try await Self.searched([room], fixture)[room] == .all(.roomStart))
             let orderBefore = try await fixture.read { snapshot throws(StoreFailure) in
-                try snapshot.query(HistoryThreadReplies.ofRoot, root.rawValue)
+                try snapshot.query(historyThreadReplies, root.rawValue)
             }
             #expect(orderBefore.isEmpty)
             let before = try await Self.threadSearch(in: room, fixture)
@@ -78,7 +78,7 @@ struct HistoryFetchIntegrationTests {
             }
             #expect(demands.withLock { $0.first } == .historyFetch(essential))
             let completed = try await fixture.read { snapshot throws(StoreFailure) in
-                try snapshot.query(HistoryThreadReplies.ofRoot, root.rawValue)
+                try snapshot.query(historyThreadReplies, root.rawValue)
             }
             #expect(completed == [reply, latest].map(\.rawValue))
             let after = try await Self.threadSearch(in: room, fixture)
@@ -318,7 +318,7 @@ struct HistoryFetchIntegrationTests {
                 guard case .interned(let nid) = try txn.lookup(room) else {
                     return
                 }
-                try txn.execute(EvictionGapWrite.mark, nid, effect: .bookkeeping)
+                try txn.execute(evictionGapWrite, nid, effect: .bookkeeping)
             }
             let fetch = HistoryFetch(parts: Self.parts(fixture))
 
@@ -621,7 +621,7 @@ struct HistoryFetchIntegrationTests {
             try await fixture.write { txn throws(StoreFailure) in
                 for room in marked {
                     if case .interned(let nid) = try txn.lookup(room) {
-                        try txn.execute(PartialMembersWrite.mark, nid, effect: .bookkeeping)
+                        try txn.execute(partialMembersWrite, nid, effect: .bookkeeping)
                     }
                 }
             }
@@ -792,21 +792,19 @@ struct HistoryFetchIntegrationTests {
             guard case .interned(let nid) = try txn.lookup(room) else {
                 return
             }
-            try txn.execute(RoomOpenedWrite.upsert, Parameters(nid, milliseconds), effect: .bookkeeping)
+            try txn.execute(roomOpenedWrite, Parameters(nid, milliseconds), effect: .bookkeeping)
         }
     }
 }
 
-private enum HistoryThreadReplies {
-    static let ofRoot: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT reply.event_id FROM event_ref AS root
-        JOIN thread_item AS i ON i.root_nid = root.event_nid
-        JOIN event_ref AS reply ON reply.event_nid = i.event_nid
-        WHERE root.event_id = ? ORDER BY i.order_key
-        """
-    )
-}
+private let historyThreadReplies: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT reply.event_id FROM event_ref AS root
+    JOIN thread_item AS i ON i.root_nid = root.event_nid
+    JOIN event_ref AS reply ON reply.event_nid = i.event_nid
+    WHERE root.event_id = ? ORDER BY i.order_key
+    """
+)
 
 /// The pages a test's gate holds: which rooms are in flight now, how many started, the most at once, and whether one
 /// room ever had two at once.
@@ -893,27 +891,21 @@ private enum HistoryFetchTestFailure: Error {
 }
 
 /// Marks every gap of a room's main sequence as left by eviction (`timeline_gap.cause` 6).
-private enum EvictionGapWrite {
-    /// Binds the room.
-    static let mark: some StoreStatement<RoomNid> = SyncModule.statement(
-        "UPDATE timeline_gap SET cause = 6 WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1)"
-    )
-}
+/// Binds the room.
+private let evictionGapWrite: some StoreStatement<RoomNid> = SyncModule.statement(
+    "UPDATE timeline_gap SET cause = 6 WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1)"
+)
 
 /// Marks a room's member list partial, not loaded yet (`member_coverage` 1, `UnknownReason.notYetLoaded`), as a lazily
 /// loaded large room's is after its first sync.
-private enum PartialMembersWrite {
-    /// Binds the room.
-    static let mark: some StoreStatement<RoomNid> = SyncModule.statement(
-        "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?"
-    )
-}
+/// Binds the room.
+private let partialMembersWrite: some StoreStatement<RoomNid> = SyncModule.statement(
+    "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?"
+)
 
 /// Writes `room_opened`.
-private enum RoomOpenedWrite {
-    /// Insert or replace.
-    /// room, homeserver milliseconds.
-    static let upsert: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
-        "INSERT OR REPLACE INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)"
-    )
-}
+/// Insert or replace.
+/// room, homeserver milliseconds.
+private let roomOpenedWrite: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
+    "INSERT OR REPLACE INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)"
+)

@@ -70,7 +70,7 @@ struct SelfVerifyingDevice {
     func secretRequestsToTheTrustedDevice() async throws -> [String: String] {
         try await core.read { snapshot throws(StoreFailure) -> [String: String] in
             var requests: [String: String] = [:]
-            for row in try snapshot.query(QueuedIntents.ofKind, SendToDeviceKind.id.rawValue) {
+            for row in try snapshot.query(queuedIntents, SendToDeviceKind.id.rawValue) {
                 guard case .found(let payload) = try IntentRecords.payload(of: row.id, as: SendToDeviceKind.self, in: snapshot),
                     case .plaintext(let type, let messages) = payload.message, type.rawValue == "m.secret.request"
                 else {
@@ -121,12 +121,10 @@ enum SelfVerifyingDeviceError: Error {
 }
 
 /// The intents of one kind, oldest first.
-private enum QueuedIntents {
-    /// Binds the kind's ID.
-    static let ofKind: some StoreQuery<String, QueuedIntentID> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid"
-    )
-}
+/// Binds the kind's ID.
+private let queuedIntents: some StoreQuery<String, QueuedIntentID> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid"
+)
 
 /// One intent ID row.
 private struct QueuedIntentID: Sendable, SQLRowDecodable {

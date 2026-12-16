@@ -56,13 +56,13 @@ struct HeldRoomRuntimeTests {
                 try HeldView.read(rooms, account: me, in: snapshot)
             }
             let epochBefore = try await second.until("the stream's epoch") { snapshot throws(StoreFailure) in
-                try snapshot.query(StreamStandingProbe.current, NoBindings()).first?.epoch
+                try snapshot.query(streamStandingProbe, NoBindings()).first?.epoch
             }
             await second.stop()
             try await scenario.loseContinuity(of: device)
             let third = try await HeldRoomRun.start(scenario, owning: device)
             let reset = try await third.until("the skeleton after the continuity loss") { snapshot throws(StoreFailure) -> HeldView? in
-                guard let standing = try snapshot.query(StreamStandingProbe.current, NoBindings()).first, standing.phase == 2,
+                guard let standing = try snapshot.query(streamStandingProbe, NoBindings()).first, standing.phase == 2,
                     standing.epoch > epochBefore
                 else {
                     return nil
@@ -105,7 +105,7 @@ struct HeldRoomRuntimeTests {
 
             let run = try await HeldRoomRun.start(scenario, owning: device)
             let learned = try await run.until("the skeleton") { snapshot throws(StoreFailure) -> FreshView? in
-                guard try snapshot.query(StreamStandingProbe.current, NoBindings()).first?.phase == 2 else {
+                guard try snapshot.query(streamStandingProbe, NoBindings()).first?.phase == 2 else {
                     return nil
                 }
                 return FreshView(
@@ -235,7 +235,7 @@ struct HeldRoomRuntimeTests {
             try await run.submit(RemoveHeldRoomCommand(room: kicked), lane: .independent)
             try await run.submit(RoomOpenedCommand(room: kicked), lane: .independent)
             let dropped = try await run.until("the commands imported") { snapshot throws(StoreFailure) -> HeldView? in
-                guard try snapshot.query(RoomOpenedProbe.ofRoom, kicked.rawValue).first != nil else {
+                guard try snapshot.query(roomOpenedProbe, kicked.rawValue).first != nil else {
                     return nil
                 }
                 return try HeldView.read([kicked], account: me, in: snapshot)
@@ -284,7 +284,7 @@ struct HeldRoomRuntimeTests {
                 return try HeldView.read([kicked], account: me, in: snapshot)
             }
             let epochBefore = try await run.until("the stream's epoch") { snapshot throws(StoreFailure) in
-                try snapshot.query(StreamStandingProbe.current, NoBindings()).first?.epoch
+                try snapshot.query(streamStandingProbe, NoBindings()).first?.epoch
             }
             await run.stop()
             await bob.stop()
@@ -292,7 +292,7 @@ struct HeldRoomRuntimeTests {
             try await scenario.loseContinuity(of: device)
             let reset = try await HeldRoomRun.start(scenario, owning: device)
             let kept = try await reset.until("the skeleton after the continuity loss") { snapshot throws(StoreFailure) -> HeldView? in
-                guard let standing = try snapshot.query(StreamStandingProbe.current, NoBindings()).first, standing.phase == 2,
+                guard let standing = try snapshot.query(streamStandingProbe, NoBindings()).first, standing.phase == 2,
                     standing.epoch > epochBefore
                 else {
                     return nil
@@ -303,7 +303,7 @@ struct HeldRoomRuntimeTests {
             let newDevice = try await scenario.signInAgain(device)
             let fresh = try await HeldRoomRun.start(scenario, owning: newDevice)
             let learned = try await fresh.until("the new device's skeleton") { snapshot throws(StoreFailure) -> HeldView? in
-                guard try snapshot.query(StreamStandingProbe.current, NoBindings()).first?.phase == 2 else {
+                guard try snapshot.query(streamStandingProbe, NoBindings()).first?.phase == 2 else {
                     return nil
                 }
                 return try HeldView.read([kicked], account: me, in: snapshot)
@@ -326,9 +326,7 @@ private struct FreshView: Sendable {
 }
 
 /// Whether the store recorded an opening of a room (`room_opened`, DC 16).
-private enum RoomOpenedProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+private let roomOpenedProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1"
+)

@@ -88,7 +88,7 @@ struct LaggingDepartureSessionTests {
     private static func storeSession(_ local: LocalEngine) async throws {
         let roomId = try RoomId(room)
         try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
-            try txn.execute(DepartureSessionInsert.active, try txn.intern(roomId), effect: .bookkeeping)
+            try txn.execute(departureSessionInsert, try txn.intern(roomId), effect: .bookkeeping)
         }
     }
 
@@ -96,7 +96,7 @@ struct LaggingDepartureSessionTests {
     private static func retirement(_ local: LocalEngine) async throws -> SessionRetirement? {
         let roomId = try RoomId(room)
         return try await local.read { snapshot throws(StoreFailure) -> SessionRetirement? in
-            guard case .interned(let nid) = try snapshot.lookup(roomId), let code = try snapshot.query(DepartureSessionQuery.retirement, nid).first else {
+            guard case .interned(let nid) = try snapshot.lookup(roomId), let code = try snapshot.query(departureSessionQuery, nid).first else {
                 return nil
             }
             return SessionRetirement(rawValue: code)
@@ -133,34 +133,30 @@ struct LaggingDepartureSessionTests {
     /// The joined members the store holds in the room.
     private static func joinedMembers(_ local: LocalEngine) async throws -> Int64 {
         let roomId = try RoomId(room)
-        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalJoinedCount.ofRoom, roomId.rawValue).first ?? 0 }
+        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(TestEngineSQL.joinedCount, roomId.rawValue).first ?? 0 }
     }
 
     /// The room's coverage codes, `member|state`.
     private static func coverage(_ local: LocalEngine) async throws -> String? {
         let roomId = try RoomId(room)
-        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalCoverage.ofRoom, roomId.rawValue).first }
+        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(TestEngineSQL.coverage, roomId.rawValue).first }
     }
 }
 
 /// Writes a room's outbound session row with placeholder sealed columns, which nothing here opens.
-private enum DepartureSessionInsert {
-    /// An active session with no message encrypted.
-    /// Binds the room.
-    static let active: some StoreStatement<RoomNid> = E2EEModule.statement(
-        """
-        INSERT INTO outbound_megolm
-          (room_nid, session_id, state, initial_key, created_at, messages, rotation, retirement, shared_history, row_version)
-        VALUES (?1, 'departure-session', x'00', x'00', 1700000000000, 0, x'00', 1, 0, 1)
-        """
-    )
-}
+/// An active session with no message encrypted.
+/// Binds the room.
+private let departureSessionInsert: some StoreStatement<RoomNid> = E2EEModule.statement(
+    """
+    INSERT INTO outbound_megolm
+      (room_nid, session_id, state, initial_key, created_at, messages, rotation, retirement, shared_history, row_version)
+    VALUES (?1, 'departure-session', x'00', x'00', 1700000000000, 0, x'00', 1, 0, 1)
+    """
+)
 
 /// Reads a room's outbound session's retirement code.
-private enum DepartureSessionQuery {
-    /// Binds the room.
-    /// `SessionRetirement`'s code.
-    static let retirement: some StoreQuery<RoomNid, Int64> = E2EEModule.query(
-        "SELECT retirement FROM outbound_megolm WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+/// `SessionRetirement`'s code.
+private let departureSessionQuery: some StoreQuery<RoomNid, Int64> = E2EEModule.query(
+    "SELECT retirement FROM outbound_megolm WHERE room_nid = ?1"
+)

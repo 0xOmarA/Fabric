@@ -20,7 +20,7 @@ package enum DepartedMemberName {
     /// for one the store holds no member row of, and when none of their member events names them.
     package static func read(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UserText? {
         guard case .interned(let roomNid) = try snapshot.lookup(room), case .interned(let userNid) = try snapshot.lookup(user),
-            let code = try snapshot.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).first,
+            let code = try snapshot.query(DepartedMemberSQL.membership, Parameters(roomNid, userNid)).first,
             let membership = Membership(rawValue: code), membership == .leave || membership == .ban
         else {
             return nil
@@ -33,7 +33,7 @@ package enum DepartedMemberName {
     static func lastName<Store: RoomStateQuerying & ~Copyable>(of user: UserId, in room: RoomNid, store: borrowing Store)
         throws(StoreFailure) -> String?
     {
-        for raw in try store.query(MemberEventsQuery.newestFirst, Parameters(room, user.rawValue, searched)) {
+        for raw in try store.query(DepartedMemberSQL.newestEvents, Parameters(room, user.rawValue, searched)) {
             if let name = lastName(in: raw) {
                 return name
             }
@@ -56,23 +56,22 @@ package enum DepartedMemberName {
     }
 }
 
-/// A member's membership in a room now (hot: per departed sender of a timeline page), seeking `room_member`'s key.
-/// Per sender of a page.
-enum MemberStandingQuery {
+/// Membership history needed to name a departed member.
+enum DepartedMemberSQL {
+    /// A member's membership in a room now (hot: per departed sender of a timeline page), seeking `room_member`'s key.
+    /// Per sender of a page.
     /// Binds the room and the member.
     /// The `Membership` code.
     static let membership: some HotQuery<Parameters<RoomNid, UserNid>, Int64> = SyncModule.hotQuery(
         "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
     )
-}
 
-/// A member's stored member events in a room, newest first (hot: per departed sender of a page), through the partial
-/// index on member events by state key.
-/// Per departed sender of a page.
-enum MemberEventsQuery {
+    /// A member's stored member events in a room, newest first (hot: per departed sender of a page), through the partial
+    /// index on member events by state key.
+    /// Per departed sender of a page.
     /// Newest first, up to a limit.
     /// Binds the room, the member's user ID and the limit.
-    static let newestFirst: some HotQuery<Parameters<RoomNid, String, Int64>, [UInt8]> = SyncModule.hotQuery(
+    static let newestEvents: some HotQuery<Parameters<RoomNid, String, Int64>, [UInt8]> = SyncModule.hotQuery(
         """
         SELECT raw FROM event WHERE room_nid = ?1 AND type = 'm.room.member' AND state_key = ?2
         ORDER BY origin_ts DESC LIMIT ?3

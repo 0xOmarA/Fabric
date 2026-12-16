@@ -30,6 +30,6 @@ extension SharedDatabase: SearchFileStorage {
 
     /// `PRAGMA incremental_vacuum` on the file's own connection, in a transaction of its own.
     package func releaseFreePages() throws(StoreFailure) {
-        try write { txn throws(StoreFailure) in try txn.execute(FreePagesRelease.all, NoBindings()) }
+        try write { txn throws(StoreFailure) in try txn.execute(freePagesRelease, NoBindings()) }
     }
 }

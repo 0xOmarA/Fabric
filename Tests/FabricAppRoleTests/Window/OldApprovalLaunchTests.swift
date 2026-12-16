@@ -63,7 +63,7 @@ struct OldApprovalLaunchTests {
         let sealed = try keys[0].seal(Array(first.utf8), column: .grantBody, rowKey: row.bodyRowKey)
         let raw = try await SharedDatabase.open(scene.paths.registry, kind: .registry, modules: try SchemaModuleSet.registryWithAgentAccess, profile: .host).database
         try await raw.write { txn throws(StoreFailure) in
-            try txn.execute(FirstFormBody.set, FirstFormBodyBindings(body: sealed.bytes, client: row.client.bytes, account: Array(account.rawValue.utf8)))
+            try txn.execute(firstFormBody, FirstFormBodyBindings(body: sealed.bytes, client: row.client.bytes, account: Array(account.rawValue.utf8)))
         }
         return sealed.bytes
     }
@@ -104,12 +104,10 @@ enum OldApprovalError: Error {
 }
 
 /// Sets one grant row's sealed body.
-private enum FirstFormBody {
-    /// Body, client, account.
-    static let set: some StoreStatement<FirstFormBodyBindings> = AgentAccessModule.statement(
-        "UPDATE access_grant SET body = ? WHERE client_key = ? AND account_key = ?"
-    )
-}
+/// Body, client, account.
+private let firstFormBody: some StoreStatement<FirstFormBodyBindings> = AgentAccessModule.statement(
+    "UPDATE access_grant SET body = ? WHERE client_key = ? AND account_key = ?"
+)
 
 /// The parameters of `FirstFormBody`.
 private struct FirstFormBodyBindings: SQLBindable {

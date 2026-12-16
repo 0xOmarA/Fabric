@@ -21,7 +21,7 @@ enum ShareInspection {
                     rotation: rotation, sharedHistory: .notShared),
                 in: &txn)
             try txn.execute(
-                ShareInsert.sent, Parameters(session.sessionId.value, userNid, device.rawValue, fromIndex, IntentID.random().bytes),
+                shareInsert, Parameters(session.sessionId.value, userNid, device.rawValue, fromIndex, IntentID.random().bytes),
                 effect: .bookkeeping)
         }
     }
@@ -32,13 +32,13 @@ enum ShareInspection {
             guard case .interned(let nid) = try txn.lookup(user) else {
                 return []
             }
-            return try txn.query(ShareQuery.byDevice, Parameters(nid, device.rawValue))
+            return try txn.query(shareQuery, Parameters(nid, device.rawValue))
         }
     }
 
     /// Deletes every Olm session, as a lost or corrupted session table leaves the store.
     static func deleteOlmSessions(in store: E2EEStore) async throws {
-        try await store.write { txn throws(StoreFailure) in try txn.execute(SessionWipe.all, NoBindings(), effect: .bookkeeping) }
+        try await store.write { txn throws(StoreFailure) in try txn.execute(sessionWipe, NoBindings(), effect: .bookkeeping) }
     }
 
     /// The Olm sessions with the device whose identity key is `peer`.
@@ -68,24 +68,18 @@ struct ShareRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Inserts a sent share.
-private enum ShareInsert {
-    /// State `sent`.
-    /// Session, user, device, first index and the carrying batch.
-    static let sent: some StoreStatement<Parameters<String, UserNid, String, Int64, [UInt8]>> = E2EEModule.statement(
-        "INSERT INTO key_share (session_id, user_nid, device_id, state, from_index, batch_id, withheld_code) VALUES (?, ?, ?, 3, ?, ?, NULL)"
-    )
-}
+/// State `sent`.
+/// Session, user, device, first index and the carrying batch.
+private let shareInsert: some StoreStatement<Parameters<String, UserNid, String, Int64, [UInt8]>> = E2EEModule.statement(
+    "INSERT INTO key_share (session_id, user_nid, device_id, state, from_index, batch_id, withheld_code) VALUES (?, ?, ?, 3, ?, ?, NULL)"
+)
 
 /// Reads one device's shares.
-private enum ShareQuery {
-    /// User and device.
-    static let byDevice: some StoreQuery<Parameters<UserNid, String>, ShareRow> = E2EEModule.query(
-        "SELECT state, from_index FROM key_share WHERE user_nid = ? AND device_id = ?"
-    )
-}
+/// User and device.
+private let shareQuery: some StoreQuery<Parameters<UserNid, String>, ShareRow> = E2EEModule.query(
+    "SELECT state, from_index FROM key_share WHERE user_nid = ? AND device_id = ?"
+)
 
 /// Deletes every Olm session.
-private enum SessionWipe {
-    /// Every row.
-    static let all: some StoreStatement<NoBindings> = E2EEModule.statement("DELETE FROM olm_session")
-}
+/// Every row.
+private let sessionWipe: some StoreStatement<NoBindings> = E2EEModule.statement("DELETE FROM olm_session")

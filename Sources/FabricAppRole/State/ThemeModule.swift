@@ -93,10 +93,8 @@ nonisolated enum ThemeBindings: SQLBindable {
 }
 
 /// The themes, in the order they were brought in.
-nonisolated enum ThemeListQuery {
-    /// Every theme.
-    static let all: some StoreQuery<NoBindings, ThemeRow> = ThemeModule.query("SELECT id, file FROM theme ORDER BY id")
-}
+/// Every theme.
+nonisolated let themeListQuery: some StoreQuery<NoBindings, ThemeRow> = ThemeModule.query("SELECT id, file FROM theme ORDER BY id")
 
 /// One stored theme.
 nonisolated struct ThemeRow: SQLRowDecodable, Sendable {

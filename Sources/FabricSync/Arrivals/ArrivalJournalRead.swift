@@ -11,7 +11,7 @@ package import FabricStore
 package enum ArrivalJournalRead {
     /// The journal's epoch and the oldest sequence it keeps, or that it is not written.
     package static func epoch(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ArrivalJournalState {
-        guard let row = try snapshot.query(ArrivalEpochQuery.current, NoBindings()).first else {
+        guard let row = try snapshot.query(ArrivalSQL.currentEpoch, NoBindings()).first else {
             return .notWritten
         }
         return .open(row.epoch, oldest: row.oldest)
@@ -30,7 +30,7 @@ package enum ArrivalJournalRead {
     package static func rows(after cursor: Int64, upTo watermark: Int64, limit: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> [ArrivalRecord]
     {
-        try snapshot.query(ArrivalRowsQuery.range, Parameters(cursor, watermark, limit))
+        try snapshot.query(arrivalRowsQuery, Parameters(cursor, watermark, limit))
     }
 
     /// How many rows the journal holds.
@@ -108,17 +108,15 @@ private enum ArrivalReadScalar: StoreQuery, SyncStatement {
 }
 
 /// A range of rows.
-private enum ArrivalRowsQuery {
-    /// After a cursor, up to a watermark, at most a limit.
-    /// Cursor, watermark, limit.
-    static let range: some StoreQuery<Parameters<Int64, Int64, Int64>, ArrivalRecord> = SyncModule.query(
-        """
-        SELECT a.seq, a.source, a.type, r.room_id, e.event_id, u.user_id, a.state_key, a.settles_seq, a.flags
-        FROM access_arrival AS a
-        LEFT JOIN room_ref AS r ON r.room_nid = a.room_nid
-        LEFT JOIN event_ref AS e ON e.event_nid = a.event_nid
-        LEFT JOIN user_ref AS u ON u.user_nid = a.sender_nid
-        WHERE a.seq > ?1 AND a.seq <= ?2 ORDER BY a.seq LIMIT ?3
-        """
-    )
-}
+/// After a cursor, up to a watermark, at most a limit.
+/// Cursor, watermark, limit.
+private let arrivalRowsQuery: some StoreQuery<Parameters<Int64, Int64, Int64>, ArrivalRecord> = SyncModule.query(
+    """
+    SELECT a.seq, a.source, a.type, r.room_id, e.event_id, u.user_id, a.state_key, a.settles_seq, a.flags
+    FROM access_arrival AS a
+    LEFT JOIN room_ref AS r ON r.room_nid = a.room_nid
+    LEFT JOIN event_ref AS e ON e.event_nid = a.event_nid
+    LEFT JOIN user_ref AS u ON u.user_nid = a.sender_nid
+    WHERE a.seq > ?1 AND a.seq <= ?2 ORDER BY a.seq LIMIT ?3
+    """
+)

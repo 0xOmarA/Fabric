@@ -89,7 +89,7 @@ struct IdentitySessionUnit {
     /// Writes a streaming `sync_position`, as the skeleton's final segment leaves it.
     func startStreaming() async throws {
         try await write { txn throws(StoreFailure) in
-            try txn.execute(IdentityUnitPosition.streaming, Parameters("s1", Int64(0), [UInt8](repeating: 0, count: 32)), effect: .bookkeeping)
+            try txn.execute(identityUnitPosition, Parameters("s1", Int64(0), [UInt8](repeating: 0, count: 32)), effect: .bookkeeping)
         }
     }
 
@@ -119,7 +119,7 @@ struct IdentitySessionUnit {
 
     /// How many shared-document edits are queued with their echo.
     func pendingEdits() async throws -> Int64 {
-        try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(IdentityUnitPending.count, NoBindings()).first ?? 0 }.value
+        try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(identityUnitPending, NoBindings()).first ?? 0 }.value
     }
 
     /// Queues `operation` as the owner's `account.administrativeContact` intent, as the `edge.threePid` import does, and
@@ -217,15 +217,11 @@ final class RecordingTermsPresenter: IdentityTermsPresenter, Sendable {
 }
 
 /// Writes a streaming `sync_position` row.
-private enum IdentityUnitPosition {
-    /// Token, epoch, digest.
-    static let streaming: some StoreStatement<Parameters<String, Int64, [UInt8]>> = SyncModule.statement(
-        "INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, ?1, ?2, ?3)"
-    )
-}
+/// Token, epoch, digest.
+private let identityUnitPosition: some StoreStatement<Parameters<String, Int64, [UInt8]>> = SyncModule.statement(
+    "INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, ?1, ?2, ?3)"
+)
 
 /// Counts the live pending shared-document edits.
-private enum IdentityUnitPending {
-    /// The count.
-    static let count: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM shared_document_pending")
-}
+/// The count.
+private let identityUnitPending: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM shared_document_pending")

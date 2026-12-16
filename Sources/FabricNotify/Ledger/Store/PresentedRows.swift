@@ -56,9 +56,10 @@ package struct PresentedAdd: Sendable, Equatable {
     package let build: [UInt8]
 }
 
-/// Reads presented rows.
-/// Runs per decision.
-enum PresentedQuery {
+/// Notifications presented by this device.
+enum PresentedSQL {
+    /// Reads presented rows.
+    /// Runs per decision.
     /// Binds the identifier.
     static let byIdentifier: some HotQuery<String, PresentedRow> = NotifyModule.hotQuery(
         """
@@ -66,15 +67,23 @@ enum PresentedQuery {
         FROM notify_presented WHERE identifier = ?1
         """
     )
-}
 
-/// Reads every row the OS should show (`pending` or `delivered`), ring lane first, then by decision.
-enum PresentedLiveQuery {
+    /// Reads every row the OS should show (`pending` or `delivered`), ring lane first, then by decision.
     /// Every live row.
-    static let all: some StoreQuery<NoBindings, PresentedRow> = NotifyModule.query(
+    static let allLive: some StoreQuery<NoBindings, PresentedRow> = NotifyModule.query(
         """
         SELECT identifier, lane, state, decision_seq, revision, added_revision, added_build, payload, reason
         FROM notify_presented WHERE state IN (1, 2) ORDER BY lane DESC, decision_seq
+        """
+    )
+
+    /// Records a completed add (the reconciler's record step, PN 1.8.3 step 6).
+    /// The row becomes `delivered` at the added revision, only while the revision is unchanged.
+    /// Identifier, revision, build.
+    static let recordAdded: some StoreStatement<Parameters<String, Int64, [UInt8]>> = NotifyModule.statement(
+        """
+        UPDATE notify_presented SET state = 2, added_revision = revision, added_build = ?3
+        WHERE identifier = ?1 AND state = 1 AND revision = ?2
         """
     )
 }
@@ -130,25 +139,11 @@ enum PresentedEnd: NotifyStatement, HotStatement {
 }
 
 /// Records a rejection (the reconciler's record step, PN 1.8.3 step 6).
-enum PresentedReject {
-    /// A pending row becomes `rejected`.
-    /// Identifier, decision seq, reason.
-    static let pending: some StoreStatement<Parameters<String, Int64, RejectReason>> = NotifyModule.statement(
-        "UPDATE notify_presented SET state = 5, payload = NULL, decision_seq = ?2, reason = ?3 WHERE identifier = ?1 AND state = 1"
-    )
-}
-
-/// Records a completed add (the reconciler's record step, PN 1.8.3 step 6).
-enum PresentedAdded {
-    /// The row becomes `delivered` at the added revision, only while the revision is unchanged.
-    /// Identifier, revision, build.
-    static let record: some StoreStatement<Parameters<String, Int64, [UInt8]>> = NotifyModule.statement(
-        """
-        UPDATE notify_presented SET state = 2, added_revision = revision, added_build = ?3
-        WHERE identifier = ?1 AND state = 1 AND revision = ?2
-        """
-    )
-}
+/// A pending row becomes `rejected`.
+/// Identifier, decision seq, reason.
+private let presentedReject: some StoreStatement<Parameters<String, Int64, RejectReason>> = NotifyModule.statement(
+    "UPDATE notify_presented SET state = 5, payload = NULL, decision_seq = ?2, reason = ?3 WHERE identifier = ?1 AND state = 1"
+)
 
 /// The ledger's decisions on presented rows within one transaction (PN 1.8.2), each taking the next
 /// `decision_seq`; `finish` stores the counter.
@@ -171,7 +166,7 @@ struct PresentedDecisions {
     @discardableResult
     mutating func present(_ request: PresentationRequest, lane: PresentLane, in txn: inout WriteTransaction) throws(StoreFailure) -> Int64? {
         let identifier = request.identifier.rawValue
-        guard try txn.query(PresentedQuery.byIdentifier, identifier).isEmpty else {
+        guard try txn.query(PresentedSQL.byIdentifier, identifier).isEmpty else {
             Log.notifications.fault("present found an existing row for an identifier; left unchanged")
             return nil
         }
@@ -191,7 +186,7 @@ struct PresentedDecisions {
     /// (`LiveScan`), so nothing sounds twice.
     @discardableResult
     mutating func update(_ request: PresentationRequest, in txn: inout WriteTransaction) throws(StoreFailure) -> Int64? {
-        guard let row = try txn.query(PresentedQuery.byIdentifier, request.identifier.rawValue).first, row.state == .pending || row.state == .delivered
+        guard let row = try txn.query(PresentedSQL.byIdentifier, request.identifier.rawValue).first, row.state == .pending || row.state == .delivered
         else {
             return nil
         }
@@ -207,7 +202,7 @@ struct PresentedDecisions {
     /// A ring re-alert: the same request with the ring sound and `.active`, only while the row is `delivered`.
     @discardableResult
     mutating func reAlert(_ request: PresentationRequest, in txn: inout WriteTransaction) throws(StoreFailure) -> Int64? {
-        guard let row = try txn.query(PresentedQuery.byIdentifier, request.identifier.rawValue).first, row.state == .delivered else {
+        guard let row = try txn.query(PresentedSQL.byIdentifier, request.identifier.rawValue).first, row.state == .delivered else {
             return nil
         }
         return try revise(request.with(sound: .ring, interruption: .active), of: row, in: &txn)
@@ -216,7 +211,7 @@ struct PresentedDecisions {
     /// Withdraws a live row; returns whether it was live.
     @discardableResult
     mutating func withdraw(_ identifier: NotificationIdentifier, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
-        guard let row = try txn.query(PresentedQuery.byIdentifier, identifier.rawValue).first, row.state == .pending || row.state == .delivered else {
+        guard let row = try txn.query(PresentedSQL.byIdentifier, identifier.rawValue).first, row.state == .pending || row.state == .delivered else {
             return false
         }
         try txn.execute(PresentedEnd.withdraw, Parameters(identifier.rawValue, take()), effect: Self.effect)
@@ -227,7 +222,7 @@ struct PresentedDecisions {
     /// (PN 1.8.3: an update of an identifier the OS no longer lists is a dismissal, never re-added); returns whether
     /// it applied.
     mutating func dismiss(_ identifier: NotificationIdentifier, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
-        guard let row = try txn.query(PresentedQuery.byIdentifier, identifier.rawValue).first,
+        guard let row = try txn.query(PresentedSQL.byIdentifier, identifier.rawValue).first,
             row.state == .delivered || (row.state == .pending && row.added != nil)
         else {
             return false
@@ -238,10 +233,10 @@ struct PresentedDecisions {
 
     /// Records the rejection of a pending row; returns whether it was pending.
     mutating func reject(_ identifier: NotificationIdentifier, reason: RejectReason, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
-        guard let row = try txn.query(PresentedQuery.byIdentifier, identifier.rawValue).first, row.state == .pending else {
+        guard let row = try txn.query(PresentedSQL.byIdentifier, identifier.rawValue).first, row.state == .pending else {
             return false
         }
-        try txn.execute(PresentedReject.pending, Parameters(identifier.rawValue, take(), reason), effect: Self.effect)
+        try txn.execute(presentedReject, Parameters(identifier.rawValue, take(), reason), effect: Self.effect)
         return true
     }
 
@@ -249,10 +244,10 @@ struct PresentedDecisions {
     mutating func recordAdded(_ identifier: NotificationIdentifier, revision: Int64, build: [UInt8], in txn: inout WriteTransaction)
         throws(StoreFailure) -> Bool
     {
-        guard let row = try txn.query(PresentedQuery.byIdentifier, identifier.rawValue).first, row.state == .pending, row.revision == revision else {
+        guard let row = try txn.query(PresentedSQL.byIdentifier, identifier.rawValue).first, row.state == .pending, row.revision == revision else {
             return false
         }
-        try txn.execute(PresentedAdded.record, Parameters(identifier.rawValue, revision, build), effect: .bookkeeping)
+        try txn.execute(PresentedSQL.recordAdded, Parameters(identifier.rawValue, revision, build), effect: .bookkeeping)
         return true
     }
 
@@ -261,7 +256,7 @@ struct PresentedDecisions {
         guard decided else {
             return
         }
-        try txn.execute(DecisionSeqWrite.set, next, effect: Self.effect)
+        try txn.execute(LedgerStateSQL.setDecisionSequence, next, effect: Self.effect)
     }
 
     /// Revises the payload of `row`, which the caller read in this transaction and found live.

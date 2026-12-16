@@ -188,7 +188,7 @@ struct GuestThreadScene: Sendable {
     /// The thread's events in thread order in the guest's store.
     func order() async throws -> [EventId] {
         let root = root
-        let ids = try await launch.owner().readers.read { snapshot throws(StoreFailure) in try snapshot.query(GuestThreadOrderProbe.events, root.rawValue) }.value
+        let ids = try await launch.owner().readers.read { snapshot throws(StoreFailure) in try snapshot.query(guestThreadOrderProbe, root.rawValue) }.value
         return try ids.map { try EventId($0) }
     }
 
@@ -279,13 +279,11 @@ private enum GuestThreadProbe: StoreQuery, SyncStatement {
 }
 
 /// A thread's events in thread order.
-private enum GuestThreadOrderProbe {
-    /// Binds the root's event ID.
-    /// `thread_item.kind` 1 is an event.
-    static let events: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT er.event_id FROM thread_item AS ti JOIN event_ref AS er ON er.event_nid = ti.event_nid
-        JOIN event_ref AS root ON root.event_nid = ti.root_nid WHERE root.event_id = ?1 AND ti.kind = 1 ORDER BY ti.order_key
-        """
-    )
-}
+/// Binds the root's event ID.
+/// `thread_item.kind` 1 is an event.
+private let guestThreadOrderProbe: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT er.event_id FROM thread_item AS ti JOIN event_ref AS er ON er.event_nid = ti.event_nid
+    JOIN event_ref AS root ON root.event_nid = ti.root_nid WHERE root.event_id = ?1 AND ti.kind = 1 ORDER BY ti.order_key
+    """
+)

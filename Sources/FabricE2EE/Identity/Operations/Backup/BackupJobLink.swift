@@ -89,7 +89,7 @@ package enum BackupProgressRows {
         guard try isCurrent(version, in: source) else {
             return .versionNotCurrent
         }
-        guard let counts = try source.query(RestoreCounts.ofVersion, version.rawValue).first, counts.total > 0 else {
+        guard let counts = try source.query(restoreCounts, version.rawValue).first, counts.total > 0 else {
             return try RestoreProgressStore.hasRoomsToSeed(in: source) ? .notStarted : .finished
         }
         return counts.pending == 0 ? .finished : .running(pendingRooms: counts.pending)
@@ -125,7 +125,7 @@ package enum BackupProgressRows {
     /// How many stored sessions wait for upload: `backed_up_gen IS NULL OR backed_up_gen < generation` (EI 1.27
     /// "What needs upload"); with no known version nothing waits.
     package static func eligibleSessions<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
-        try source.query(EligibleCount.all, NoBindings()).first ?? 0
+        try source.query(eligibleCount, NoBindings()).first ?? 0
     }
 
     /// Whether `backup_state` knows `version` as the current version, the one the restore job restores and the upload
@@ -133,7 +133,7 @@ package enum BackupProgressRows {
     package static func isCurrent<Source: CryptoStateSource & ~Copyable>(_ version: BackupVersionID, in source: borrowing Source)
         throws(StoreFailure) -> Bool
     {
-        try source.query(CurrentVersionProbe.probe, version.rawValue).first ?? 0 > 0
+        try source.query(currentVersionProbe, version.rawValue).first ?? 0 > 0
     }
 
     /// How many stored sessions are known to be in `version` (EI 1.27, C73): while it is the current version, the
@@ -142,7 +142,7 @@ package enum BackupProgressRows {
     package static func sessionsHeld<Source: CryptoStateSource & ~Copyable>(in version: BackupVersionID, in source: borrowing Source)
         throws(StoreFailure) -> Int64
     {
-        try source.query(HeldInVersionCount.all, version.rawValue).first ?? 0
+        try source.query(heldInVersionCount, version.rawValue).first ?? 0
     }
 }
 
@@ -232,42 +232,34 @@ private struct RestoreCountRow: SQLRowDecodable, Sendable {
 }
 
 /// Counts one version's restore rows.
-private enum RestoreCounts {
-    /// Binds the version.
-    static let ofVersion: some StoreQuery<String, RestoreCountRow> = E2EEModule.query(
-        "SELECT count(*), coalesce(sum(state = 1), 0) FROM restore_progress WHERE version = ?1"
-    )
-}
+/// Binds the version.
+private let restoreCounts: some StoreQuery<String, RestoreCountRow> = E2EEModule.query(
+    "SELECT count(*), coalesce(sum(state = 1), 0) FROM restore_progress WHERE version = ?1"
+)
 
 /// Counts the sessions waiting for upload.
-private enum EligibleCount {
-    /// Every eligible session.
-    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query(
-        """
-        SELECT count(*) FROM inbound_megolm, backup_state
-        WHERE backup_state.id = 1 AND backup_state.read_state = 2
-          AND (inbound_megolm.backed_up_gen IS NULL OR inbound_megolm.backed_up_gen < backup_state.generation)
-        """
-    )
-}
+/// Every eligible session.
+private let eligibleCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query(
+    """
+    SELECT count(*) FROM inbound_megolm, backup_state
+    WHERE backup_state.id = 1 AND backup_state.read_state = 2
+      AND (inbound_megolm.backed_up_gen IS NULL OR inbound_megolm.backed_up_gen < backup_state.generation)
+    """
+)
 
 /// Whether `backup_state` names a version as current.
-private enum CurrentVersionProbe {
-    /// Binds the version.
-    static let probe: some StoreQuery<String, Int64> = E2EEModule.query(
-        "SELECT EXISTS (SELECT 1 FROM backup_state WHERE id = 1 AND read_state = 2 AND version = ?1)"
-    )
-}
+/// Binds the version.
+private let currentVersionProbe: some StoreQuery<String, Int64> = E2EEModule.query(
+    "SELECT EXISTS (SELECT 1 FROM backup_state WHERE id = 1 AND read_state = 2 AND version = ?1)"
+)
 
 /// Counts the stored sessions known to be in the current version.
-private enum HeldInVersionCount {
-    /// Every such session.
-    /// Binds the version.
-    static let all: some StoreQuery<String, Int64> = E2EEModule.query(
-        """
-        SELECT count(*) FROM inbound_megolm, backup_state
-        WHERE backup_state.id = 1 AND backup_state.read_state = 2 AND backup_state.version = ?1
-          AND inbound_megolm.backed_up_gen = backup_state.generation
-        """
-    )
-}
+/// Every such session.
+/// Binds the version.
+private let heldInVersionCount: some StoreQuery<String, Int64> = E2EEModule.query(
+    """
+    SELECT count(*) FROM inbound_megolm, backup_state
+    WHERE backup_state.id = 1 AND backup_state.read_state = 2 AND backup_state.version = ?1
+      AND inbound_megolm.backed_up_gen = backup_state.generation
+    """
+)

@@ -38,7 +38,7 @@ struct RedactionCascadeTests {
             return (outcome: outcome, settlement: settled)
         }
         let stored = try await fixture.read { snapshot throws(StoreFailure) in
-            try snapshot.query(StoredEventProbe.byID, target.id.rawValue).first
+            try snapshot.query(storedEventProbe, target.id.rawValue).first
         }
         let audit = try await fixture.audit([room])
 
@@ -73,7 +73,7 @@ struct RedactionCascadeTests {
         let after = try await fixture.read { snapshot throws(StoreFailure) in try facts.encryption(of: room, in: snapshot) }
         let encryptionNid = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.lookup(EventID.make("encryption")) }
         let stored = try await fixture.read { snapshot throws(StoreFailure) in
-            try snapshot.query(StoredEventProbe.byID, EventID.make("encryption").rawValue).first
+            try snapshot.query(storedEventProbe, EventID.make("encryption").rawValue).first
         }
 
         guard case .interned(let reference) = encryptionNid else {
@@ -177,12 +177,10 @@ private struct StoredEventRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads one stored event by ID.
-private enum StoredEventProbe {
-    /// Binds the event ID.
-    static let byID: some StoreQuery<String, StoredEventRow> = SyncModule.query(
-        """
-        SELECT e.redaction, b.event_id, e.raw FROM event AS e JOIN event_ref AS t ON t.event_nid = e.event_nid
-        LEFT JOIN event_ref AS b ON b.event_nid = e.redacted_by WHERE t.event_id = ?
-        """
-    )
-}
+/// Binds the event ID.
+private let storedEventProbe: some StoreQuery<String, StoredEventRow> = SyncModule.query(
+    """
+    SELECT e.redaction, b.event_id, e.raw FROM event AS e JOIN event_ref AS t ON t.event_nid = e.event_nid
+    LEFT JOIN event_ref AS b ON b.event_nid = e.redacted_by WHERE t.event_id = ?
+    """
+)

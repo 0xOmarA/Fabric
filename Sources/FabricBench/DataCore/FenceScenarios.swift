@@ -118,7 +118,7 @@ struct FenceBenchStore: Sendable {
         return try await readers.read { snapshot throws(StoreFailure) in
             var passed = 0
             for _ in 0..<times {
-                if try snapshot.query(FenceProbe.generation, NoBindings()).first == generation {
+                if try snapshot.query(fenceProbe, NoBindings()).first == generation {
                     passed += 1
                 }
             }
@@ -128,10 +128,8 @@ struct FenceBenchStore: Sendable {
 }
 
 /// The fence check's statement (FabricStore's `CoreWriterQuery.generation`).
-enum FenceProbe {
-    /// The stored generation.
-    static let generation: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT generation FROM ownership WHERE id = 1")
-}
+/// The stored generation.
+private let fenceProbe: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT generation FROM ownership WHERE id = 1")
 
 /// The prepared store of the scenario, set once by `prepare`.
 private final class PreparedFence: Sendable {

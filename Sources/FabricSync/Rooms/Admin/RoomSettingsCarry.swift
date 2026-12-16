@@ -55,7 +55,7 @@ enum RoomSettingsToCarry {
         throws(StoreFailure) -> [KeyedDocumentEdit]
     {
         guard case .interned(let nid) = try store.lookup(predecessor),
-            let bytes = try store.query(RoomAccountDataQuery.content, Parameters(nid, "m.tag")).first,
+            let bytes = try store.query(SummaryInputSQL.accountData, Parameters(nid, "m.tag")).first,
             let content = try? TagContent(json: JSONDocument.parse(bytes).root)
         else {
             return []
@@ -129,7 +129,7 @@ enum RoomSettingsToCarry {
     private static func directEntries<Store: RoomStateQuerying & ~Copyable>(
         from predecessor: RoomId, to successor: RoomId, in store: borrowing Store
     ) throws(StoreFailure) -> [KeyedDocumentEdit] {
-        try store.query(DirectUsersOfRoomQuery.users, predecessor.rawValue).compactMap { key in
+        try store.query(directUsersOfRoomQuery, predecessor.rawValue).compactMap { key in
             guard let user = try? UserId(key) else {
                 return nil
             }
@@ -139,9 +139,7 @@ enum RoomSettingsToCarry {
 }
 
 /// The users whose `m.direct` entry lists one room.
-enum DirectUsersOfRoomQuery {
-    /// Binds the room ID text.
-    static let users: some StoreQuery<String, String> = SyncModule.query(
-        "SELECT user_key FROM direct_entry WHERE room_key = ?"
-    )
-}
+/// Binds the room ID text.
+private let directUsersOfRoomQuery: some StoreQuery<String, String> = SyncModule.query(
+    "SELECT user_key FROM direct_entry WHERE room_key = ?"
+)

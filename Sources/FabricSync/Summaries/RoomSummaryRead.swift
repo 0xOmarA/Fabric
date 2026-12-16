@@ -17,7 +17,7 @@ package enum RoomSummaryRead {
     /// The summary of `room`.
     package static func summary(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomSummaryLookup {
         guard case .interned(let nid) = try snapshot.lookup(room),
-            let value = try snapshot.query(StoredRoomSummaryQuery.ofRoom, nid).first?.value(in: snapshot)
+            let value = try snapshot.query(RoomSummarySQL.byRoom, nid).first?.value(in: snapshot)
         else {
             return .notSummarised
         }
@@ -27,7 +27,7 @@ package enum RoomSummaryRead {
     /// The display name the summary projection stored for `room`, also for a room it keeps no full summary of (an
     /// invitation, which the sidebar names by it); nil when it stored none.
     package static func storedDisplayName(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomDisplayName? {
-        guard case .interned(let nid) = try snapshot.lookup(room), let bytes = try snapshot.query(PackRoomNameQuery.ofRoom, nid).first else {
+        guard case .interned(let nid) = try snapshot.lookup(room), let bytes = try snapshot.query(packRoomNameQuery, nid).first else {
             return nil
         }
         return try EncodedRoomDisplayName(bytes: bytes).decoded()
@@ -76,16 +76,16 @@ package enum RoomSummaryRead {
     private static func toldApart<T: RoomStateQuerying & ~Copyable>(of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T)
         throws(StoreFailure) -> String?
     {
-        if let name = try store.query(MemberDisplayQuery.name, Parameters(roomNid, userNid)).first {
+        if let name = try store.query(MemberDisplaySQL.name, Parameters(roomNid, userNid)).first {
             return name
         }
-        guard try store.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).isEmpty,
+        guard try store.query(DepartedMemberSQL.membership, Parameters(roomNid, userNid)).isEmpty,
             let name = try seenProfile(of: user, nid: userNid, in: roomNid, store: store)?.name
         else {
             return nil
         }
         guard let key = MemberNameKey.of(name),
-            try store.query(PresentLookAlikeQuery.sharing, Parameters(roomNid, key.text, userNid)).first != nil
+            try store.query(presentLookAlikeQuery, Parameters(roomNid, key.text, userNid)).first != nil
         else {
             return name
         }
@@ -102,10 +102,10 @@ package enum RoomSummaryRead {
         guard case .interned(let roomNid) = try snapshot.lookup(room), case .interned(let userNid) = try snapshot.lookup(user) else {
             return nil
         }
-        if let text = try snapshot.query(MemberAvatarQuery.avatar, Parameters(roomNid, userNid)).first {
+        if let text = try snapshot.query(memberAvatarQuery, Parameters(roomNid, userNid)).first {
             return try? MxcUri(text)
         }
-        guard let code = try snapshot.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).first else {
+        guard let code = try snapshot.query(DepartedMemberSQL.membership, Parameters(roomNid, userNid)).first else {
             return try seenProfile(of: user, nid: userNid, in: roomNid, store: snapshot)?.avatar
         }
         guard let membership = Membership(rawValue: code), membership == .leave || membership == .ban else {
@@ -119,7 +119,7 @@ package enum RoomSummaryRead {
     private static func seenProfile<T: RoomStateQuerying & ~Copyable>(of user: UserId, nid: UserNid, in room: RoomNid, store: borrowing T)
         throws(StoreFailure) -> MemberProfileFacts?
     {
-        guard let content = try store.query(SeenMemberProfileQuery.content, Parameters(room, nid)).first,
+        guard let content = try store.query(seenMemberProfileQuery, Parameters(room, nid)).first,
             let root = try? JSONDocument.parse(content).root
         else {
             return nil
@@ -173,7 +173,7 @@ enum LastMemberProfile {
     static func read<T: RoomStateQuerying & ~Copyable>(of user: UserId, in room: RoomNid, store: borrowing T) throws(StoreFailure)
         -> MemberProfileFacts?
     {
-        for raw in try store.query(MemberEventsQuery.newestFirst, Parameters(room, user.rawValue, DepartedMemberName.searched)) {
+        for raw in try store.query(DepartedMemberSQL.newestEvents, Parameters(room, user.rawValue, DepartedMemberName.searched)) {
             guard let root = (try? JSONDocument.parse(raw))?.root else {
                 continue
             }
@@ -190,37 +190,31 @@ enum LastMemberProfile {
 /// Whether a member other than one user, joined or invited now, has a display name that looks like a given one (hot:
 /// per sender of a page the members do not name), through `room_member_by_fold`.
 /// Per sender of a page the members do not name.
-enum PresentLookAlikeQuery {
-    /// Any one such member.
-    /// Binds the room, the look-alike key (`DisplayNames.key`, as `name_fold` stores it) and the user left out.
-    /// `membership` codes 1 and 2 are `join` and `invite`.
-    static let sharing: some HotQuery<Parameters<RoomNid, String, UserNid>, Int64> = SyncModule.hotQuery(
-        """
-        SELECT user_nid FROM room_member WHERE room_nid = ?1 AND name_fold = ?2 AND membership IN (1, 2) AND user_nid <> ?3
-        LIMIT 1
-        """
-    )
-}
+/// Any one such member.
+/// Binds the room, the look-alike key (`DisplayNames.key`, as `name_fold` stores it) and the user left out.
+/// `membership` codes 1 and 2 are `join` and `invite`.
+private let presentLookAlikeQuery: some HotQuery<Parameters<RoomNid, String, UserNid>, Int64> = SyncModule.hotQuery(
+    """
+    SELECT user_nid FROM room_member WHERE room_nid = ?1 AND name_fold = ?2 AND membership IN (1, 2) AND user_nid <> ?3
+    LIMIT 1
+    """
+)
 
 /// The content of the member event stored for display of a person (`member_profile_seen`).
 /// Per sender of a page the members do not name.
-enum SeenMemberProfileQuery {
-    /// Binds the room and the person.
-    /// `member_profile_seen`'s primary key.
-    static let content: some HotQuery<Parameters<RoomNid, UserNid>, [UInt8]> = SyncModule.hotQuery(
-        "SELECT content FROM member_profile_seen WHERE room_nid = ? AND user_nid = ?"
-    )
-}
+/// Binds the room and the person.
+/// `member_profile_seen`'s primary key.
+private let seenMemberProfileQuery: some HotQuery<Parameters<RoomNid, UserNid>, [UInt8]> = SyncModule.hotQuery(
+    "SELECT content FROM member_profile_seen WHERE room_nid = ? AND user_nid = ?"
+)
 
 /// The stored avatar of one member (hot: per sender of a timeline page), seeking `room_member`'s primary key.
 /// Per sender of a page.
-enum MemberAvatarQuery {
-    /// Binds the room and the member.
-    /// The `mxc:` text.
-    static let avatar: some HotQuery<Parameters<RoomNid, UserNid>, String> = SyncModule.hotQuery(
-        "SELECT avatar_mxc FROM room_member WHERE room_nid = ? AND user_nid = ? AND avatar_mxc IS NOT NULL"
-    )
-}
+/// Binds the room and the member.
+/// The `mxc:` text.
+private let memberAvatarQuery: some HotQuery<Parameters<RoomNid, UserNid>, String> = SyncModule.hotQuery(
+    "SELECT avatar_mxc FROM room_member WHERE room_nid = ? AND user_nid = ? AND avatar_mxc IS NOT NULL"
+)
 
 /// Whether a room has a summary.
 package enum RoomSummaryLookup: Sendable, Equatable {

@@ -57,28 +57,24 @@ enum DirectProbes {
 
     /// The room's summary directness code.
     static func directness(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64? {
-        try snapshot.query(DirectnessProbe.ofRoom, room.rawValue).first
+        try snapshot.query(directnessProbe, room.rawValue).first
     }
 
     /// Whether a synced `m.direct` entry lists `room`.
     static func listed(_ room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        !(try snapshot.query(DirectEntryProbe.forRoom, room.rawValue)).isEmpty
+        !(try snapshot.query(directEntryProbe, room.rawValue)).isEmpty
     }
 }
 
 /// One room's summary directness.
-private enum DirectnessProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT s.directness FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+private let directnessProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT s.directness FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1"
+)
 
 /// The synced `m.direct` entries naming a room.
-private enum DirectEntryProbe {
-    /// Binds the room ID text.
-    static let forRoom: some StoreQuery<String, String> = SyncModule.query("SELECT user_key FROM direct_entry WHERE room_key = ?1")
-}
+/// Binds the room ID text.
+private let directEntryProbe: some StoreQuery<String, String> = SyncModule.query("SELECT user_key FROM direct_entry WHERE room_key = ?1")
 
 /// Waiting for a direct invite and its listing.
 extension SendOwner {

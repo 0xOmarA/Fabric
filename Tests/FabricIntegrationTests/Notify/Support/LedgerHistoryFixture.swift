@@ -163,7 +163,7 @@ struct LedgerHistoryFixture: Sendable {
 
     /// The event IDs of `room`'s main sequence and islands, in stored order, with gaps and boundaries.
     func storedOrder(of room: RoomId) async throws -> StoredOrder {
-        StoredOrder(rows: try await read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) })
+        StoredOrder(rows: try await read { snapshot throws(StoreFailure) in try snapshot.query(storedItemsQuery, room.rawValue) })
     }
 
     /// Runs `body` in one fenced write, stamped with the coordinator's test clock, which only the test moves.

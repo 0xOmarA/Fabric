@@ -82,7 +82,7 @@ struct DirectInviteJoinFromSyncTests {
         let reason = try await run.value
         await intents.stop()
         let pending = try await local.read { snapshot throws(StoreFailure) in try SharedDocumentPending.edits(for: document, in: snapshot) }
-        let editsLeft = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(DirectEditIntents.live, NoBindings()) }
+        let editsLeft = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(directEditIntents, NoBindings()) }
         let found = try await local.read { snapshot throws(StoreFailure) in try DirectRooms.existing(with: bob, account: me, presence: .joined, in: snapshot) }
 
         #expect(queued == [.direct(.add(bob, room))])
@@ -118,9 +118,7 @@ struct DirectInviteJoinFromSyncTests {
 }
 
 /// How many shared-document edits have a row: a succeeded edit's row goes, a live or failed one stays.
-private enum DirectEditIntents {
-    /// Every row of the edit kinds.
-    static let live: some StoreQuery<NoBindings, Int64> = WorkModule.query(
-        "SELECT count(*) FROM intent WHERE kind LIKE 'sync.sharedDocumentEdit%'"
-    )
-}
+/// Every row of the edit kinds.
+private let directEditIntents: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+    "SELECT count(*) FROM intent WHERE kind LIKE 'sync.sharedDocumentEdit%'"
+)

@@ -104,7 +104,7 @@ struct SeenMemberNamesTests {
         let bytes = Array(content.utf8)
         _ = try await fixture.writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
-            try txn.execute(SeenProfileWrite.insert, Parameters(roomNid, try txn.intern(id), bytes), effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(seenProfileWrite, Parameters(roomNid, try txn.intern(id), bytes), effect: .changes([.membership: [.room(room)]]))
         }
     }
 
@@ -123,15 +123,13 @@ struct SeenMemberNamesTests {
 }
 
 /// Writes a member event stored for display, as a page's settlement does.
-enum SeenProfileWrite {
-    /// Room, person, content.
-    static let insert: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT OR REPLACE INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
-        VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// Room, person, content.
+private let seenProfileWrite: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT OR REPLACE INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
+    VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// The member contents and pictures of this file's tests, whose URLs hold `//`, kept outside the test bodies (lint L9).
 private enum Hoisted {

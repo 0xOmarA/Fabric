@@ -106,11 +106,11 @@ package actor DraftStore: DraftStoring {
         let row = key.row
         let sealing = keys.key(for: key.account)
         let read: (html: [UInt8], sent: TransactionId?)? = try await database.read { txn throws(StoreFailure) in
-            guard let stored = try txn.query(DraftQuery.document, DraftBindings(key: row, document: .none)).first else {
+            guard let stored = try txn.query(DraftSQL.document, DraftBindings(key: row, document: .none)).first else {
                 return nil
             }
             let html = try txn.unseal(stored.document, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
-            let send = try txn.query(DraftSentQuery.send, DraftSentBindings(key: row, send: .none)).first
+            let send = try txn.query(DraftSQL.sent, DraftSentBindings(key: row, send: .none)).first
             guard let send, send.document == stored.document, let transaction = try? TransactionId(send.transaction) else {
                 return (html, nil)
             }
@@ -134,7 +134,7 @@ package actor DraftStore: DraftStoring {
     package func keepOnly(_ accounts: Set<AccountKey>) async throws(StoreFailure) -> Int {
         let kept = Set(accounts.map { Array($0.rawValue.utf8) })
         return try await database.write { txn throws(StoreFailure) in
-            let departed = try txn.query(DraftAccountsQuery.all, NoBindings()).filter { !kept.contains($0) }
+            let departed = try txn.query(DraftSQL.accounts, NoBindings()).filter { !kept.contains($0) }
             for account in departed {
                 try txn.execute(DraftAccountStatement.deleteAll, DraftAccountBinding(account: account))
                 try txn.execute(DraftAccountStatement.deleteSends, DraftAccountBinding(account: account))
@@ -146,7 +146,7 @@ package actor DraftStore: DraftStoring {
     /// The accounts that have drafts (tests and diagnostics); a row whose account does not decode is left out.
     package func accountsWithDrafts() async throws(StoreFailure) -> Set<AccountKey> {
         let rows = try await database.read { txn throws(StoreFailure) in
-            try txn.query(DraftAccountsQuery.all, NoBindings())
+            try txn.query(DraftSQL.accounts, NoBindings())
         }
         return Set(rows.compactMap { try? AccountKey(String(decoding: $0, as: UTF8.self)) })
     }
@@ -156,7 +156,7 @@ package actor DraftStore: DraftStoring {
     package func roomsWithDrafts(of account: AccountKey) async throws(StoreFailure) -> Set<RoomId> {
         let binding = DraftAccountBinding(account: Array(account.rawValue.utf8))
         let rows = try await database.read { txn throws(StoreFailure) in
-            try txn.query(DraftRoomsQuery.ofAccount, binding)
+            try txn.query(DraftSQL.rooms, binding)
         }
         return Set(rows.compactMap { try? RoomId($0) })
     }
@@ -168,7 +168,7 @@ package actor DraftStore: DraftStoring {
         let sealing = keys.key(for: account)
         let rows = try await database.read { txn throws(StoreFailure) -> [(TimelineKey, [UInt8], Int64)] in
             var found: [(TimelineKey, [UInt8], Int64)] = []
-            for row in try txn.query(DraftListQuery.ofAccount, binding) {
+            for row in try txn.query(DraftSQL.list, binding) {
                 guard let room = try? RoomId(row.room), let thread = TimelineKey.thread(row.thread) else {
                     continue
                 }

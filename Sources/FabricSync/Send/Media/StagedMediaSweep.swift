@@ -168,7 +168,7 @@ package struct StagedMediaSweep: Sendable {
     /// The staged names live sends (failed ones included, until the user dismisses them), room photos and holds refer to.
     private static func referencedNames(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<String> {
         var names: Set<String> = []
-        for bytes in try snapshot.query(StagingIntentQuery.live, NoBindings()) {
+        for bytes in try snapshot.query(stagingIntentQuery, NoBindings()) {
             guard let id = try? IntentID(bytes: bytes) else {
                 continue
             }
@@ -263,9 +263,7 @@ private enum StagingEntryName {
 }
 
 /// The intents that may refer to staged files: sends, room photos and holds that are not succeeded or cancelled.
-enum StagingIntentQuery {
-    /// Live and failed rows of the three kinds.
-    static let live: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind IN ('sync.sendRoomEvent', 'sync.setRoomPhoto', 'sync.stagedMedia') AND state NOT IN (4, 6)"
-    )
-}
+/// Live and failed rows of the three kinds.
+private let stagingIntentQuery: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind IN ('sync.sendRoomEvent', 'sync.setRoomPhoto', 'sync.stagedMedia') AND state NOT IN (4, 6)"
+)

@@ -15,7 +15,7 @@ struct OperationIndexMigrationTests {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "agent-v1"))
         let old = try await SharedDatabase.open(paths.agentStore, kind: .agentStatus, modules: try SchemaModuleSet([AgentModuleVersionOne.self]), profile: .host)
             .database
-        try await old.write { txn throws(StoreFailure) in try txn.execute(VersionOneFileID.insert, Array(repeating: 7, count: 16)) }
+        try await old.write { txn throws(StoreFailure) in try txn.execute(versionOneFileID, Array(repeating: 7, count: 16)) }
         let entry = AccessOperationEntry(
             command: try CommandID(bytes: Array(repeating: 3, count: 16)), account: try AccountKey("11111111111111111111111111111111"),
             tool: try CommandTag("send_message"))
@@ -52,8 +52,6 @@ private enum AgentModuleVersionOne: SchemaModule {
 }
 
 /// Writes the file identity of a version 1 file.
-private enum VersionOneFileID {
-    /// Inserts the identity.
-    /// Binds the 16 bytes.
-    static let insert: some StoreStatement<[UInt8]> = AgentModule.statement("INSERT INTO agent_file (id, file_id) VALUES (1, ?)")
-}
+/// Inserts the identity.
+/// Binds the 16 bytes.
+private let versionOneFileID: some StoreStatement<[UInt8]> = AgentModule.statement("INSERT INTO agent_file (id, file_id) VALUES (1, ?)")

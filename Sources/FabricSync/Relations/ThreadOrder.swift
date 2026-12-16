@@ -34,7 +34,7 @@ package enum ThreadOrder {
             guard case .interned(let event) = try txn.lookup(reply.event) else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "thread order: a reply is not stored"))
             }
-            guard try txn.query(ThreadSlotQuery.rootOf, event.nid).isEmpty else {
+            guard try txn.query(RelationsSQL.threadRoot, event.nid).isEmpty else {
                 continue
             }
             let root = try txn.intern(reply.root, receivedIn: room).nid
@@ -54,7 +54,7 @@ package enum ThreadOrder {
     /// exactly as `appendLive` would. The check that the thread has neither state nor items runs in this transaction,
     /// so a live append that committed first wins and no second gap is ever placed beside its gap (DC 7.3).
     package static func seed(root: EventNid, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> ThreadSeed {
-        guard try txn.query(ThreadStateQuery.ofRoot, root).isEmpty, try txn.query(ThreadLastItemQuery.ofRoot, root).isEmpty else {
+        guard try txn.query(threadStateQuery, root).isEmpty, try txn.query(threadLastItemQuery, root).isEmpty else {
             return .alreadyOrdered
         }
         guard case .stored(let position) = try txn.streamPosition(), case .streaming(let token) = position.phase,
@@ -64,11 +64,11 @@ package enum ThreadOrder {
             return .notStreaming
         }
         let marks: Set<DirtyScope> = [.room(room), .thread(room, root: rootID)]
-        guard let gap = try txn.query(ThreadGapInsert.insert, Parameters(root, token.rawValue, nil)).first else {
+        guard let gap = try txn.query(threadGapInsert, Parameters(root, token.rawValue, nil)).first else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "thread order: gap insert returned no row"))
         }
         try txn.execute(ThreadItemWrite.gap, Parameters(root, ThreadOrderKey(major: 1).bytes, gap), effect: .changes([.timeline: marks]))
-        try txn.execute(ThreadStateWrite.upsert, Parameters(root, roomNid, token.rawValue, capture.liveGapSeq), effect: .changes([.timeline: marks]))
+        try txn.execute(threadStateWrite, Parameters(root, roomNid, token.rawValue, capture.liveGapSeq), effect: .changes([.timeline: marks]))
         do {
             return .seeded(try ThreadGapID(gap))
         } catch {
@@ -81,23 +81,23 @@ package enum ThreadOrder {
     static func prepareHistory(_ root: EventId, in room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> ThreadSeed {
         guard case .stored(let position) = try txn.streamPosition(), case .streaming(let token) = position.phase,
               case .interned(let roomNid) = try txn.lookup(room), case .interned(let reference) = try txn.lookup(root),
-              reference.container == roomNid, let sequence = try txn.query(ThreadHistoryRoom.sequence, roomNid).first
+              reference.container == roomNid, let sequence = try txn.query(threadHistoryRoom, roomNid).first
         else { return .notStreaming }
         let nid = reference.nid
-        if let state = try txn.query(ThreadStateQuery.ofRoot, nid).first {
+        if let state = try txn.query(threadStateQuery, nid).first {
             if state.roomGapSequence != sequence {
                 let batch = ThreadLiveBatch(room: room, nextBatch: token, liveGapSequence: sequence)
                 let marks: Set<DirtyScope> = [.room(room), .thread(room, root: root)]
                 _ = try liveEnd(of: nid, batch: batch, marks: marks, in: &txn)
-                try txn.execute(ThreadStateWrite.upsert, Parameters(nid, roomNid, token.rawValue, sequence), effect: .changes([.timeline: marks]))
+                try txn.execute(threadStateWrite, Parameters(nid, roomNid, token.rawValue, sequence), effect: .changes([.timeline: marks]))
             }
         } else {
             let result = try seed(root: nid, room: room, in: &txn)
             if case .seeded = result { return result }
-            try txn.execute(ThreadStateWrite.upsert, Parameters(nid, roomNid, token.rawValue, sequence),
+            try txn.execute(threadStateWrite, Parameters(nid, roomNid, token.rawValue, sequence),
                             effect: .changes([.timeline: [.room(room), .thread(room, root: root)]]))
         }
-        guard let gap = try txn.query(ThreadHistoryGap.newest, nid).first else { return .alreadyOrdered }
+        guard let gap = try txn.query(threadHistoryGap, nid).first else { return .alreadyOrdered }
         do {
             return .seeded(try ThreadGapID(gap))
         } catch {
@@ -124,7 +124,7 @@ package enum ThreadOrder {
                 effect: .changes([.timeline: marks]))
         }
         try txn.execute(
-            ThreadStateWrite.upsert, Parameters(root, room, batch.nextBatch.rawValue, batch.liveGapSequence),
+            threadStateWrite, Parameters(root, room, batch.nextBatch.rawValue, batch.liveGapSequence),
             effect: .changes([.timeline: marks]))
     }
 
@@ -134,15 +134,15 @@ package enum ThreadOrder {
     private static func liveEnd(
         of root: EventNid, batch: ThreadLiveBatch, marks: Set<DirtyScope>, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> Int64 {
-        let state = try txn.query(ThreadStateQuery.ofRoot, root).first
-        let last = try txn.query(ThreadLastItemQuery.ofRoot, root).first
+        let state = try txn.query(threadStateQuery, root).first
+        let last = try txn.query(threadLastItemQuery, root).first
         let contiguous = state?.roomGapSequence == batch.liveGapSequence
         switch (contiguous, last) {
         case (true, .some(let last)):
             return try last.successor()
         case (false, .some(let last)) where last.kind == .gap:
             try txn.execute(
-                ThreadGapWrite.takeNewerSide, Parameters(batch.nextBatch.rawValue, try last.gap()),
+                threadGapWrite, Parameters(batch.nextBatch.rawValue, try last.gap()),
                 effect: .changes([.timeline: marks]))
             return try last.successor()
         case (true, .none), (false, _):
@@ -160,7 +160,7 @@ package enum ThreadOrder {
     private static func insertGap(
         root: EventNid, batch: ThreadLiveBatch, olderSide: String?, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> Int64 {
-        guard let gap = try txn.query(ThreadGapInsert.insert, Parameters(root, batch.nextBatch.rawValue, olderSide)).first
+        guard let gap = try txn.query(threadGapInsert, Parameters(root, batch.nextBatch.rawValue, olderSide)).first
         else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "thread order: gap insert returned no row"))
         }
@@ -177,20 +177,16 @@ package enum ThreadOrder {
     }
 }
 
-private enum ThreadHistoryRoom {
-    static let sequence: some StoreQuery<RoomNid, Int64> = SyncModule.query(
-        "SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1 AND own_membership = 1"
-    )
-}
+private let threadHistoryRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+    "SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1 AND own_membership = 1"
+)
 
-private enum ThreadHistoryGap {
-    static let newest: some StoreQuery<EventNid, Int64> = SyncModule.query(
-        """
-        SELECT i.gap_id FROM thread_item AS i JOIN thread_gap AS g ON g.gap_id = i.gap_id
-        WHERE i.root_nid = ?1 ORDER BY i.order_key DESC LIMIT 1
-        """
-    )
-}
+private let threadHistoryGap: some StoreQuery<EventNid, Int64> = SyncModule.query(
+    """
+    SELECT i.gap_id FROM thread_item AS i JOIN thread_gap AS g ON g.gap_id = i.gap_id
+    WHERE i.root_nid = ?1 ORDER BY i.order_key DESC LIMIT 1
+    """
+)
 
 /// What seeding a thread's order did (DC 8.5 "First open").
 package enum ThreadSeed: Sendable, Equatable {
@@ -317,41 +313,33 @@ private struct ThreadState: Sendable, SQLRowDecodable {
 
 /// A thread's continuity state (hot: per thread of a batch).
 /// Runs per thread of a batch.
-private enum ThreadStateQuery {
-    /// Binds the root.
-    static let ofRoot: some HotQuery<EventNid, ThreadState> = SyncModule.hotQuery(
-        "SELECT continuous_through, room_gap_seq FROM thread_state WHERE root_nid = ?"
-    )
-}
+/// Binds the root.
+private let threadStateQuery: some HotQuery<EventNid, ThreadState> = SyncModule.hotQuery(
+    "SELECT continuous_through, room_gap_seq FROM thread_state WHERE root_nid = ?"
+)
 
 /// A thread's last item (hot).
 /// Runs per thread of a batch.
-private enum ThreadLastItemQuery {
-    /// The item with the greatest key.
-    /// Binds the root.
-    static let ofRoot: some HotQuery<EventNid, ThreadLastItem> = SyncModule.hotQuery(
-        "SELECT order_key, kind, gap_id FROM thread_item WHERE root_nid = ? ORDER BY order_key DESC LIMIT 1"
-    )
-}
+/// The item with the greatest key.
+/// Binds the root.
+private let threadLastItemQuery: some HotQuery<EventNid, ThreadLastItem> = SyncModule.hotQuery(
+    "SELECT order_key, kind, gap_id FROM thread_item WHERE root_nid = ? ORDER BY order_key DESC LIMIT 1"
+)
 
 /// Inserts a thread gap and returns its ID (hot).
 /// Runs per thread that needs a gap.
-private enum ThreadGapInsert {
-    /// root, newer-side token, older-side token.
-    static let insert: some HotQuery<Parameters<EventNid, String, String?>, Int64> = SyncModule.hotQuery(
-        "INSERT INTO thread_gap (root_nid, from_token, to_token, fill, attempts) VALUES (?, ?, ?, 1, 0) RETURNING gap_id"
-    )
-}
+/// root, newer-side token, older-side token.
+private let threadGapInsert: some HotQuery<Parameters<EventNid, String, String?>, Int64> = SyncModule.hotQuery(
+    "INSERT INTO thread_gap (root_nid, from_token, to_token, fill, attempts) VALUES (?, ?, ?, 1, 0) RETURNING gap_id"
+)
 
 /// Moves an existing trailing gap's newer side to a new batch instead of creating a gap beside it (DC 7.3:
 /// gaps never sit next to each other and a surviving gap keeps its ID; hot).
 /// Runs per thread that needs a gap.
-private enum ThreadGapWrite {
-    /// newer-side token, gap.
-    static let takeNewerSide: some HotStatement<Parameters<String, Int64>> = SyncModule.hotStatement(
-        "UPDATE thread_gap SET from_token = ? WHERE gap_id = ?"
-    )
-}
+/// newer-side token, gap.
+private let threadGapWrite: some HotStatement<Parameters<String, Int64>> = SyncModule.hotStatement(
+    "UPDATE thread_gap SET from_token = ? WHERE gap_id = ?"
+)
 
 /// Inserts a thread item (hot).
 /// Runs per reply.
@@ -375,13 +363,11 @@ private enum ThreadItemWrite: SyncStatement, HotStatement {
 
 /// Writes a thread's continuity state (hot).
 /// Runs per thread of a batch.
-private enum ThreadStateWrite {
-    /// root, room, `continuous_through`, `room_gap_seq`.
-    static let upsert: some HotStatement<Parameters<EventNid, RoomNid, String, Int64>> = SyncModule.hotStatement(
-        """
-        INSERT INTO thread_state (root_nid, room_nid, continuous_through, room_gap_seq) VALUES (?, ?, ?, ?)
-        ON CONFLICT (root_nid) DO UPDATE SET
-          continuous_through = excluded.continuous_through, room_gap_seq = excluded.room_gap_seq
-        """
-    )
-}
+/// root, room, `continuous_through`, `room_gap_seq`.
+private let threadStateWrite: some HotStatement<Parameters<EventNid, RoomNid, String, Int64>> = SyncModule.hotStatement(
+    """
+    INSERT INTO thread_state (root_nid, room_nid, continuous_through, room_gap_seq) VALUES (?, ?, ?, ?)
+    ON CONFLICT (root_nid) DO UPDATE SET
+      continuous_through = excluded.continuous_through, room_gap_seq = excluded.room_gap_seq
+    """
+)

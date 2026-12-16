@@ -39,7 +39,7 @@ package struct StoredWithResolution: SearchWithResolving {
     package static func directConversations(of people: Set<UserId>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UserId: Set<RoomId>] {
         var direct: [UserId: Set<RoomId>] = [:]
         for person in people {
-            let rooms = try snapshot.query(DirectRoomsQuery.ofUser, Parameters(person.rawValue, DirectEntryValidity.valid.rawValue))
+            let rooms = try snapshot.query(directRoomsQuery, Parameters(person.rawValue, DirectEntryValidity.valid.rawValue))
             direct[person] = Set(rooms.compactMap { try? RoomId($0) })
         }
         return direct
@@ -69,9 +69,7 @@ package struct StoredWithResolution: SearchWithResolving {
 
 /// Reads the rooms `m.direct` lists for a user.
 /// Once per person of a query's `with:`.
-enum DirectRoomsQuery {
-    /// Binds the user ID and the valid entries' code.
-    static let ofUser: some HotQuery<Parameters<String, Int64>, String> = SyncModule.hotQuery(
-        "SELECT room_key FROM direct_entry WHERE user_key = ? AND validity = ?"
-    )
-}
+/// Binds the user ID and the valid entries' code.
+private let directRoomsQuery: some HotQuery<Parameters<String, Int64>, String> = SyncModule.hotQuery(
+    "SELECT room_key FROM direct_entry WHERE user_key = ? AND validity = ?"
+)

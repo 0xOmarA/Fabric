@@ -1,13 +1,42 @@
 internal import FabricStore
 
-/// The next conversation holding events after a room number, by `event_room_type`: one seek per conversation, so
-/// listing every conversation the store holds costs the number of conversations, not of events.
-enum MoveNextConversationQuery {
+/// Conversation order and progress during a search migration.
+enum SearchMoveSQL {
+    /// The next conversation holding events after a room number, by `event_room_type`: one seek per conversation, so
+    /// listing every conversation the store holds costs the number of conversations, not of events.
     /// After a room number.
     /// Binds the room number listed last (0 before the first).
-    static let after: some StoreQuery<Int64, RoomNid> = SyncModule.query(
+    static let nextConversation: some StoreQuery<Int64, RoomNid> = SyncModule.query(
         "SELECT room_nid FROM event WHERE room_nid > ? ORDER BY room_nid LIMIT 1"
     )
+
+    /// The newest event the store holds; one past it bounds the move's walk to what its first snapshot (S0) held. One seek
+    /// of the table's key.
+    /// The newest.
+    /// Its number, absent in an empty store.
+    static let newestEvent: some StoreQuery<NoBindings, MoveNewestRow> = SyncModule.query("SELECT max(event_nid) FROM event")
+
+    /// One type's walk events of a conversation below a position, with `MoveWalkQuery`'s conditions, so the move's
+    /// `to_move` and its batches count one unit: one range of `event_room_type`, then each row's flags.
+    /// Below a position.
+    /// Binds the room, the type, the exclusive upper event number.
+    /// The walk's conditions, word for word.
+    static let countBelow: some StoreQuery<Parameters<RoomNid, String, Int64>, Int64> = SyncModule.query(
+        """
+        SELECT count(*) FROM event
+        WHERE room_nid = ?1 AND type = ?2 AND event_nid < ?3 AND state_key IS NULL AND timeline_entry = 2 AND redaction = 1
+        """
+    )
+
+    /// When the person last opened each conversation (`room_opened`, DC 16), the walk's first order after the open one.
+    /// Every opened conversation.
+    /// A room and its newest opening.
+    static let opened: some StoreQuery<NoBindings, MoveRoomMoment> = SyncModule.query("SELECT room_nid, opened_ms FROM room_opened")
+
+    /// When each conversation last moved (`room_summary.bump_ts`), the walk's order after the opened ones.
+    /// Every summarised conversation.
+    /// A room and its last activity.
+    static let activity: some StoreQuery<NoBindings, MoveRoomMoment> = SyncModule.query("SELECT room_nid, bump_ts FROM room_summary")
 }
 
 /// One type's part of a batch of a conversation's walk: its events of that type below a position, newest first (by
@@ -35,42 +64,6 @@ enum MoveWalkQuery: StoreQuery, SyncStatement, HotStatement {
 
     /// The searchable types, as `SearchRebuild` lists a room's indexable events.
     static let types = ["m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start", "m.room.encrypted"]
-}
-
-/// The newest event the store holds; one past it bounds the move's walk to what its first snapshot (S0) held. One seek
-/// of the table's key.
-enum MoveNewestEventQuery {
-    /// The newest.
-    /// Its number, absent in an empty store.
-    static let newest: some StoreQuery<NoBindings, MoveNewestRow> = SyncModule.query("SELECT max(event_nid) FROM event")
-}
-
-/// One type's walk events of a conversation below a position, with `MoveWalkQuery`'s conditions, so the move's
-/// `to_move` and its batches count one unit: one range of `event_room_type`, then each row's flags.
-enum MoveCountQuery {
-    /// Below a position.
-    /// Binds the room, the type, the exclusive upper event number.
-    /// The walk's conditions, word for word.
-    static let below: some StoreQuery<Parameters<RoomNid, String, Int64>, Int64> = SyncModule.query(
-        """
-        SELECT count(*) FROM event
-        WHERE room_nid = ?1 AND type = ?2 AND event_nid < ?3 AND state_key IS NULL AND timeline_entry = 2 AND redaction = 1
-        """
-    )
-}
-
-/// When the person last opened each conversation (`room_opened`, DC 16), the walk's first order after the open one.
-enum MoveOpenedQuery {
-    /// Every opened conversation.
-    /// A room and its newest opening.
-    static let all: some StoreQuery<NoBindings, MoveRoomMoment> = SyncModule.query("SELECT room_nid, opened_ms FROM room_opened")
-}
-
-/// When each conversation last moved (`room_summary.bump_ts`), the walk's order after the opened ones.
-enum MoveActivityQuery {
-    /// Every summarised conversation.
-    /// A room and its last activity.
-    static let all: some StoreQuery<NoBindings, MoveRoomMoment> = SyncModule.query("SELECT room_nid, bump_ts FROM room_summary")
 }
 
 /// One event of a walk.

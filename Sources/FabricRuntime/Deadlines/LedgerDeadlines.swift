@@ -254,8 +254,8 @@ package actor LedgerDeadlines {
         let ledger = ledger
         let state = try await readers.read { snapshot throws(StoreFailure) in
             (
-                pending: try ledger.pendingDeadlines(in: snapshot), rings: try snapshot.query(RingEndsQuery.open, NoBindings()),
-                alerts: try snapshot.query(AlertExpiriesQuery.shown, NoBindings()))
+                pending: try ledger.pendingDeadlines(in: snapshot), rings: try snapshot.query(LedgerDeadlineSQL.openRingEnds, NoBindings()),
+                alerts: try snapshot.query(LedgerDeadlineSQL.shownAlertExpiries, NoBindings()))
         }.value
         let awakeNow = awake.elapsed()
         var present: Set<LedgerDeadline> = []

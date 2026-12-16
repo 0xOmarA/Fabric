@@ -199,7 +199,7 @@ struct ComposerSendsCapabilityTests {
             throw ComposerCapabilityError.notSent
         }
         return try await untilStored(scenario.surface, "the sent event") { snapshot throws(StoreFailure) -> EventId? in
-            guard let event = try snapshot.query(DeliveredTransactionQuery.event, transaction.rawValue).first else {
+            guard let event = try snapshot.query(deliveredTransactionQuery, transaction.rawValue).first else {
                 return nil
             }
             return try snapshot.identifier(of: event).interned
@@ -213,7 +213,7 @@ struct ComposerSendsCapabilityTests {
             guard case .interned(let nid) = try snapshot.lookup(room) else {
                 return nil
             }
-            for delivered in try snapshot.query(DeliveredInRoomQuery.events, nid.value) {
+            for delivered in try snapshot.query(deliveredInRoomQuery, nid.value) {
                 if let event = try snapshot.identifier(of: delivered).interned, !excluding.contains(event) {
                     return event
                 }
@@ -342,25 +342,21 @@ extension InternLookup {
 /// the row. Reconciliation moves a send from the first to the second in one transaction, and may happen before the
 /// server's answer is recorded, so only the union is a fact that, once read, stays true; reading `outgoing` alone can
 /// miss a send for good.
-enum DeliveredTransactionQuery {
-    /// The event of one transaction.
-    /// Binds the transaction ID.
-    static let event: some StoreQuery<String, EventNid> = SyncModule.query(
-        """
-        SELECT event_nid FROM event_txn WHERE txn_id = ?1
-        UNION SELECT event_nid FROM outgoing WHERE txn_id = ?1 AND event_nid IS NOT NULL
-        """
-    )
-}
+/// The event of one transaction.
+/// Binds the transaction ID.
+private let deliveredTransactionQuery: some StoreQuery<String, EventNid> = SyncModule.query(
+    """
+    SELECT event_nid FROM event_txn WHERE txn_id = ?1
+    UNION SELECT event_nid FROM outgoing WHERE txn_id = ?1 AND event_nid IS NOT NULL
+    """
+)
 
 /// The events this device's sends in one room became, as `DeliveredTransactionQuery` reads them for one transaction.
-enum DeliveredInRoomQuery {
-    /// Every delivered send of the room.
-    /// Binds the room's integer.
-    static let events: some StoreQuery<Int64, EventNid> = SyncModule.query(
-        """
-        SELECT t.event_nid FROM event_txn AS t JOIN event AS e ON e.event_nid = t.event_nid WHERE e.room_nid = ?1
-        UNION SELECT event_nid FROM outgoing WHERE room_nid = ?1 AND event_nid IS NOT NULL
-        """
-    )
-}
+/// Every delivered send of the room.
+/// Binds the room's integer.
+private let deliveredInRoomQuery: some StoreQuery<Int64, EventNid> = SyncModule.query(
+    """
+    SELECT t.event_nid FROM event_txn AS t JOIN event AS e ON e.event_nid = t.event_nid WHERE e.room_nid = ?1
+    UNION SELECT event_nid FROM outgoing WHERE room_nid = ?1 AND event_nid IS NOT NULL
+    """
+)

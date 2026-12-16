@@ -56,7 +56,7 @@ struct CallStoreFixture {
                 let reference = try txn.intern(event.id, receivedIn: roomNid)
                 let sender = try txn.intern(event.sender)
                 try txn.execute(
-                    TestEventInsert.ifAbsent,
+                    testEventInsert,
                     Parameters(reference.nid, roomNid, sender, event.type, event.timestamp, event.raw, Int64(event.raw.count)),
                     effect: .changes([.timeline: [.room(room), .event(room, event.id)]]))
             }
@@ -69,7 +69,7 @@ struct CallStoreFixture {
             let roomNid = try txn.intern(room)
             let userNid = try txn.intern(user)
             try txn.execute(
-                TestMemberUpsert.row, Parameters(roomNid, userNid, membership.rawValue),
+                testMemberUpsert, Parameters(roomNid, userNid, membership.rawValue),
                 effect: .changes([.membership: [.room(room)]]))
         }
     }
@@ -82,7 +82,7 @@ struct CallStoreFixture {
             let target = try txn.intern(event.id, receivedIn: roomNid)
             let by = try txn.intern(redaction, receivedIn: roomNid)
             try txn.execute(
-                TestRedaction.apply, Parameters(target.nid, redacted.raw, Int64(redacted.raw.count), by.nid),
+                testRedaction, Parameters(target.nid, redacted.raw, Int64(redacted.raw.count), by.nid),
                 effect: .changes([.redactions: [.event(room, event.id)]]))
         }
     }
@@ -213,34 +213,28 @@ final class FixedKeys: SealingKeyProvider {
 }
 
 /// Inserts one event the way DC's writers store it.
-private enum TestEventInsert {
-    /// event, room, sender, type, timestamp, bytes, size.
-    static let ifAbsent: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, String, Int64, [UInt8], Int64>> = SyncModule.statement(
-        """
-        INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
-                           raw, raw_size, first_arrival, first_commit, timeline_entry)
-        VALUES (?, ?, ?, ?, NULL, ?, 1, 1, NULL, ?, ?, 1, 1, 2)
-        ON CONFLICT (event_nid) DO NOTHING
-        """
-    )
-}
+/// event, room, sender, type, timestamp, bytes, size.
+private let testEventInsert: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, String, Int64, [UInt8], Int64>> = SyncModule.statement(
+    """
+    INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
+                       raw, raw_size, first_arrival, first_commit, timeline_entry)
+    VALUES (?, ?, ?, ?, NULL, ?, 1, 1, NULL, ?, ?, 1, 1, 2)
+    ON CONFLICT (event_nid) DO NOTHING
+    """
+)
 
 /// Records one membership.
-private enum TestMemberUpsert {
-    /// room, user, membership code.
-    static let row: some StoreStatement<Parameters<RoomNid, UserNid, Int64>> = SyncModule.statement(
-        """
-        INSERT INTO room_member (room_nid, user_nid, user_id, membership)
-        VALUES (?1, ?2, (SELECT user_id FROM user_ref WHERE user_nid = ?2), ?3)
-        ON CONFLICT (room_nid, user_nid) DO UPDATE SET membership = ?3
-        """
-    )
-}
+/// room, user, membership code.
+private let testMemberUpsert: some StoreStatement<Parameters<RoomNid, UserNid, Int64>> = SyncModule.statement(
+    """
+    INSERT INTO room_member (room_nid, user_nid, user_id, membership)
+    VALUES (?1, ?2, (SELECT user_id FROM user_ref WHERE user_nid = ?2), ?3)
+    ON CONFLICT (room_nid, user_nid) DO UPDATE SET membership = ?3
+    """
+)
 
 /// Stores an event's redacted form.
-private enum TestRedaction {
-    /// event, redacted bytes, size, redaction event.
-    static let apply: some StoreStatement<Parameters<EventNid, [UInt8], Int64, EventNid>> = SyncModule.statement(
-        "UPDATE event SET raw = ?2, raw_size = ?3, redaction = 2, redacted_by = ?4 WHERE event_nid = ?1"
-    )
-}
+/// event, redacted bytes, size, redaction event.
+private let testRedaction: some StoreStatement<Parameters<EventNid, [UInt8], Int64, EventNid>> = SyncModule.statement(
+    "UPDATE event SET raw = ?2, raw_size = ?3, redaction = 2, redacted_by = ?4 WHERE event_nid = ?1"
+)

@@ -217,7 +217,7 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
         _ parameters: MemberListParameters, prior: Prior<MemberListOutput>, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> MemberListPage {
         guard case .interned(let nid) = try snapshot.lookup(parameters.room),
-            let coverage = try snapshot.query(MemberCoverageQuery.ofRoom, nid.value).first
+            let coverage = try snapshot.query(MemberListSQL.roomCoverage, nid.value).first
         else {
             return MemberListPage(
                 members: [], knocking: [], completeness: .partial(.notYetLoaded), present: .notCounted, invited: 0, knocks: 0, more: .complete,
@@ -232,12 +232,12 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
         let knocking = try snapshot.query(MemberPageQuery.knocking, FabricStore.Parameters(nid.value, Int64(limit.value)))
         var leading: [MemberListItem] = []
         for user in parameters.leading {
-            if let row = try snapshot.query(MemberLeadQuery.joined, FabricStore.Parameters(nid.value, user.rawValue)).first {
+            if let row = try snapshot.query(MemberListSQL.joinedLeads, FabricStore.Parameters(nid.value, user.rawValue)).first {
                 leading.append(try MemberListItem(row: row, room: parameters.room, own: own, in: snapshot))
             }
         }
-        let invited = try snapshot.query(MemberShareQuery.ofMembership, FabricStore.Parameters(nid.value, Membership.invite.rawValue)).first ?? 0
-        let knocks = try snapshot.query(MemberShareQuery.ofMembership, FabricStore.Parameters(nid.value, Membership.knock.rawValue)).first ?? 0
+        let invited = try snapshot.query(MemberListSQL.membershipShare, FabricStore.Parameters(nid.value, Membership.invite.rawValue)).first ?? 0
+        let knocks = try snapshot.query(MemberListSQL.membershipShare, FabricStore.Parameters(nid.value, Membership.knock.rawValue)).first ?? 0
         return MemberListPage(
             members: try Self.items(page, room: parameters.room, own: own, in: snapshot),
             knocking: try Self.items(knocking, room: parameters.room, own: own, in: snapshot),
@@ -278,7 +278,7 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
         let knocking = try snapshot.query(MemberPageQuery.knocking, FabricStore.Parameters(room, Int64.max)).filter { filter.matches($0) }
         var leading: [MemberListItem] = []
         for user in parameters.leading {
-            if let row = try snapshot.query(MemberLeadQuery.joined, FabricStore.Parameters(room, user.rawValue)).first, filter.matches(row) {
+            if let row = try snapshot.query(MemberListSQL.joinedLeads, FabricStore.Parameters(room, user.rawValue)).first, filter.matches(row) {
                 leading.append(try MemberListItem(row: row, room: parameters.room, own: own, in: snapshot))
             }
         }

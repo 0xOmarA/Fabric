@@ -210,8 +210,8 @@ struct CryptoEffectsObservation: Sendable {
                     }
                     return try snapshot.query(EffectsCount.firstIndexOfSession, session).first
                 },
-                shareStates: try snapshot.query(EffectsCodes.shareStates, NoBindings()),
-                unfinishedIntents: try snapshot.query(EffectsTexts.unfinishedIntents, NoBindings()), ledger: ledger, bob: counts,
+                shareStates: try snapshot.query(effectsCodes, NoBindings()),
+                unfinishedIntents: try snapshot.query(effectsTexts, NoBindings()), ledger: ledger, bob: counts,
                 bobBodies: bobBodies, center: center)
         }.value
     }
@@ -404,19 +404,15 @@ private enum EffectsTotal: StoreQuery, E2EEStatement {
 }
 
 /// The state codes of every key share.
-private enum EffectsCodes {
-    /// By session and device.
-    /// A `ShareState` code.
-    static let shareStates: some StoreQuery<NoBindings, Int64> = E2EEModule.query(
-        "SELECT state FROM key_share ORDER BY session_id, device_id"
-    )
-}
+/// By session and device.
+/// A `ShareState` code.
+private let effectsCodes: some StoreQuery<NoBindings, Int64> = E2EEModule.query(
+    "SELECT state FROM key_share ORDER BY session_id, device_id"
+)
 
 /// Intents that have not succeeded.
-private enum EffectsTexts {
-    /// Every intent whose state is not `succeeded`, oldest first, as `kind:state:step:last failure`.
-    /// `kind:state:step:last failure`.
-    static let unfinishedIntents: some StoreQuery<NoBindings, String> = WorkModule.query(
-        "SELECT kind || ':' || state || ':' || step || ':' || COALESCE(last_failure, '') FROM intent WHERE state != 4 ORDER BY created_commit, rowid"
-    )
-}
+/// Every intent whose state is not `succeeded`, oldest first, as `kind:state:step:last failure`.
+/// `kind:state:step:last failure`.
+private let effectsTexts: some StoreQuery<NoBindings, String> = WorkModule.query(
+    "SELECT kind || ':' || state || ':' || step || ':' || COALESCE(last_failure, '') FROM intent WHERE state != 4 ORDER BY created_commit, rowid"
+)

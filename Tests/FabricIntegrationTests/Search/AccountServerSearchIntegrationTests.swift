@@ -58,7 +58,7 @@ struct AccountServerSearchIntegrationTests {
             let contextRequests = try await fixture.requests(containing: "/context/")
             let after = try await fixture.localHits(of: "budget review")
             let arrival = try await fixture.readers.read { snapshot throws(StoreFailure) in
-                try snapshot.query(FirstArrivalQuery.ofEvent, oldest.rawValue).first
+                try snapshot.query(firstArrivalQuery, oldest.rawValue).first
             }.value
             let order = try await fixture.storedOrder(of: room)
 
@@ -156,15 +156,13 @@ struct ServerSearchFixture: Sendable {
 
     /// The event IDs of `room`'s main sequence and islands, in stored order.
     func storedOrder(of room: RoomId) async throws -> StoredOrder {
-        StoredOrder(rows: try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }.value)
+        StoredOrder(rows: try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(storedItemsQuery, room.rawValue) }.value)
     }
 }
 
 /// Reads an event's first arrival code.
-enum FirstArrivalQuery {
-    /// Binds the event ID text.
-    /// The `first_arrival` code.
-    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?1"
-    )
-}
+/// Binds the event ID text.
+/// The `first_arrival` code.
+private let firstArrivalQuery: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?1"
+)

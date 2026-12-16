@@ -15,7 +15,7 @@ package enum DeferredRecipientStore {
     package static func recipients(of session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> [DeferredRecipient]
     {
-        try txn.query(DeferredQuery.ofSession, session.rawValue)
+        try txn.query(deferredQuery, session.rawValue)
     }
 
     /// Records a deferred recipient of `session`, entitled to the key from `fromIndex`.
@@ -23,7 +23,7 @@ package enum DeferredRecipientStore {
         _ recipient: DeferredRecipient, session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(
-            DeferredInsert.insert, Parameters(session.rawValue, recipient.user, Int64(recipient.fromIndex)),
+            deferredInsert, Parameters(session.rawValue, recipient.user, Int64(recipient.fromIndex)),
             effect: .changes([.outgoing: [.room(room)]]))
         try WithheldShareRecord.deferred(recipient, session: session, in: &txn)
     }
@@ -32,7 +32,7 @@ package enum DeferredRecipientStore {
     package static func delete(
         user: UserNid, session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        try txn.execute(DeferredDelete.one, Parameters(session.rawValue, user), effect: .changes([.outgoing: [.room(room)]]))
+        try txn.execute(deferredDelete, Parameters(session.rawValue, user), effect: .changes([.outgoing: [.room(room)]]))
         try WithheldShareRecord.deferredResolved(user: user, session: session, in: &txn)
     }
 
@@ -40,12 +40,12 @@ package enum DeferredRecipientStore {
     /// once its device list arrives, the room's current session and its replaced sessions kept for owed devices
     /// (`RetiredOutboundStore`, the audit's A-1) alike.
     package static func sessions(awaiting user: UserNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [DeferredSession] {
-        try txn.query(DeferredByUserQuery.ofUser, user)
+        try txn.query(deferredByUserQuery, user)
     }
 
     /// Removes every deferred recipient of a discarded session.
     package static func deleteSession(_ session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(DeferredSessionDelete.all, session.rawValue, effect: .changes([.outgoing: [.room(room)]]))
+        try txn.execute(deferredSessionDelete, session.rawValue, effect: .changes([.outgoing: [.room(room)]]))
     }
 }
 
@@ -90,52 +90,42 @@ package struct DeferredSession: Sendable, Equatable, SQLRowDecodable {
 
 /// Reads the room sessions that hold one user as a deferred recipient.
 /// Runs once per user a device query answered, not per event.
-private enum DeferredByUserQuery {
-    /// Binds the user.
-    /// One session with its room.
-    /// `deferred_recipient` holds rows only while a key is owed, and `outbound_megolm` one row per room.
-    static let ofUser: some StoreQuery<UserNid, DeferredSession> = E2EEModule.query(
-        """
-        SELECT o.room_nid, d.session_id FROM deferred_recipient AS d
-        JOIN outbound_megolm AS o ON o.session_id = d.session_id
-        WHERE d.user_nid = ?1
-        UNION ALL
-        SELECT r.room_nid, d.session_id FROM deferred_recipient AS d
-        JOIN retired_outbound AS r ON r.session_id = d.session_id
-        WHERE d.user_nid = ?1
-        ORDER BY 1
-        """
-    )
-}
+/// Binds the user.
+/// One session with its room.
+/// `deferred_recipient` holds rows only while a key is owed, and `outbound_megolm` one row per room.
+private let deferredByUserQuery: some StoreQuery<UserNid, DeferredSession> = E2EEModule.query(
+    """
+    SELECT o.room_nid, d.session_id FROM deferred_recipient AS d
+    JOIN outbound_megolm AS o ON o.session_id = d.session_id
+    WHERE d.user_nid = ?1
+    UNION ALL
+    SELECT r.room_nid, d.session_id FROM deferred_recipient AS d
+    JOIN retired_outbound AS r ON r.session_id = d.session_id
+    WHERE d.user_nid = ?1
+    ORDER BY 1
+    """
+)
 
 /// Reads one session's deferred recipients.
 /// Runs per encrypted send.
-private enum DeferredQuery {
-    /// Binds the session ID.
-    static let ofSession: some HotQuery<String, DeferredRecipient> = E2EEModule.hotQuery(
-        "SELECT user_nid, from_index FROM deferred_recipient WHERE session_id = ? ORDER BY user_nid"
-    )
-}
+/// Binds the session ID.
+private let deferredQuery: some HotQuery<String, DeferredRecipient> = E2EEModule.hotQuery(
+    "SELECT user_nid, from_index FROM deferred_recipient WHERE session_id = ? ORDER BY user_nid"
+)
 
 /// Inserts a deferred recipient.
-private enum DeferredInsert {
-    /// Session, user and first index.
-    static let insert: some StoreStatement<Parameters<String, UserNid, Int64>> = E2EEModule.statement(
-        "INSERT INTO deferred_recipient (session_id, user_nid, from_index) VALUES (?, ?, ?)"
-    )
-}
+/// Session, user and first index.
+private let deferredInsert: some StoreStatement<Parameters<String, UserNid, Int64>> = E2EEModule.statement(
+    "INSERT INTO deferred_recipient (session_id, user_nid, from_index) VALUES (?, ?, ?)"
+)
 
 /// Removes one deferred recipient.
-private enum DeferredDelete {
-    /// One user of a session.
-    /// Session and user.
-    static let one: some StoreStatement<Parameters<String, UserNid>> = E2EEModule.statement(
-        "DELETE FROM deferred_recipient WHERE session_id = ? AND user_nid = ?"
-    )
-}
+/// One user of a session.
+/// Session and user.
+private let deferredDelete: some StoreStatement<Parameters<String, UserNid>> = E2EEModule.statement(
+    "DELETE FROM deferred_recipient WHERE session_id = ? AND user_nid = ?"
+)
 
 /// Removes every deferred recipient of a session.
-private enum DeferredSessionDelete {
-    /// Binds the session ID.
-    static let all: some StoreStatement<String> = E2EEModule.statement("DELETE FROM deferred_recipient WHERE session_id = ?")
-}
+/// Binds the session ID.
+private let deferredSessionDelete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM deferred_recipient WHERE session_id = ?")

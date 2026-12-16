@@ -37,7 +37,7 @@ package struct StateValidationRules: Sendable, Hashable {
     static func stored<T: RoomStateQuerying & ~Copyable>(room: RoomNid, in txn: borrowing T) throws(StoreFailure)
         -> StateValidationRules
     {
-        guard let content = try txn.query(StateContentQuery.byKey, Parameters(room, StateTypes.create, "")).first?.validContent(),
+        guard let content = try txn.query(RoomStateSQL.contentByKey, Parameters(room, StateTypes.create, "")).first?.validContent(),
             let version = version(of: content)
         else {
             return StateValidationRules(version: .none)

@@ -101,7 +101,7 @@ package struct RoomSummary: Projection {
         guard case .inside(let roomId) = scope.room, case .interned(let nid) = try snapshot.lookup(roomId) else {
             return SummaryDigest.of(nil, names: [:])
         }
-        let value = try snapshot.query(StoredRoomSummaryQuery.ofRoom, nid).first?.value(in: snapshot)
+        let value = try snapshot.query(RoomSummarySQL.byRoom, nid).first?.value(in: snapshot)
         return SummaryDigest.of(value, names: try MemberDisplay.stored(room: nid, in: snapshot))
     }
 
@@ -196,7 +196,7 @@ package struct RoomSummary: Projection {
         -> SummaryRowValue?
     {
         do {
-            return try store.query(StoredRoomSummaryQuery.ofRoom, room).first?.value(in: store)
+            return try store.query(RoomSummarySQL.byRoom, room).first?.value(in: store)
         } catch .corruptRow {
             return nil
         }

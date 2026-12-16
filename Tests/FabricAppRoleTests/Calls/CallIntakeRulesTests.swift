@@ -81,7 +81,7 @@ struct CallIntakeRulesTests {
         await rig.time.settle()
         try await rig.scene.sync([.callInvite("$muted:fabric.test", call: "muted", in: rig.room, at: 1_700_000_100_000)], in: rig.account)
         try await rig.scene.writeAsOwner(of: rig.account, projections: false) { txn throws(StoreFailure) in
-            try txn.execute(SilencedRingWrite.silentByRules, NoBindings(), effect: .bookkeeping)
+            try txn.execute(silencedRingWrite, NoBindings(), effect: .bookkeeping)
         }
 
         try await rig.sync(.callInvite("$live:fabric.test", call: "live", in: other, at: 1_700_000_110_000))
@@ -103,12 +103,12 @@ struct CallIntakeRulesTests {
         await rig.time.settle()
         try await rig.scene.sync([.callInvite("$invite:fabric.test", call: "c1", in: rig.room, at: 1_700_000_100_000)], in: rig.account)
         try await rig.scene.writeAsOwner(of: rig.account, projections: false) { txn throws(StoreFailure) in
-            try txn.execute(InviteSenderFlip.flip, NoBindings(), effect: .bookkeeping)
+            try txn.execute(inviteSenderFlip, NoBindings(), effect: .bookkeeping)
         }
         try await rig.sync(.text("$poke:fabric.test", in: rig.room, body: "poke", at: 1_700_000_100_500))
         await rig.time.settle()
         try await rig.scene.writeAsOwner(of: rig.account, projections: false) { txn throws(StoreFailure) in
-            try txn.execute(InviteSenderFlip.flip, NoBindings(), effect: .bookkeeping)
+            try txn.execute(inviteSenderFlip, NoBindings(), effect: .bookkeeping)
         }
         let beforePause = await rig.registry.sessions()
 
@@ -368,24 +368,20 @@ struct IntakeRig {
 }
 
 /// Negates the sender of every stored invite, making its row one the intake cannot decode, and back.
-enum InviteSenderFlip {
-    /// Negates `sender_nid`.
-    static let flip: some StoreStatement<NoBindings> = SyncModule.statement(
-        "UPDATE event SET sender_nid = -sender_nid WHERE type = 'm.call.invite'"
-    )
-}
+/// Negates `sender_nid`.
+private let inviteSenderFlip: some StoreStatement<NoBindings> = SyncModule.statement(
+    "UPDATE event SET sender_nid = -sender_nid WHERE type = 'm.call.invite'"
+)
 
 /// Records the ring of every stored invite of the call room as suppressed by the push rules, as the notification ledger
 /// does in the commit that stores an invite of a muted room (`notify_ring_ignored`, reason 2).
-enum SilencedRingWrite {
-    /// Reason `silentByRules`.
-    static let silentByRules: some StoreStatement<NoBindings> = NotifyModule.statement(
-        """
-        INSERT INTO notify_ring_ignored (invite_nid, room_nid, reason)
-        SELECT event_nid, room_nid, 2 FROM event WHERE type = 'm.call.invite'
-        """
-    )
-}
+/// Reason `silentByRules`.
+private let silencedRingWrite: some StoreStatement<NoBindings> = NotifyModule.statement(
+    """
+    INSERT INTO notify_ring_ignored (invite_nid, room_nid, reason)
+    SELECT event_nid, room_nid, 2 FROM event WHERE type = 'm.call.invite'
+    """
+)
 
 /// A signalling path that records every signal and reports nothing.
 final class RecordingSignals: CallSignalSender {

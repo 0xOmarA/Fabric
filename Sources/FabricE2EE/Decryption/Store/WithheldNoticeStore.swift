@@ -22,7 +22,7 @@ package enum WithheldNoticeStore {
         _ code: WithheldCode, session: FabricCore.MegolmSessionId, sender user: UserNid, via: WithheldVia, effect: StatementEffect,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        try txn.execute(NoticeUpsert.upsert, Parameters(session.rawValue, user, via, code.wireValue), effect: effect)
+        try txn.execute(noticeUpsert, Parameters(session.rawValue, user, via, code.wireValue), effect: effect)
     }
 
     /// The code of `user`'s notice about `session`: the one over the creating device's Olm channel when there is one,
@@ -30,7 +30,7 @@ package enum WithheldNoticeStore {
     static func notice<Source: CryptoStateSource & ~Copyable>(
         for session: FabricCore.MegolmSessionId, sentBy user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> WithheldLookup {
-        guard let code = try source.query(NoticeQuery.bySession, Parameters(session.rawValue, user)).first else {
+        guard let code = try source.query(noticeQuery, Parameters(session.rawValue, user)).first else {
             return .confirmedAbsent
         }
         return .found(WithheldCode(wireValue: code))
@@ -54,25 +54,21 @@ enum WithheldVia: Int64, PersistedCode, CaseIterable, Sendable, Hashable {
 }
 
 /// Records one notice.
-private enum NoticeUpsert {
-    /// The upsert at this commit.
-    /// Session, sender, channel and code.
-    static let upsert: some StoreStatement<Parameters<String, UserNid, WithheldVia, String>> = E2EEModule.statement(
-        """
-        INSERT INTO withheld_notice (session_id, sender_nid, via, code, received_seq)
-        VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        ON CONFLICT (session_id, sender_nid, via) DO UPDATE SET code = excluded.code, received_seq = excluded.received_seq
-        WHERE code IS NOT excluded.code
-        """
-    )
-}
+/// The upsert at this commit.
+/// Session, sender, channel and code.
+private let noticeUpsert: some StoreStatement<Parameters<String, UserNid, WithheldVia, String>> = E2EEModule.statement(
+    """
+    INSERT INTO withheld_notice (session_id, sender_nid, via, code, received_seq)
+    VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    ON CONFLICT (session_id, sender_nid, via) DO UPDATE SET code = excluded.code, received_seq = excluded.received_seq
+    WHERE code IS NOT excluded.code
+    """
+)
 
 /// The weightiest notice of one session from one user.
-private enum NoticeQuery {
-    /// Binds the session and the user.
-    /// The creating device's notice first (`via` 2); the primary key leaves one row per channel, so nothing else
-    /// orders.
-    static let bySession: some StoreQuery<Parameters<String, UserNid>, String> = E2EEModule.query(
-        "SELECT code FROM withheld_notice WHERE session_id = ?1 AND sender_nid = ?2 ORDER BY via DESC LIMIT 1"
-    )
-}
+/// Binds the session and the user.
+/// The creating device's notice first (`via` 2); the primary key leaves one row per channel, so nothing else
+/// orders.
+private let noticeQuery: some StoreQuery<Parameters<String, UserNid>, String> = E2EEModule.query(
+    "SELECT code FROM withheld_notice WHERE session_id = ?1 AND sender_nid = ?2 ORDER BY via DESC LIMIT 1"
+)

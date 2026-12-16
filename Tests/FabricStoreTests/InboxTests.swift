@@ -144,7 +144,7 @@ struct InboxTests {
         }
 
         #expect(failure == .sealingKeyUnavailable(.locked))
-        #expect(try await inbox.database.read { txn throws(StoreFailure) in try txn.query(InboxCount.rows, NoBindings()) } == [0])
+        #expect(try await inbox.database.read { txn throws(StoreFailure) in try txn.query(inboxCount, NoBindings()) } == [0])
     }
 
     /// Opening the inbox of an account whose directory the logout journal's wipe retired, as a process does that submits
@@ -184,10 +184,8 @@ struct InboxTests {
 }
 
 /// Counts inbox rows.
-private enum InboxCount {
-    /// Every row.
-    static let rows: some StoreQuery<NoBindings, Int64> = InboxModule.query("SELECT count(*) FROM command")
-}
+/// Every row.
+private let inboxCount: some StoreQuery<NoBindings, Int64> = InboxModule.query("SELECT count(*) FROM command")
 
 /// A key source holding a different key than the fixture's.
 private struct OtherKeys: SealingKeyProvider {

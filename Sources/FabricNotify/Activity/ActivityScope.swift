@@ -88,7 +88,7 @@ package struct ActivityScopeChoice: Sendable {
         for tag in try UserTagReads.tags(in: snapshot) {
             choices.append(ActivityScopeChoice(scope: .tag(tag.name.wireValue), roomName: nil, tagLabel: tag.displayName))
         }
-        for row in try snapshot.query(ActivityScopeCatalogQuery.available, NoBindings()) {
+        for row in try snapshot.query(activityScopeCatalogQuery, NoBindings()) {
             guard case .interned(let room) = try snapshot.identifier(of: row.room) else { continue }
             let name = try RoomSummaryRead.storedDisplayName(of: room, in: snapshot) ?? .roomId(room)
             let scope: ActivityScope = row.isSpace ? .space(room) : .conversation(room)
@@ -121,17 +121,15 @@ private enum ActivityScopedRoomsQuery: StoreQuery, NotifyStatement {
 }
 
 /// Reads available room identities before resolving their labels.
-private enum ActivityScopeCatalogQuery {
-    static let available: some StoreQuery<NoBindings, ActivityScopeCatalogRow> = NotifyModule.query(
-        """
-        SELECT r.room_nid, coalesce(s.kind, 1) = 2 FROM room_ref AS r
-        JOIN room_meta AS m USING (room_nid)
-        LEFT JOIN room_summary AS s USING (room_nid)
-        WHERE m.own_membership IN (1, 2)
-        ORDER BY r.room_id
-        """
-    )
-}
+private let activityScopeCatalogQuery: some StoreQuery<NoBindings, ActivityScopeCatalogRow> = NotifyModule.query(
+    """
+    SELECT r.room_nid, coalesce(s.kind, 1) = 2 FROM room_ref AS r
+    JOIN room_meta AS m USING (room_nid)
+    LEFT JOIN room_summary AS s USING (room_nid)
+    WHERE m.own_membership IN (1, 2)
+    ORDER BY r.room_id
+    """
+)
 
 /// One accessible conversation or space in the chooser.
 private struct ActivityScopeCatalogRow: Sendable, SQLRowDecodable {

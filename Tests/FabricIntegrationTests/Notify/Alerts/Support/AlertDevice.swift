@@ -115,7 +115,7 @@ final class AlertDevice: Sendable {
         let writer = try FencedWriter(store: location, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
         let store = E2EEStore(location: location, writer: writer, readers: readers, feed: feed, time: time)
-        try await store.write { txn throws(StoreFailure) in try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping) }
+        try await store.write { txn throws(StoreFailure) in try txn.execute(TestEncryptionSQL.insertBinding, NoBindings(), effect: .bookkeeping) }
         return store
     }
 
@@ -228,7 +228,7 @@ struct StoredAlert: Sendable, Equatable {
             }
             presented.append(PresentedAlert(state: row.state, request: try LedgerInspection.request(of: row, in: snapshot)))
         }
-        let expiresAt = try snapshot.query(AlertExpiryProbe.byKey, key.bytes).first?.value
+        let expiresAt = try snapshot.query(alertExpiryProbe, key.bytes).first?.value
         return StoredAlert(row: try LedgerInspection.alert(key, in: snapshot), expiresAt: expiresAt, presented: presented)
     }
 }
@@ -242,12 +242,10 @@ struct PresentedAlert: Sendable, Equatable {
 }
 
 /// Reads an alert row's expiry, which the inspection does not show.
-enum AlertExpiryProbe {
-    /// Binds the key bytes.
-    static let byKey: some StoreQuery<[UInt8], AlertExpiryRow> = NotifyModule.query(
-        "SELECT expires_at FROM notify_alert WHERE alert_key = ?1"
-    )
-}
+/// Binds the key bytes.
+private let alertExpiryProbe: some StoreQuery<[UInt8], AlertExpiryRow> = NotifyModule.query(
+    "SELECT expires_at FROM notify_alert WHERE alert_key = ?1"
+)
 
 /// One alert row's expiry, `NULL` for kinds without one.
 struct AlertExpiryRow: Sendable, SQLRowDecodable {

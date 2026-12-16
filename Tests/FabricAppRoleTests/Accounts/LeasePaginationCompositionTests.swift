@@ -73,7 +73,7 @@ struct LeasePaginationCompositionTests {
         let reason = try await SharedHistoryRoom.reason(of: thread.encrypted, in: open.scene, account: open.account.key)
         let session = thread.session
         let keyRequests = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
-            try snapshot.query(KeyRequestsOfSession.all, session).first ?? 0
+            try snapshot.query(keyRequestsOfSession, session).first ?? 0
         }
         await open.close()
 
@@ -105,7 +105,7 @@ struct LeasePaginationCompositionTests {
         let reason = try await history.reason(in: open.scene, account: open.account.key)
         let session = history.session
         let keyRequests = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
-            try snapshot.query(KeyRequestsOfSession.all, session).first ?? 0
+            try snapshot.query(keyRequestsOfSession, session).first ?? 0
         }
         await open.close()
 
@@ -156,7 +156,7 @@ private struct EncryptedHistory: Sendable {
     /// The gap before the user's message.
     func gap(in scene: AppScene, account: AccountKey) async throws -> GapID? {
         let room = self.room
-        let gaps = try await scene.read(account) { snapshot throws(StoreFailure) in try snapshot.query(MainGapsOfRoom.all, room.rawValue) }
+        let gaps = try await scene.read(account) { snapshot throws(StoreFailure) in try snapshot.query(mainGapsOfRoom, room.rawValue) }
         return try gaps.first.map { try GapID($0) }
     }
 
@@ -231,7 +231,7 @@ private enum SharedHistoryRoom {
     /// Records that this device has received room keys since `milliseconds`.
     static func receiveSince(_ milliseconds: Int64, in scene: AppScene, account: AccountKey) async throws {
         try await scene.writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
-            try txn.execute(DeviceSinceStatement.set, milliseconds, effect: .bookkeeping)
+            try txn.execute(deviceSinceStatement, milliseconds, effect: .bookkeeping)
         }
     }
 
@@ -358,7 +358,7 @@ private struct ThreadHistory: Sendable {
 
     /// The thread's two gaps.
     func gaps(in scene: AppScene, account: AccountKey) async throws -> ThreadGaps {
-        let rows = try await scene.read(account) { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapRows.all, NoBindings()) }
+        let rows = try await scene.read(account) { snapshot throws(StoreFailure) in try snapshot.query(threadGapRows, NoBindings()) }
         guard rows.count == 2 else {
             throw HistorySetupError.threadGaps(rows.count)
         }
@@ -368,12 +368,12 @@ private struct ThreadHistory: Sendable {
     /// The thread's items in order: event IDs and `gap:<id>`.
     func order(in scene: AppScene, account: AccountKey) async throws -> [String] {
         let root = self.root.rawValue
-        return try await scene.read(account) { snapshot throws(StoreFailure) in try snapshot.query(ThreadItemsProbe.ofRoot, root) }
+        return try await scene.read(account) { snapshot throws(StoreFailure) in try snapshot.query(threadItemsProbe, root) }
     }
 
     /// The tokens of `gap`; `nil` when it no longer exists.
     func tokens(of gap: ThreadGapID, in scene: AppScene, account: AccountKey) async throws -> ThreadGapTokens? {
-        try await scene.read(account) { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapTokensProbe.byID, gap.value).first }
+        try await scene.read(account) { snapshot throws(StoreFailure) in try snapshot.query(threadGapTokensProbe, gap.value).first }
     }
 
     /// The JSON of Bob's text message `event` at `timestamp`, a reply in the thread of `root` when given.
@@ -463,33 +463,27 @@ private struct RelationsQuery: Sendable, Equatable {
 }
 
 /// Every thread gap's rowid, oldest first.
-private enum ThreadGapRows {
-    /// Every gap.
-    /// Nothing.
-    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT gap_id FROM thread_gap ORDER BY gap_id")
-}
+/// Every gap.
+/// Nothing.
+private let threadGapRows: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT gap_id FROM thread_gap ORDER BY gap_id")
 
 /// A thread gap's tokens.
-private enum ThreadGapTokensProbe {
-    /// Binds the gap.
-    static let byID: some StoreQuery<Int64, ThreadGapTokens> = SyncModule.query(
-        "SELECT from_token, to_token FROM thread_gap WHERE gap_id = ?1"
-    )
-}
+/// Binds the gap.
+private let threadGapTokensProbe: some StoreQuery<Int64, ThreadGapTokens> = SyncModule.query(
+    "SELECT from_token, to_token FROM thread_gap WHERE gap_id = ?1"
+)
 
 /// A thread's items in order.
-private enum ThreadItemsProbe {
-    /// Binds the root's event ID.
-    /// The event ID, or `gap:<id>`.
-    static let ofRoot: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT COALESCE(er.event_id, 'gap:' || t.gap_id) FROM thread_item AS t
-        LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
-        WHERE t.root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
-        ORDER BY t.order_key
-        """
-    )
-}
+/// Binds the root's event ID.
+/// The event ID, or `gap:<id>`.
+private let threadItemsProbe: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT COALESCE(er.event_id, 'gap:' || t.gap_id) FROM thread_item AS t
+    LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
+    WHERE t.root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
+    ORDER BY t.order_key
+    """
+)
 
 /// Why a history could not be built.
 private enum HistorySetupError: Error {
@@ -500,30 +494,24 @@ private enum HistorySetupError: Error {
 }
 
 /// Sets `identity_binding.device_since`, the instant since which this device has received room keys.
-private enum DeviceSinceStatement {
-    /// Milliseconds.
-    static let set: some StoreStatement<Int64> = AccountModule.statement("UPDATE identity_binding SET device_since = ? WHERE id = 1")
-}
+/// Milliseconds.
+private let deviceSinceStatement: some StoreStatement<Int64> = AccountModule.statement("UPDATE identity_binding SET device_since = ? WHERE id = 1")
 
 /// The gap items of a room's main timeline, in timeline order.
-private enum MainGapsOfRoom {
-    /// Binds the room ID.
-    static let all: some StoreQuery<String, Int64> = SyncModule.query(
-        """
-        SELECT i.gap_id FROM timeline_item AS i
-        JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
-        JOIN room_ref AS r ON r.room_nid = s.room_nid
-        WHERE r.room_id = ?1 AND s.role = 1 AND i.gap_id IS NOT NULL ORDER BY i.order_key
-        """
-    )
-}
+/// Binds the room ID.
+private let mainGapsOfRoom: some StoreQuery<String, Int64> = SyncModule.query(
+    """
+    SELECT i.gap_id FROM timeline_item AS i
+    JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
+    JOIN room_ref AS r ON r.room_nid = s.room_nid
+    WHERE r.room_id = ?1 AND s.role = 1 AND i.gap_id IS NOT NULL ORDER BY i.order_key
+    """
+)
 
 /// Counts the key requests of one Megolm session, in any state (EI 1.22: one row per session).
-private enum KeyRequestsOfSession {
-    /// Every request of the session.
-    /// Binds the session ID.
-    static let all: some StoreQuery<String, Int64> = E2EEModule.query("SELECT count(*) FROM key_request WHERE session_id = ?")
-}
+/// Every request of the session.
+/// Binds the session ID.
+private let keyRequestsOfSession: some StoreQuery<String, Int64> = E2EEModule.query("SELECT count(*) FROM key_request WHERE session_id = ?")
 
 extension PaginationResult {
     /// Whether the demand fetched and placed pages.

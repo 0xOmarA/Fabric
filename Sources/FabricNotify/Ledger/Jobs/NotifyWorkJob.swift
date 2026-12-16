@@ -73,7 +73,7 @@ package struct NotifyWorkJob: DeferredJob {
 
     /// Creates the gap fill of a work row with the row's own ID, when the row still exists.
     private func createGapFill(_ intent: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard let row = try txn.query(GapWorkByIntentQuery.byIntent, intent.bytes).first, case .interned(let room) = try txn.identifier(of: row.room) else {
+        guard let row = try txn.query(EpisodeSQL.workByIntent, intent.bytes).first, case .interned(let room) = try txn.identifier(of: row.room) else {
             return
         }
         let new = NewIntent<NotificationGapFillKind>(

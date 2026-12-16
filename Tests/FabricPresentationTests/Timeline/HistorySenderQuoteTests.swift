@@ -25,7 +25,7 @@ struct HistorySenderQuoteTests {
         try await store.write { txn throws(StoreFailure) in
             let nid = try txn.intern(Self.room)
             try txn.execute(
-                QuoteSeenProfileWrite.insert, Parameters(nid, try txn.intern(Self.dana), Array(#"{"membership":"join","displayname":"Dana Scully"}"#.utf8)),
+                quoteSeenProfileWrite, Parameters(nid, try txn.intern(Self.dana), Array(#"{"membership":"join","displayname":"Dana Scully"}"#.utf8)),
                 effect: .changes([.membership: [.room(Self.room)]]))
         }
         try await store.sync([
@@ -50,12 +50,10 @@ struct HistorySenderQuoteTests {
 }
 
 /// Writes a member event stored for display, as a page's settlement does.
-private enum QuoteSeenProfileWrite {
-    /// Room, person, content.
-    static let insert: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT OR REPLACE INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
-        VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// Room, person, content.
+private let quoteSeenProfileWrite: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT OR REPLACE INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
+    VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)

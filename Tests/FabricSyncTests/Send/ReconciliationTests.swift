@@ -21,7 +21,7 @@ struct ReconciliationTests {
 
         try await harness.sync([UnreadEvent.message(event, from: SendHarness.me, body: "hello")], edges: try UnreadEdges.first())
         let row = try await harness.outgoing(send.transaction)
-        let linked = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(LinkedEventProbe.of, send.transaction.rawValue) }
+        let linked = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(linkedEventProbe, send.transaction.rawValue) }
 
         #expect(outcome == .succeeded)
         guard case .found(let record) = sent else {
@@ -44,7 +44,7 @@ struct ReconciliationTests {
 
         try await harness.sync([event], edges: try UnreadEdges.first())
         let row = try await harness.outgoing(send.transaction)
-        let linked = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(LinkedEventProbe.of, send.transaction.rawValue) }
+        let linked = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(linkedEventProbe, send.transaction.rawValue) }
 
         #expect(row == .noRow)
         #expect(linked == ["$raced"])
@@ -72,9 +72,7 @@ struct ReconciliationTests {
 }
 
 /// The event an own transaction ID is linked to.
-enum LinkedEventProbe {
-    /// Binds the transaction ID.
-    static let of: some StoreQuery<String, String> = SyncModule.query(
-        "SELECT er.event_id FROM event_txn AS t JOIN event_ref AS er ON er.event_nid = t.event_nid WHERE t.txn_id = ?1"
-    )
-}
+/// Binds the transaction ID.
+private let linkedEventProbe: some StoreQuery<String, String> = SyncModule.query(
+    "SELECT er.event_id FROM event_txn AS t JOIN event_ref AS er ON er.event_nid = t.event_nid WHERE t.txn_id = ?1"
+)

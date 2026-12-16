@@ -45,7 +45,7 @@ package struct AnswerSecretRequestsJob: DeferredJob {
     /// Whether any secret request from a stored own device is open.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<Int64> {
         guard case .interned(let user) = try snapshot.lookup(device.user),
-            !(try snapshot.query(OpenSecretRequests.answerable, Parameters(user, Int64(1)))).isEmpty
+            !(try snapshot.query(openSecretRequests, Parameters(user, Int64(1)))).isEmpty
         else {
             return .drained
         }
@@ -62,7 +62,7 @@ package struct AnswerSecretRequestsJob: DeferredJob {
         guard case .interned(let user) = try txn.lookup(device.user) else {
             return .drained
         }
-        let open = try txn.query(OpenSecretRequests.answerable, Parameters(user, output))
+        let open = try txn.query(openSecretRequests, Parameters(user, output))
         guard !open.isEmpty else {
             return .drained
         }
@@ -73,7 +73,7 @@ package struct AnswerSecretRequestsJob: DeferredJob {
             switch try answer(request, from: requester, in: &txn) {
             case .closed(let state):
                 try txn.execute(
-                    SecretRequestClose.close, Parameters(state, request.requester.rawValue, request.requestID), effect: .bookkeeping)
+                    secretRequestClose, Parameters(state, request.requester.rawValue, request.requestID), effect: .bookkeeping)
             case .sending(let batch):
                 // Answered once the answer left (`IncomingRequestStore.delivered`); `AnswerRequestsJob` marks one that never
                 // did undelivered.
@@ -131,29 +131,25 @@ private struct OpenSecretRequest: SQLRowDecodable, Sendable {
 }
 
 /// Open secret requests whose requester is a stored device of this account, decidable now.
-private enum OpenSecretRequests {
-    /// Answerable now.
-    /// Binds the account's user and the limit.
-    /// Open secret requests of stored own devices, once the own list is fresh (`list_state` 2) and no flow of
-    /// this device with the requester is open (`outcome` NULL).
-    static let answerable: some StoreQuery<Parameters<UserNid, Int64>, OpenSecretRequest> = E2EEModule.query(
-        """
-        SELECT r.requester, r.request_id, r.subject FROM incoming_request AS r
-        WHERE r.state = 1 AND r.kind = 2
-          AND EXISTS (SELECT 1 FROM device AS d WHERE d.user_nid = ?1 AND d.device_id = r.requester)
-          AND EXISTS (SELECT 1 FROM tracked_user AS t WHERE t.user_nid = ?1 AND t.list_state = 2)
-          AND NOT EXISTS (
-            SELECT 1 FROM verification_flow AS f WHERE f.peer_user_nid = ?1 AND f.peer_device = r.requester AND f.outcome IS NULL)
-        ORDER BY r.requester, r.request_id LIMIT ?2
-        """
-    )
-}
+/// Answerable now.
+/// Binds the account's user and the limit.
+/// Open secret requests of stored own devices, once the own list is fresh (`list_state` 2) and no flow of
+/// this device with the requester is open (`outcome` NULL).
+private let openSecretRequests: some StoreQuery<Parameters<UserNid, Int64>, OpenSecretRequest> = E2EEModule.query(
+    """
+    SELECT r.requester, r.request_id, r.subject FROM incoming_request AS r
+    WHERE r.state = 1 AND r.kind = 2
+      AND EXISTS (SELECT 1 FROM device AS d WHERE d.user_nid = ?1 AND d.device_id = r.requester)
+      AND EXISTS (SELECT 1 FROM tracked_user AS t WHERE t.user_nid = ?1 AND t.list_state = 2)
+      AND NOT EXISTS (
+        SELECT 1 FROM verification_flow AS f WHERE f.peer_user_nid = ?1 AND f.peer_device = r.requester AND f.outcome IS NULL)
+    ORDER BY r.requester, r.request_id LIMIT ?2
+    """
+)
 
 /// Closes one request with its final state.
-private enum SecretRequestClose {
-    /// State, requester and request ID.
-    /// A request cancelled meanwhile stays cancelled.
-    static let close: some StoreStatement<Parameters<IncomingState, String, String>> = E2EEModule.statement(
-        "UPDATE incoming_request SET state = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1 AND kind = 2"
-    )
-}
+/// State, requester and request ID.
+/// A request cancelled meanwhile stays cancelled.
+private let secretRequestClose: some StoreStatement<Parameters<IncomingState, String, String>> = E2EEModule.statement(
+    "UPDATE incoming_request SET state = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1 AND kind = 2"
+)

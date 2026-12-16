@@ -72,59 +72,50 @@ enum HistoryWrite: NotifyStatement, HotStatement {
     }
 }
 
-/// Reads whether `notify_history` holds more records of a kind than the prune keeps.
-enum HistoryExcessQuery {
+/// History and ignored rings that exceed the retention limit.
+enum HistorySQL {
+    /// Reads whether `notify_history` holds more records of a kind than the prune keeps.
     /// The newest record beyond the kept count, when there is one.
     /// Binds the kind and the kept count.
     /// Walks `notify_history_newest` from the newest.
-    static let beyond: some StoreQuery<Parameters<HistoryKind, Int64>, Int64> = NotifyModule.query(
+    static let excess: some StoreQuery<Parameters<HistoryKind, Int64>, Int64> = NotifyModule.query(
         "SELECT record_id FROM notify_history WHERE kind = ?1 ORDER BY origin_ts DESC, record_id DESC LIMIT 1 OFFSET ?2"
     )
-}
 
-/// Reads the oldest records of a kind beyond the kept count.
-enum HistoryPruneQuery {
+    /// Reads the oldest records of a kind beyond the kept count.
     /// At most a chunk of them, oldest first.
     /// Binds the kind, the kept count and the chunk.
     /// The records beyond the newest `?2` of the kind, oldest first, at most `?3`.
-    static let oldest: some StoreQuery<Parameters<HistoryKind, Int64, Int64>, Int64> = NotifyModule.query(
+    static let pruneOldest: some StoreQuery<Parameters<HistoryKind, Int64, Int64>, Int64> = NotifyModule.query(
         """
         SELECT record_id FROM notify_history WHERE kind = ?1 ORDER BY origin_ts ASC, record_id ASC
         LIMIT min(?3, max(0, (SELECT count(*) FROM notify_history WHERE kind = ?1) - ?2))
         """
     )
-}
 
-/// Deletes one history record.
-enum HistoryDelete {
+    /// Deletes one history record.
     /// Binds the record.
-    static let row: some StoreStatement<Int64> = NotifyModule.statement("DELETE FROM notify_history WHERE record_id = ?1")
-}
+    static let delete: some StoreStatement<Int64> = NotifyModule.statement("DELETE FROM notify_history WHERE record_id = ?1")
 
-/// Reads whether `notify_ring_ignored` holds more rows than the prune keeps.
-enum IgnoredRingExcessQuery {
+    /// Reads whether `notify_ring_ignored` holds more rows than the prune keeps.
     /// The newest row beyond the kept count, when there is one.
     /// Binds the kept count.
     /// Walks the primary key from the newest invite.
-    static let beyond: some StoreQuery<Int64, Int64> = NotifyModule.query(
+    static let excessIgnoredRings: some StoreQuery<Int64, Int64> = NotifyModule.query(
         "SELECT invite_nid FROM notify_ring_ignored ORDER BY invite_nid DESC LIMIT 1 OFFSET ?1"
     )
-}
 
-/// Reads the oldest suppressed-ring rows beyond the kept count.
-enum IgnoredRingPruneQuery {
+    /// Reads the oldest suppressed-ring rows beyond the kept count.
     /// At most a chunk of them, oldest invite first.
     /// Binds the kept count and the chunk.
-    static let oldest: some StoreQuery<Parameters<Int64, Int64>, Int64> = NotifyModule.query(
+    static let pruneOldestIgnoredRings: some StoreQuery<Parameters<Int64, Int64>, Int64> = NotifyModule.query(
         """
         SELECT invite_nid FROM notify_ring_ignored ORDER BY invite_nid ASC
         LIMIT min(?2, max(0, (SELECT count(*) FROM notify_ring_ignored) - ?1))
         """
     )
-}
 
-/// Deletes one suppressed-ring row.
-enum IgnoredRingDelete {
+    /// Deletes one suppressed-ring row.
     /// Binds the invite.
-    static let row: some StoreStatement<Int64> = NotifyModule.statement("DELETE FROM notify_ring_ignored WHERE invite_nid = ?1")
+    static let deleteIgnoredRing: some StoreStatement<Int64> = NotifyModule.statement("DELETE FROM notify_ring_ignored WHERE invite_nid = ?1")
 }

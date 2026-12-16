@@ -14,34 +14,30 @@ package struct HistoryMemberPlan: Sendable, Equatable {
     /// The plan in `snapshot`: two statements, one over the joined rooms, one over the intents of one kind.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> HistoryMemberPlan {
         var partial: [RoomId] = []
-        for row in try snapshot.query(PartialMembersQuery.joined, NoBindings()) {
+        for row in try snapshot.query(partialMembersQuery, NoBindings()) {
             if let room = try? RoomId(row) {
                 partial.append(room)
             }
         }
-        let live = try snapshot.query(LiveMemberLoadsQuery.count, NoBindings()).first ?? 0
+        let live = try snapshot.query(liveMemberLoadsQuery, NoBindings()).first ?? 0
         return HistoryMemberPlan(partial: partial, live: Int(live))
     }
 }
 
 /// The joined conversations whose member list is partial, most recently active first.
-enum PartialMembersQuery {
-    /// Joined rooms.
-    static let joined: some StoreQuery<NoBindings, String> = SyncModule.query(
-        """
-        SELECT r.room_id FROM room_meta AS m
-        JOIN room_ref AS r ON r.room_nid = m.room_nid
-        LEFT JOIN room_summary AS y ON y.room_nid = m.room_nid
-        WHERE m.own_membership = 1 AND m.member_coverage = 1 AND COALESCE(y.kind, 1) != 2
-        ORDER BY COALESCE(y.bump_ts, 0) DESC, r.room_id
-        """
-    )
-}
+/// Joined rooms.
+private let partialMembersQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
+    """
+    SELECT r.room_id FROM room_meta AS m
+    JOIN room_ref AS r ON r.room_nid = m.room_nid
+    LEFT JOIN room_summary AS y ON y.room_nid = m.room_nid
+    WHERE m.own_membership = 1 AND m.member_coverage = 1 AND COALESCE(y.kind, 1) != 2
+    ORDER BY COALESCE(y.bump_ts, 0) DESC, r.room_id
+    """
+)
 
 /// How many `sync.loadMembers` intents are pending or awaiting their observation (`IntentState` 1 and 2).
-enum LiveMemberLoadsQuery {
-    /// The count.
-    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
-        "SELECT COUNT(*) FROM intent WHERE kind = 'sync.loadMembers' AND state IN (1, 2)"
-    )
-}
+/// The count.
+private let liveMemberLoadsQuery: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+    "SELECT COUNT(*) FROM intent WHERE kind = 'sync.loadMembers' AND state IN (1, 2)"
+)

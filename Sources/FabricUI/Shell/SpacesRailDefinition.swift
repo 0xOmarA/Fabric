@@ -39,7 +39,7 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
     /// The top-level spaces with their summaries and marks: one read of the spaces, one of the unread rooms inside all
     /// of them and, when any is unread, one of the push rules, however many spaces there are.
     package func read(_ parameters: SpacesRailParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SpaceRailEntry] {
-        let rows = try snapshot.query(TopLevelSpacesQuery.page, Int64(Self.limit))
+        let rows = try snapshot.query(topLevelSpacesQuery, Int64(Self.limit))
         let marks = rows.isEmpty ? [:] : try self.marks(of: Set(rows.map(\.nid)), in: snapshot)
         var entries: [SpaceRailEntry] = []
         entries.reserveCapacity(rows.count)
@@ -53,7 +53,7 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
     /// unread with alerts on (a notification count, a highlight or marked unread); rooms with alerts hidden raise
     /// neither. The rooms of every space are read in one query and the push rules once, for all of them.
     private func marks(of spaces: Set<Int64>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [Int64: SpaceTileMark] {
-        let unread = try snapshot.query(SpaceUnreadRoomsQuery.rooms, SpaceNidSet(spaces))
+        let unread = try snapshot.query(spaceUnreadRoomsQuery, SpaceNidSet(spaces))
         guard !unread.isEmpty else {
             return [:]
         }
@@ -204,20 +204,18 @@ nonisolated struct SpaceUnreadRoomRow: Sendable, SQLRowDecodable {
 /// most the rail's 200 spaces, never the closures of their subspaces nor a scan of `space_closure`, which has no
 /// index on `room_nid`. `CROSS JOIN` keeps the spaces as the outer loop.
 /// The rail reads it at frames that concern it.
-nonisolated enum SpaceUnreadRoomsQuery {
-    /// Binds the top-level spaces' room integers.
-    static let rooms: some HotQuery<SpaceNidSet, SpaceUnreadRoomRow> = SyncModule.hotQuery(
-        """
-        SELECT c.space_nid, r.room_id, u.highlight
-        FROM json_each(?1) AS n
-        CROSS JOIN space_closure AS c ON c.space_nid = n.value
-        JOIN room_unread AS u ON u.room_nid = c.room_nid AND u.thread = 1 AND u.root_nid = -1
-        JOIN room_list_entry AS e ON e.room_nid = c.room_nid
-        JOIN room_ref AS r ON r.room_nid = c.room_nid
-        WHERE c.room_nid <> c.space_nid AND (u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
-        """
-    )
-}
+/// Binds the top-level spaces' room integers.
+nonisolated private let spaceUnreadRoomsQuery: some HotQuery<SpaceNidSet, SpaceUnreadRoomRow> = SyncModule.hotQuery(
+    """
+    SELECT c.space_nid, r.room_id, u.highlight
+    FROM json_each(?1) AS n
+    CROSS JOIN space_closure AS c ON c.space_nid = n.value
+    JOIN room_unread AS u ON u.room_nid = c.room_nid AND u.thread = 1 AND u.root_nid = -1
+    JOIN room_list_entry AS e ON e.room_nid = c.room_nid
+    JOIN room_ref AS r ON r.room_nid = c.room_nid
+    WHERE c.room_nid <> c.space_nid AND (u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
+    """
+)
 
 /// A set of space room integers bound as one JSON array of numbers, which `json_each` reads back.
 nonisolated struct SpaceNidSet: SQLBindable {
@@ -238,19 +236,17 @@ nonisolated struct SpaceNidSet: SQLBindable {
 /// The joined top-level spaces in list order: listed rooms whose summary kind is a space and that no other space's
 /// closure contains.
 /// The rail reads it at frames that concern it.
-nonisolated enum TopLevelSpacesQuery {
-    /// Binds the limit.
-    static let page: some HotQuery<Int64, TopLevelSpaceRow> = SyncModule.hotQuery(
-        """
-        SELECT r.room_id, e.room_nid
-        FROM room_list_entry AS e
-        JOIN room_summary AS s ON s.room_nid = e.room_nid
-        JOIN room_meta AS m ON m.room_nid = e.room_nid AND m.own_membership = 1
-        JOIN room_ref AS r ON r.room_nid = e.room_nid
-        WHERE s.kind = 2
-          AND NOT EXISTS (SELECT 1 FROM space_closure AS c WHERE c.room_nid = e.room_nid AND c.space_nid <> e.room_nid)
-        ORDER BY e.sort_key
-        LIMIT ?1
-        """
-    )
-}
+/// Binds the limit.
+nonisolated private let topLevelSpacesQuery: some HotQuery<Int64, TopLevelSpaceRow> = SyncModule.hotQuery(
+    """
+    SELECT r.room_id, e.room_nid
+    FROM room_list_entry AS e
+    JOIN room_summary AS s ON s.room_nid = e.room_nid
+    JOIN room_meta AS m ON m.room_nid = e.room_nid AND m.own_membership = 1
+    JOIN room_ref AS r ON r.room_nid = e.room_nid
+    WHERE s.kind = 2
+      AND NOT EXISTS (SELECT 1 FROM space_closure AS c WHERE c.room_nid = e.room_nid AND c.space_nid <> e.room_nid)
+    ORDER BY e.sort_key
+    LIMIT ?1
+    """
+)

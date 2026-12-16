@@ -44,7 +44,7 @@ package struct IntentCreator: Sendable {
         if case .found = try IntentRecords.header(of: new.id, in: txn) {
             return .alreadyPresent(new.id)
         }
-        if let holder = try txn.query(IntentLiveKeyQuery.holder, new.key.bytes).first {
+        if let holder = try txn.query(IntentSQL.keyHolder, new.key.bytes).first {
             return .alreadyLive(try Self.intentID(holder))
         }
         let lane = try registered.behaviour.lane(of: ErasedPayload(value: new.payload))
@@ -71,7 +71,7 @@ package struct IntentCreator: Sendable {
         let initialPark: ParkReason? =
             if dependencyPark == nil, olderVersion, case .hold? = bound { .noConnection } else { dependencyPark }
         try txn.execute(
-            IntentInsertStatement.insert,
+            IntentSQL.insert,
             Parameters(
                 new.id.bytes, Kind.id.rawValue, new.key.bytes, lane.storedText, position,
                 initialPark.map { _ in IntentState.parked } ?? .pending, Kind.initialStep.rawValue,
@@ -129,7 +129,7 @@ package struct IntentCreator: Sendable {
         }.compactMap { $0 }
         for wait in waits {
             try txn.execute(
-                DependencyInsertStatement.insert,
+                IntentSQL.insertDependency,
                 Parameters(new.id.bytes, wait.dependency.target.bytes, wait.dependency.kind), effect: .bookkeeping)
         }
         return waits.first { $0.targetState == .failed }.map { ParkReason.dependencyFailed($0.dependency.target) }
@@ -140,7 +140,7 @@ package struct IntentCreator: Sendable {
 
     /// The highest position in use in a lane, nil when the lane holds no intent.
     private static func tail(of lane: String, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64? {
-        try txn.query(IntentLaneTailQuery.tail, lane).first
+        try txn.query(IntentSQL.laneTail, lane).first
     }
 
     /// The position after a lane's tail, or the first position of an empty lane.

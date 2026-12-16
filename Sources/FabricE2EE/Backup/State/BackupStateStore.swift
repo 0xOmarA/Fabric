@@ -20,7 +20,7 @@ package enum BackupStateStore {
     package static func current<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> BackupState
     {
-        try source.query(BackupStateQuery.current, NoBindings()).first ?? BackupState.initial
+        try source.query(backupStateQuery, NoBindings()).first ?? BackupState.initial
     }
 
     /// Records what `GET /room_keys/version` answered, with the trust evaluated for it, in one statement: a
@@ -46,21 +46,21 @@ package enum BackupStateStore {
         switch read {
         case .known(let version):
             try txn.execute(
-                StateUpsert.upsert,
+                stateUpsert,
                 Parameters(
                     version.version.rawValue as String?, BackupReadState.known, version.rawAuthData as [UInt8]?, trust,
                     generation.value, before.preference),
                 effect: Self.effect)
         case .unusable(let version):
             try txn.execute(
-                StateUpsert.upsert,
+                stateUpsert,
                 Parameters(
                     version.rawValue as String?, BackupReadState.unusable, [UInt8]?.none, BackupTrustCode.notApplicable,
                     generation.value, before.preference),
                 effect: Self.effect)
         case .confirmedAbsent:
             try txn.execute(
-                StateUpsert.upsert,
+                stateUpsert,
                 Parameters(
                     String?.none, BackupReadState.confirmedAbsent, [UInt8]?.none, BackupTrustCode.notApplicable, generation.value,
                     before.preference),
@@ -79,24 +79,24 @@ package enum BackupStateStore {
     /// Records what a version read said of the keys the backup holds (`etag`, `count`), replacing the mark of any earlier
     /// read. The write marks `keyBackup`, so the retry timer of the on-demand fetch looks at it (`BackupFetchRetries`).
     package static func recordKeys(_ mark: BackupKeysMark, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(MarkUpsert.upsert, Parameters(mark.version.rawValue, mark.etag, mark.count), effect: Self.effect)
+        try txn.execute(markUpsert, Parameters(mark.version.rawValue, mark.etag, mark.count), effect: Self.effect)
     }
 
     /// The mark the last version read that named a version left, absent before the first.
     package static func keysMark<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BackupKeysMark? {
-        try source.query(MarkQuery.current, NoBindings()).first
+        try source.query(markQuery, NoBindings()).first
     }
 
     /// Records a newly evaluated trust for the version held.
     package static func setTrust(_ trust: BackupTrustCode, in txn: inout WriteTransaction) throws(StoreFailure) {
         try ensureRow(in: &txn)
-        try txn.execute(TrustUpdate.update, trust, effect: Self.effect)
+        try txn.execute(trustUpdate, trust, effect: Self.effect)
     }
 
     /// Records the user's preference from `m.key_backup`.
     package static func setPreference(_ preference: BackupPreference, in txn: inout WriteTransaction) throws(StoreFailure) {
         try ensureRow(in: &txn)
-        try txn.execute(PreferenceUpdate.update, preference, effect: Self.effect)
+        try txn.execute(preferenceUpdate, preference, effect: Self.effect)
     }
 
     /// The change every write records: the backup configuration of the account.
@@ -104,7 +104,7 @@ package enum BackupStateStore {
 
     /// Inserts the initial row when the store has none yet.
     private static func ensureRow(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(InitialInsert.insert, NoBindings(), effect: Self.effect)
+        try txn.execute(initialInsert, NoBindings(), effect: Self.effect)
     }
 }
 
@@ -275,53 +275,43 @@ extension BackupState: SQLRowDecodable {
 }
 
 /// Reads the row.
-private enum BackupStateQuery {
-    /// The one row.
-    static let current: some StoreQuery<NoBindings, BackupState> = E2EEModule.query(
-        "SELECT version, read_state, auth_data, trust, generation, preference FROM backup_state WHERE id = 1"
-    )
-}
+/// The one row.
+private let backupStateQuery: some StoreQuery<NoBindings, BackupState> = E2EEModule.query(
+    "SELECT version, read_state, auth_data, trust, generation, preference FROM backup_state WHERE id = 1"
+)
 
 /// Writes a read: the version, its state and auth data, the trust and the generation, keeping the preference.
-private enum StateUpsert {
-    /// Version, read state, auth data, trust, generation, preference (for a new row).
-    static let upsert: some StoreStatement<
-        Parameters<String?, BackupReadState, [UInt8]?, BackupTrustCode, Int64, BackupPreference>
-    > = E2EEModule.statement(
-        """
-        INSERT INTO backup_state (id, version, read_state, auth_data, trust, generation, preference)
-        VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
-        ON CONFLICT (id) DO UPDATE SET
-          version = excluded.version, read_state = excluded.read_state, auth_data = excluded.auth_data,
-          trust = excluded.trust, generation = excluded.generation
-        """
-    )
-}
+/// Version, read state, auth data, trust, generation, preference (for a new row).
+private let stateUpsert: some StoreStatement<
+    Parameters<String?, BackupReadState, [UInt8]?, BackupTrustCode, Int64, BackupPreference>
+> = E2EEModule.statement(
+    """
+    INSERT INTO backup_state (id, version, read_state, auth_data, trust, generation, preference)
+    VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
+    ON CONFLICT (id) DO UPDATE SET
+      version = excluded.version, read_state = excluded.read_state, auth_data = excluded.auth_data,
+      trust = excluded.trust, generation = excluded.generation
+    """
+)
 
 /// Inserts the row of a store that never read a version, unless it exists.
-private enum InitialInsert {
-    /// The insert.
-    static let insert: some StoreStatement<NoBindings> = E2EEModule.statement(
-        """
-        INSERT OR IGNORE INTO backup_state (id, version, read_state, auth_data, trust, generation, preference)
-        VALUES (1, NULL, 1, NULL, 5, 0, 1)
-        """
-    )
-}
+/// The insert.
+private let initialInsert: some StoreStatement<NoBindings> = E2EEModule.statement(
+    """
+    INSERT OR IGNORE INTO backup_state (id, version, read_state, auth_data, trust, generation, preference)
+    VALUES (1, NULL, 1, NULL, 5, 0, 1)
+    """
+)
 
 /// Sets the trust.
-private enum TrustUpdate {
-    /// Binds the trust.
-    static let update: some StoreStatement<BackupTrustCode> = E2EEModule.statement("UPDATE backup_state SET trust = ? WHERE id = 1")
-}
+/// Binds the trust.
+private let trustUpdate: some StoreStatement<BackupTrustCode> = E2EEModule.statement("UPDATE backup_state SET trust = ? WHERE id = 1")
 
 /// Sets the preference.
-private enum PreferenceUpdate {
-    /// Binds the preference.
-    static let update: some StoreStatement<BackupPreference> = E2EEModule.statement(
-        "UPDATE backup_state SET preference = ? WHERE id = 1"
-    )
-}
+/// Binds the preference.
+private let preferenceUpdate: some StoreStatement<BackupPreference> = E2EEModule.statement(
+    "UPDATE backup_state SET preference = ? WHERE id = 1"
+)
 
 /// What one read of the current backup version said of the keys it holds: the version, its `etag` and its `count`. Two
 /// marks of the same version that differ mean the backup's keys changed between the reads (spec: the etag changes
@@ -359,20 +349,16 @@ package struct BackupKeysMark: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the mark.
-private enum MarkQuery {
-    /// The mark.
-    static let current: some StoreQuery<NoBindings, BackupKeysMark> = E2EEModule.query(
-        "SELECT version, etag, key_count FROM backup_keys_mark WHERE id = 1"
-    )
-}
+/// The mark.
+private let markQuery: some StoreQuery<NoBindings, BackupKeysMark> = E2EEModule.query(
+    "SELECT version, etag, key_count FROM backup_keys_mark WHERE id = 1"
+)
 
 /// Writes the mark.
-private enum MarkUpsert {
-    /// Version, etag, count.
-    static let upsert: some StoreStatement<Parameters<String, String, Int64>> = E2EEModule.statement(
-        """
-        INSERT INTO backup_keys_mark (id, version, etag, key_count) VALUES (1, ?1, ?2, ?3)
-        ON CONFLICT (id) DO UPDATE SET version = excluded.version, etag = excluded.etag, key_count = excluded.key_count
-        """
-    )
-}
+/// Version, etag, count.
+private let markUpsert: some StoreStatement<Parameters<String, String, Int64>> = E2EEModule.statement(
+    """
+    INSERT INTO backup_keys_mark (id, version, etag, key_count) VALUES (1, ?1, ?2, ?3)
+    ON CONFLICT (id) DO UPDATE SET version = excluded.version, etag = excluded.etag, key_count = excluded.key_count
+    """
+)

@@ -13,16 +13,16 @@ package import FabricStore
 package enum SearchMoveMirror {
     /// The salt whose file's move finished, if any.
     package static func moved(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SearchFileSalt? {
-        try snapshot.query(SearchFileStateBlob.value, SearchStateKey.moved.rawValue).first.flatMap { SearchFileSalt(bytes: $0) }
+        try snapshot.query(SearchGenerationSQL.stateBlob, SearchStateKey.moved.rawValue).first.flatMap { SearchFileSalt(bytes: $0) }
     }
 
     /// At acquisition the live indexing stage is installed and sync has yet to start. An empty account
     /// has no earlier messages or room openings to copy. Finish that empty move in the same transaction
     /// so search works through continuous typing and the first sync is indexed only once.
     package static func finishIfEmpty(_ salt: SearchFileSalt, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard try txn.query(SearchFileStateBlob.value, SearchStateKey.moved.rawValue).isEmpty,
-            try txn.query(MoveNewestEventQuery.newest, NoBindings()).first?.event == nil,
-            try txn.query(MoveOpenedQuery.all, NoBindings()).isEmpty
+        guard try txn.query(SearchGenerationSQL.stateBlob, SearchStateKey.moved.rawValue).isEmpty,
+            try txn.query(SearchMoveSQL.newestEvent, NoBindings()).first?.event == nil,
+            try txn.query(SearchMoveSQL.opened, NoBindings()).isEmpty
         else { return }
         try recordMoved(salt, in: &txn)
     }
@@ -31,12 +31,12 @@ package enum SearchMoveMirror {
     /// it did. A file replaced since the move ended (a new salt) is not recorded as moved.
     @discardableResult
     package static func recordMoved(_ salt: SearchFileSalt, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
-        guard try txn.query(SearchFileStateBlob.value, SearchStateKey.salt.rawValue).first == salt.bytes else {
+        guard try txn.query(SearchGenerationSQL.stateBlob, SearchStateKey.salt.rawValue).first == salt.bytes else {
             return false
         }
         // An open search can still show a partial index. Refresh it even if no more messages arrive.
         try txn.execute(
-            SearchFileStateBlobWrite.value, Parameters(SearchStateKey.moved.rawValue, salt.bytes), effect: .changes([.searchCoverage: [.account]]))
+            SearchGenerationSQL.writeBlob, Parameters(SearchStateKey.moved.rawValue, salt.bytes), effect: .changes([.searchCoverage: [.account]]))
         return true
     }
 }

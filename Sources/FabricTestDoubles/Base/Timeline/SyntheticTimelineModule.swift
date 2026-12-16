@@ -42,37 +42,32 @@ package enum SyntheticTimelineModule: SchemaModule {
     package static let steps: [MigrationStep] = []
 }
 
-/// Inserts one synthetic room.
-enum SyntheticRoomInsert {
+/// Rooms and events in a synthetic timeline.
+enum SyntheticTimelineSQL {
+    /// Inserts one synthetic room.
     /// Room index, room ID, name and the newest message's timestamp, absent for a room without messages.
-    static let room: some StoreStatement<Parameters<Int, String, String, Int64?>> = SyntheticTimelineModule.statement(
+    static let insertRoom: some StoreStatement<Parameters<Int, String, String, Int64?>> = SyntheticTimelineModule.statement(
         "INSERT INTO synthetic_room (room_index, room_id, name, last_activity) VALUES (?, ?, ?, ?)"
     )
-}
 
-/// Inserts one synthetic message.
-enum SyntheticEventInsert {
+    /// Inserts one synthetic message.
     /// Room index, position, event ID, sender, timestamp and body.
-    static let event: some StoreStatement<Parameters<Int, Int, String, String, Int64, String>> = SyntheticTimelineModule.statement(
+    static let insertEvent: some StoreStatement<Parameters<Int, Int, String, String, Int64, String>> = SyntheticTimelineModule.statement(
         """
         INSERT INTO synthetic_event (room_index, position, event_id, sender, origin_ts, body)
         VALUES (?, ?, ?, ?, ?, ?)
         """
     )
-}
 
-/// Reads every synthetic room in index order.
-enum SyntheticRoomRows {
+    /// Reads every synthetic room in index order.
     /// Every room.
-    static let all: some StoreQuery<NoBindings, StoredSyntheticRoom> = SyntheticTimelineModule.query(
+    static let allRooms: some StoreQuery<NoBindings, StoredSyntheticRoom> = SyntheticTimelineModule.query(
         "SELECT room_index, room_id, name, last_activity FROM synthetic_room ORDER BY room_index"
     )
-}
 
-/// Reads every synthetic message in room and position order.
-enum SyntheticEventRows {
+    /// Reads every synthetic message in room and position order.
     /// Every message.
-    static let all: some StoreQuery<NoBindings, StoredSyntheticEvent> = SyntheticTimelineModule.query(
+    static let allEvents: some StoreQuery<NoBindings, StoredSyntheticEvent> = SyntheticTimelineModule.query(
         "SELECT room_index, position, event_id, sender, origin_ts, body FROM synthetic_event ORDER BY room_index, position"
     )
 }

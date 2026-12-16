@@ -49,7 +49,7 @@ package enum HeldRooms {
                 case (.notStated, .stored(let stored)): stored
                 case (.notStated, .unseen): nil
                 }
-            let held = try txn.query(HeldRoomRowQuery.ofRoom, nid).first != nil
+            let held = try txn.query(heldRoomRowQuery, nid).first != nil
             guard previous == .joined || held else {
                 try release(room, nid: nid, in: &txn)
                 return
@@ -57,7 +57,7 @@ package enum HeldRooms {
             let kind: HeldKind = transition.to == .banned ? .banned : .removed
             let commit = try PendingCommit.read(in: txn)
             try txn.execute(
-                HeldRoomUpsert.row, Parameters(nid, kind, try txn.intern(event.sender), event.reason, commit),
+                heldRoomUpsert, Parameters(nid, kind, try txn.intern(event.sender), event.reason, commit),
                 effect: .changes([.membership: [.room(room)]]))
         }
     }
@@ -87,7 +87,7 @@ package enum HeldRooms {
     /// request and schedules its history for the forgotten-room compaction (DC 16). A room that is not held is left
     /// as it is.
     package static func drop(_ room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> HeldRoomDrop {
-        guard case .interned(let nid) = try txn.lookup(room), try txn.query(HeldRoomRowQuery.ofRoom, nid).first != nil else {
+        guard case .interned(let nid) = try txn.lookup(room), try txn.query(heldRoomRowQuery, nid).first != nil else {
             return .notHeld
         }
         try release(room, nid: nid, in: &txn)
@@ -97,7 +97,7 @@ package enum HeldRooms {
 
     /// The hold of `room` in `store`.
     static func hold<Store: RoomStateQuerying & ~Copyable>(of room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> RoomHold {
-        guard let row = try store.query(HeldRoomRowQuery.ofRoom, room).first else {
+        guard let row = try store.query(heldRoomRowQuery, room).first else {
             return .notHeld
         }
         return .held(row)
@@ -105,10 +105,10 @@ package enum HeldRooms {
 
     /// Deletes the room's hold row, marking `membership` when there was one.
     private static func release(_ room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard try txn.query(HeldRoomRowQuery.ofRoom, nid).first != nil else {
+        guard try txn.query(heldRoomRowQuery, nid).first != nil else {
             return
         }
-        try txn.execute(HeldRoomDelete.row, nid, effect: .changes([.membership: [.room(room)]]))
+        try txn.execute(heldRoomDelete, nid, effect: .changes([.membership: [.room(room)]]))
     }
 }
 
@@ -158,27 +158,21 @@ package enum HeldRoomDrop: Sendable, Equatable {
 
 /// A room's hold (hot: per listed left or banned room).
 /// Per listed left or banned room.
-enum HeldRoomRowQuery {
-    /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, HeldRoom> = SyncModule.hotQuery(
-        "SELECT h.kind, u.user_id, h.reason FROM held_room AS h JOIN user_ref AS u ON u.user_nid = h.sender_nid WHERE h.room_nid = ?"
-    )
-}
+/// Binds the room.
+private let heldRoomRowQuery: some HotQuery<RoomNid, HeldRoom> = SyncModule.hotQuery(
+    "SELECT h.kind, u.user_id, h.reason FROM held_room AS h JOIN user_ref AS u ON u.user_nid = h.sender_nid WHERE h.room_nid = ?"
+)
 
 /// Writes or replaces a room's hold.
-enum HeldRoomUpsert {
-    /// Room, kind, sender, reason, commit.
-    static let row: some StoreStatement<Parameters<RoomNid, HeldKind, UserNid, String?, CommitSeq>> = SyncModule.statement(
-        """
-        INSERT INTO held_room (room_nid, kind, sender_nid, reason, held_commit) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (room_nid) DO UPDATE SET kind = excluded.kind, sender_nid = excluded.sender_nid, reason = excluded.reason,
-          held_commit = excluded.held_commit
-        """
-    )
-}
+/// Room, kind, sender, reason, commit.
+private let heldRoomUpsert: some StoreStatement<Parameters<RoomNid, HeldKind, UserNid, String?, CommitSeq>> = SyncModule.statement(
+    """
+    INSERT INTO held_room (room_nid, kind, sender_nid, reason, held_commit) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (room_nid) DO UPDATE SET kind = excluded.kind, sender_nid = excluded.sender_nid, reason = excluded.reason,
+      held_commit = excluded.held_commit
+    """
+)
 
 /// Deletes a room's hold.
-enum HeldRoomDelete {
-    /// Binds the room.
-    static let row: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM held_room WHERE room_nid = ?")
-}
+/// Binds the room.
+private let heldRoomDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM held_room WHERE room_nid = ?")

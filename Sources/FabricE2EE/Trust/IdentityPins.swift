@@ -57,7 +57,7 @@ package enum IdentityPins {
     package static func pin<Source: CryptoStateSource & ~Copyable>(of user: UserNid, in source: borrowing Source)
         throws(StoreFailure) -> PinLookup
     {
-        guard let row = try source.query(PinRead.byUser, user).first else {
+        guard let row = try source.query(pinRead, user).first else {
             return .confirmedAbsent
         }
         return .found(row)
@@ -149,7 +149,7 @@ package enum IdentityPins {
         throws(StoreFailure)
     {
         try txn.execute(
-            PinUpsert.upsert, Parameters(nid, pin.masterKey, pin.state, pin.previousKey), effect: .changes([.trust: [.user(user)]]))
+            pinUpsert, Parameters(nid, pin.masterKey, pin.state, pin.previousKey), effect: .changes([.trust: [.user(user)]]))
     }
 }
 
@@ -218,20 +218,16 @@ package enum PinUpdate: Sendable, Equatable {
 }
 
 /// Reads one pin.
-private enum PinRead {
-    /// Binds the user.
-    static let byUser: some StoreQuery<UserNid, StoredPin> = E2EEModule.query(
-        "SELECT master_key, state, previous_key FROM identity_pin WHERE user_nid = ?"
-    )
-}
+/// Binds the user.
+private let pinRead: some StoreQuery<UserNid, StoredPin> = E2EEModule.query(
+    "SELECT master_key, state, previous_key FROM identity_pin WHERE user_nid = ?"
+)
 
 /// Writes one pin.
-private enum PinUpsert {
-    /// User, master key, state and previous key.
-    static let upsert: some StoreStatement<Parameters<UserNid, [UInt8], PinState, [UInt8]?>> = E2EEModule.statement(
-        """
-        INSERT INTO identity_pin (user_nid, master_key, state, previous_key) VALUES (?1, ?2, ?3, ?4)
-        ON CONFLICT (user_nid) DO UPDATE SET master_key = ?2, state = ?3, previous_key = ?4
-        """
-    )
-}
+/// User, master key, state and previous key.
+private let pinUpsert: some StoreStatement<Parameters<UserNid, [UInt8], PinState, [UInt8]?>> = E2EEModule.statement(
+    """
+    INSERT INTO identity_pin (user_nid, master_key, state, previous_key) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT (user_nid) DO UPDATE SET master_key = ?2, state = ?3, previous_key = ?4
+    """
+)

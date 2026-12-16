@@ -161,7 +161,7 @@ struct SummaryFixture {
             }
             for decryption in decrypting {
                 try txn.execute(
-                    SummaryTestTouch.meta, NoBindings(), effect: .changes([.decryption: [.event(commitRoom, decryption.event)]]))
+                    TestSummarySQL.touchMeta, NoBindings(), effect: .changes([.decryption: [.event(commitRoom, decryption.event)]]))
             }
         }.record
     }
@@ -170,16 +170,16 @@ struct SummaryFixture {
     private static func place(_ plan: PlannedRoom, in txn: inout WriteTransaction) throws(StoreFailure) {
         let room = plan.part.room
         let roomNid = try txn.intern(room)
-        try txn.execute(SummaryTestSequence.main, roomNid, effect: .bookkeeping)
+        try txn.execute(TestSummarySQL.mainSequence, roomNid, effect: .bookkeeping)
         for (event, major) in zip(plan.part.events, plan.majors) {
             let reference = try txn.intern(event.id, receivedIn: roomNid)
             let sender = try txn.intern(event.sender)
             let marks = StatementEffect.changes([.timeline: [.room(room), .event(room, event.id)]])
             try txn.execute(
-                SummaryTestEvent.insert,
+                TestSummarySQL.insertEvent,
                 Parameters(reference.nid, roomNid, sender, event.type, event.stateKey, event.timestamp, event.raw, Int64(event.raw.count)),
                 effect: marks)
-            try txn.execute(SummaryTestItem.event, Parameters(roomNid, TestOrderKey.bytes(major: major), reference.nid), effect: marks)
+            try txn.execute(TestSummarySQL.item, Parameters(roomNid, TestOrderKey.bytes(major: major), reference.nid), effect: marks)
         }
         _ = try RedactionCascade(eraser: NoStoredPayloads()).settle(
             stored: plan.part.events.map(\.id), room: room, rules: KnownRoomVersion.v11.rules, in: &txn)
@@ -226,7 +226,7 @@ struct SummaryFixture {
             let roomNid = try txn.intern(room)
             let sealed = try txn.seal(content.encoded(), column: OutgoingContentSealing.column, rowKey: OutgoingContentSealing.rowKey(id))
             try txn.execute(
-                SummaryTestOutgoing.insert, Parameters(transaction, roomNid, kind, sealed.bytes, phase),
+                TestSummarySQL.insertOutgoing, Parameters(transaction, roomNid, kind, sealed.bytes, phase),
                 effect: .changes([.outgoing: [.room(room)]]))
         }
     }
@@ -234,7 +234,7 @@ struct SummaryFixture {
     /// Replaces the room's `m.tag` account data with `content`.
     func setTags(_ room: RoomId, content: String) async throws {
         try await write(.accountData, room: room) { txn, nid throws(StoreFailure) in
-            try txn.execute(SummaryTestAccountData.upsert, Parameters(nid, "m.tag", Array(content.utf8)), effect: .bookkeeping)
+            try txn.execute(TestSummarySQL.upsertAccountData, Parameters(nid, "m.tag", Array(content.utf8)), effect: .bookkeeping)
         }
     }
 
@@ -250,28 +250,28 @@ struct SummaryFixture {
     /// Adds a valid `m.direct` entry listing `room` for `user`.
     func setDirect(_ room: RoomId, user: UserId) async throws {
         try await write(.accountData, room: room) { txn, _ throws(StoreFailure) in
-            try txn.execute(SummaryTestDirect.insert, Parameters(user.rawValue, room.rawValue), effect: .bookkeeping)
+            try txn.execute(TestSummarySQL.insertDirect, Parameters(user.rawValue, room.rawValue), effect: .bookkeeping)
         }
     }
 
     /// Records the server's `m.heroes` and member counts for `room`.
     func setHint(_ room: RoomId, heroes: String, joined: Int64?, invited: Int64?) async throws {
         try await write(.membership, room: room) { txn, nid throws(StoreFailure) in
-            try txn.execute(SummaryTestHint.upsert, Parameters(nid, Array(heroes.utf8), joined, invited), effect: .bookkeeping)
+            try txn.execute(TestSummarySQL.upsertHint, Parameters(nid, Array(heroes.utf8), joined, invited), effect: .bookkeeping)
         }
     }
 
     /// Replaces the stored bytes of a state key's event with bytes that are not JSON (store damage).
     func damageState(_ room: RoomId, type: String, stateKey: String = "") async throws {
         try await write(.roomState, room: room) { txn, nid throws(StoreFailure) in
-            try txn.execute(SummaryTestDamage.stateEvent, Parameters(nid, type, stateKey), effect: .bookkeeping)
+            try txn.execute(TestSummarySQL.damageStateEvent, Parameters(nid, type, stateKey), effect: .bookkeeping)
         }
     }
 
     /// Marks `kind` at `scope` without changing a row, as a writer of that input does.
     func touch(_ kind: InputKind, scope: DirtyScope) async throws {
         _ = try await writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
-            try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([kind: [scope]]))
+            try txn.execute(TestSummarySQL.touchMeta, NoBindings(), effect: .changes([kind: [scope]]))
         }
     }
 
@@ -353,7 +353,7 @@ struct SummaryFixture {
         _ = try await writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
             try body(&txn, nid)
-            try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([kind: [.room(room)]]))
+            try txn.execute(TestSummarySQL.touchMeta, NoBindings(), effect: .changes([kind: [.room(room)]]))
         }
     }
 }

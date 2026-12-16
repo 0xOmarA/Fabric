@@ -20,39 +20,87 @@ struct CatchUpRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// Writes of `agent_file`.
-enum AgentFileStatement {
+/// Process state, catch-up and activation history.
+enum AgentSQL {
+    /// Writes of `agent_file`.
     /// Inserts the file's identity unless it exists.
     /// Binds the 16 bytes.
-    static let insertIfMissing: some StoreStatement<[UInt8]> = AgentModule.statement(
+    static let insertFileIfMissing: some StoreStatement<[UInt8]> = AgentModule.statement(
         "INSERT INTO agent_file (id, file_id) VALUES (1, ?) ON CONFLICT (id) DO NOTHING"
     )
-}
 
-/// Reads of `agent_file`.
-enum AgentFileQuery {
+    /// Reads of `agent_file`.
     /// The identity.
-    static let current: some StoreQuery<NoBindings, [UInt8]> = AgentModule.query("SELECT file_id FROM agent_file WHERE id = 1")
-}
+    static let currentFile: some StoreQuery<NoBindings, [UInt8]> = AgentModule.query("SELECT file_id FROM agent_file WHERE id = 1")
 
-/// Writes of `agent_status`.
-enum AgentStatusStatement {
+    /// Writes of `agent_status`.
     /// Inserts or replaces the row.
     /// Build, disk build, pid, instance, phase, authorization.
-    static let upsert: some StoreStatement<Parameters<[UInt8], [UInt8], Int64, [UInt8], Int64, Int64>> = AgentModule.statement(
+    static let upsertStatus: some StoreStatement<Parameters<[UInt8], [UInt8], Int64, [UInt8], Int64, Int64>> = AgentModule.statement(
         """
         INSERT INTO agent_status (id, build_id, disk_build_id, pid, instance_id, phase, authorization) VALUES (1, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET build_id = excluded.build_id, disk_build_id = excluded.disk_build_id, pid = excluded.pid,
           instance_id = excluded.instance_id, phase = excluded.phase, authorization = excluded.authorization
         """
     )
-}
 
-/// Reads of `agent_status`.
-enum AgentStatusQuery {
+    /// Reads of `agent_status`.
     /// The row.
-    static let current: some StoreQuery<NoBindings, AgentStatusRow> = AgentModule.query(
+    static let status: some StoreQuery<NoBindings, AgentStatusRow> = AgentModule.query(
         "SELECT build_id, disk_build_id, pid, instance_id, phase, authorization FROM agent_status WHERE id = 1"
+    )
+
+    /// Sets an account's catch-up columns.
+    /// Position, build, count, account key.
+    static let setCatchUp: some StoreStatement<Parameters<[UInt8], [UInt8], Int64, [UInt8]>> = AgentModule.statement(
+        "UPDATE agent_account SET catch_up_position = ?, catch_up_build = ?, catch_up_starts = ? WHERE account_key = ?"
+    )
+
+    /// Sets an account's ownership and health; a row that already holds them is left untouched (no row changes).
+    /// Ownership code, health, problem code, account key.
+    static let setState: some StoreStatement<Parameters<Int64, Int64, String?, [UInt8]>> = AgentModule.statement(
+        """
+        UPDATE agent_account SET ownership = ?1, health = ?2, problem = ?3
+        WHERE account_key = ?4 AND (ownership IS NOT ?1 OR health IS NOT ?2 OR problem IS NOT ?3)
+        """
+    )
+
+    /// Reads of the crash-loop count.
+    /// One account's columns.
+    /// Binds the account key bytes.
+    static let catchUp: some StoreQuery<[UInt8], CatchUpRow> = AgentModule.query(
+        "SELECT catch_up_position, catch_up_build, catch_up_starts FROM agent_account WHERE account_key = ?"
+    )
+
+    /// Reads of the yield liveness.
+    /// One account's counter.
+    /// Binds the account key bytes.
+    static let liveness: some StoreQuery<[UInt8], Int64> = AgentModule.query(
+        "SELECT yield_liveness FROM agent_account WHERE account_key = ?"
+    )
+
+    /// Appends an activation request.
+    /// Binds the URL text.
+    static let appendActivation: some StoreStatement<String> = AgentModule.statement("INSERT INTO activation_request (url) VALUES (?)")
+
+    /// Deletes one activation request.
+    /// Binds the sequence number.
+    static let deleteActivation: some StoreStatement<Int64> = AgentModule.statement("DELETE FROM activation_request WHERE seq = ?")
+
+    /// Deletes every activation request.
+    /// The delete.
+    static let clearActivations: some StoreStatement<NoBindings> = AgentModule.statement("DELETE FROM activation_request")
+
+    /// The newest activation request's sequence number.
+    /// The sequence number.
+    static let newestActivation: some StoreQuery<NoBindings, Int64> = AgentModule.query(
+        "SELECT seq FROM activation_request ORDER BY seq DESC LIMIT 1"
+    )
+
+    /// The activation requests after a sequence number.
+    /// Binds the sequence number.
+    static let activationsAfter: some StoreQuery<Int64, ActivationRow> = AgentModule.query(
+        "SELECT seq, url FROM activation_request WHERE seq > ? ORDER BY seq"
     )
 }
 
@@ -79,75 +127,4 @@ enum AgentAccountKeyStatement: AgentStatement {
             "UPDATE agent_account SET yield_liveness = yield_liveness + 1 WHERE account_key = ?"
         }
     }
-}
-
-/// Sets an account's catch-up columns.
-enum AgentCatchUpStatement {
-    /// Position, build, count, account key.
-    static let set: some StoreStatement<Parameters<[UInt8], [UInt8], Int64, [UInt8]>> = AgentModule.statement(
-        "UPDATE agent_account SET catch_up_position = ?, catch_up_build = ?, catch_up_starts = ? WHERE account_key = ?"
-    )
-}
-
-/// Sets an account's ownership and health; a row that already holds them is left untouched (no row changes).
-enum AgentStateStatement {
-    /// Ownership code, health, problem code, account key.
-    static let set: some StoreStatement<Parameters<Int64, Int64, String?, [UInt8]>> = AgentModule.statement(
-        """
-        UPDATE agent_account SET ownership = ?1, health = ?2, problem = ?3
-        WHERE account_key = ?4 AND (ownership IS NOT ?1 OR health IS NOT ?2 OR problem IS NOT ?3)
-        """
-    )
-}
-
-/// Reads of the crash-loop count.
-enum AgentCatchUpQuery {
-    /// One account's columns.
-    /// Binds the account key bytes.
-    static let byAccount: some StoreQuery<[UInt8], CatchUpRow> = AgentModule.query(
-        "SELECT catch_up_position, catch_up_build, catch_up_starts FROM agent_account WHERE account_key = ?"
-    )
-}
-
-/// Reads of the yield liveness.
-enum AgentLivenessQuery {
-    /// One account's counter.
-    /// Binds the account key bytes.
-    static let byAccount: some StoreQuery<[UInt8], Int64> = AgentModule.query(
-        "SELECT yield_liveness FROM agent_account WHERE account_key = ?"
-    )
-}
-
-/// Appends an activation request.
-enum ActivationAppendStatement {
-    /// Binds the URL text.
-    static let append: some StoreStatement<String> = AgentModule.statement("INSERT INTO activation_request (url) VALUES (?)")
-}
-
-/// Deletes one activation request.
-enum ActivationDeleteStatement {
-    /// Binds the sequence number.
-    static let one: some StoreStatement<Int64> = AgentModule.statement("DELETE FROM activation_request WHERE seq = ?")
-}
-
-/// Deletes every activation request.
-enum ActivationDeleteAllStatement {
-    /// The delete.
-    static let all: some StoreStatement<NoBindings> = AgentModule.statement("DELETE FROM activation_request")
-}
-
-/// The newest activation request's sequence number.
-enum ActivationNewestQuery {
-    /// The sequence number.
-    static let newest: some StoreQuery<NoBindings, Int64> = AgentModule.query(
-        "SELECT seq FROM activation_request ORDER BY seq DESC LIMIT 1"
-    )
-}
-
-/// The activation requests after a sequence number.
-enum ActivationAfterQuery {
-    /// Binds the sequence number.
-    static let after: some StoreQuery<Int64, ActivationRow> = AgentModule.query(
-        "SELECT seq, url FROM activation_request WHERE seq > ? ORDER BY seq"
-    )
 }

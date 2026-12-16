@@ -46,18 +46,18 @@ package struct E2EEPruneJob: DeferredJob {
     /// What is due now, from one snapshot.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<PrunePlan> {
         var work: Set<PruneWork> = []
-        let published = try snapshot.query(PublishedOneTimeKeysQuery.count, NoBindings()).first ?? 0
+        let published = try snapshot.query(publishedOneTimeKeysQuery, NoBindings()).first ?? 0
         if published > PreKeyRetention.publishedOneTimeKeyLimit {
             work.insert(.oneTimeKeys)
         }
         let commit = try snapshot.storeMeta().commitSeq.value
         let seenCutoff = commit - OlmSeenStore.retentionCommits
-        if seenCutoff > 0, (try snapshot.query(OldSeenDigestsQuery.count, seenCutoff).first ?? 0) > 0 {
+        if seenCutoff > 0, (try snapshot.query(oldSeenDigestsQuery, seenCutoff).first ?? 0) > 0 {
             work.insert(.olmSeen(before: seenCutoff))
         }
         if case .known(let now) = clock.now() {
             let cutoff = now.advanced(by: .zero - Self.flowRetention)
-            if (try snapshot.query(EndedFlowsQuery.count, cutoff.milliseconds).first ?? 0) > 0 {
+            if (try snapshot.query(endedFlowsQuery, cutoff.milliseconds).first ?? 0) > 0 {
                 work.insert(.flows(endedBefore: cutoff))
             }
         }
@@ -78,10 +78,10 @@ package struct E2EEPruneJob: DeferredJob {
                 try PreKeyRetention.pruneOneTimeKeys(in: &txn)
                 processed += 1
             case .olmSeen(let before):
-                try txn.execute(OldSeenDigestsPrune.chunk, Parameters(before, Self.olmSeenChunk), effect: .bookkeeping)
+                try txn.execute(oldSeenDigestsPrune, Parameters(before, Self.olmSeenChunk), effect: .bookkeeping)
                 processed += 1
             case .flows(let endedBefore):
-                try txn.execute(EndedFlowsPrune.prune, endedBefore.milliseconds, effect: .changes([.trust: [.user(own)]]))
+                try txn.execute(endedFlowsPrune, endedBefore.milliseconds, effect: .changes([.trust: [.user(own)]]))
                 processed += 1
             }
         }
@@ -106,40 +106,30 @@ package enum PruneWork: Sendable, Hashable {
 }
 
 /// The number of published one-time keys.
-enum PublishedOneTimeKeysQuery {
-    /// The count.
-    /// Kind 1 is a one-time key, state 3 published.
-    static let count: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM prekey WHERE kind = 1 AND state = 3")
-}
+/// The count.
+/// Kind 1 is a one-time key, state 3 published.
+private let publishedOneTimeKeysQuery: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM prekey WHERE kind = 1 AND state = 3")
 
 /// The number of `olm_seen` digests recorded before a commit.
-enum OldSeenDigestsQuery {
-    /// Binds the cutoff commit.
-    static let count: some StoreQuery<Int64, Int64> = E2EEModule.query("SELECT count(*) FROM olm_seen WHERE seen_seq < ?")
-}
+/// Binds the cutoff commit.
+private let oldSeenDigestsQuery: some StoreQuery<Int64, Int64> = E2EEModule.query("SELECT count(*) FROM olm_seen WHERE seen_seq < ?")
 
 /// Deletes one chunk of old `olm_seen` digests.
-enum OldSeenDigestsPrune {
-    /// The bounded delete.
-    /// Binds the cutoff commit and the chunk size.
-    static let chunk: some StoreStatement<Parameters<Int64, Int64>> = E2EEModule.statement(
-        "DELETE FROM olm_seen WHERE digest IN (SELECT digest FROM olm_seen WHERE seen_seq < ? LIMIT ?)"
-    )
-}
+/// The bounded delete.
+/// Binds the cutoff commit and the chunk size.
+private let oldSeenDigestsPrune: some StoreStatement<Parameters<Int64, Int64>> = E2EEModule.statement(
+    "DELETE FROM olm_seen WHERE digest IN (SELECT digest FROM olm_seen WHERE seen_seq < ? LIMIT ?)"
+)
 
 /// The number of verification flows that ended before an instant.
-enum EndedFlowsQuery {
-    /// Binds the cutoff in homeserver milliseconds.
-    /// A flow with an outcome is terminal.
-    static let count: some StoreQuery<Int64, Int64> = E2EEModule.query(
-        "SELECT count(*) FROM verification_flow WHERE outcome IS NOT NULL AND expires_at < ?"
-    )
-}
+/// Binds the cutoff in homeserver milliseconds.
+/// A flow with an outcome is terminal.
+private let endedFlowsQuery: some StoreQuery<Int64, Int64> = E2EEModule.query(
+    "SELECT count(*) FROM verification_flow WHERE outcome IS NOT NULL AND expires_at < ?"
+)
 
 /// Deletes the verification flows that ended before an instant.
-enum EndedFlowsPrune {
-    /// Binds the cutoff in homeserver milliseconds.
-    static let prune: some StoreStatement<Int64> = E2EEModule.statement(
-        "DELETE FROM verification_flow WHERE outcome IS NOT NULL AND expires_at < ?"
-    )
-}
+/// Binds the cutoff in homeserver milliseconds.
+private let endedFlowsPrune: some StoreStatement<Int64> = E2EEModule.statement(
+    "DELETE FROM verification_flow WHERE outcome IS NOT NULL AND expires_at < ?"
+)

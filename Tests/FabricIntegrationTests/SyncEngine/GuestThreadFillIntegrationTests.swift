@@ -41,7 +41,7 @@ struct GuestThreadFillIntegrationTests {
             let filledOrder = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadOrder(of: filled.root, snapshot) }
             let coveredOrder = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadOrder(of: covered.root, snapshot) }
             let gapsLeft = try await owner.read { snapshot throws(StoreFailure) in
-                try snapshot.query(GuestThreadGapsProbe.ofRoot, filled.root.rawValue) + snapshot.query(GuestThreadGapsProbe.ofRoot, covered.root.rawValue)
+                try snapshot.query(guestThreadGapsProbe, filled.root.rawValue) + snapshot.query(guestThreadGapsProbe, covered.root.rawValue)
             }
             await bob.stop()
             await owner.release()
@@ -93,14 +93,14 @@ enum GuestThreads {
         }
         let newest = last
         try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(newest, in: room, snapshot) }
-        let gaps = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(GuestThreadGapsProbe.ofRoot, root.rawValue) }
+        let gaps = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(guestThreadGapsProbe, root.rawValue) }
         return GuestThread(room: room, root: root, replies: sent, gap: try ThreadGapID(try #require(gaps.first)))
     }
 
     /// Back-paginates `room`'s main sequence until it holds no gap.
     static func closeMainGaps(of room: RoomId, pages: GuestThreadPages, owner: EngineOwner) async throws {
         for _ in 0..<20 {
-            let gaps = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(GuestMainGapsProbe.ofRoom, room.rawValue) }
+            let gaps = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(guestMainGapsProbe, room.rawValue) }
             guard let raw = gaps.first else {
                 return
             }
@@ -151,21 +151,17 @@ struct GuestThreadPages: Sendable {
 }
 
 /// A thread's gaps.
-private enum GuestThreadGapsProbe {
-    /// Binds the root's event ID.
-    static let ofRoot: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT g.gap_id FROM thread_gap AS g JOIN event_ref AS er ON er.event_nid = g.root_nid WHERE er.event_id = ?1 ORDER BY g.gap_id"
-    )
-}
+/// Binds the root's event ID.
+private let guestThreadGapsProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT g.gap_id FROM thread_gap AS g JOIN event_ref AS er ON er.event_nid = g.root_nid WHERE er.event_id = ?1 ORDER BY g.gap_id"
+)
 
 /// A room's main gaps, newest first.
-private enum GuestMainGapsProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        """
-        SELECT ti.gap_id FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
-        JOIN room_ref AS r ON r.room_nid = ts.room_nid
-        WHERE r.room_id = ?1 AND ts.role = 1 AND ti.kind = 2 ORDER BY ti.order_key DESC
-        """
-    )
-}
+/// Binds the room ID.
+private let guestMainGapsProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    """
+    SELECT ti.gap_id FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
+    JOIN room_ref AS r ON r.room_nid = ts.room_nid
+    WHERE r.room_id = ?1 AND ts.role = 1 AND ti.kind = 2 ORDER BY ti.order_key DESC
+    """
+)

@@ -167,7 +167,7 @@ package enum ConversationFaces {
 
     /// The server's last summary of the room.
     private static func summary<Store: UnreadReading & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> ServerSummary? {
-        guard case .interned(let nid) = try store.lookup(room), let row = try store.query(ServerSummaryQuery.ofRoom, nid).first else {
+        guard case .interned(let nid) = try store.lookup(room), let row = try store.query(serverSummaryQuery, nid).first else {
             return nil
         }
         let heroes = row.heroes.map { (try? JSONDocument.parse($0).root.elements()) ?? [] } ?? []
@@ -186,12 +186,10 @@ private struct ServerSummary {
 }
 
 /// `m.heroes`, `m.joined_member_count` and `m.invited_member_count` as the server last sent them.
-private enum ServerSummaryQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, ServerSummaryRow> = SyncModule.query(
-        "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let serverSummaryQuery: some StoreQuery<RoomNid, ServerSummaryRow> = SyncModule.query(
+    "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?1"
+)
 
 /// One `server_hint` row's summary columns.
 private struct ServerSummaryRow: Sendable, SQLRowDecodable {

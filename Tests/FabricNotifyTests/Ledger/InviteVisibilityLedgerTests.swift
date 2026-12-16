@@ -71,35 +71,31 @@ extension LedgerFixture {
             let nid = try txn.intern(room)
             let inviterNid = try txn.intern(inviter)
             let marks = StatementEffect.changes([.membership: [.room(room)], .timeline: [.room(room)]])
-            try txn.execute(TestMetaInsert.joined, Parameters(nid, OwnMembership.invited.rawValue, Int64(2)), effect: marks)
-            try txn.execute(TestInviteInsert.row, Parameters(nid, stripped, inviterNid), effect: marks)
+            try txn.execute(TestRoomSQL.insertMeta, Parameters(nid, OwnMembership.invited.rawValue, Int64(2)), effect: marks)
+            try txn.execute(testInviteInsert, Parameters(nid, stripped, inviterNid), effect: marks)
         }
     }
 
     /// Replaces the global account-data document of `type` with `content`, marking the account as DC's head writer does.
     func setGlobalAccountData(_ type: String, content: String) async throws {
         try await write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestGlobalAccountDataUpsert.document, Parameters(type, Array(content.utf8)), effect: .changes([.accountData: [.account]]))
+            try txn.execute(testGlobalAccountDataUpsert, Parameters(type, Array(content.utf8)), effect: .changes([.accountData: [.account]]))
         }
     }
 }
 
 /// Inserts an invite's `room_invite` row.
-private enum TestInviteInsert {
-    /// Room, stripped state, inviter.
-    /// Kind 1 is an invite.
-    static let row: some StoreStatement<Parameters<RoomNid, [UInt8], UserNid>> = SyncModule.statement(
-        "INSERT INTO room_invite (room_nid, kind, stripped, inviter_nid, digest, received_commit) VALUES (?1, 1, ?2, ?3, x'00', 0)"
-    )
-}
+/// Room, stripped state, inviter.
+/// Kind 1 is an invite.
+private let testInviteInsert: some StoreStatement<Parameters<RoomNid, [UInt8], UserNid>> = SyncModule.statement(
+    "INSERT INTO room_invite (room_nid, kind, stripped, inviter_nid, digest, received_commit) VALUES (?1, 1, ?2, ?3, x'00', 0)"
+)
 
 /// Upserts one global account-data document.
-private enum TestGlobalAccountDataUpsert {
-    /// Type and content.
-    static let document: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 0)
-        ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content
-        """
-    )
-}
+/// Type and content.
+private let testGlobalAccountDataUpsert: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 0)
+    ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content
+    """
+)

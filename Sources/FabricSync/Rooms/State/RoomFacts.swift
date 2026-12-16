@@ -43,7 +43,7 @@ package struct RoomFacts: Sendable {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
             return MemberSet(members: [], completeness: .partial(.notYetLoaded))
         }
-        return MemberSet(members: try txn.query(RoomMembersQuery.byRoom, Parameters(nid)), completeness: meta.memberCoverage)
+        return MemberSet(members: try txn.query(RoomStateSQL.roomMembers, Parameters(nid)), completeness: meta.memberCoverage)
     }
 
     /// Who an encrypted event must be shared with (EI 1.17): the joined members, plus the invited ones unless
@@ -118,7 +118,7 @@ package struct RoomFacts: Sendable {
     /// room has no current state yet, so its stripped state is all that tells a grant without encrypted conversations
     /// to hide it. `false` when the store holds no invite or knock row for the room.
     package func strippedStateShowsEncryption<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
-        guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(InviteRowQuery.byRoom, nid).first else {
+        guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(SummaryInputSQL.invite, nid).first else {
             return false
         }
         return StrippedState(bytes: invite.stripped).content(type: StateTypes.encryption) != nil
@@ -138,7 +138,7 @@ package struct RoomFacts: Sendable {
     /// state's `m.room.create`, the room's creator in every room version, and that event's `origin_server_ts`; nil while
     /// the store holds no readable create event for the room.
     package func creation<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomCreationEvent? {
-        guard case .interned(let nid) = try txn.lookup(room), let row = try txn.query(StateContentQuery.byKey, Parameters(nid, StateTypes.create, "")).first,
+        guard case .interned(let nid) = try txn.lookup(room), let row = try txn.query(RoomStateSQL.contentByKey, Parameters(nid, StateTypes.create, "")).first,
             try row.validContent() != nil
         else {
             return nil
@@ -154,7 +154,7 @@ package struct RoomFacts: Sendable {
     /// for an invitation, which has no current state yet): `.notKnown` when it leaves the rule out, or when the store
     /// holds no invite or knock row for the room.
     package func strippedJoinRule<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> JoinRuleReading {
-        guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(InviteRowQuery.byRoom, nid).first else {
+        guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(SummaryInputSQL.invite, nid).first else {
             return .notKnown
         }
         let stripped = StrippedState(bytes: invite.stripped).content(type: StateTypes.joinRules)
@@ -165,8 +165,8 @@ package struct RoomFacts: Sendable {
     /// DESIGN.md C34): the display name the stripped state's member event gives them, else their user ID (DC 9.2's
     /// fallbacks); nil for a room that is no pending invitation or whose invite names no inviter.
     package func inviterName<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> String? {
-        guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(InviteRowQuery.byRoom, nid).first, invite.kind == .invite,
-            let inviter = try txn.query(InviterQuery.byRoom, Parameters(nid)).first?.inviter
+        guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(SummaryInputSQL.invite, nid).first, invite.kind == .invite,
+            let inviter = try txn.query(RoomMetaSQL.inviter, Parameters(nid)).first?.inviter
         else {
             return nil
         }
@@ -189,7 +189,7 @@ package struct RoomFacts: Sendable {
         case .banned: return .known(.banned)
         case .outsider: return .known(.outsider)
         case .invited:
-            let inviter = try txn.query(InviterQuery.byRoom, Parameters(nid)).first?.inviter
+            let inviter = try txn.query(RoomMetaSQL.inviter, Parameters(nid)).first?.inviter
             return .known(.invited(inviter: inviter.map(InviterFact.named) ?? .notNamed))
         }
     }
@@ -209,7 +209,7 @@ package struct RoomFacts: Sendable {
     /// saw was never refused.
     package func knockRefusal<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> UserId? {
         guard case .known(.left) = try ownMembership(of: room, in: txn), case .interned(let nid) = try txn.lookup(room),
-            let row = try txn.query(StateContentQuery.byKey, Parameters(nid, StateTypes.member, account.rawValue)).first,
+            let row = try txn.query(RoomStateSQL.contentByKey, Parameters(nid, StateTypes.member, account.rawValue)).first,
             let content = try row.validContent(), let member = try? MemberContent(json: content), member.membership == .leave
         else {
             return nil
@@ -255,7 +255,7 @@ package struct RoomFacts: Sendable {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
             return .absent(.unknown(.notYetLoaded))
         }
-        if let content = try txn.query(StateContentQuery.byKey, Parameters(nid, type, stateKey)).first?.validContent() {
+        if let content = try txn.query(RoomStateSQL.contentByKey, Parameters(nid, type, stateKey)).first?.validContent() {
             return .content(content)
         }
         guard type != StateTypes.member else {

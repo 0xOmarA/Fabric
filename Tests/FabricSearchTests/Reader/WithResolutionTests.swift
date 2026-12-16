@@ -17,8 +17,8 @@ struct WithResolutionTests {
         let store = try await SearchStore.make()
         let catRoom = TestIDs.room("withcat")
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(DirectEntryWrite.insert, Parameters(ReaderFixture.cat.rawValue, catRoom.rawValue, DirectEntryValidity.valid.rawValue), effect: .bookkeeping)
-            try txn.execute(DirectEntryWrite.insert, Parameters(ReaderFixture.ann.rawValue, ReaderFixture.daily.rawValue, DirectEntryValidity.valid.rawValue), effect: .bookkeeping)
+            try txn.execute(directEntryWrite, Parameters(ReaderFixture.cat.rawValue, catRoom.rawValue, DirectEntryValidity.valid.rawValue), effect: .bookkeeping)
+            try txn.execute(directEntryWrite, Parameters(ReaderFixture.ann.rawValue, ReaderFixture.daily.rawValue, DirectEntryValidity.valid.rawValue), effect: .bookkeeping)
         }
         let fixture = try ReaderFixture()
         let root = TestIDs.event("root")
@@ -49,10 +49,8 @@ struct WithResolutionTests {
 }
 
 /// Writes one `m.direct` entry.
-enum DirectEntryWrite {
-    /// One entry.
-    /// Binds the user, the room, the validity.
-    static let insert: some StoreStatement<Parameters<String, String, Int64>> = SyncModule.statement(
-        "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?, ?, ?)"
-    )
-}
+/// One entry.
+/// Binds the user, the room, the validity.
+private let directEntryWrite: some StoreStatement<Parameters<String, String, Int64>> = SyncModule.statement(
+    "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?, ?, ?)"
+)

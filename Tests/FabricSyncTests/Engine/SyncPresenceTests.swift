@@ -30,7 +30,7 @@ struct SyncPresenceTests {
     func appSyncSendsTheChosenPresence(_ chosen: OwnPresence, _ expected: SyncSetPresence) async throws {
         let local = try await LocalEngine.make()
         try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
-            try txn.execute(PresenceChoiceWrite.insert, Parameters(chosen), effect: .bookkeeping)
+            try txn.execute(presenceChoiceWrite, Parameters(chosen), effect: .bookkeeping)
         }
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         let server = local.server
@@ -50,7 +50,7 @@ struct SyncPresenceTests {
         try await local.apply(through: "s1")
         if let chosen {
             try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
-                try txn.execute(PresenceChoiceWrite.insert, Parameters(chosen), effect: .bookkeeping)
+                try txn.execute(presenceChoiceWrite, Parameters(chosen), effect: .bookkeeping)
             }
         }
         local.server.answerOtherChunks { room in SyntheticSync.room(room, state: Self.state(of: room), timeline: []) }
@@ -70,7 +70,7 @@ struct SyncPresenceTests {
         let local = try await LocalEngine.make()
         if let chosen {
             try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
-                try txn.execute(PresenceChoiceWrite.insert, Parameters(chosen), effect: .bookkeeping)
+                try txn.execute(presenceChoiceWrite, Parameters(chosen), effect: .bookkeeping)
             }
         }
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
@@ -93,7 +93,7 @@ struct SyncPresenceTests {
         try await local.apply(through: "s1")
         if let chosen {
             try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
-                try txn.execute(PresenceChoiceWrite.insert, Parameters(chosen), effect: .bookkeeping)
+                try txn.execute(presenceChoiceWrite, Parameters(chosen), effect: .bookkeeping)
             }
         }
         local.server.answerOtherChunks { room in SyntheticSync.room(room, state: Self.state(of: room), timeline: []) }
@@ -116,7 +116,7 @@ struct SyncPresenceTests {
         let local = try await LocalEngine.make()
         if let chosen {
             try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
-                try txn.execute(PresenceChoiceWrite.insert, Parameters(chosen), effect: .bookkeeping)
+                try txn.execute(presenceChoiceWrite, Parameters(chosen), effect: .bookkeeping)
             }
         }
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
@@ -158,12 +158,10 @@ struct SyncPresenceTests {
 }
 
 /// Writes the user's presence choice as the `sync.setPresence` import leaves it.
-private enum PresenceChoiceWrite {
-    /// Binds the choice.
-    static let insert: some StoreStatement<Parameters<OwnPresence>> = SyncModule.statement(
-        "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, ?1, 1, NULL)"
-    )
-}
+/// Binds the choice.
+private let presenceChoiceWrite: some StoreStatement<Parameters<OwnPresence>> = SyncModule.statement(
+    "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, ?1, 1, NULL)"
+)
 
 /// A session whose last input was `idle` ago, at every reading.
 private struct FixedIdle: InputIdleSource {

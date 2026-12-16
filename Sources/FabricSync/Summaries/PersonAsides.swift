@@ -26,8 +26,8 @@ package enum PersonAsides {
         guard name != user.rawValue, let key = MemberNameKey.of(name) else {
             return nil
         }
-        let alike = try store.query(PresentAlikeNamesQuery.sharing, Parameters(roomNid, key.text, userNid))
-        let present = try store.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).first.flatMap(Membership.init(rawValue:))
+        let alike = try store.query(presentAlikeNamesQuery, Parameters(roomNid, key.text, userNid))
+        let present = try store.query(DepartedMemberSQL.membership, Parameters(roomNid, userNid)).first.flatMap(Membership.init(rawValue:))
         if present == .join || present == .invite, alike.contains(where: { DisplayNames.visible($0) == name }) {
             return .userId(user)
         }
@@ -50,7 +50,7 @@ package enum PersonAsides {
         guard user.server != own.server, let key = MemberNameKey.of(name) else {
             return nil
         }
-        guard let other = try store.query(LookAlikeElsewhereQuery.of, Parameters(key.text, user.rawValue, user.server.rawValue)).first else {
+        guard let other = try store.query(lookAlikeElsewhereQuery, Parameters(key.text, user.rawValue, user.server.rawValue)).first else {
             return nil
         }
         return LookAlike(server: user.server, name: UserText(DisplayNames.visible(other)))
@@ -80,33 +80,29 @@ package struct LookAlike: Sendable, Equatable {
 /// The display names of the joined or invited members of one room, other than one user, whose look-alike key is a given
 /// one, through `room_member_by_fold`.
 /// Per sender of a page.
-private enum PresentAlikeNamesQuery {
-    /// Up to eight of them.
-    /// Binds the room, the key (`name_fold`) and the user left out.
-    /// Each one's `displayname` as their member event carries it.
-    /// `membership` codes 1 and 2 are `join` and `invite`.
-    static let sharing: some HotQuery<Parameters<RoomNid, String, UserNid>, String> = SyncModule.hotQuery(
-        """
-        SELECT coalesce(display_name, '') FROM room_member WHERE room_nid = ?1 AND name_fold = ?2 AND membership IN (1, 2) AND user_nid <> ?3
-        LIMIT 8
-        """
-    )
-}
+/// Up to eight of them.
+/// Binds the room, the key (`name_fold`) and the user left out.
+/// Each one's `displayname` as their member event carries it.
+/// `membership` codes 1 and 2 are `join` and `invite`.
+private let presentAlikeNamesQuery: some HotQuery<Parameters<RoomNid, String, UserNid>, String> = SyncModule.hotQuery(
+    """
+    SELECT coalesce(display_name, '') FROM room_member WHERE room_nid = ?1 AND name_fold = ?2 AND membership IN (1, 2) AND user_nid <> ?3
+    LIMIT 8
+    """
+)
 
 /// The display name of one member joined to a room the account has joined (`room_meta`'s own membership) whose
 /// look-alike key is a given one, who is neither a given user nor on a given server: each joined room is sought through
 /// `room_member_by_fold`.
-private enum LookAlikeElsewhereQuery {
-    /// By key, user and server.
-    /// Binds the key, the user's ID and the user's server.
-    /// That member's display name.
-    static let of: some StoreQuery<Parameters<String, String, String>, String> = SyncModule.query(
-        """
-        SELECT other.display_name FROM room_meta AS joined
-        JOIN room_member AS other ON other.room_nid = joined.room_nid AND other.name_fold = ?1 AND other.membership = 1
-        WHERE joined.own_membership = 1 AND other.user_id <> ?2 AND other.display_name IS NOT NULL
-          AND substr(other.user_id, instr(other.user_id, ':') + 1) <> ?3
-        LIMIT 1
-        """
-    )
-}
+/// By key, user and server.
+/// Binds the key, the user's ID and the user's server.
+/// That member's display name.
+private let lookAlikeElsewhereQuery: some StoreQuery<Parameters<String, String, String>, String> = SyncModule.query(
+    """
+    SELECT other.display_name FROM room_meta AS joined
+    JOIN room_member AS other ON other.room_nid = joined.room_nid AND other.name_fold = ?1 AND other.membership = 1
+    WHERE joined.own_membership = 1 AND other.user_id <> ?2 AND other.display_name IS NOT NULL
+      AND substr(other.user_id, instr(other.user_id, ':') + 1) <> ?3
+    LIMIT 1
+    """
+)

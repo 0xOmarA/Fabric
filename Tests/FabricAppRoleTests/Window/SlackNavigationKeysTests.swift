@@ -233,8 +233,8 @@ struct SlackNavigationKeysTests {
         let direct = "$m1-0:fabric.test"
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try txn.execute(SeedActivityTraversal.one, Parameters(mention, Int64(1), ActivityReasons.personalMention.rawValue), effect: .bookkeeping)
-                try txn.execute(SeedActivityTraversal.one, Parameters(direct, Int64(2), ActivityReasons.direct.rawValue), effect: .bookkeeping)
+                try txn.execute(seedActivityTraversal, Parameters(mention, Int64(1), ActivityReasons.personalMention.rawValue), effect: .bookkeeping)
+                try txn.execute(seedActivityTraversal, Parameters(direct, Int64(2), ActivityReasons.direct.rawValue), effect: .bookkeeping)
             }
         }
         let main = try #require(open.window.window)
@@ -255,19 +255,17 @@ struct SlackNavigationKeysTests {
 }
 
 /// Adds accessible, already seeded source events to the exact Activity query this keyboard test uses.
-private enum SeedActivityTraversal {
-    /// The row to add.
-    /// Event ID, display time and reason.
-    /// Uses the existing event and its current room membership epoch.
-    static let one: some StoreStatement<Parameters<String, Int64, Int64>> = NotifyModule.statement(
-        """
-        INSERT INTO activity_occurrence
-          (occurrence_id, room_nid, event_nid, target_nid, actor_nid, reasons, origin_ts, group_key, membership_epoch, initially_unread)
-        SELECT ?1, e.room_nid, e.event_nid, e.event_nid, e.sender_nid, ?3, ?2, ?1, m.membership_epoch, 1
-        FROM event_ref AS r
-        JOIN event AS e ON e.event_nid = r.event_nid
-        JOIN room_meta AS m ON m.room_nid = e.room_nid
-        WHERE r.event_id = ?1
-        """
-    )
-}
+/// The row to add.
+/// Event ID, display time and reason.
+/// Uses the existing event and its current room membership epoch.
+private let seedActivityTraversal: some StoreStatement<Parameters<String, Int64, Int64>> = NotifyModule.statement(
+    """
+    INSERT INTO activity_occurrence
+      (occurrence_id, room_nid, event_nid, target_nid, actor_nid, reasons, origin_ts, group_key, membership_epoch, initially_unread)
+    SELECT ?1, e.room_nid, e.event_nid, e.event_nid, e.sender_nid, ?3, ?2, ?1, m.membership_epoch, 1
+    FROM event_ref AS r
+    JOIN event AS e ON e.event_nid = r.event_nid
+    JOIN room_meta AS m ON m.room_nid = e.room_nid
+    WHERE r.event_id = ?1
+    """
+)

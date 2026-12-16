@@ -55,7 +55,7 @@ struct KeysChangesTests {
             let batch = try TrackedUserStore.pendingQueries(limit: 10, in: txn)
             let empty = DeviceKeysQueryResult(failedServers: [], devices: [:], masterKeys: [:], selfSigningKeys: [:], userSigningKeys: [:])
             _ = try DeviceQueryApplication.apply(empty, to: batch, validation: .never, in: &txn)
-            try txn.execute(UnitQueryLoopEnd.all, NoBindings(), effect: .bookkeeping)
+            try txn.execute(unitQueryLoopEnd, NoBindings(), effect: .bookkeeping)
         }
         return Restart(unit: unit, people: people, previous: try SyncToken("s1_old_stream"), next: try SyncToken("s9_new_stream"))
     }
@@ -73,7 +73,7 @@ struct KeysChangesTests {
         let ingest = unit.ingest
         try await unit.write { txn throws(StoreFailure) in try ingest.applyKeyMetadata(metadata, context: context, in: &txn) }
         let key = DeviceTracker.changesKey(since: restart.previous, until: restart.next)
-        let holder = try await unit.read { txn throws(StoreFailure) in try txn.query(UnitLiveIntent.holder, key.bytes).first }
+        let holder = try await unit.read { txn throws(StoreFailure) in try txn.query(unitLiveIntent, key.bytes).first }
         let id = try IntentID(bytes: try #require(holder, "the batch created no /keys/changes intent"))
         return try await unit.runEngine(until: id)
     }
@@ -231,16 +231,12 @@ final class KeysChangesServer: RequestSender {
 }
 
 /// Ends the query loop the setup's tracking created, as its successful recording transaction would.
-private enum UnitQueryLoopEnd {
-    /// Every `e2ee.queryKeys` intent.
-    static let all: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent WHERE kind = 'e2ee.queryKeys'")
-}
+/// Every `e2ee.queryKeys` intent.
+private let unitQueryLoopEnd: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent WHERE kind = 'e2ee.queryKeys'")
 
 /// The live intent holding an idempotency key (`intent_live_key`).
-private enum UnitLiveIntent {
-    /// Binds the key bytes.
-    /// The holder's intent ID bytes.
-    static let holder: some StoreQuery<[UInt8], [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE idempotency_key = ? AND state NOT IN (5, 6)"
-    )
-}
+/// Binds the key bytes.
+/// The holder's intent ID bytes.
+private let unitLiveIntent: some StoreQuery<[UInt8], [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE idempotency_key = ? AND state NOT IN (5, 6)"
+)

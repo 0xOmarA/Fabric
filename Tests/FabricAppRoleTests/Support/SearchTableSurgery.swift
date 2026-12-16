@@ -26,7 +26,7 @@ enum SearchTableSurgery {
             LeafLayout(
                 block: try snapshot.query(FirstLeafQuery.of(table), NoBindings()).first ?? [],
                 rootPage: try snapshot.query(LeafRootPageQuery.of(table), NoBindings()).first ?? 0,
-                pageSize: try snapshot.query(LeafPageSizeQuery.pageSize, NoBindings()).first ?? 0)
+                pageSize: try snapshot.query(leafPageSizeQuery, NoBindings()).first ?? 0)
         }.value
         let file = location.paths.store
         // No process owns the closed store, so the surgery checkpoints it on a connection of its own: the store's
@@ -127,7 +127,5 @@ private enum LeafRootPageQuery: StoreQuery, SearchStatement {
 }
 
 /// Reads the database page size.
-private enum LeafPageSizeQuery {
-    /// The pragma.
-    static let pageSize: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT page_size FROM pragma_page_size")
-}
+/// The pragma.
+private let leafPageSizeQuery: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT page_size FROM pragma_page_size")

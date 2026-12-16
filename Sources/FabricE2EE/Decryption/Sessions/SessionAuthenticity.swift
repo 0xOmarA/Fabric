@@ -27,14 +27,12 @@ enum SessionAuthenticity {
             }
         let stored = provenance.stored
         try txn.execute(
-            AuthenticityUpdate.update, Parameters(stored.kind, stored.payload.bytes, id.value), effect: .changes([.trust: [scope]]))
+            authenticityUpdate, Parameters(stored.kind, stored.payload.bytes, id.value), effect: .changes([.trust: [scope]]))
     }
 }
 
 /// Sets one session's most authentic provenance.
-private enum AuthenticityUpdate {
-    /// Provenance kind, payload and session ID.
-    static let update: some StoreStatement<Parameters<SessionProvenanceKind, [UInt8], String>> = E2EEModule.statement(
-        "UPDATE inbound_megolm SET provenance = ?1, provenance_ref = ?2 WHERE session_id = ?3"
-    )
-}
+/// Provenance kind, payload and session ID.
+private let authenticityUpdate: some StoreStatement<Parameters<SessionProvenanceKind, [UInt8], String>> = E2EEModule.statement(
+    "UPDATE inbound_megolm SET provenance = ?1, provenance_ref = ?2 WHERE session_id = ?3"
+)

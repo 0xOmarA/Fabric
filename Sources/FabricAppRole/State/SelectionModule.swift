@@ -59,12 +59,10 @@ nonisolated enum SelectionStatement: StoreStatement {
 }
 
 /// Reads of `selection`.
-nonisolated enum SelectionQuery {
-    /// The one row.
-    static let current: some StoreQuery<NoBindings, SelectionRow> = SelectionModule.query(
-        "SELECT account, room_id FROM selection WHERE id = 1"
-    )
-}
+/// The one row.
+nonisolated let selectionQuery: some StoreQuery<NoBindings, SelectionRow> = SelectionModule.query(
+    "SELECT account, room_id FROM selection WHERE id = 1"
+)
 
 /// The parameters of a selection statement.
 nonisolated enum SelectionBindings: SQLBindable {

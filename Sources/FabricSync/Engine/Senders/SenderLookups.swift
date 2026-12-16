@@ -25,9 +25,9 @@ struct SenderLookups {
             return
         }
         for sender in Set(senders) {
-            try txn.execute(SenderLookupStatement.queue, Parameters(nid, try txn.intern(sender)), effect: .bookkeeping)
+            try txn.execute(senderLookupStatement, Parameters(nid, try txn.intern(sender)), effect: .bookkeeping)
         }
-        guard try txn.query(PendingSenderProbe.anyOfRoom, nid).first != nil else {
+        guard try txn.query(pendingSenderProbe, nid).first != nil else {
             return
         }
         _ = try ResolveSendersKind.enqueue(room, creator: creator, trace: trace, in: &txn)
@@ -54,111 +54,99 @@ struct SenderLookups {
             for user in MentionExtractor.mentions(in: RichContent.document(for: message)).users.prefix(64)
             where user.server == own.server && user != own {
                 if people.insert(user).inserted {
-                    try txn.execute(SenderMentionStatement.queue, Parameters(nid, try txn.intern(user), outcome), effect: .bookkeeping)
+                    try txn.execute(senderMentionStatement, Parameters(nid, try txn.intern(user), outcome), effect: .bookkeeping)
                 }
             }
         }
-        if !people.isEmpty, try txn.query(PendingSenderProbe.anyOfRoom, nid).first != nil {
+        if !people.isEmpty, try txn.query(pendingSenderProbe, nid).first != nil {
             _ = try ResolveSendersKind.enqueue(room, creator: creator, trace: trace, in: &txn)
         }
     }
 
     /// The pending senders of `room`, at most `limit`, in queue order.
     static func pending(of room: RoomNid, limit: Int, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [PendingSenderLookup] {
-        try txn.query(PendingSenderList.ofRoom, Parameters(room, Int64(limit)))
+        try txn.query(pendingSenderList, Parameters(room, Int64(limit)))
     }
 
     /// Records `outcome` for `user`'s lookup in `room`.
     static func record(_ outcome: SenderLookupOutcome, user: UserId, room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SenderLookupRecord.outcome, Parameters(outcome, room, try txn.intern(user)), effect: .bookkeeping)
+        try txn.execute(senderLookupRecord, Parameters(outcome, room, try txn.intern(user)), effect: .bookkeeping)
     }
 
     /// Records every pending lookup of `room` after a complete member list landed: resolved when the member is now
     /// indexed, not a member otherwise.
     static func settleAll(room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SenderLookupSettle.afterMembers, room, effect: .bookkeeping)
+        try txn.execute(senderLookupSettle, room, effect: .bookkeeping)
     }
 }
 
 /// Writes `sender_lookup`.
 /// Per sender of a batch.
-private enum SenderLookupStatement {
-    /// Inserts a pending lookup for a sender the store knows nothing about.
-    /// Room and user.
-    static let queue: some HotStatement<Parameters<RoomNid, UserNid>> = SyncModule.hotStatement(
-        """
-        INSERT INTO sender_lookup (room_nid, user_nid, outcome, attempts, queued_commit)
-        SELECT ?1, ?2, 1, 0, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
-        WHERE NOT EXISTS (SELECT 1 FROM room_member WHERE room_nid = ?1 AND user_nid = ?2)
-          AND NOT EXISTS (SELECT 1 FROM member_profile_seen WHERE room_nid = ?1 AND user_nid = ?2)
-        ON CONFLICT (room_nid, user_nid) DO NOTHING
-        """
-    )
-}
+/// Inserts a pending lookup for a sender the store knows nothing about.
+/// Room and user.
+private let senderLookupStatement: some HotStatement<Parameters<RoomNid, UserNid>> = SyncModule.hotStatement(
+    """
+    INSERT INTO sender_lookup (room_nid, user_nid, outcome, attempts, queued_commit)
+    SELECT ?1, ?2, 1, 0, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+    WHERE NOT EXISTS (SELECT 1 FROM room_member WHERE room_nid = ?1 AND user_nid = ?2)
+      AND NOT EXISTS (SELECT 1 FROM member_profile_seen WHERE room_nid = ?1 AND user_nid = ?2)
+    ON CONFLICT (room_nid, user_nid) DO NOTHING
+    """
+)
 
 /// Queues a local mention, upgrading a plain sender lookup if sync already queued one.
-private enum SenderMentionStatement {
-    /// The room, user and initial lookup state.
-    /// Room, user and pending state.
-    /// Keeps a resolved lookup and advances a known nonmember directly to the profile read.
-    static let queue: some StoreStatement<Parameters<RoomNid, UserNid, SenderLookupOutcome>> = SyncModule.statement(
-        """
-        INSERT INTO sender_lookup (room_nid, user_nid, outcome, attempts, queued_commit)
-        SELECT ?1, ?2, ?3, 0, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
-        WHERE NOT EXISTS (SELECT 1 FROM room_member WHERE room_nid = ?1 AND user_nid = ?2)
-          AND NOT EXISTS (SELECT 1 FROM member_profile_seen WHERE room_nid = ?1 AND user_nid = ?2)
-        ON CONFLICT (room_nid, user_nid) DO UPDATE SET
-            outcome = CASE WHEN sender_lookup.outcome = 3 THEN 6 ELSE excluded.outcome END
-        WHERE sender_lookup.outcome IN (1, 3)
-        """
-    )
-}
+/// The room, user and initial lookup state.
+/// Room, user and pending state.
+/// Keeps a resolved lookup and advances a known nonmember directly to the profile read.
+private let senderMentionStatement: some StoreStatement<Parameters<RoomNid, UserNid, SenderLookupOutcome>> = SyncModule.statement(
+    """
+    INSERT INTO sender_lookup (room_nid, user_nid, outcome, attempts, queued_commit)
+    SELECT ?1, ?2, ?3, 0, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+    WHERE NOT EXISTS (SELECT 1 FROM room_member WHERE room_nid = ?1 AND user_nid = ?2)
+      AND NOT EXISTS (SELECT 1 FROM member_profile_seen WHERE room_nid = ?1 AND user_nid = ?2)
+    ON CONFLICT (room_nid, user_nid) DO UPDATE SET
+        outcome = CASE WHEN sender_lookup.outcome = 3 THEN 6 ELSE excluded.outcome END
+    WHERE sender_lookup.outcome IN (1, 3)
+    """
+)
 
 /// Records a lookup's outcome.
-private enum SenderLookupRecord {
-    /// The outcome of one pair.
-    /// Outcome, room and user.
-    static let outcome: some StoreStatement<Parameters<SenderLookupOutcome, RoomNid, UserNid>> = SyncModule.statement(
-        """
-        UPDATE sender_lookup SET outcome = CASE WHEN ?1 = 3 AND outcome = 5 THEN 6 ELSE ?1 END,
-            attempts = attempts + 1 WHERE room_nid = ?2 AND user_nid = ?3
-        """
-    )
-}
+/// The outcome of one pair.
+/// Outcome, room and user.
+private let senderLookupRecord: some StoreStatement<Parameters<SenderLookupOutcome, RoomNid, UserNid>> = SyncModule.statement(
+    """
+    UPDATE sender_lookup SET outcome = CASE WHEN ?1 = 3 AND outcome = 5 THEN 6 ELSE ?1 END,
+        attempts = attempts + 1 WHERE room_nid = ?2 AND user_nid = ?3
+    """
+)
 
 /// Records every pending lookup of a room after a complete member list.
-private enum SenderLookupSettle {
-    /// After `GET /members`.
-    /// Binds the room.
-    static let afterMembers: some StoreStatement<RoomNid> = SyncModule.statement(
-        """
-        UPDATE sender_lookup SET attempts = attempts + 1,
-          outcome = CASE WHEN EXISTS (SELECT 1 FROM room_member AS m WHERE m.room_nid = sender_lookup.room_nid
-                                      AND m.user_nid = sender_lookup.user_nid) THEN 2 WHEN outcome = 5 THEN 6 ELSE 3 END
-        WHERE room_nid = ?1 AND outcome IN (1, 5)
-        """
-    )
-}
+/// After `GET /members`.
+/// Binds the room.
+private let senderLookupSettle: some StoreStatement<RoomNid> = SyncModule.statement(
+    """
+    UPDATE sender_lookup SET attempts = attempts + 1,
+      outcome = CASE WHEN EXISTS (SELECT 1 FROM room_member AS m WHERE m.room_nid = sender_lookup.room_nid
+                                  AND m.user_nid = sender_lookup.user_nid) THEN 2 WHEN outcome = 5 THEN 6 ELSE 3 END
+    WHERE room_nid = ?1 AND outcome IN (1, 5)
+    """
+)
 
 /// Whether a room has a pending lookup.
-private enum PendingSenderProbe {
-    /// Binds the room.
-    static let anyOfRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
-        "SELECT user_nid FROM sender_lookup WHERE room_nid = ?1 AND outcome IN (1, 5, 6) LIMIT 1"
-    )
-}
+/// Binds the room.
+private let pendingSenderProbe: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+    "SELECT user_nid FROM sender_lookup WHERE room_nid = ?1 AND outcome IN (1, 5, 6) LIMIT 1"
+)
 
 /// The pending senders of a room.
-private enum PendingSenderList {
-    /// In queue order.
-    /// Binds the room and the limit.
-    static let ofRoom: some StoreQuery<Parameters<RoomNid, Int64>, PendingSenderLookup> = SyncModule.query(
-        """
-        SELECT u.user_id, s.outcome FROM sender_lookup AS s JOIN user_ref AS u ON u.user_nid = s.user_nid
-        WHERE s.room_nid = ?1 AND s.outcome IN (1, 5, 6) ORDER BY (s.outcome = 6), s.queued_commit, s.user_nid LIMIT ?2
-        """
-    )
-}
+/// In queue order.
+/// Binds the room and the limit.
+private let pendingSenderList: some StoreQuery<Parameters<RoomNid, Int64>, PendingSenderLookup> = SyncModule.query(
+    """
+    SELECT u.user_id, s.outcome FROM sender_lookup AS s JOIN user_ref AS u ON u.user_nid = s.user_nid
+    WHERE s.room_nid = ?1 AND s.outcome IN (1, 5, 6) ORDER BY (s.outcome = 6), s.queued_commit, s.user_nid LIMIT ?2
+    """
+)
 
 /// The user and the next step of their pending name lookup.
 struct PendingSenderLookup: SQLRowDecodable {

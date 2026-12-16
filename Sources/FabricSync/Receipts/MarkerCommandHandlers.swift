@@ -147,7 +147,7 @@ package struct MarkerImport: Sendable {
     /// spec says clients should not send read receipts for their own events, and the newest own event already counts
     /// toward the read position (DC 11.3), so it needs none.
     func newestEventFromOthers(in room: RoomId, through: CommitSeq?, txn: borrowing WriteTransaction) throws(StoreFailure) -> PlacedMarkerEvent? {
-        guard case .interned(let roomNid) = try txn.lookup(room), let main = try txn.query(MainSequenceQuery.ofRoom, roomNid).first?.sequence
+        guard case .interned(let roomNid) = try txn.lookup(room), let main = try txn.query(TimelineReadSQL.mainSequence, roomNid).first?.sequence
         else {
             return nil
         }
@@ -155,7 +155,7 @@ package struct MarkerImport: Sendable {
         case .interned(let own): own
         case .notInterned: nil
         }
-        let newest = try txn.query(NewestOthersEventQuery.ofSequence, Parameters(main, own, through?.value ?? Int64.max)).first
+        let newest = try txn.query(newestOthersEventQuery, Parameters(main, own, through?.value ?? Int64.max)).first
         return newest.map { PlacedMarkerEvent(room: room, roomNid: roomNid, event: $0.event, key: $0.key) }
     }
 
@@ -326,18 +326,16 @@ struct SetMarkedUnreadHandler: CommandHandler {
 }
 
 /// Reads the newest event item of a sequence that a given user did not send.
-enum NewestOthersEventQuery {
-    /// By sequence, the excluded sender, and the latest commit read by the caller.
-    /// Binds the sequence and the account's user.
-    /// Walks the sequence back from its newest item past the user's own events.
-    static let ofSequence: some StoreQuery<Parameters<SequenceID, UserNid?, Int64>, NewestEventRow> = SyncModule.query(
-        """
-        SELECT ti.event_nid, ti.order_key FROM timeline_item AS ti JOIN event AS e ON e.event_nid = ti.event_nid
-        WHERE ti.sequence_id = ?1 AND ti.kind = 1 AND (?2 IS NULL OR e.sender_nid <> ?2) AND e.first_commit <= ?3
-        ORDER BY ti.order_key DESC LIMIT 1
-        """
-    )
-}
+/// By sequence, the excluded sender, and the latest commit read by the caller.
+/// Binds the sequence and the account's user.
+/// Walks the sequence back from its newest item past the user's own events.
+private let newestOthersEventQuery: some StoreQuery<Parameters<SequenceID, UserNid?, Int64>, NewestEventRow> = SyncModule.query(
+    """
+    SELECT ti.event_nid, ti.order_key FROM timeline_item AS ti JOIN event AS e ON e.event_nid = ti.event_nid
+    WHERE ti.sequence_id = ?1 AND ti.kind = 1 AND (?2 IS NULL OR e.sender_nid <> ?2) AND e.first_commit <= ?3
+    ORDER BY ti.order_key DESC LIMIT 1
+    """
+)
 
 /// Whether a marker command's target lies after the account's stored position of the same marker, read in the
 /// import transaction (DC 11.5 Import). The outbox compares only with its own earlier desire, which a relaunch or a
@@ -353,7 +351,7 @@ enum MarkerAdvance: Sendable, Equatable {
     /// stored marker at an unplaced event cannot be ordered, and PN 1.11.3 moves the marker only contiguously from
     /// the current one, so it holds.
     static func ofFullyRead(target: PlacedMarkerEvent, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MarkerAdvance {
-        guard let stored = try txn.query(FullyReadQuery.ofRoom, target.roomNid).first else {
+        guard let stored = try txn.query(ReceiptSQL.fullyRead, target.roomNid).first else {
             return .ahead
         }
         guard let current = try ReceiptPlacement(room: target.roomNid, in: txn).key(of: stored.event, in: txn), current < target.key else {
@@ -372,7 +370,7 @@ enum MarkerAdvance: Sendable, Equatable {
     ) throws(StoreFailure) -> MarkerAdvance {
         guard case .interned(let own) = try txn.lookup(account),
             let resolved = try txn.query(
-                ReceiptRowQuery.byKey, Parameters(target.roomNid, own, kind.stored.raw, scope.code, scope.rootValue)
+                ReceiptSQL.byKey, Parameters(target.roomNid, own, kind.stored.raw, scope.code, scope.rootValue)
             ).first?.resolved
         else {
             return .ahead

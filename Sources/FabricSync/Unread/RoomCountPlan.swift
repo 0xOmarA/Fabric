@@ -129,7 +129,7 @@ struct RoomCountPlan {
     /// the join's page) moves every scope's position although no event is placed; a write naming a join that is not
     /// placed can move it back, past events of threads that have no row, so the room is rebuilt (DC 11.4).
     private func ownMemberStateWritten(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        try txn.query(StateRowQuery.byKey, Parameters(room, StateTypes.member, account.rawValue)).first?.writtenCommit.value == pending
+        try txn.query(RoomStateSQL.rowByKey, Parameters(room, StateTypes.member, account.rawValue)).first?.writtenCommit.value == pending
     }
 
     /// The marked events this transaction placed in the room's main sequence, with that sequence.
@@ -137,7 +137,7 @@ struct RoomCountPlan {
         var events: [ScopeEvent] = []
         var main: SequenceID?
         for event in marks.timelineEvents {
-            guard let row = try txn.query(PlacedEventQuery.byID, Parameters(event, room)).first, row.role == .main,
+            guard let row = try txn.query(placedEventQuery, Parameters(event, room)).first, row.role == .main,
                 row.item.insertedCommit == pending, case .event(let placed) = row.item.content
             else {
                 continue
@@ -150,7 +150,7 @@ struct RoomCountPlan {
 
     /// The scope of an event placed in main before this transaction, or nil when it is not.
     private func earlierScope(of event: EventId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> TimelineScope? {
-        guard let row = try txn.query(PlacedEventQuery.byID, Parameters(event, room)).first, row.role == .main,
+        guard let row = try txn.query(placedEventQuery, Parameters(event, room)).first, row.role == .main,
             row.item.insertedCommit != pending, case .event(let placed) = row.item.content
         else {
             return nil
@@ -167,7 +167,7 @@ struct RoomCountPlan {
         }
         var current = reference.nid
         for _ in 0..<3 {
-            guard let parent = try txn.query(RelationParentQuery.ofEvent, current).first else {
+            guard let parent = try txn.query(UnreadScopeSQL.parent, current).first else {
                 return false
             }
             if parent.targetFirstCommit == pending {
@@ -243,7 +243,7 @@ enum HistoryPage {
         guard let newest = takenByCap else {
             return []
         }
-        guard try txn.query(EarlierEventBeforeQuery.first, Parameters(main, newest, pending)).isEmpty else {
+        guard try txn.query(earlierEventBeforeQuery, Parameters(main, newest, pending)).isEmpty else {
             return nil
         }
         return capped
@@ -262,10 +262,10 @@ enum LiveEndTail {
     static func check(main: SequenceID, from key: OrderKey, pending: Int64, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> TailPlacement
     {
-        guard try txn.query(EarlierItemAfterQuery.first, Parameters(main, key, pending)).isEmpty else {
+        guard try txn.query(earlierItemAfterQuery, Parameters(main, key, pending)).isEmpty else {
             return .elsewhere
         }
-        let items = try txn.query(TailItemsQuery.fromItemBefore, Parameters(main, key))
+        let items = try txn.query(tailItemsQuery, Parameters(main, key))
         guard items.dropFirst().allSatisfy({ $0.insertedCommit == pending }) else {
             return .elsewhere
         }
@@ -294,24 +294,22 @@ enum AppendedItems: Equatable {
 
 /// One placed event by ID within a room, with its slot's sequence and role.
 /// Runs per marked event.
-enum PlacedEventQuery {
-    /// Binds the event ID and the room.
-    /// The first thirteen columns match `MainItemsNewestQuery`. `ti.event_nid IS NOT NULL` lets SQLite
-    /// use the partial index `timeline_item_event` without reading the bound value, so the statement is never
-    /// re-prepared at rebinding.
-    static let byID: some HotQuery<Parameters<EventId, RoomNid>, PlacedEventRow> = SyncModule.hotQuery(
-        """
-        SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
-               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode, s.role, ti.sequence_id
-        FROM event_ref AS r
-        JOIN timeline_item AS ti ON ti.event_nid = r.event_nid AND ti.event_nid IS NOT NULL
-        JOIN event AS e ON e.event_nid = r.event_nid
-        JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
-        LEFT JOIN event_thread AS et ON et.event_nid = r.event_nid
-        WHERE r.event_id = ?1 AND s.room_nid = ?2
-        """
-    )
-}
+/// Binds the event ID and the room.
+/// The first thirteen columns match `MainItemsNewestQuery`. `ti.event_nid IS NOT NULL` lets SQLite
+/// use the partial index `timeline_item_event` without reading the bound value, so the statement is never
+/// re-prepared at rebinding.
+private let placedEventQuery: some HotQuery<Parameters<EventId, RoomNid>, PlacedEventRow> = SyncModule.hotQuery(
+    """
+    SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
+           e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode, s.role, ti.sequence_id
+    FROM event_ref AS r
+    JOIN timeline_item AS ti ON ti.event_nid = r.event_nid AND ti.event_nid IS NOT NULL
+    JOIN event AS e ON e.event_nid = r.event_nid
+    JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
+    LEFT JOIN event_thread AS et ON et.event_nid = r.event_nid
+    WHERE r.event_id = ?1 AND s.room_nid = ?2
+    """
+)
 
 /// A placed event with its slot.
 struct PlacedEventRow: Sendable, SQLRowDecodable {
@@ -332,44 +330,38 @@ struct PlacedEventRow: Sendable, SQLRowDecodable {
 
 /// Whether a sequence holds, after a key, an item an earlier transaction inserted: the first such item in key order.
 /// Runs per batch that placed events.
-enum EarlierItemAfterQuery {
-    /// Binds the sequence, the key, the commit being built.
-    /// A range of the sequence's key index from the key, stopping at the first item of another commit.
-    static let first: some HotQuery<Parameters<SequenceID, OrderKey, Int64>, Int64> = SyncModule.hotQuery(
-        """
-        SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key > ?2 AND inserted_commit <> ?3 ORDER BY order_key LIMIT 1
-        """
-    )
-}
+/// Binds the sequence, the key, the commit being built.
+/// A range of the sequence's key index from the key, stopping at the first item of another commit.
+private let earlierItemAfterQuery: some HotQuery<Parameters<SequenceID, OrderKey, Int64>, Int64> = SyncModule.hotQuery(
+    """
+    SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key > ?2 AND inserted_commit <> ?3 ORDER BY order_key LIMIT 1
+    """
+)
 
 /// The newest event of a sequence older than a key that an earlier transaction placed, if any: whether events lie
 /// below every event stored before (`HistoryPage`).
 /// Runs per page placed in a room over the cap.
-enum EarlierEventBeforeQuery {
-    /// Binds the sequence, the key, the commit being built.
-    /// A range of the sequence's key index down from the key, passing the page's own items and gaps only.
-    static let first: some HotQuery<Parameters<SequenceID, OrderKey, Int64>, Int64> = SyncModule.hotQuery(
-        """
-        SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2 AND kind = 1 AND inserted_commit <> ?3
-        ORDER BY order_key DESC LIMIT 1
-        """
-    )
-}
+/// Binds the sequence, the key, the commit being built.
+/// A range of the sequence's key index down from the key, passing the page's own items and gaps only.
+private let earlierEventBeforeQuery: some HotQuery<Parameters<SequenceID, OrderKey, Int64>, Int64> = SyncModule.hotQuery(
+    """
+    SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2 AND kind = 1 AND inserted_commit <> ?3
+    ORDER BY order_key DESC LIMIT 1
+    """
+)
 
 /// The items of a sequence from the item just before a key to the end, oldest first.
 /// Runs per batch that placed events.
-enum TailItemsQuery {
-    /// From the newest item older than the key on (from the key itself when nothing is older).
-    /// Binds the sequence and the key.
-    static let fromItemBefore: some HotQuery<Parameters<SequenceID, OrderKey>, TailItemRow> = SyncModule.hotQuery(
-        """
-        SELECT kind, inserted_commit, gap_id FROM timeline_item
-        WHERE sequence_id = ?1
-          AND order_key >= coalesce((SELECT max(order_key) FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2), ?2)
-        ORDER BY order_key
-        """
-    )
-}
+/// From the newest item older than the key on (from the key itself when nothing is older).
+/// Binds the sequence and the key.
+private let tailItemsQuery: some HotQuery<Parameters<SequenceID, OrderKey>, TailItemRow> = SyncModule.hotQuery(
+    """
+    SELECT kind, inserted_commit, gap_id FROM timeline_item
+    WHERE sequence_id = ?1
+      AND order_key >= coalesce((SELECT max(order_key) FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2), ?2)
+    ORDER BY order_key
+    """
+)
 
 /// One item of a sequence's tail.
 struct TailItemRow: Sendable, SQLRowDecodable {
@@ -385,28 +377,5 @@ struct TailItemRow: Sendable, SQLRowDecodable {
         kind = try row.code(ItemKind.self, 0)
         insertedCommit = try row.int64(1)
         gap = kind == .gap ? try row.gapID(2) : nil
-    }
-}
-
-/// Reads the thread assignment of one event.
-/// Runs per changed event.
-enum EventThreadQuery {
-    /// Binds the event.
-    static let ofEvent: some HotQuery<EventNid, EventThreadRow> = SyncModule.hotQuery(
-        "SELECT thread, root_nid FROM event_thread WHERE event_nid = ?1"
-    )
-}
-
-/// One thread assignment.
-struct EventThreadRow: Sendable, SQLRowDecodable {
-    /// The scope it puts the event in (unresolved events count in main).
-    let scope: TimelineScope
-
-    /// Decodes `thread, root_nid`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        switch try row.code(ThreadAssignmentKind.self, 0) {
-        case .main, .unresolved: scope = .main
-        case .thread: scope = .thread(root: try row.eventNid(1))
-        }
     }
 }

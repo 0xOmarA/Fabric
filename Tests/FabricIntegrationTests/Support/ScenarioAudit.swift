@@ -83,7 +83,7 @@ enum ScenarioAudit {
         }
         do {
             let readers = try ReaderPool(store: store.location, connections: ReaderCount(1), profile: .host, sealing: store.sealing)
-            let rooms = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(InternedRooms.all, NoBindings()) }.value
+            let rooms = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(internedRooms, NoBindings()) }.value
             let scopes = [DirtyScope.account] + (try rooms.map { DirtyScope.room(try RoomId($0)) })
             let report = try await ProjectionAudit(registry: try ProjectionRegistry(store.projections), readers: readers).audit(scopes)
             let recounting = try await readers.read { snapshot throws(StoreFailure) in try QueuedRecounts.rooms(in: snapshot) }.value
@@ -236,10 +236,8 @@ private final class AuditedStores: Sendable {
 }
 
 /// Every room the store has interned: each one any projection may hold rows for.
-private enum InternedRooms {
-    /// All of them, in interning order.
-    static let all: some StoreQuery<NoBindings, String> = CoreModule.query("SELECT room_id FROM room_ref ORDER BY room_nid")
-}
+/// All of them, in interning order.
+private let internedRooms: some StoreQuery<NoBindings, String> = CoreModule.query("SELECT room_id FROM room_ref ORDER BY room_nid")
 
 /// The rooms whose `recount` job mark (`UnreadRecountJob`) is still queued: a push-rule change flagged their counts
 /// `rulesChanged` and the job's next chunk replaces them with their rebuild.

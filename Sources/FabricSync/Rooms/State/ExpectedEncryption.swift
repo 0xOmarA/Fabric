@@ -31,18 +31,18 @@ package enum ExpectedEncryption {
         _ room: RoomId, nid: RoomNid, source: ExpectedEncryptionSource, invitees: [UserId], in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let effect = StatementEffect.changes([.roomState: [.room(room)]])
-        try txn.execute(ExpectationInsert.insert, Parameters(nid, source), effect: effect)
+        try txn.execute(expectationInsert, Parameters(nid, source), effect: effect)
         for user in invitees {
-            try txn.execute(InviteeInsert.insert, Parameters(nid, try txn.intern(user)), effect: effect)
+            try txn.execute(inviteeInsert, Parameters(nid, try txn.intern(user)), effect: effect)
         }
         if case .unencrypted = try RoomEncryptionStore.encryption(of: nid, in: txn) {
-            try txn.execute(EncryptionDelete.byRoom, Parameters(nid), effect: effect)
+            try txn.execute(RoomMetaSQL.deleteEncryption, Parameters(nid), effect: effect)
         }
     }
 
     /// Whether the room is expected encrypted because the account turned its encryption on (`turnedOnHere`).
     package static func isTurnedOnHere<T: RoomStateQuerying & ~Copyable>(_ nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
-        (try txn.query(ExpectationQuery.byRoom, Parameters(nid))).first == ExpectedEncryptionSource.turnedOnHere.rawValue
+        (try txn.query(expectationQuery, Parameters(nid))).first == ExpectedEncryptionSource.turnedOnHere.rawValue
     }
 
     /// Ends the hold of a room the account turned encryption on in, when the change will not be made: the server refused
@@ -53,12 +53,12 @@ package enum ExpectedEncryption {
         guard try isTurnedOnHere(nid, in: txn) else {
             return
         }
-        try txn.execute(ExpectationDelete.byRoom, Parameters(nid), effect: .changes([.roomState: [.room(room)]]))
+        try txn.execute(expectationDelete, Parameters(nid), effect: .changes([.roomState: [.room(room)]]))
     }
 
     /// Whether the room is expected encrypted.
     package static func isExpected<T: RoomStateQuerying & ~Copyable>(_ nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
-        !(try txn.query(ExpectationQuery.byRoom, Parameters(nid))).isEmpty
+        !(try txn.query(expectationQuery, Parameters(nid))).isEmpty
     }
 
     /// What an expected room still lacks before a message may be planned into it; nil when it is not expected or lacks
@@ -70,7 +70,7 @@ package enum ExpectedEncryption {
         guard case .encrypted = try RoomEncryptionStore.encryption(of: nid, in: txn) else {
             return .encryption
         }
-        guard (try txn.query(MissingInviteeQuery.count, Parameters(nid))).first ?? 0 == 0 else {
+        guard (try txn.query(missingInviteeQuery, Parameters(nid))).first ?? 0 == 0 else {
             return .invitees
         }
         return nil
@@ -86,50 +86,40 @@ package enum PendingEncryption: Sendable, Equatable {
 }
 
 /// Records a room as expected encrypted; the first source stays.
-private enum ExpectationInsert {
-    /// Inserts the row unless one exists.
-    /// Room and source.
-    static let insert: some StoreStatement<Parameters<RoomNid, ExpectedEncryptionSource>> = SyncModule.statement(
-        "INSERT INTO room_expected_encryption (room_nid, source) VALUES (?, ?) ON CONFLICT (room_nid) DO NOTHING"
-    )
-}
+/// Inserts the row unless one exists.
+/// Room and source.
+private let expectationInsert: some StoreStatement<Parameters<RoomNid, ExpectedEncryptionSource>> = SyncModule.statement(
+    "INSERT INTO room_expected_encryption (room_nid, source) VALUES (?, ?) ON CONFLICT (room_nid) DO NOTHING"
+)
 
 /// Forgets a room's expectation (a change of its encryption refused or kept off).
-private enum ExpectationDelete {
-    /// The room's row.
-    /// Binds the room.
-    static let byRoom: some StoreStatement<Parameters<RoomNid>> = SyncModule.statement(
-        "DELETE FROM room_expected_encryption WHERE room_nid = ?"
-    )
-}
+/// The room's row.
+/// Binds the room.
+private let expectationDelete: some StoreStatement<Parameters<RoomNid>> = SyncModule.statement(
+    "DELETE FROM room_expected_encryption WHERE room_nid = ?"
+)
 
 /// Records a user a room's creation invited.
-private enum InviteeInsert {
-    /// Inserts the row unless one exists.
-    /// Room and user.
-    static let insert: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
-        "INSERT INTO room_creation_invitee (room_nid, user_nid) VALUES (?, ?) ON CONFLICT DO NOTHING"
-    )
-}
+/// Inserts the row unless one exists.
+/// Room and user.
+private let inviteeInsert: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
+    "INSERT INTO room_creation_invitee (room_nid, user_nid) VALUES (?, ?) ON CONFLICT DO NOTHING"
+)
 
 /// Whether a room is expected encrypted.
 /// Per send and per encryption observation.
-private enum ExpectationQuery {
-    /// Binds the room.
-    static let byRoom: some HotQuery<Parameters<RoomNid>, Int64> = SyncModule.hotQuery(
-        "SELECT source FROM room_expected_encryption WHERE room_nid = ?"
-    )
-}
+/// Binds the room.
+private let expectationQuery: some HotQuery<Parameters<RoomNid>, Int64> = SyncModule.hotQuery(
+    "SELECT source FROM room_expected_encryption WHERE room_nid = ?"
+)
 
 /// The users a room's creation invited who have no member event in the room yet.
 /// Per send into an expected room.
-private enum MissingInviteeQuery {
-    /// Counted.
-    /// Binds the room.
-    static let count: some HotQuery<Parameters<RoomNid>, Int64> = SyncModule.hotQuery(
-        """
-        SELECT count(*) FROM room_creation_invitee AS i
-        WHERE i.room_nid = ?1 AND NOT EXISTS (SELECT 1 FROM room_member AS m WHERE m.room_nid = i.room_nid AND m.user_nid = i.user_nid)
-        """
-    )
-}
+/// Counted.
+/// Binds the room.
+private let missingInviteeQuery: some HotQuery<Parameters<RoomNid>, Int64> = SyncModule.hotQuery(
+    """
+    SELECT count(*) FROM room_creation_invitee AS i
+    WHERE i.room_nid = ?1 AND NOT EXISTS (SELECT 1 FROM room_member AS m WHERE m.room_nid = i.room_nid AND m.user_nid = i.user_nid)
+    """
+)

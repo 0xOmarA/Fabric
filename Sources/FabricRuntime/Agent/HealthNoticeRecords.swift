@@ -18,7 +18,7 @@ extension AgentStatusStore {
     /// Every readable `health_notice` row.
     package func healthNoticeRecords() async throws(StoreFailure) -> [HealthNoticeRecord] {
         let rows = try await database.read { txn throws(StoreFailure) in
-            try txn.query(HealthNoticeQuery.all, NoBindings())
+            try txn.query(healthNoticeQuery, NoBindings())
         }
         return rows.compactMap { row in
             guard let record = row.record else {
@@ -46,7 +46,7 @@ extension AgentStatusStore {
         try await database.write { txn throws(StoreFailure) in
             for binding in rows {
                 try txn.execute(
-                    HealthNoticeStatement.upsert,
+                    healthNoticeStatement,
                     Parameters(binding.identifier.rawValue, binding.scopeCode, binding.accountKey, binding.problem, binding.shown))
             }
         }
@@ -131,22 +131,18 @@ struct HealthNoticeRow: Sendable, SQLRowDecodable {
 }
 
 /// Writes of `health_notice`.
-enum HealthNoticeStatement {
-    /// Inserts or replaces one scope's row.
-    /// Identifier, scope code, account key, problem, shown.
-    static let upsert: some StoreStatement<Parameters<String, Int64, [UInt8]?, String, Int64>> = AgentModule.statement(
-        """
-        INSERT INTO health_notice (identifier, scope, account_key, problem, shown) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (identifier) DO UPDATE SET scope = excluded.scope, account_key = excluded.account_key, problem = excluded.problem,
-          shown = excluded.shown
-        """
-    )
-}
+/// Inserts or replaces one scope's row.
+/// Identifier, scope code, account key, problem, shown.
+private let healthNoticeStatement: some StoreStatement<Parameters<String, Int64, [UInt8]?, String, Int64>> = AgentModule.statement(
+    """
+    INSERT INTO health_notice (identifier, scope, account_key, problem, shown) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (identifier) DO UPDATE SET scope = excluded.scope, account_key = excluded.account_key, problem = excluded.problem,
+      shown = excluded.shown
+    """
+)
 
 /// Reads of `health_notice`.
-enum HealthNoticeQuery {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, HealthNoticeRow> = AgentModule.query(
-        "SELECT scope, account_key, problem, shown FROM health_notice ORDER BY identifier"
-    )
-}
+/// Every row.
+private let healthNoticeQuery: some StoreQuery<NoBindings, HealthNoticeRow> = AgentModule.query(
+    "SELECT scope, account_key, problem, shown FROM health_notice ORDER BY identifier"
+)

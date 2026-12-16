@@ -37,7 +37,7 @@ struct RoomCounter: Sendable {
         let rules = try UnreadRules.prepare(
             room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: store),
             facts: facts, plaintext: plaintext, in: store)
-        let gaps = try walk.main.map { sequence throws(StoreFailure) in try store.query(SequenceGapsQuery.all, sequence) } ?? []
+        let gaps = try walk.main.map { sequence throws(StoreFailure) in try store.query(UnreadScopeSQL.gaps, sequence) } ?? []
         return RoomCounter(room: room, walk: walk, rules: rules, gaps: gaps, bootstrap: bootstrap, floor: try floor(of: room, in: store))
     }
 
@@ -47,7 +47,7 @@ struct RoomCounter: Sendable {
         -> ServerCountHint?
     {
         switch try RoomEncryptionStore.encryption(of: room, in: store) {
-        case .unencrypted: try store.query(UnreadServerHintQuery.ofRoom, room).first?.floor
+        case .unencrypted: try store.query(unreadServerHintQuery, room).first?.floor
         case .unknown, .encrypted: nil
         }
     }

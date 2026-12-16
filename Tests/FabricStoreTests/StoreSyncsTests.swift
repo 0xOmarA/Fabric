@@ -28,10 +28,10 @@ struct StoreSyncsTests {
             let writer = try await fixture.writer(checkpoints: .manual, profile: profile)
             let registry = try await SharedDatabase.open(fixture.root.registry, kind: .registry, modules: modules, profile: profile).database
             try await writer.insertProbe(label: "first")
-            try await registry.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "first") }
+            try await registry.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "first") }
             let before = world.ledger
             try await writer.insertProbe(label: "second")
-            try await registry.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "second") }
+            try await registry.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "second") }
             syncs[choice] = world.ledger.since(before).syncs.map { "\($0.file) \($0.role)" }
             reports[choice] = [try await writer.durabilityReport(), try await registry.durabilityReport()]
         }

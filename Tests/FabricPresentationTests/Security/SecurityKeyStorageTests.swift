@@ -68,7 +68,7 @@ struct KeyStorageScene {
     func overview(after documents: [(String, String)]) async throws -> SecurityOverview? {
         let me = PresentationStore.me
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(SecurityPositionWrite.streaming, NoBindings(), effect: .bookkeeping)
+            try txn.execute(TestSecuritySQL.writePosition, NoBindings(), effect: .bookkeeping)
             let nid = try txn.intern(me)
             _ = try TrackedUserStore.track(me, nid: nid, in: &txn)
             guard case .found(let record) = try TrackedUserStore.user(nid, in: txn) else {
@@ -79,7 +79,7 @@ struct KeyStorageScene {
                 in: &txn)
             let pointer = [("m.secret_storage.default_key", #"{"key":"k1"}"#), ("m.secret_storage.key.k1", #"{"algorithm":"m.secret_storage.v1.aes-hmac-sha2"}"#)]
             for (type, content) in pointer + documents {
-                try txn.execute(SecurityAccountDataWrite.global, Parameters(type, Array(content.utf8)), effect: .changes([.accountData: [.account]]))
+                try txn.execute(TestSecuritySQL.writeAccountData, Parameters(type, Array(content.utf8)), effect: .changes([.accountData: [.account]]))
             }
         }
         await frames.run { security.statistics.applications == 2 }

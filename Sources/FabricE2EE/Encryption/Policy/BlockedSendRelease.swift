@@ -37,7 +37,7 @@ package struct BlockedSendRelease: Sendable {
     package func release(in txn: inout WriteTransaction) throws(StoreFailure) -> [IntentID] {
         var verdicts: [RoomId: PolicyBlockCheck] = [:]
         var reopened: [IntentID] = []
-        for header in try txn.query(PolicyParkedQuery.parked, NoBindings()) {
+        for header in try txn.query(policyParkedQuery, NoBindings()) {
             guard case .known(.blockedByPolicy) = header.parkReason, let room = Self.room(of: header.lane) else {
                 continue
             }
@@ -74,14 +74,12 @@ package struct BlockedSendRelease: Sendable {
 }
 
 /// The parked intents, oldest first.
-private enum PolicyParkedQuery {
-    /// State 3 (parked).
-    /// Served by `intent_runnable`, whose first column is the state.
-    static let parked: some StoreQuery<NoBindings, IntentHeader> = WorkModule.query(
-        """
-        SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
-               park_reason, terminal_reason, created_commit, trace
-        FROM intent WHERE state = 3 ORDER BY created_commit, intent_id
-        """
-    )
-}
+/// State 3 (parked).
+/// Served by `intent_runnable`, whose first column is the state.
+private let policyParkedQuery: some StoreQuery<NoBindings, IntentHeader> = WorkModule.query(
+    """
+    SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
+           park_reason, terminal_reason, created_commit, trace
+    FROM intent WHERE state = 3 ORDER BY created_commit, intent_id
+    """
+)

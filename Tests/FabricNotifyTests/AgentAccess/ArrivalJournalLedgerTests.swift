@@ -93,12 +93,12 @@ struct ArrivalJournalLedgerTests {
             ]
         ]
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestRulesWrite.global, mute.encoded(), effect: .changes([.pushRules: [.account]]))
+            try txn.execute(testRulesWrite, mute.encoded(), effect: .changes([.pushRules: [.account]]))
         }
 
         try await fixture.sync(Self.room, [.text("$after", from: Self.alice, "after")], limited: true, origin: LedgerOrigins.live(since: "s2"))
         let rows = try await Self.rows(fixture)
-        let work = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(JournalGapWorkCount.all, NoBindings()).first ?? 0 }
+        let work = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(journalGapWorkCount, NoBindings()).first ?? 0 }
 
         switch recording {
         case .recording:
@@ -194,7 +194,5 @@ struct JournalSnapshot: Sendable, Equatable {
 }
 
 /// PN's gap work rows.
-enum JournalGapWorkCount {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = NotifyModule.query("SELECT COUNT(*) FROM notify_gap_work")
-}
+/// Every row.
+private let journalGapWorkCount: some StoreQuery<NoBindings, Int64> = NotifyModule.query("SELECT COUNT(*) FROM notify_gap_work")

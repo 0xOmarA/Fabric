@@ -26,7 +26,7 @@ struct SyncEngineStreamTests {
             let last = try #require(sent.last)
 
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
-            let stored = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }
+            let stored = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(storedItemsQuery, room.rawValue) }
             let server = try await fixture.serverOrder(of: room)
             let initial = try await fixture.initialRequests()
 

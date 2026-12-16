@@ -29,7 +29,7 @@ struct ArrivalJournalTests {
             for index in 1...25_000 {
                 try journal.recordGap(room: nid, in: &txn)
                 if index == 24_575 {
-                    peak = try txn.query(ArrivalCountProbe.rows, NoBindings()).first ?? 0
+                    peak = try txn.query(arrivalCountProbe, NoBindings()).first ?? 0
                 }
             }
             return peak
@@ -66,7 +66,7 @@ struct ArrivalJournalTests {
                 }
                 try journal.recordGap(room: nid, in: &txn)
             }
-            return try txn.query(ArrivalCountProbe.rows, NoBindings()).first ?? 0
+            return try txn.query(arrivalCountProbe, NoBindings()).first ?? 0
         }
 
         #expect(count == 412)
@@ -237,7 +237,5 @@ final class SettableServerClock: HomeserverClock {
 }
 
 /// The journal's row count inside a write.
-enum ArrivalCountProbe {
-    /// Every row.
-    static let rows: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM access_arrival")
-}
+/// Every row.
+private let arrivalCountProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM access_arrival")

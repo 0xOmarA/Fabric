@@ -13,6 +13,6 @@ package enum MemberMembershipRead {
         guard case .interned(let nid) = try snapshot.lookup(room), case .interned(let member) = try snapshot.lookup(user) else {
             return nil
         }
-        return try snapshot.query(MemberMembershipQuery.ofMember, Parameters(nid, member)).first?.membership
+        return try snapshot.query(memberMembershipQuery, Parameters(nid, member)).first?.membership
     }
 }

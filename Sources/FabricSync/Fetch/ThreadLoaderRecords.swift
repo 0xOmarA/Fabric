@@ -23,8 +23,8 @@ struct ThreadGapTarget: Sendable, Equatable {
 
     /// The gap in a snapshot or transaction; `nil` when it no longer exists.
     static func read<T: RoomStateQuerying & ~Copyable>(_ gap: ThreadGapID, in store: borrowing T) throws(StoreFailure) -> ThreadGapTarget? {
-        guard let row = try store.query(ThreadGapRowQuery.byID, gap.value).first, let key = try store.query(ThreadGapKeyQuery.of, Parameters(row.root, gap.value)).first,
-            let root = try store.query(EventIDQuery.byNid, row.root).first, let room = try store.query(EventRoomQuery.byNid, row.root).first
+        guard let row = try store.query(threadGapRowQuery, gap.value).first, let key = try store.query(threadGapKeyQuery, Parameters(row.root, gap.value)).first,
+            let root = try store.query(eventIDQuery, row.root).first, let room = try store.query(eventRoomQuery, row.root).first
         else {
             return nil
         }
@@ -59,7 +59,7 @@ enum ThreadPlacement {
             guard case .interned(let reference) = try txn.lookup(event) else {
                 continue
             }
-            if let slot = try txn.query(ThreadSlotByEventQuery.of, reference.nid).first {
+            if let slot = try txn.query(threadSlotByEventQuery, reference.nid).first {
                 if slot.root == target.rootNid, slot.key < target.key {
                     reachedOlderSide = true
                     unknown = []
@@ -76,7 +76,7 @@ enum ThreadPlacement {
         guard !unknown.isEmpty || token != target.from else {
             return .noProgress
         }
-        try txn.execute(ThreadGapFromUpdate.byID, Parameters(token.rawValue, target.gap.value), effect: marks)
+        try txn.execute(threadGapFromUpdate, Parameters(token.rawValue, target.gap.value), effect: marks)
         return .placed(replies: unknown.count, gap: .open)
     }
 
@@ -87,7 +87,7 @@ enum ThreadPlacement {
         guard !events.isEmpty else {
             return
         }
-        let upper = try txn.query(ThreadNextKeyQuery.after, Parameters(target.rootNid, target.key)).first
+        let upper = try txn.query(threadNextKeyQuery, Parameters(target.rootNid, target.key)).first
         let keys: [OrderKey]
         do {
             keys = try OrderKey.between(.key(target.key), upper.map(KeyBound.key) ?? .open, count: events.count, packing: .againstUpper)
@@ -95,14 +95,14 @@ enum ThreadPlacement {
             throw TimelineSlots.invariant("thread order key allocation failed: \(error)")
         }
         for (event, key) in zip(events, keys) {
-            try txn.execute(ThreadItemInsert.event, Parameters(target.rootNid, key, event), effect: marks)
+            try txn.execute(threadItemInsert, Parameters(target.rootNid, key, event), effect: marks)
         }
     }
 
     /// Deletes the gap's item and row.
     static func close(_ target: ThreadGapTarget, marks: StatementEffect, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(ThreadGapItemDelete.byGap, Parameters(target.rootNid, target.key), effect: marks)
-        try txn.execute(ThreadGapDelete.byID, target.gap.value, effect: marks)
+        try txn.execute(threadGapItemDelete, Parameters(target.rootNid, target.key), effect: marks)
+        try txn.execute(threadGapDelete, target.gap.value, effect: marks)
     }
 
     /// The marks a fill of `target` makes.
@@ -146,87 +146,67 @@ private struct ThreadSlot: Sendable, SQLRowDecodable {
 }
 
 /// Reads a thread gap row.
-private enum ThreadGapRowQuery {
-    /// Binds the gap.
-    static let byID: some StoreQuery<Int64, ThreadGapRow> = SyncModule.query(
-        "SELECT root_nid, from_token, to_token FROM thread_gap WHERE gap_id = ?1"
-    )
-}
+/// Binds the gap.
+private let threadGapRowQuery: some StoreQuery<Int64, ThreadGapRow> = SyncModule.query(
+    "SELECT root_nid, from_token, to_token FROM thread_gap WHERE gap_id = ?1"
+)
 
 /// Reads a thread gap item's key.
-private enum ThreadGapKeyQuery {
-    /// Within its thread.
-    /// Root, gap.
-    /// The primary key's root prefix bounds the search to one thread.
-    static let of: some StoreQuery<Parameters<EventNid, Int64>, OrderKey> = SyncModule.query(
-        "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND gap_id = ?2"
-    )
-}
+/// Within its thread.
+/// Root, gap.
+/// The primary key's root prefix bounds the search to one thread.
+private let threadGapKeyQuery: some StoreQuery<Parameters<EventNid, Int64>, OrderKey> = SyncModule.query(
+    "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND gap_id = ?2"
+)
 
 /// The key of the item after a key in a thread.
-private enum ThreadNextKeyQuery {
-    /// The next item.
-    /// Root, key.
-    static let after: some StoreQuery<Parameters<EventNid, OrderKey>, OrderKey> = SyncModule.query(
-        "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND order_key > ?2 ORDER BY order_key LIMIT 1"
-    )
-}
+/// The next item.
+/// Root, key.
+private let threadNextKeyQuery: some StoreQuery<Parameters<EventNid, OrderKey>, OrderKey> = SyncModule.query(
+    "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND order_key > ?2 ORDER BY order_key LIMIT 1"
+)
 
 /// A reply's thread slot.
-private enum ThreadSlotByEventQuery {
-    /// Binds the event.
-    /// The unique event index answers it.
-    static let of: some StoreQuery<EventNid, ThreadSlot> = SyncModule.query(
-        "SELECT root_nid, order_key FROM thread_item WHERE event_nid = ?1"
-    )
-}
+/// Binds the event.
+/// The unique event index answers it.
+private let threadSlotByEventQuery: some StoreQuery<EventNid, ThreadSlot> = SyncModule.query(
+    "SELECT root_nid, order_key FROM thread_item WHERE event_nid = ?1"
+)
 
 /// The ID of an interned event.
-private enum EventIDQuery {
-    /// By integer.
-    /// Binds the event.
-    static let byNid: some StoreQuery<EventNid, String> = DataCoreModule.query("SELECT event_id FROM event_ref WHERE event_nid = ?1")
-}
+/// By integer.
+/// Binds the event.
+private let eventIDQuery: some StoreQuery<EventNid, String> = DataCoreModule.query("SELECT event_id FROM event_ref WHERE event_nid = ?1")
 
 /// The room an event was first received in.
-private enum EventRoomQuery {
-    /// By integer.
-    /// Binds the event.
-    static let byNid: some StoreQuery<EventNid, String> = DataCoreModule.query(
-        "SELECT r.room_id FROM event_ref e JOIN room_ref r ON r.room_nid = e.room_nid WHERE e.event_nid = ?1"
-    )
-}
+/// By integer.
+/// Binds the event.
+private let eventRoomQuery: some StoreQuery<EventNid, String> = DataCoreModule.query(
+    "SELECT r.room_id FROM event_ref e JOIN room_ref r ON r.room_nid = e.room_nid WHERE e.event_nid = ?1"
+)
 
 /// Inserts a reply into a thread.
-private enum ThreadItemInsert {
-    /// An event item.
-    /// Root, key, event.
-    static let event: some StoreStatement<Parameters<EventNid, OrderKey, EventNid>> = SyncModule.statement(
-        "INSERT INTO thread_item (root_nid, order_key, kind, event_nid, gap_id) VALUES (?1, ?2, 1, ?3, NULL)"
-    )
-}
+/// An event item.
+/// Root, key, event.
+private let threadItemInsert: some StoreStatement<Parameters<EventNid, OrderKey, EventNid>> = SyncModule.statement(
+    "INSERT INTO thread_item (root_nid, order_key, kind, event_nid, gap_id) VALUES (?1, ?2, 1, ?3, NULL)"
+)
 
 /// Deletes a closed thread gap's item.
-private enum ThreadGapItemDelete {
-    /// Root, key.
-    static let byGap: some StoreStatement<Parameters<EventNid, OrderKey>> = SyncModule.statement(
-        "DELETE FROM thread_item WHERE root_nid = ?1 AND order_key = ?2"
-    )
-}
+/// Root, key.
+private let threadGapItemDelete: some StoreStatement<Parameters<EventNid, OrderKey>> = SyncModule.statement(
+    "DELETE FROM thread_item WHERE root_nid = ?1 AND order_key = ?2"
+)
 
 /// Deletes a closed thread gap's row.
-private enum ThreadGapDelete {
-    /// Binds the gap.
-    static let byID: some StoreStatement<Int64> = SyncModule.statement("DELETE FROM thread_gap WHERE gap_id = ?1")
-}
+/// Binds the gap.
+private let threadGapDelete: some StoreStatement<Int64> = SyncModule.statement("DELETE FROM thread_gap WHERE gap_id = ?1")
 
 /// Moves a thread gap's newer side.
-private enum ThreadGapFromUpdate {
-    /// Token, gap.
-    static let byID: some StoreStatement<Parameters<String, Int64>> = SyncModule.statement(
-        "UPDATE thread_gap SET from_token = ?1 WHERE gap_id = ?2"
-    )
-}
+/// Token, gap.
+private let threadGapFromUpdate: some StoreStatement<Parameters<String, Int64>> = SyncModule.statement(
+    "UPDATE thread_gap SET from_token = ?1 WHERE gap_id = ?2"
+)
 
 /// Order keys decode from one-column rows.
 extension OrderKey: SQLRowDecodable {

@@ -73,7 +73,7 @@ struct LatestEventPointer {
     private func pointedSlot<Store: SummaryReading & ~Copyable>(_ old: LatestItem, main: SequenceID, in store: borrowing Store)
         throws(StoreFailure) -> PointedSlot?
     {
-        guard case .event(let pointer) = old, let slot = try store.query(EventSlotQuery.ofEvent, pointer).first, slot.sequence == main
+        guard case .event(let pointer) = old, let slot = try store.query(LatestEventSQL.slot, pointer).first, slot.sequence == main
         else {
             return nil
         }
@@ -99,7 +99,7 @@ struct LatestEventPointer {
         if let outgoing = try reading.newestOutgoing(in: room, in: store) {
             return LatestResolution(item: .outgoing(outgoing.transaction), preview: outgoing.preview, scan: .complete)
         }
-        guard let main = try store.query(MainSequenceQuery.ofRoom, room).first?.sequence else {
+        guard let main = try store.query(TimelineReadSQL.mainSequence, room).first?.sequence else {
             return LatestResolution(item: .none, preview: .none, scan: .complete)
         }
         var below: OrderKey?
@@ -122,8 +122,8 @@ struct LatestEventPointer {
     ) throws(StoreFailure) -> BoundedScan {
         let items =
             switch below {
-            case .some(let key): try store.query(ItemsBelowQuery.newestFirst, Parameters(sequence, key, Int64(limit)))
-            case .none: try store.query(NewestItemsQuery.newestFirst, Parameters(sequence, Int64(limit)))
+            case .some(let key): try store.query(LatestEventSQL.newestBelow, Parameters(sequence, key, Int64(limit)))
+            case .none: try store.query(LatestEventSQL.newest, Parameters(sequence, Int64(limit)))
             }
         for item in items {
             guard let event = item.event, case .candidate(let basis) = try reading.qualification(of: event, in: store) else {

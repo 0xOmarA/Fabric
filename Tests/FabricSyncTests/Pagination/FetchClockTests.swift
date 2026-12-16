@@ -133,7 +133,7 @@ struct FetchClockTests {
         let reply = ThreadLiveReply(event: try fixture.room.eventID(26), root: try fixture.room.eventID(25))
         let batch = ThreadLiveBatch(room: fixture.room.room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
         try await fixture.write { txn throws(StoreFailure) in try ThreadOrder.appendLive([reply], batch: batch, in: &txn) }
-        let gapID = try #require(try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapIDs.all, NoBindings()).first })
+        let gapID = try #require(try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(threadGapIDs, NoBindings()).first })
         await fixture.server.script(.relations, .body(["chunk": []]))
         let loader = ThreadLoader(
             sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
@@ -179,8 +179,6 @@ struct FetchClockTests {
 }
 
 /// The rowids of every thread gap, oldest first.
-private enum ThreadGapIDs {
-    /// Every gap.
-    /// Nothing.
-    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT gap_id FROM thread_gap ORDER BY gap_id")
-}
+/// Every gap.
+/// Nothing.
+private let threadGapIDs: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT gap_id FROM thread_gap ORDER BY gap_id")

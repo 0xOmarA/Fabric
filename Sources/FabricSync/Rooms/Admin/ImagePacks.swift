@@ -315,7 +315,7 @@ struct PackRoomFallback: Sendable {
         {
             return PackRoomFallback(name: .named(UserText(content.name)), avatar: avatar)
         }
-        guard let bytes = try store.query(PackRoomNameQuery.ofRoom, nid).first else {
+        guard let bytes = try store.query(packRoomNameQuery, nid).first else {
             return PackRoomFallback(name: .roomId(room), avatar: avatar)
         }
         return PackRoomFallback(name: try EncodedRoomDisplayName(bytes: bytes).decoded(), avatar: avatar)
@@ -323,10 +323,8 @@ struct PackRoomFallback: Sendable {
 }
 
 /// A room's computed display name, as the summary projection stored it.
-enum PackRoomNameQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, [UInt8]> = SyncModule.query("SELECT display_name FROM room_summary WHERE room_nid = ?1")
-}
+/// Binds the room.
+let packRoomNameQuery: some StoreQuery<RoomNid, [UInt8]> = SyncModule.query("SELECT display_name FROM room_summary WHERE room_nid = ?1")
 
 /// A room whose own packs are offered, and why.
 private struct PackRoute {

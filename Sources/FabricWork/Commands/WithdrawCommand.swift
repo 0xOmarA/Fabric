@@ -43,48 +43,42 @@ package enum WithdrawnCommands {
 
     /// Whether `id` was withdrawn before import.
     package static func isWithdrawn(_ id: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try !snapshot.query(WithdrawnQuery.byID, id.bytes).isEmpty
+        try !snapshot.query(withdrawnQuery, id.bytes).isEmpty
     }
 
     /// Marks `id` withdrawn and keeps the newest markers.
     static func mark(_ id: CommandID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(WithdrawnStatement.insert, id.bytes, effect: .bookkeeping)
-        try txn.execute(WithdrawnTrim.keepNewest, Int64(retained), effect: .bookkeeping)
+        try txn.execute(withdrawnStatement, id.bytes, effect: .bookkeeping)
+        try txn.execute(withdrawnTrim, Int64(retained), effect: .bookkeeping)
     }
 }
 
 /// Inserts a `withdrawn_command` marker.
-enum WithdrawnStatement {
-    /// Inserts a marker stamped with the writing commit (a repeated withdrawal keeps the first).
-    /// Binds the command ID.
-    static let insert: some StoreStatement<[UInt8]> = WorkModule.statement(
-        """
-        INSERT OR IGNORE INTO withdrawn_command (command_id, withdrawn_commit)
-        VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// Inserts a marker stamped with the writing commit (a repeated withdrawal keeps the first).
+/// Binds the command ID.
+private let withdrawnStatement: some StoreStatement<[UInt8]> = WorkModule.statement(
+    """
+    INSERT OR IGNORE INTO withdrawn_command (command_id, withdrawn_commit)
+    VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// Keeps only the newest `withdrawn_command` markers.
-enum WithdrawnTrim {
-    /// Deletes all but the newest markers.
-    /// How many are kept.
-    static let keepNewest: some StoreStatement<Int64> = WorkModule.statement(
-        """
-        DELETE FROM withdrawn_command WHERE command_id NOT IN (
-          SELECT command_id FROM withdrawn_command ORDER BY withdrawn_commit DESC, command_id LIMIT ?)
-        """
-    )
-}
+/// Deletes all but the newest markers.
+/// How many are kept.
+private let withdrawnTrim: some StoreStatement<Int64> = WorkModule.statement(
+    """
+    DELETE FROM withdrawn_command WHERE command_id NOT IN (
+      SELECT command_id FROM withdrawn_command ORDER BY withdrawn_commit DESC, command_id LIMIT ?)
+    """
+)
 
 /// Reads of `withdrawn_command`.
-enum WithdrawnQuery {
-    /// The marker of one command.
-    /// Binds the command ID.
-    static let byID: some StoreQuery<[UInt8], Int64> = WorkModule.query(
-        "SELECT withdrawn_commit FROM withdrawn_command WHERE command_id = ?"
-    )
-}
+/// The marker of one command.
+/// Binds the command ID.
+private let withdrawnQuery: some StoreQuery<[UInt8], Int64> = WorkModule.query(
+    "SELECT withdrawn_commit FROM withdrawn_command WHERE command_id = ?"
+)
 
 /// The withdrawal's registration (agent access 6.3): a `.cancellation` value only the gateway's cancel route builds. It
 /// never becomes an intent: the importer applies it and keeps an agent's payload (`AgentCommands`), so it reads

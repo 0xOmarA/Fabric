@@ -34,13 +34,11 @@ struct AgentAccountRowTests {
     /// The rows SQLite counted as changed on the store's connection so far.
     private static func changedRows(_ store: AgentStatusStore) async throws -> Int64 {
         try await store.database.read { txn throws(StoreFailure) in
-            try txn.query(ChangedRows.read, NoBindings()).first ?? 0
+            try txn.query(changedRowsQuery, NoBindings()).first ?? 0
         }
     }
 }
 
 /// The connection's change counter.
-private enum ChangedRows {
-    /// The counter.
-    static let read: some StoreQuery<NoBindings, Int64> = AgentModule.query("SELECT total_changes()")
-}
+/// The counter.
+private let changedRowsQuery: some StoreQuery<NoBindings, Int64> = AgentModule.query("SELECT total_changes()")

@@ -28,7 +28,7 @@ package enum OutgoingRows {
         let sealed = try txn.seal(
             new.content.jsonValue().encoded(), column: OutgoingContentSealing.column, rowKey: OutgoingContentSealing.rowKey(new.transaction))
         try txn.execute(
-            OutgoingInsert.insert,
+            OutgoingSQL.insert,
             OutgoingInsertBindings(
                 transaction: new.transaction, intent: new.intent, room: room, laneSequence: new.laneSequence, kind: new.kind,
                 target: target, thread: thread, content: sealed),
@@ -39,7 +39,7 @@ package enum OutgoingRows {
     package static func record<Store: RelationsReading & ~Copyable>(of transaction: TransactionId, in store: borrowing Store)
         throws(StoreFailure) -> OutgoingLookup
     {
-        guard let row = try store.query(OutgoingRecordQuery.byTransaction, transaction.rawValue).first else {
+        guard let row = try store.query(OutgoingSQL.byTransaction, transaction.rawValue).first else {
             return .noRow
         }
         return .found(try row.record(in: store))
@@ -58,7 +58,7 @@ package enum OutgoingRows {
         let columns = PhaseColumns(phase)
         let event: EventNid? = try columns.event.map { id throws(StoreFailure) in try txn.intern(id, receivedIn: record.roomNid).nid }
         try txn.execute(
-            OutgoingPhaseUpdate.byTransaction,
+            OutgoingSQL.updatePhase,
             Parameters(columns.code, columns.progress, columns.detail, event, record.transaction.rawValue),
             effect: marks(room: record.room, target: record.target.storedEvent))
     }
@@ -68,14 +68,14 @@ package enum OutgoingRows {
         let sealed = try txn.seal(
             content.jsonValue().encoded(), column: OutgoingContentSealing.column, rowKey: OutgoingContentSealing.rowKey(record.transaction))
         try txn.execute(
-            OutgoingContentUpdate.byTransaction, Parameters(sealed, record.transaction.rawValue),
+            OutgoingSQL.updateContent, Parameters(sealed, record.transaction.rawValue),
             effect: marks(room: record.room, target: record.target.storedEvent))
     }
 
     /// Deletes a row (cancel, or reconciliation with its placed event).
     static func delete(_ record: OutgoingRecord, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            OutgoingDelete.byTransaction, record.transaction.rawValue, effect: marks(room: record.room, target: record.target.storedEvent))
+            OutgoingSQL.delete, record.transaction.rawValue, effect: marks(room: record.room, target: record.target.storedEvent))
     }
 
     /// Points every item that relates to the pending item `target` at the event it became, so their echoes
@@ -84,12 +84,12 @@ package enum OutgoingRows {
     static func resolvePendingTargets(of target: TransactionId, to event: EventId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let nid = try txn.intern(room)
         let eventNid = try txn.intern(event, receivedIn: nid).nid
-        for row in try txn.query(OutgoingDependentsQuery.ofPending, target.rawValue) {
+        for row in try txn.query(OutgoingSQL.dependents, target.rawValue) {
             let record = try row.record(in: txn)
             try rewriteContent(RelationFill.apply(try content(of: record, in: txn), target: .event(event)), of: record, in: &txn)
         }
         try txn.execute(
-            OutgoingTargetResolve.pending, Parameters(eventNid, target.rawValue),
+            OutgoingSQL.resolveTarget, Parameters(eventNid, target.rawValue),
             effect: .changes([.outgoing: [.room(room), .event(room, event)]]))
     }
 

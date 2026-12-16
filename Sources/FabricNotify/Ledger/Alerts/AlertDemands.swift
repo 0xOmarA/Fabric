@@ -55,7 +55,7 @@ struct AlertDemands {
     /// cancellation, on a room or call lane whose room the store has interned (DC 5.6, PN 1.8.7).
     private func unsentResponses<Store: AlertSourceReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [AlertDemand] {
         var demands: [AlertDemand] = []
-        for bytes in try store.query(StuckIntentsQuery.parkedOrFailed, NoBindings()) {
+        for bytes in try store.query(stuckIntentsQuery, NoBindings()) {
             guard let id = try? IntentID(bytes: bytes), case .found(let header) = try store.intentHeader(of: id), let stuck = NotSentReason(stuck: header),
                 case .serial(let text, _) = header.lane, let lane = try? LaneKey(encoded: text), let roomId = Self.room(of: lane),
                 case .interned(let room) = try store.lookup(roomId), case .found(.command(.notificationResponse)) = try store.intentSource(of: id)
@@ -194,20 +194,16 @@ extension NotSentReason {
 }
 
 /// The parked and failed intents.
-enum StuckIntentsQuery {
-    /// States 3 (parked) and 5 (failed).
-    /// Served by `intent_runnable`, whose first column is the state.
-    static let parkedOrFailed: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE state IN (3, 5)"
-    )
-}
+/// States 3 (parked) and 5 (failed).
+/// Served by `intent_runnable`, whose first column is the state.
+private let stuckIntentsQuery: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE state IN (3, 5)"
+)
 
 /// The alerts that have a source of their own (kinds 1 and 2); quarantine alerts are the ledger's.
-enum SourcedAlertsQuery {
-    /// Every verification and reply alert.
-    /// `notify_alert` holds one row per flow or intent still within retention, plus one per quarantined
-    /// room.
-    static let all: some StoreQuery<NoBindings, AlertRow> = NotifyModule.query(
-        "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE kind IN (1, 2)"
-    )
-}
+/// Every verification and reply alert.
+/// `notify_alert` holds one row per flow or intent still within retention, plus one per quarantined
+/// room.
+let sourcedAlertsQuery: some StoreQuery<NoBindings, AlertRow> = NotifyModule.query(
+    "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE kind IN (1, 2)"
+)

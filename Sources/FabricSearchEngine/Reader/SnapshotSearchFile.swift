@@ -61,7 +61,7 @@ extension ReadTransaction: SearchMatchStore {
         if probe.plan.mentionsMe || !probe.plan.identifierGroups.isEmpty {
             return try checkedFacets(probe)
         }
-        return try query(SearchFileFacetQuery.pairs, Parameters(probe.plan.expression, probe.lowest.rawValue, probe.highest.rawValue)).compactMap { row in
+        return try query(searchFileFacetQuery, Parameters(probe.plan.expression, probe.lowest.rawValue, probe.highest.rawValue)).compactMap { row in
             guard let room = try? RoomId(row.room), let sender = try? UserId(row.sender) else {
                 return nil
             }
@@ -75,7 +75,7 @@ extension ReadTransaction: SearchMatchStore {
             return try matches(probe).rows.count
         }
         let counted = try query(
-            SearchFileCountQuery.upToLimit, Parameters(probe.plan.expression, probe.lowest.rawValue, probe.highest.rawValue, Int64(probe.limit)))
+            searchFileCountQuery, Parameters(probe.plan.expression, probe.lowest.rawValue, probe.highest.rawValue, Int64(probe.limit)))
         return Int(counted.first ?? 0)
     }
 
@@ -99,7 +99,7 @@ extension ReadTransaction: SearchMatchStore {
 
     /// The roots of the threads `sender` wrote in.
     package func threadRoots(writtenBy sender: UserId) throws(StoreFailure) -> Set<EventId> {
-        let roots = try query(SearchFileThreadRootsQuery.ofSender, "f : " + SearchTextColumns.quoted(FieldToken.sender(sender).stored))
+        let roots = try query(searchFileThreadRootsQuery, "f : " + SearchTextColumns.quoted(FieldToken.sender(sender).stored))
         return Set(roots.compactMap { try? EventId($0) })
     }
 
@@ -107,7 +107,7 @@ extension ReadTransaction: SearchMatchStore {
     package func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord] {
         var records: [SearchRecord] = []
         for key in keys {
-            guard let row = try query(SearchFileRecordQuery.byKey, key.rawValue).first else {
+            guard let row = try query(searchFileRecordQuery, key.rawValue).first else {
                 continue
             }
             guard let event = try? EventId(row.event), let room = try? RoomId(row.room), let sender = try? UserId(row.sender) else {
@@ -214,46 +214,40 @@ struct SearchFileFacetRow: SQLRowDecodable, Sendable {
 
 /// Counts matches per conversation and sender pair.
 /// After a first page, for the filters.
-enum SearchFileFacetQuery {
-    /// Every pair.
-    /// Binds the MATCH expression, the lowest and highest keys.
-    static let pairs: some StoreQuery<Parameters<String, Int64, Int64>, SearchFileFacetRow> = SearchFileModule.query(
-        """
-        SELECT r.room_id, r.sender_id, count(*)
-        FROM search.search_text JOIN search.search_record AS r ON r.doc_id = search_text.rowid
-        WHERE search_text MATCH ?1 AND search_text.rowid BETWEEN ?2 AND ?3 GROUP BY r.room_id, r.sender_id
-        """
-    )
-}
+/// Every pair.
+/// Binds the MATCH expression, the lowest and highest keys.
+private let searchFileFacetQuery: some StoreQuery<Parameters<String, Int64, Int64>, SearchFileFacetRow> = SearchFileModule.query(
+    """
+    SELECT r.room_id, r.sender_id, count(*)
+    FROM search.search_text JOIN search.search_record AS r ON r.doc_id = search_text.rowid
+    WHERE search_text MATCH ?1 AND search_text.rowid BETWEEN ?2 AND ?3 GROUP BY r.room_id, r.sender_id
+    """
+)
 
 /// Counts matches up to a limit.
 /// Once per search, for the count line.
-enum SearchFileCountQuery {
-    /// Binds the MATCH expression, the lowest and highest keys, the limit.
-    static let upToLimit: some StoreQuery<Parameters<String, Int64, Int64, Int64>, Int64> = SearchFileModule.query(
-        """
-        SELECT count(*) FROM (
-          SELECT rowid FROM search.search_text WHERE search_text MATCH ?1 AND rowid BETWEEN ?2 AND ?3 LIMIT ?4
-        )
-        """
+/// Binds the MATCH expression, the lowest and highest keys, the limit.
+private let searchFileCountQuery: some StoreQuery<Parameters<String, Int64, Int64, Int64>, Int64> = SearchFileModule.query(
+    """
+    SELECT count(*) FROM (
+      SELECT rowid FROM search.search_text WHERE search_text MATCH ?1 AND rowid BETWEEN ?2 AND ?3 LIMIT ?4
     )
-}
+    """
+)
 
 /// Reads the roots of the threads a sender wrote in, through the sender's field token.
 /// Once per person of a query's `with:`.
-enum SearchFileThreadRootsQuery {
-    /// Binds the MATCH expression of the sender's field token.
-    /// Each reply's root, and each message that has replies as its own root.
-    static let ofSender: some StoreQuery<String, String> = SearchFileModule.query(
-        """
-        SELECT root FROM (
-          SELECT DISTINCT coalesce(r.thread_root_id, CASE WHEN r.kinds & 32 THEN r.event_id END) AS root
-          FROM search.search_text JOIN search.search_record AS r ON r.doc_id = search_text.rowid
-          WHERE search_text MATCH ?1
-        ) WHERE root IS NOT NULL
-        """
-    )
-}
+/// Binds the MATCH expression of the sender's field token.
+/// Each reply's root, and each message that has replies as its own root.
+private let searchFileThreadRootsQuery: some StoreQuery<String, String> = SearchFileModule.query(
+    """
+    SELECT root FROM (
+      SELECT DISTINCT coalesce(r.thread_root_id, CASE WHEN r.kinds & 32 THEN r.event_id END) AS root
+      FROM search.search_text JOIN search.search_record AS r ON r.doc_id = search_text.rowid
+      WHERE search_text MATCH ?1
+    ) WHERE root IS NOT NULL
+    """
+)
 
 /// One record of the search file.
 struct SearchFileRecordRow: SQLRowDecodable, Sendable {
@@ -286,9 +280,7 @@ struct SearchFileRecordRow: SQLRowDecodable, Sendable {
 
 /// Reads one record by its key.
 /// Once per hit of every page.
-enum SearchFileRecordQuery {
-    /// Binds the key.
-    static let byKey: some HotQuery<Int64, SearchFileRecordRow> = SearchFileModule.hotQuery(
-        "SELECT event_id, room_id, sender_id, thread_root_id, kinds, content_version, text FROM search.search_record WHERE doc_id = ?"
-    )
-}
+/// Binds the key.
+private let searchFileRecordQuery: some HotQuery<Int64, SearchFileRecordRow> = SearchFileModule.hotQuery(
+    "SELECT event_id, room_id, sender_id, thread_root_id, kinds, content_version, text FROM search.search_record WHERE doc_id = ?"
+)

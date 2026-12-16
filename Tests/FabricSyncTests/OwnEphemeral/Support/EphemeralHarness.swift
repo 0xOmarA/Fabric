@@ -115,7 +115,7 @@ struct EphemeralHarness {
 
     /// The `sync.typing` and `sync.presence` intent rows, live or terminal, with their states.
     func intents() async throws -> [IntentState] {
-        try await fixture.read { txn throws(StoreFailure) in try txn.query(EphemeralIntentsProbe.all, NoBindings()).map(\.state) }
+        try await fixture.read { txn throws(StoreFailure) in try txn.query(ephemeralIntentsProbe, NoBindings()).map(\.state) }
     }
 
     /// `payload` as an independent command of the interface.
@@ -263,9 +263,7 @@ private struct EphemeralRefusal {
 }
 
 /// The states of every `sync.typing` and `sync.presence` intent row.
-enum EphemeralIntentsProbe {
-    /// All rows by creation.
-    static let all: some StoreQuery<NoBindings, IntentStateRow> = WorkModule.query(
-        "SELECT state FROM intent WHERE kind IN ('sync.typing', 'sync.presence') ORDER BY created_commit, rowid"
-    )
-}
+/// All rows by creation.
+private let ephemeralIntentsProbe: some StoreQuery<NoBindings, IntentStateRow> = WorkModule.query(
+    "SELECT state FROM intent WHERE kind IN ('sync.typing', 'sync.presence') ORDER BY created_commit, rowid"
+)

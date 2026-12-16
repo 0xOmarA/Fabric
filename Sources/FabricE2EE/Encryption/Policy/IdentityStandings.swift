@@ -19,7 +19,7 @@ enum IdentityStandings {
         guard case .found(let master) = try CrossSigningKeys.key(.master, of: user, in: txn), master.validity == .valid else {
             return .noIdentity
         }
-        guard let row = try txn.query(PinQuery.byUser, user).first else {
+        guard let row = try txn.query(pinQuery, user).first else {
             return .publishes(.unpinned)
         }
         return .publishes(row.standing)
@@ -94,7 +94,5 @@ private struct PinRow: SQLRowDecodable, Sendable {
 
 /// Reads one user's pin.
 /// Runs per recipient of an encrypted send.
-private enum PinQuery {
-    /// Binds the user.
-    static let byUser: some HotQuery<UserNid, PinRow> = E2EEModule.hotQuery("SELECT state FROM identity_pin WHERE user_nid = ?")
-}
+/// Binds the user.
+private let pinQuery: some HotQuery<UserNid, PinRow> = E2EEModule.hotQuery("SELECT state FROM identity_pin WHERE user_nid = ?")

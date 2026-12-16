@@ -22,22 +22,22 @@ extension AgentStatusStore {
     /// Replaces the summary with `summary` in one transaction.
     package func publishCatalogSummary(_ summary: CatalogSummary) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(AccessCatalogClear.tools, NoBindings())
+            try txn.execute(accessCatalogClear, NoBindings())
             for (position, tool) in summary.tools.enumerated() {
                 try txn.execute(
-                    AccessCatalogToolStatement.insert,
+                    accessCatalogToolStatement,
                     Parameters(
                         Int64(position), tool.name, tool.title, tool.classes.map(\.rawValue).joined(separator: ","), FileIntakeCode(tool.files).rawValue,
                         tool.kind.rawValue))
             }
-            try txn.execute(AccessCatalogHeaderStatement.upsert, Parameters(summary.digest.bytes, summary.build.bytes))
+            try txn.execute(accessCatalogHeaderStatement, Parameters(summary.digest.bytes, summary.build.bytes))
         }
     }
 
     /// The summary the running agent published, or `notPublished` before any agent of this build started.
     package func catalogSummary() async throws(StoreFailure) -> PublishedCatalogSummary {
         let read = try await database.read { txn throws(StoreFailure) in
-            (header: try txn.query(AccessCatalogQuery.header, NoBindings()).first, tools: try txn.query(AccessCatalogToolQuery.all, NoBindings()))
+            (header: try txn.query(accessCatalogQuery, NoBindings()).first, tools: try txn.query(accessCatalogToolQuery, NoBindings()))
         }
         guard let header = read.header, let digest = CatalogDigest(bytes: header.digest) else {
             return .notPublished
@@ -115,41 +115,31 @@ struct AccessCatalogToolRow: Sendable, SQLRowDecodable {
 }
 
 /// Clears the tool rows before a publication writes its own.
-enum AccessCatalogClear {
-    /// Deletes every tool row.
-    static let tools: some StoreStatement<NoBindings> = AgentModule.statement("DELETE FROM access_catalog_tool")
-}
+/// Deletes every tool row.
+private let accessCatalogClear: some StoreStatement<NoBindings> = AgentModule.statement("DELETE FROM access_catalog_tool")
 
 /// Inserts one tool row of the catalog summary.
-enum AccessCatalogToolStatement {
-    /// Inserts one row.
-    /// Position, name, title, classes, files code, kind code.
-    static let insert: some StoreStatement<Parameters<Int64, String, String, String, Int64, Int64>> = AgentModule.statement(
-        "INSERT INTO access_catalog_tool (position, name, title, classes, files, kind) VALUES (?, ?, ?, ?, ?, ?)"
-    )
-}
+/// Inserts one row.
+/// Position, name, title, classes, files code, kind code.
+private let accessCatalogToolStatement: some StoreStatement<Parameters<Int64, String, String, String, Int64, Int64>> = AgentModule.statement(
+    "INSERT INTO access_catalog_tool (position, name, title, classes, files, kind) VALUES (?, ?, ?, ?, ?, ?)"
+)
 
 /// Writes the catalog summary's header.
-enum AccessCatalogHeaderStatement {
-    /// Inserts or replaces the one header row.
-    /// Digest, build.
-    static let upsert: some StoreStatement<Parameters<[UInt8], [UInt8]>> = AgentModule.statement(
-        "INSERT INTO access_catalog (id, digest, build_id) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET digest = excluded.digest, build_id = excluded.build_id"
-    )
-}
+/// Inserts or replaces the one header row.
+/// Digest, build.
+private let accessCatalogHeaderStatement: some StoreStatement<Parameters<[UInt8], [UInt8]>> = AgentModule.statement(
+    "INSERT INTO access_catalog (id, digest, build_id) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET digest = excluded.digest, build_id = excluded.build_id"
+)
 
 /// The header's read.
-enum AccessCatalogQuery {
-    /// The one header row.
-    static let header: some StoreQuery<NoBindings, AccessCatalogHeaderRow> = AgentModule.query(
-        "SELECT digest, build_id FROM access_catalog WHERE id = 1"
-    )
-}
+/// The one header row.
+private let accessCatalogQuery: some StoreQuery<NoBindings, AccessCatalogHeaderRow> = AgentModule.query(
+    "SELECT digest, build_id FROM access_catalog WHERE id = 1"
+)
 
 /// The tool rows' read.
-enum AccessCatalogToolQuery {
-    /// Every tool row in listing order.
-    static let all: some StoreQuery<NoBindings, AccessCatalogToolRow> = AgentModule.query(
-        "SELECT name, title, classes, files, kind FROM access_catalog_tool ORDER BY position"
-    )
-}
+/// Every tool row in listing order.
+private let accessCatalogToolQuery: some StoreQuery<NoBindings, AccessCatalogToolRow> = AgentModule.query(
+    "SELECT name, title, classes, files, kind FROM access_catalog_tool ORDER BY position"
+)

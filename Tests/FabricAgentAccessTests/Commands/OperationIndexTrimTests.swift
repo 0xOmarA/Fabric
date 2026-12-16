@@ -25,7 +25,7 @@ struct OperationIndexTrimTests {
             tool: try CommandTag("send_message"))
 
         try await store.recordAccessOperation(newest)
-        let count = try await file.read { txn throws(StoreFailure) in try txn.query(IndexRowCount.all, NoBindings()).first }
+        let count = try await file.read { txn throws(StoreFailure) in try txn.query(indexRowCount, NoBindings()).first }
         let oldest = try await store.accessOperation(try FillIndex.command(1))
         let nextOldest = try await store.accessOperation(try FillIndex.command(2))
         let recorded = try await store.accessOperation(newest.command)
@@ -63,7 +63,5 @@ private enum FillIndex: AgentStatement {
 }
 
 /// Counts the index's rows.
-private enum IndexRowCount {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = AgentModule.query("SELECT COUNT(*) FROM access_operation")
-}
+/// Every row.
+private let indexRowCount: some StoreQuery<NoBindings, Int64> = AgentModule.query("SELECT COUNT(*) FROM access_operation")

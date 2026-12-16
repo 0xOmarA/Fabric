@@ -43,12 +43,12 @@ package enum HistoryKeyRequests {
 
     /// Whether `event`'s session waits in the queue (a snapshot's view).
     static func queued(_ event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try !snapshot.query(QueuedQuery.byEvent, event).isEmpty
+        try !snapshot.query(queuedQuery, event).isEmpty
     }
 
     /// Whether `event`'s session waits in the queue (a transaction's view).
     static func queued(_ event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        try !txn.query(QueuedQuery.byEvent, event).isEmpty
+        try !txn.query(queuedQuery, event).isEmpty
     }
 }
 
@@ -114,7 +114,7 @@ package struct HistoryKeyRequestJob: DeferredJob {
         for item in output {
             try JobMarks.remove(job: Self.name, item: item, in: &txn)
             let session = String(decoding: item, as: UTF8.self)
-            let events = try txn.query(WaitingOfSession.read, Parameters(session, Self.eventsPerSession))
+            let events = try txn.query(waitingOfSession, Parameters(session, Self.eventsPerSession))
             guard !events.isEmpty else {
                 continue
             }
@@ -156,23 +156,19 @@ final class AskStarts: Sendable {
 
 /// Whether an event's session has a mark of `HistoryKeyRequestJob`.
 /// Read with every undecryptable row the window shows.
-enum QueuedQuery {
-    /// Binds the event.
-    /// The session index of `undecryptable`, then the mark's primary key.
-    static let byEvent: some HotQuery<EventNid, Int64> = E2EEModule.hotQuery(
-        """
-        SELECT 1 FROM undecryptable AS u
-        JOIN job_mark AS m ON m.job = 'e2ee.historyKeyRequests' AND m.item = CAST(u.session_id AS BLOB)
-        WHERE u.event_nid = ? AND u.session_id IS NOT NULL
-        """
-    )
-}
+/// Binds the event.
+/// The session index of `undecryptable`, then the mark's primary key.
+private let queuedQuery: some HotQuery<EventNid, Int64> = E2EEModule.hotQuery(
+    """
+    SELECT 1 FROM undecryptable AS u
+    JOIN job_mark AS m ON m.job = 'e2ee.historyKeyRequests' AND m.item = CAST(u.session_id AS BLOB)
+    WHERE u.event_nid = ? AND u.session_id IS NOT NULL
+    """
+)
 
 /// The undecryptable events of one session, at most `?2`.
-enum WaitingOfSession {
-    /// Binds the session and the limit.
-    /// By `undecryptable_by_session`.
-    static let read: some StoreQuery<Parameters<String, Int64>, EventNid> = E2EEModule.query(
-        "SELECT event_nid FROM undecryptable WHERE session_id = ?1 LIMIT ?2"
-    )
-}
+/// Binds the session and the limit.
+/// By `undecryptable_by_session`.
+private let waitingOfSession: some StoreQuery<Parameters<String, Int64>, EventNid> = E2EEModule.query(
+    "SELECT event_nid FROM undecryptable WHERE session_id = ?1 LIMIT ?2"
+)

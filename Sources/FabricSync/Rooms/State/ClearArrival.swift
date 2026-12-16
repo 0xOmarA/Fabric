@@ -30,7 +30,7 @@ package enum ClearArrival {
     package static func room<T: RoomStateQuerying & ~Copyable>(_ room: RoomNid, in txn: borrowing T) throws(StoreFailure) -> ClearArrivalRoom {
         switch try RoomEncryptionStore.encryption(of: room, in: txn) {
         case .encrypted(let settings, _):
-            let slot = try txn.query(EventSlotQuery.ofEvent, settings.event).first
+            let slot = try txn.query(LatestEventSQL.slot, settings.event).first
             return ClearArrivalRoom(encryption: .encrypted(since: slot.map { ClearArrivalPlace(sequence: $0.sequence, order: $0.order) }))
         case .unknown, .unencrypted:
             return ClearArrivalRoom(encryption: try ExpectedEncryption.isExpected(room, in: txn) ? .expected : .notEncrypted)
@@ -43,7 +43,7 @@ package enum ClearArrival {
         -> ClearArrivalRelation
     {
         guard let target, case .interned(let reference) = try snapshot.lookup(target),
-            let stored = try snapshot.query(RelationEventQuery.byNid, reference.nid).first, stored.type == "m.room.encrypted"
+            let stored = try snapshot.query(RelationsSQL.event, reference.nid).first, stored.type == "m.room.encrypted"
         else {
             return .none
         }
@@ -53,7 +53,7 @@ package enum ClearArrival {
     /// The rooms this Mac expects encrypted (it created them or was invited to them as encrypted), read once for a page of
     /// rooms: a few rows, one per such room, never one statement per row of the page.
     package static func expectedRooms(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<RoomId> {
-        Set(try snapshot.query(ExpectedRoomsQuery.all, NoBindings()).compactMap { try? RoomId($0) })
+        Set(try snapshot.query(expectedRoomsQuery, NoBindings()).compactMap { try? RoomId($0) })
     }
 
     /// `room` as a page of rooms reads it (the room list): its encryption from what its summary row already carries
@@ -106,7 +106,7 @@ package struct ClearArrivalRoom: Sendable, Equatable {
             if case .toEncrypted = relation {
                 return true
             }
-            guard let since, let slot = try txn.query(EventSlotQuery.ofEvent, event).first, slot.sequence == since.sequence else {
+            guard let since, let slot = try txn.query(LatestEventSQL.slot, event).first, slot.sequence == since.sequence else {
                 return true
             }
             return slot.order > since.order
@@ -166,9 +166,7 @@ package enum ClearArrivalRelation: Sendable, Equatable {
 
 /// The rooms expected encrypted, by ID: a scan of `room_expected_encryption`, which holds one row per room the account
 /// created or was invited to as encrypted, each joined to its ID by primary key (`CROSS JOIN` keeps that order: the walk never covers every room).
-enum ExpectedRoomsQuery {
-    /// Every expected room.
-    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
-        "SELECT r.room_id FROM room_expected_encryption AS x CROSS JOIN room_ref AS r ON r.room_nid = x.room_nid"
-    )
-}
+/// Every expected room.
+private let expectedRoomsQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
+    "SELECT r.room_id FROM room_expected_encryption AS x CROSS JOIN room_ref AS r ON r.room_nid = x.room_nid"
+)

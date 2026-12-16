@@ -15,47 +15,41 @@ enum StoragePruning {
     static func pruneChunk(commit: Int64, policy: CompactionPolicy, in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
         let rows = Int64(policy.rowsPerChunk)
         let before = try changes(in: txn)
-        try txn.execute(PruneStatement.negativeFetches, Parameters(commit &- policy.negativeFetchCommits, rows), effect: .bookkeeping)
-        try txn.execute(SpacePagePrune.noLongerJoined, Parameters(OwnMembership.left, OwnMembership.banned, rows), effect: .bookkeeping)
+        try txn.execute(pruneStatement, Parameters(commit &- policy.negativeFetchCommits, rows), effect: .bookkeeping)
+        try txn.execute(spacePagePrune, Parameters(OwnMembership.left, OwnMembership.banned, rows), effect: .bookkeeping)
         let deleted = try changes(in: txn) &- before
         return deleted > 0 ? .worked(Int(clamping: deleted)) : .finished
     }
 
     /// The connection's running count of changed rows.
     private static func changes(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64 {
-        try txn.query(TotalChangesQuery.current, NoBindings()).first ?? 0
+        try txn.query(totalChangesQuery, NoBindings()).first ?? 0
     }
 }
 
 /// The deletion of old negative fetch records.
-enum PruneStatement {
-    /// Negative fetch records written at or before a commit, at most a count.
-    /// A commit and a row count.
-    static let negativeFetches: some StoreStatement<Parameters<Int64, Int64>> = SyncModule.statement(
-        """
-        DELETE FROM event_fetch WHERE (room_nid, event_id) IN (
-          SELECT room_nid, event_id FROM event_fetch WHERE outcome IN (2, 3) AND recorded_commit <= ?1 LIMIT ?2)
-        """
-    )
-}
+/// Negative fetch records written at or before a commit, at most a count.
+/// A commit and a row count.
+private let pruneStatement: some StoreStatement<Parameters<Int64, Int64>> = SyncModule.statement(
+    """
+    DELETE FROM event_fetch WHERE (room_nid, event_id) IN (
+      SELECT room_nid, event_id FROM event_fetch WHERE outcome IN (2, 3) AND recorded_commit <= ?1 LIMIT ?2)
+    """
+)
 
 /// The deletion of cached hierarchy pages of spaces the user no longer joins.
-enum SpacePagePrune {
-    /// Pages of spaces whose own membership is one of two codes (left, banned), at most a count.
-    /// Binds the two membership codes and a row count.
-    static let noLongerJoined: some StoreStatement<Parameters<OwnMembership, OwnMembership, Int64>> = SyncModule.statement(
-        """
-        DELETE FROM space_hierarchy_cache WHERE (space_room_id, page) IN (
-          SELECT c.space_room_id, c.page FROM space_hierarchy_cache AS c
-          JOIN room_ref AS r ON r.room_id = c.space_room_id
-          JOIN room_meta AS m ON m.room_nid = r.room_nid
-          WHERE m.own_membership IN (?1, ?2) LIMIT ?3)
-        """
-    )
-}
+/// Pages of spaces whose own membership is one of two codes (left, banned), at most a count.
+/// Binds the two membership codes and a row count.
+private let spacePagePrune: some StoreStatement<Parameters<OwnMembership, OwnMembership, Int64>> = SyncModule.statement(
+    """
+    DELETE FROM space_hierarchy_cache WHERE (space_room_id, page) IN (
+      SELECT c.space_room_id, c.page FROM space_hierarchy_cache AS c
+      JOIN room_ref AS r ON r.room_id = c.space_room_id
+      JOIN room_meta AS m ON m.room_nid = r.room_nid
+      WHERE m.own_membership IN (?1, ?2) LIMIT ?3)
+    """
+)
 
 /// The connection's running count of changed rows.
-enum TotalChangesQuery {
-    /// Now.
-    static let current: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT total_changes()")
-}
+/// Now.
+private let totalChangesQuery: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT total_changes()")

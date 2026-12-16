@@ -31,7 +31,7 @@ package enum SearchDigest {
                 add(event, .waitingForKeys, version: [], to: &digester, totals: &totals)
             }
         }
-        let reach = try snapshot.query(TopItemQuery.ofRoom, room).first?.reach ?? .gapsRemain
+        let reach = try snapshot.query(EventSQL.topItem, room).first?.reach ?? .gapsRemain
         close(&digester, totals: totals, reach: reach)
         return digester.finish()
     }
@@ -49,11 +49,11 @@ package enum SearchDigest {
             case .pending(let row) where row.reason == .awaitingPlaintext:
                 add(event, .waitingForKeys, version: [], to: &digester, totals: &ignored)
             case .pending:
-                let version = try snapshot.query(ContentVersionQuery.byNid, event).first ?? []
+                let version = try snapshot.query(EventSQL.contentVersion, event).first ?? []
                 add(event, .indexed, version: version, to: &digester, totals: &ignored)
             }
         }
-        let row = try snapshot.query(CoverageQuery.ofRoom, room).first
+        let row = try snapshot.query(SearchCoverageSQL.byRoom, room).first
         let counts = row?.counts ?? .zero
         let totals = CoverageCounts(
             indexed: counts.indexed &+ counts.pending, pending: 0, undecryptable: counts.undecryptable, unindexable: counts.unindexable)
@@ -63,8 +63,8 @@ package enum SearchDigest {
 
     /// The events both sides walk: the room's candidates and the events its documents name, in integer order.
     private static func events(of room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [EventNid] {
-        let candidates = try snapshot.query(RoomCandidatesQuery.ofRoom, room)
-        let documented = try snapshot.query(RoomDocumentsQuery.ofRoom, room).map(\.event)
+        let candidates = try snapshot.query(SearchRebuildSQL.candidatesByRoom, room)
+        let documented = try snapshot.query(SearchRebuildSQL.documentsByRoom, room).map(\.event)
         return Array(Set(candidates).union(documented)).sorted()
     }
 

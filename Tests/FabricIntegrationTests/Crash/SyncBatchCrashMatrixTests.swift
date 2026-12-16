@@ -177,7 +177,7 @@ struct SyncBatchObservation: Sendable {
         return try await owner.readers.read { snapshot throws(StoreFailure) in
             var placements: [String: Int64] = [:]
             for event in placed {
-                placements[event] = try snapshot.query(BatchPlacements.ofEvent, event).first ?? 0
+                placements[event] = try snapshot.query(batchPlacements, event).first ?? 0
             }
             return SyncBatchObservation(
                 left: left, position: try EngineProbes.token(snapshot)?.rawValue,
@@ -289,17 +289,15 @@ enum SyncBatchOracle {
 }
 
 /// How often an event is placed in a main sequence.
-private enum BatchPlacements {
-    /// Binds the event ID.
-    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
-        """
-        SELECT COUNT(*) FROM timeline_item AS ti
-        JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
-        JOIN event_ref AS er ON er.event_nid = ti.event_nid
-        WHERE er.event_id = ?1
-        """
-    )
-}
+/// Binds the event ID.
+private let batchPlacements: some StoreQuery<String, Int64> = SyncModule.query(
+    """
+    SELECT COUNT(*) FROM timeline_item AS ti
+    JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
+    JOIN event_ref AS er ON er.event_nid = ti.event_nid
+    WHERE er.event_id = ?1
+    """
+)
 
 /// Reads of the batch's rooms.
 private enum BatchProbe: StoreQuery, SyncStatement {

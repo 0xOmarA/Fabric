@@ -29,7 +29,7 @@ package enum SpaceChildren {
             return []
         }
         var rooms: [RoomId] = []
-        for row in try snapshot.query(SpaceClosureQuery.ofSpace, nid) {
+        for row in try snapshot.query(SpaceSQL.closure, nid) {
             if case .interned(let room) = try snapshot.identifier(of: row.room) {
                 rooms.append(room)
             }

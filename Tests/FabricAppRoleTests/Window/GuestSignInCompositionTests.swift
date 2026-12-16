@@ -188,7 +188,7 @@ struct GuestSignInStore: Sendable {
     static func read(from readers: ReaderPool) async throws -> GuestSignInStore {
         try await readers.read { snapshot throws(StoreFailure) in
             var edits: [ProfileEditOperation] = []
-            for raw in try snapshot.query(GuestProfileEditQuery.ids, NoBindings()) {
+            for raw in try snapshot.query(guestProfileEditQuery, NoBindings()) {
                 guard let id = try? IntentID(bytes: raw),
                     case .found(let payload) = try IntentRecords.payload(of: id, as: AccountOperationKind<ProfileEditOperation>.self, in: snapshot)
                 else {
@@ -225,9 +225,7 @@ private enum GuestColumnQuery: StoreQuery, AccountStatement {
 }
 
 /// A store's queued profile edits.
-private enum GuestProfileEditQuery {
-    /// Their intent IDs, oldest first.
-    static let ids: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = 'edge.profileEdit' ORDER BY created_commit"
-    )
-}
+/// Their intent IDs, oldest first.
+private let guestProfileEditQuery: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = 'edge.profileEdit' ORDER BY created_commit"
+)

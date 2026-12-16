@@ -307,7 +307,7 @@ extension LedgerFixture {
     /// Stores `rules` as the user's `m.push_rules`.
     func writeRules(_ rules: JSONValue) async throws {
         try await write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestRulesWrite.global, rules.encoded(), effect: .changes([.pushRules: [.account]]))
+            try txn.execute(testRulesWrite, rules.encoded(), effect: .changes([.pushRules: [.account]]))
         }
     }
 

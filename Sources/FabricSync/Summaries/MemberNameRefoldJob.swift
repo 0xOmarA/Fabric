@@ -37,7 +37,7 @@ package struct MemberNameRefoldJob: DeferredJob {
 
     /// The next rooms to refold.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<[RoomNid]> {
-        let rooms = try snapshot.query(RefoldRoomsQuery.next, Int64(Self.roomsPerChunk))
+        let rooms = try snapshot.query(refoldRoomsQuery, Int64(Self.roomsPerChunk))
         return rooms.isEmpty ? .drained : .chunk(rooms)
     }
 
@@ -49,11 +49,11 @@ package struct MemberNameRefoldJob: DeferredJob {
     /// Writes each room's keys and names while it is still named, and removes its name.
     package func commit(_ output: [RoomNid], in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         var processed = 0
-        for room in output where try txn.query(RefoldRoomQuery.named, room).first != nil {
+        for room in output where try txn.query(refoldRoomQuery, room).first != nil {
             let roomId = try Self.refold(room, in: &txn)
             // Marking the room's state recomputes its summary in this transaction (`RoomSummary`): its title from the
             // new names, and an invitation's title and picture by today's rules.
-            try txn.execute(RefoldRoomDelete.named, room, effect: roomId.map { .changes([.roomState: [.room($0)]]) } ?? .bookkeeping)
+            try txn.execute(refoldRoomDelete, room, effect: roomId.map { .changes([.roomState: [.room($0)]]) } ?? .bookkeeping)
             processed += 1
         }
         return processed == 0 ? .discardedStale : .progressed(processed: processed)
@@ -62,8 +62,8 @@ package struct MemberNameRefoldJob: DeferredJob {
     /// Writes the look-alike key of every member of `room` and the room's names; returns the room's ID, nil when the
     /// store no longer knows it.
     static func refold(_ room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) -> RoomId? {
-        for member in try txn.query(RoomMemberNamesQuery.ofRoom, room) {
-            try txn.execute(MemberFoldWrite.byUser, Parameters(room, member.user, member.displayName.flatMap(MemberNameKey.of)?.text), effect: .bookkeeping)
+        for member in try txn.query(MemberDisplaySQL.roomNames, room) {
+            try txn.execute(memberFoldWrite, Parameters(room, member.user, member.displayName.flatMap(MemberNameKey.of)?.text), effect: .bookkeeping)
         }
         guard case .interned(let roomId) = try txn.identifier(of: room) else {
             return nil
@@ -74,30 +74,22 @@ package struct MemberNameRefoldJob: DeferredJob {
 }
 
 /// The next rooms to refold, in room order.
-enum RefoldRoomsQuery {
-    /// The first rooms.
-    /// Binds the limit.
-    static let next: some StoreQuery<Int64, RoomNid> = SyncModule.query(
-        "SELECT room_nid FROM member_name_refold ORDER BY room_nid LIMIT ?"
-    )
-}
+/// The first rooms.
+/// Binds the limit.
+private let refoldRoomsQuery: some StoreQuery<Int64, RoomNid> = SyncModule.query(
+    "SELECT room_nid FROM member_name_refold ORDER BY room_nid LIMIT ?"
+)
 
 /// Whether a room is still named.
-enum RefoldRoomQuery {
-    /// Binds the room.
-    static let named: some StoreQuery<RoomNid, RoomNid> = SyncModule.query("SELECT room_nid FROM member_name_refold WHERE room_nid = ?")
-}
+/// Binds the room.
+private let refoldRoomQuery: some StoreQuery<RoomNid, RoomNid> = SyncModule.query("SELECT room_nid FROM member_name_refold WHERE room_nid = ?")
 
 /// Removes a refolded room's name.
-enum RefoldRoomDelete {
-    /// Binds the room.
-    static let named: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM member_name_refold WHERE room_nid = ?")
-}
+/// Binds the room.
+private let refoldRoomDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM member_name_refold WHERE room_nid = ?")
 
 /// Writes one member's look-alike key.
-enum MemberFoldWrite {
-    /// Binds the room, the member and the key (none for a name with nothing visible in it).
-    static let byUser: some StoreStatement<Parameters<RoomNid, UserNid, String?>> = SyncModule.statement(
-        "UPDATE room_member SET name_fold = ?3 WHERE room_nid = ?1 AND user_nid = ?2"
-    )
-}
+/// Binds the room, the member and the key (none for a name with nothing visible in it).
+private let memberFoldWrite: some StoreStatement<Parameters<RoomNid, UserNid, String?>> = SyncModule.statement(
+    "UPDATE room_member SET name_fold = ?3 WHERE room_nid = ?1 AND user_nid = ?2"
+)

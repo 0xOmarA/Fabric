@@ -40,7 +40,7 @@ enum UTDFactsReader {
         guard let text = ciphertext.senderKey, let curve = try? Curve25519PublicKey(base64: text) else {
             return .healthy
         }
-        return try txn.query(RepairInFlightQuery.read, curve.bytes).isEmpty ? .healthy : .repairing
+        return try txn.query(repairInFlightQuery, curve.bytes).isEmpty ? .healthy : .repairing
     }
 }
 
@@ -73,9 +73,7 @@ private enum DeviceSinceQuery: StoreQuery {
 }
 
 /// Whether a repair is in flight for one peer.
-private enum RepairInFlightQuery {
-    /// Binds the peer's identity key bytes.
-    static let read: some StoreQuery<[UInt8], Int64> = E2EEModule.query(
-        "SELECT 1 FROM olm_repair WHERE peer_curve = ? AND intent_id IS NOT NULL"
-    )
-}
+/// Binds the peer's identity key bytes.
+private let repairInFlightQuery: some StoreQuery<[UInt8], Int64> = E2EEModule.query(
+    "SELECT 1 FROM olm_repair WHERE peer_curve = ? AND intent_id IS NOT NULL"
+)

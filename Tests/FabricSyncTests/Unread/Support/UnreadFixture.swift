@@ -107,7 +107,7 @@ struct UnreadFixture {
     func fillGap(_ room: RoomId, with events: [UnreadEvent]) async throws -> MergeReport {
         let batch = try ServerOrderedBatch(room: room, events: events.map(\.batchEvent), arrival: .pagination, edges: .page)
         return try await write { txn throws(StoreFailure) in
-            guard let gap = try txn.query(OldestGapProbe.ofRoom, room.rawValue).first?.gap else {
+            guard let gap = try txn.query(TestUnreadSQL.oldestGap, room.rawValue).first?.gap else {
                 throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "no gap to fill"))
             }
             let outcome = try TimelineMerge.apply(
@@ -128,7 +128,7 @@ struct UnreadFixture {
         let batch = try sorted.batch(edges: .page)
         let settlement = FetchedEventSettlement(account: Self.me, payloads: NoStoredPayloads())
         return try await write { txn throws(StoreFailure) in
-            guard let gap = try txn.query(OldestGapProbe.ofRoom, room.rawValue).first?.gap else {
+            guard let gap = try txn.query(TestUnreadSQL.oldestGap, room.rawValue).first?.gap else {
                 throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "no gap to fill"))
             }
             let outcome = try TimelineMerge.apply(
@@ -179,7 +179,7 @@ struct UnreadFixture {
             guard case .interned(let reference) = try txn.lookup(event) else {
                 return
             }
-            try txn.execute(UnreadTouch.event, reference.nid, effect: .changes([.decryption: [.event(room, event)]]))
+            try txn.execute(TestUnreadSQL.touchEvent, reference.nid, effect: .changes([.decryption: [.event(room, event)]]))
         }
     }
 
@@ -198,7 +198,7 @@ struct UnreadFixture {
 
     /// Whether the room's main sequence still has a gap to fill.
     func hasGap(_ room: RoomId) async throws -> Bool {
-        try await read { txn throws(StoreFailure) in try !txn.query(OldestGapProbe.ofRoom, room.rawValue).isEmpty }
+        try await read { txn throws(StoreFailure) in try !txn.query(TestUnreadSQL.oldestGap, room.rawValue).isEmpty }
     }
 
     /// Whether the stored rows equal what a rebuild computes (the projection audit, BB-A9).
@@ -217,7 +217,7 @@ struct UnreadFixture {
         return try await read { txn throws(StoreFailure) in
             var keys: [EventId: OrderKey] = [:]
             for event in events {
-                if let bytes = try txn.query(MainKeyProbe.ofEvent, event.rawValue).first {
+                if let bytes = try txn.query(TestUnreadSQL.mainKey, event.rawValue).first {
                     keys[event] = try Self.orderKey(bytes)
                 }
             }
@@ -275,13 +275,13 @@ struct UnreadFixture {
     /// The stored receipt row of a user, by raw type and unthreaded.
     func receiptRow(_ room: RoomId, user: UserId, type: String = "m.read") async throws -> [StoredReceiptProbe] {
         try await read { txn throws(StoreFailure) in
-            try txn.query(ReceiptProbe.unthreaded, Parameters(room.rawValue, user.rawValue, type))
+            try txn.query(receiptProbe, Parameters(room.rawValue, user.rawValue, type))
         }
     }
 
     /// The main-sequence key of an event.
     func key(of event: EventId) async throws -> [UInt8]? {
-        try await read { txn throws(StoreFailure) in try txn.query(MainKeyProbe.ofEvent, event.rawValue).first }
+        try await read { txn throws(StoreFailure) in try txn.query(TestUnreadSQL.mainKey, event.rawValue).first }
     }
 
     /// The main-sequence key of an event by ID text.
@@ -441,16 +441,30 @@ struct UnreadEvent: Sendable {
     }
 }
 
-/// The oldest gap of a room's main sequence, by room ID.
-enum OldestGapProbe {
+/// Gaps and event positions for unread scenarios.
+enum TestUnreadSQL {
+    /// The oldest gap of a room's main sequence, by room ID.
     /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, GapIDRow> = SyncModule.query(
+    static let oldestGap: some StoreQuery<String, GapIDRow> = SyncModule.query(
         """
         SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id AND s.role = 1
         JOIN room_ref AS r ON r.room_nid = s.room_nid JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
         WHERE r.room_id = ?1 ORDER BY ti.order_key LIMIT 1
         """
     )
+
+    /// The main-sequence key of an event, by event ID.
+    /// Binds the event ID.
+    static let mainKey: some StoreQuery<String, [UInt8]> = SyncModule.query(
+        """
+        SELECT ti.order_key FROM timeline_item AS ti JOIN event_ref AS e ON e.event_nid = ti.event_nid
+        JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id AND s.role = 1 WHERE e.event_id = ?1
+        """
+    )
+
+    /// Touches one event row so a mark can be recorded without changing data.
+    /// Binds the event.
+    static let touchEvent: some StoreStatement<EventNid> = SyncModule.statement("UPDATE event SET decode = decode WHERE event_nid = ?1")
 }
 
 /// A gap ID column.
@@ -464,29 +478,16 @@ struct GapIDRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// The main-sequence key of an event, by event ID.
-enum MainKeyProbe {
-    /// Binds the event ID.
-    static let ofEvent: some StoreQuery<String, [UInt8]> = SyncModule.query(
-        """
-        SELECT ti.order_key FROM timeline_item AS ti JOIN event_ref AS e ON e.event_nid = ti.event_nid
-        JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id AND s.role = 1 WHERE e.event_id = ?1
-        """
-    )
-}
-
 /// A user's unthreaded receipt row of a type, by IDs.
-enum ReceiptProbe {
-    /// By room ID, user ID and raw type.
-    /// Room ID, user ID, raw type.
-    static let unthreaded: some StoreQuery<Parameters<String, String, String>, StoredReceiptProbe> = SyncModule.query(
-        """
-        SELECT e.event_id, r.resolved_key FROM receipt AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid
-        JOIN user_ref AS u ON u.user_nid = r.user_nid JOIN event_ref AS e ON e.event_nid = r.event_nid
-        WHERE rr.room_id = ?1 AND u.user_id = ?2 AND r.raw_type = ?3 AND r.thread = 1
-        """
-    )
-}
+/// By room ID, user ID and raw type.
+/// Room ID, user ID, raw type.
+private let receiptProbe: some StoreQuery<Parameters<String, String, String>, StoredReceiptProbe> = SyncModule.query(
+    """
+    SELECT e.event_id, r.resolved_key FROM receipt AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid
+    JOIN user_ref AS u ON u.user_nid = r.user_nid JOIN event_ref AS e ON e.event_nid = r.event_nid
+    WHERE rr.room_id = ?1 AND u.user_id = ?2 AND r.raw_type = ?3 AND r.thread = 1
+    """
+)
 
 /// A receipt row as the tests read it.
 struct StoredReceiptProbe: Sendable, Equatable, SQLRowDecodable {
@@ -500,10 +501,4 @@ struct StoredReceiptProbe: Sendable, Equatable, SQLRowDecodable {
         event = try row.text(0)
         resolved = try row.optionalBlob(1)
     }
-}
-
-/// Touches one event row so a mark can be recorded without changing data.
-enum UnreadTouch {
-    /// Binds the event.
-    static let event: some StoreStatement<EventNid> = SyncModule.statement("UPDATE event SET decode = decode WHERE event_nid = ?1")
 }

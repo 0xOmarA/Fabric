@@ -6,9 +6,10 @@ internal import FabricWork
 // key (`txn_id`) or the `outgoing_room` index; the pending-target update scans the small table of unreconciled
 // items, which holds only what is still in flight.
 
-/// Inserts an outgoing row; a row with the same transaction ID is kept.
-/// Per imported send.
-enum OutgoingInsert {
+/// Outgoing transactions, dependencies and links to sent events.
+enum OutgoingSQL {
+    /// Inserts an outgoing row; a row with the same transaction ID is kept.
+    /// Per imported send.
     /// Binds the ten columns of `OutgoingInsertBindings`.
     /// A new item is `queued` (code 1).
     static let insert: some HotStatement<OutgoingInsertBindings> = SyncModule.hotStatement(
@@ -19,11 +20,9 @@ enum OutgoingInsert {
         ON CONFLICT (txn_id) DO NOTHING
         """
     )
-}
 
-/// Reads one row by transaction ID.
-/// Per step of a send.
-enum OutgoingRecordQuery {
+    /// Reads one row by transaction ID.
+    /// Per step of a send.
     /// Binds the transaction ID text.
     static let byTransaction: some HotQuery<String, OutgoingRow> = SyncModule.hotQuery(
         """
@@ -32,24 +31,20 @@ enum OutgoingRecordQuery {
         FROM outgoing WHERE txn_id = ?1
         """
     )
-}
 
-/// Reads the rows of one room in queue order (`outgoing_room`).
-/// Per timeline frame of a room with pending items.
-enum OutgoingRoomQuery {
+    /// Reads the rows of one room in queue order (`outgoing_room`).
+    /// Per timeline frame of a room with pending items.
     /// One room's items.
     /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, OutgoingRow> = SyncModule.hotQuery(
+    static let byRoom: some HotQuery<RoomNid, OutgoingRow> = SyncModule.hotQuery(
         """
         SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
                content, phase, progress, failure, event_nid, created_commit
         FROM outgoing WHERE room_nid = ?1 ORDER BY lane_seq
         """
     )
-}
 
-/// Reads every row; the "not sent" list scans the small table of unreconciled items.
-enum OutgoingAllQuery {
+    /// Reads every row; the "not sent" list scans the small table of unreconciled items.
     /// Every item.
     static let all: some StoreQuery<NoBindings, OutgoingRow> = SyncModule.query(
         """
@@ -58,67 +53,53 @@ enum OutgoingAllQuery {
         FROM outgoing ORDER BY room_nid, lane_seq
         """
     )
-}
 
-/// Reads the rows that relate to one pending item; the small table of unreconciled items is scanned.
-enum OutgoingDependentsQuery {
+    /// Reads the rows that relate to one pending item; the small table of unreconciled items is scanned.
     /// By the pending item's transaction ID.
     /// Binds the pending transaction ID.
-    static let ofPending: some StoreQuery<String, OutgoingRow> = SyncModule.query(
+    static let dependents: some StoreQuery<String, OutgoingRow> = SyncModule.query(
         """
         SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
                content, phase, progress, failure, event_nid, created_commit
         FROM outgoing WHERE target_kind = 3 AND target_txn = ?1
         """
     )
-}
 
-/// Writes a row's phase columns.
-/// Per step of a send.
-enum OutgoingPhaseUpdate {
+    /// Writes a row's phase columns.
+    /// Per step of a send.
     /// Phase, progress, detail, event, transaction ID.
-    static let byTransaction: some HotStatement<
+    static let updatePhase: some HotStatement<
         Parameters<OutgoingPhaseCode, Int64?, String?, EventNid?, String>
     > = SyncModule.hotStatement("UPDATE outgoing SET phase = ?1, progress = ?2, failure = ?3, event_nid = ?4 WHERE txn_id = ?5")
-}
 
-/// Rewrites a row's sealed content.
-enum OutgoingContentUpdate {
+    /// Rewrites a row's sealed content.
     /// Sealed content and transaction ID.
-    static let byTransaction: some StoreStatement<Parameters<SealedBlob, String>> = SyncModule.statement(
+    static let updateContent: some StoreStatement<Parameters<SealedBlob, String>> = SyncModule.statement(
         "UPDATE outgoing SET content = ?1 WHERE txn_id = ?2"
     )
-}
 
-/// Deletes a row.
-/// Per reconciled event.
-enum OutgoingDelete {
+    /// Deletes a row.
+    /// Per reconciled event.
     /// Binds the transaction ID.
-    static let byTransaction: some HotStatement<String> = SyncModule.hotStatement("DELETE FROM outgoing WHERE txn_id = ?1")
-}
+    static let delete: some HotStatement<String> = SyncModule.hotStatement("DELETE FROM outgoing WHERE txn_id = ?1")
 
-/// Points rows that relate to a pending item at the event it became.
-enum OutgoingTargetResolve {
+    /// Points rows that relate to a pending item at the event it became.
     /// Binds the event's integer and the pending transaction ID.
-    static let pending: some StoreStatement<Parameters<EventNid, String>> = SyncModule.statement(
+    static let resolveTarget: some StoreStatement<Parameters<EventNid, String>> = SyncModule.statement(
         "UPDATE outgoing SET target_kind = 2, target_event_nid = ?1, target_txn = NULL WHERE target_kind = 3 AND target_txn = ?2"
     )
-}
 
-/// Finds the item a placed event reconciles (DC 12.6): by the server's event ID first, then by `unsigned.transaction_id`.
-enum OutgoingMatchQuery {
+    /// Finds the item a placed event reconciles (DC 12.6): by the server's event ID first, then by `unsigned.transaction_id`.
     /// By the event a `sent` row recorded.
     /// Binds the event's integer.
     /// Rows of the small unreconciled table.
-    static let byEvent: some StoreQuery<EventNid, String> = SyncModule.query("SELECT txn_id FROM outgoing WHERE event_nid = ?1")
-}
+    static let matchByEvent: some StoreQuery<EventNid, String> = SyncModule.query("SELECT txn_id FROM outgoing WHERE event_nid = ?1")
 
-/// Writes the link from an own transaction ID to its event (DC 3.3 `event_txn`).
-/// Per reconciled event.
-enum EventTransactionInsert {
+    /// Writes the link from an own transaction ID to its event (DC 3.3 `event_txn`).
+    /// Per reconciled event.
     /// Transaction ID, event, intent (present iff the intent still exists).
     /// A link written again only refreshes whether its intent still exists.
-    static let link: some HotStatement<Parameters<String, EventNid, [UInt8]?>> = SyncModule.hotStatement(
+    static let linkTransaction: some HotStatement<Parameters<String, EventNid, [UInt8]?>> = SyncModule.hotStatement(
         """
         INSERT INTO event_txn (txn_id, event_nid, intent_id) VALUES (?1, ?2, ?3)
         ON CONFLICT (txn_id) DO UPDATE SET intent_id = excluded.intent_id

@@ -106,7 +106,7 @@ struct KeyReRequestJobTests {
             try await unit.write { txn throws(StoreFailure) in
                 for ref in refs {
                     try txn.execute(
-                        StoredEventInsert.insert, Parameters(ref.nid, try txn.intern(room), try txn.intern(bob), sentAt), effect: .bookkeeping)
+                        storedEventInsert, Parameters(ref.nid, try txn.intern(room), try txn.intern(bob), sentAt), effect: .bookkeeping)
                 }
                 _ = try ingest.decryptRoomEvents(refs, room: room, prepared: .none, in: &txn)
             }
@@ -169,13 +169,11 @@ struct KeyReRequestJobTests {
 }
 
 /// Stores one event row of DC's `event` table with its `origin_ts`, the time the pass orders by.
-private enum StoredEventInsert {
-    /// Event, room, sender and `origin_ts`.
-    static let insert: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, Int64>> = SyncModule.statement(
-        """
-        INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
-                           raw, raw_size, first_arrival, first_commit, timeline_entry)
-        VALUES (?, ?, ?, 'm.room.encrypted', NULL, ?, 1, 1, NULL, x'7b7d', 2, 1, 1, 2)
-        """
-    )
-}
+/// Event, room, sender and `origin_ts`.
+private let storedEventInsert: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, Int64>> = SyncModule.statement(
+    """
+    INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
+                       raw, raw_size, first_arrival, first_commit, timeline_entry)
+    VALUES (?, ?, ?, 'm.room.encrypted', NULL, ?, 1, 1, NULL, x'7b7d', 2, 1, 1, 2)
+    """
+)

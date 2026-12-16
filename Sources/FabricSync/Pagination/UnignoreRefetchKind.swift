@@ -289,7 +289,7 @@ package struct UnignoreRefetchKind: IndependentIntentKind, ReplayableIntentKind 
 
     /// A placed event as a batch event, from its stored row.
     private static func storedEvent(_ event: EventId, slots: TimelineSlots, in txn: borrowing WriteTransaction) throws(StoreFailure) -> BatchEvent? {
-        guard let nid = try placedNid(of: event, slots: slots, in: txn), let row = try txn.query(StoredBatchEventQuery.byNid, nid).first,
+        guard let nid = try placedNid(of: event, slots: slots, in: txn), let row = try txn.query(storedBatchEventQuery, nid).first,
             let sender = try? UserId(row.sender), let type = try? EventType(row.type)
         else {
             return nil
@@ -467,10 +467,8 @@ private struct StoredBatchEventRow: SQLRowDecodable {
 }
 
 /// A stored event's columns by its integer.
-private enum StoredBatchEventQuery {
-    /// By integer.
-    /// Binds the event.
-    static let byNid: some StoreQuery<EventNid, StoredBatchEventRow> = SyncModule.query(
-        "SELECT u.user_id, e.type, e.state_key, e.origin_ts, e.decode, e.raw FROM event AS e JOIN user_ref AS u ON u.user_nid = e.sender_nid WHERE e.event_nid = ?1"
-    )
-}
+/// By integer.
+/// Binds the event.
+private let storedBatchEventQuery: some StoreQuery<EventNid, StoredBatchEventRow> = SyncModule.query(
+    "SELECT u.user_id, e.type, e.state_key, e.origin_ts, e.decode, e.raw FROM event AS e JOIN user_ref AS u ON u.user_nid = e.sender_nid WHERE e.event_nid = ?1"
+)

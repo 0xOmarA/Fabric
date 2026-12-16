@@ -179,7 +179,7 @@ package struct SendToDeviceKind: IndependentIntentKind, ReplayableIntentKind {
     package func record(
         _ step: SendToDeviceStep, _ response: ToDeviceDelivery, _ payload: SendToDevicePayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<SendToDeviceStep, SendToDevicePayload> {
-        try txn.execute(ShareSent.mark, payload.batch.bytes, effect: .bookkeeping)
+        try txn.execute(shareSent, payload.batch.bytes, effect: .bookkeeping)
         if response.sent {
             // An answer to another own device's request counts as given now that it left (the audit's S-5).
             try IncomingRequestStore.delivered(batch: payload.batch, in: &txn)
@@ -247,13 +247,11 @@ package struct ToDeviceDelivery: Sendable, Equatable {
 }
 
 /// Marks the key shares carried by one request as sent.
-private enum ShareSent {
-    /// Binds the intent that carried them.
-    /// `encrypted` shares of the batch become `sent`.
-    static let mark: some StoreStatement<[UInt8]> = E2EEModule.statement(
-        "UPDATE key_share SET state = 3 WHERE batch_id = ? AND state = 2"
-    )
-}
+/// Binds the intent that carried them.
+/// `encrypted` shares of the batch become `sent`.
+private let shareSent: some StoreStatement<[UInt8]> = E2EEModule.statement(
+    "UPDATE key_share SET state = 3 WHERE batch_id = ? AND state = 2"
+)
 
 extension FrozenToDevice {
     /// The same request carrying only the messages for `recipients`' devices, with the same transaction ID and

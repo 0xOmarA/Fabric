@@ -32,7 +32,7 @@ struct NoticeVisibility {
             if let known = rooms[room] {
                 return known == .otherRoom
             }
-            let bytes = try store.query(RoomTagDocumentQuery.ofRoom, room).first
+            let bytes = try store.query(roomTagDocumentQuery, room).first
             let content = bytes.flatMap { try? TagContent(json: JSONDocument.parse($0).root) }
             let standing: NoticeRoomStanding = ServerNoticeRule.marksNoticeRoom(content) ? .noticesRoom : .otherRoom
             rooms[room] = standing
@@ -51,10 +51,8 @@ private enum NoticeRoomStanding {
 
 /// A room's stored `m.tag` content (room account data); FabricSearch's own read of the `sync` table (DC 1.3).
 /// Once per room of a page whose hits hold a server notice.
-enum RoomTagDocumentQuery {
-    /// Binds the room.
-    /// The primary key of `account_data` leads with scope, room and type.
-    static let ofRoom: some HotQuery<RoomNid, [UInt8]> = SyncModule.hotQuery(
-        "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = 'm.tag'"
-    )
-}
+/// Binds the room.
+/// The primary key of `account_data` leads with scope, room and type.
+private let roomTagDocumentQuery: some HotQuery<RoomNid, [UInt8]> = SyncModule.hotQuery(
+    "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = 'm.tag'"
+)

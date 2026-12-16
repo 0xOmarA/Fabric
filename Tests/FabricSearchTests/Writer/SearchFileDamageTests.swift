@@ -50,7 +50,7 @@ struct SearchFileDamageTests {
         #expect(recordsWhileDamaged.isEmpty)
         #expect(!damagedAfter)
         #expect(redo.written == 1)
-        let texts = try await rebuilt.read { txn throws(StoreFailure) in try txn.query(SearchFileProbe.records, NoBindings()) }.map(\.text)
+        let texts = try await rebuilt.read { txn throws(StoreFailure) in try txn.query(TestSearchSQL.records, NoBindings()) }.map(\.text)
         #expect(texts == ["waits for the rebuild"])
         await harness.close()
         await rebuilt.close()

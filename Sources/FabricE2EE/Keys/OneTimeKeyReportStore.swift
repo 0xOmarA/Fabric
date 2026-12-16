@@ -13,7 +13,7 @@ package enum OneTimeKeyReportStore {
     package static func report<Source: CryptoStateSource & ~Copyable>(
         in source: borrowing Source
     ) throws(StoreFailure) -> OneTimeKeyReportRead {
-        guard let row = try source.query(ReportQuery.read, NoBindings()).first else {
+        guard let row = try source.query(reportQuery, NoBindings()).first else {
             return .confirmedAbsent
         }
         return .found(row.report)
@@ -23,12 +23,12 @@ package enum OneTimeKeyReportStore {
     package static func record(
         _ count: Int64, source: CountSource, confirmation: CountConfirmation, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        try txn.execute(ReportUpsert.upsert, Parameters(max(count, 0), source, confirmation), effect: .bookkeeping)
+        try txn.execute(reportUpsert, Parameters(max(count, 0), source, confirmation), effect: .bookkeeping)
     }
 
     /// Sets the confirmation state of an existing report; a store without a report changes nothing.
     package static func setConfirmation(_ confirmation: CountConfirmation, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(ConfirmationUpdate.set, confirmation, effect: .bookkeeping)
+        try txn.execute(confirmationUpdate, confirmation, effect: .bookkeeping)
     }
 }
 
@@ -88,31 +88,25 @@ private struct ReportRow: SQLRowDecodable, Sendable {
 
 /// Reads the report.
 /// Runs per sync batch.
-private enum ReportQuery {
-    /// The one row.
-    static let read: some HotQuery<NoBindings, ReportRow> = E2EEModule.hotQuery(
-        "SELECT signed_count, source, observed_seq, confirm_state FROM otk_report WHERE id = 1"
-    )
-}
+/// The one row.
+private let reportQuery: some HotQuery<NoBindings, ReportRow> = E2EEModule.hotQuery(
+    "SELECT signed_count, source, observed_seq, confirm_state FROM otk_report WHERE id = 1"
+)
 
 /// Inserts or replaces the report, observed in this commit.
-private enum ReportUpsert {
-    /// Count, source and confirmation.
-    static let upsert: some StoreStatement<Parameters<Int64, CountSource, CountConfirmation>> = E2EEModule.statement(
-        """
-        INSERT INTO otk_report (id, signed_count, source, observed_seq, confirm_state)
-        VALUES (1, ?1, ?2, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), ?3)
-        ON CONFLICT (id) DO UPDATE SET
-          signed_count = excluded.signed_count, source = excluded.source, observed_seq = excluded.observed_seq,
-          confirm_state = excluded.confirm_state
-        """
-    )
-}
+/// Count, source and confirmation.
+private let reportUpsert: some StoreStatement<Parameters<Int64, CountSource, CountConfirmation>> = E2EEModule.statement(
+    """
+    INSERT INTO otk_report (id, signed_count, source, observed_seq, confirm_state)
+    VALUES (1, ?1, ?2, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), ?3)
+    ON CONFLICT (id) DO UPDATE SET
+      signed_count = excluded.signed_count, source = excluded.source, observed_seq = excluded.observed_seq,
+      confirm_state = excluded.confirm_state
+    """
+)
 
 /// Sets the confirmation state.
-private enum ConfirmationUpdate {
-    /// Binds the new state.
-    static let set: some StoreStatement<CountConfirmation> = E2EEModule.statement(
-        "UPDATE otk_report SET confirm_state = ? WHERE id = 1"
-    )
-}
+/// Binds the new state.
+private let confirmationUpdate: some StoreStatement<CountConfirmation> = E2EEModule.statement(
+    "UPDATE otk_report SET confirm_state = ? WHERE id = 1"
+)

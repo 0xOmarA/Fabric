@@ -115,7 +115,7 @@ struct DocumentHarness {
     /// or the row is gone.
     func lastFailure(of intent: IntentID) async throws -> String? {
         try await readers.read { snapshot throws(StoreFailure) -> String? in
-            try snapshot.query(LastFailureProbe.ofIntent, intent.bytes).first?.text
+            try snapshot.query(lastFailureProbe, intent.bytes).first?.text
         }.value
     }
 
@@ -149,7 +149,7 @@ struct DocumentHarness {
 
     /// The number of echo rows stored, live or not.
     func echoRows() async throws -> Int {
-        try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(EchoRowsProbe.all, NoBindings()).count }.value
+        try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(echoRowsProbe, NoBindings()).count }.value
     }
 
     /// Applies one delta in one commit inside the room's savepoint.
@@ -195,13 +195,11 @@ struct DocumentRun {
 }
 
 /// The recorded failure of one intent's current step.
-private enum LastFailureProbe {
-    /// Binds the intent ID's bytes.
-    /// `last_failure`.
-    static let ofIntent: some StoreQuery<[UInt8], LastFailureRow> = WorkModule.query(
-        "SELECT last_failure FROM intent WHERE intent_id = ?"
-    )
-}
+/// Binds the intent ID's bytes.
+/// `last_failure`.
+private let lastFailureProbe: some StoreQuery<[UInt8], LastFailureRow> = WorkModule.query(
+    "SELECT last_failure FROM intent WHERE intent_id = ?"
+)
 
 /// One intent's `last_failure`.
 private struct LastFailureRow: Sendable, SQLRowDecodable {
@@ -215,7 +213,5 @@ private struct LastFailureRow: Sendable, SQLRowDecodable {
 }
 
 /// Every echo row, whatever its intent.
-enum EchoRowsProbe {
-    /// All rows.
-    static let all: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query("SELECT intent_id FROM shared_document_pending")
-}
+/// All rows.
+private let echoRowsProbe: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query("SELECT intent_id FROM shared_document_pending")

@@ -396,7 +396,7 @@ private struct SigningUnit {
     /// The state of every `e2ee.uploadKeys` row (failed ones are kept), oldest first.
     func keyUploadStates() async throws -> [IntentState?] {
         try await read { snapshot throws(StoreFailure) in
-            try snapshot.query(IntentStates.ofKind, UploadKeysKind.id.rawValue).map(IntentState.init(rawValue:))
+            try snapshot.query(intentStates, UploadKeysKind.id.rawValue).map(IntentState.init(rawValue:))
         }
     }
 
@@ -411,7 +411,7 @@ private struct SigningUnit {
     /// The live identity operations (pending, awaiting observation or parked).
     func liveBootstraps() async throws -> Int64 {
         try await read { snapshot throws(StoreFailure) in
-            try snapshot.query(LiveOperations.ofKind, IdentityOperationsKind.id.rawValue).first ?? 0
+            try snapshot.query(liveOperations, IdentityOperationsKind.id.rawValue).first ?? 0
         }
     }
 
@@ -477,19 +477,15 @@ private enum PersistedIntentRow: WorkStatement {
 }
 
 /// The states of one kind's rows.
-private enum IntentStates {
-    /// By kind, oldest first.
-    /// Binds the kind identifier.
-    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query(
-        "SELECT state FROM intent WHERE kind = ? ORDER BY created_commit, intent_id"
-    )
-}
+/// By kind, oldest first.
+/// Binds the kind identifier.
+private let intentStates: some StoreQuery<String, Int64> = WorkModule.query(
+    "SELECT state FROM intent WHERE kind = ? ORDER BY created_commit, intent_id"
+)
 
 /// Counts the live intents of one kind.
-private enum LiveOperations {
-    /// Binds the kind identifier.
-    /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
-    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query(
-        "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
-    )
-}
+/// Binds the kind identifier.
+/// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
+private let liveOperations: some StoreQuery<String, Int64> = WorkModule.query(
+    "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
+)

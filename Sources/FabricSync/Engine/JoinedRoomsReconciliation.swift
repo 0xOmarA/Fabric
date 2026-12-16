@@ -30,7 +30,7 @@ struct JoinedRoomsReconciliation {
         let stored: [RoomId]
         do {
             stored = try await parts.readers.read { snapshot throws(StoreFailure) in
-                try snapshot.query(JoinedRoomsQuery.all, NoBindings()).compactMap { try? RoomId($0) }
+                try snapshot.query(joinedRoomsQuery, NoBindings()).compactMap { try? RoomId($0) }
             }.value
         } catch {
             Log.sync.error("joined-room reconciliation could not read the store: \(error.caseName, privacy: .public)")
@@ -138,9 +138,7 @@ package enum AbsentRoomReconciliation: Sendable, Equatable {
 }
 
 /// The rooms the store holds as joined.
-private enum JoinedRoomsQuery {
-    /// Every joined room.
-    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
-        "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1"
-    )
-}
+/// Every joined room.
+private let joinedRoomsQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
+    "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1"
+)

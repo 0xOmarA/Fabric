@@ -216,7 +216,7 @@ struct GuestRefusedAttempts {
             return .notImported
         }
         let read = try? await readers.read { snapshot throws(StoreFailure) -> RefusedIntentReading in
-            guard let row = try snapshot.query(RefusedIntentQuery.byID, intent.bytes).first else {
+            guard let row = try snapshot.query(refusedIntentQuery, intent.bytes).first else {
                 return .gone
             }
             switch row.state {
@@ -511,12 +511,10 @@ private struct RefusedIntentRow: SQLRowDecodable, Sendable {
 }
 
 /// The state and terminal reason of an intent.
-private enum RefusedIntentQuery {
-    /// Binds the intent ID.
-    static let byID: some StoreQuery<[UInt8], RefusedIntentRow> = WorkModule.query(
-        "SELECT state, coalesce(terminal_reason, '') FROM intent WHERE intent_id = ?"
-    )
-}
+/// Binds the intent ID.
+private let refusedIntentQuery: some StoreQuery<[UInt8], RefusedIntentRow> = WorkModule.query(
+    "SELECT state, coalesce(terminal_reason, '') FROM intent WHERE intent_id = ?"
+)
 
 /// Why an attempt could not be built.
 enum GuestRefusedAttemptError: Error {

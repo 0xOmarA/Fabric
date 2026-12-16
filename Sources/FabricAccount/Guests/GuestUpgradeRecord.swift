@@ -34,12 +34,12 @@ package enum GuestUpgradeRecord {
             case .requested, .credentialsCommitted: nil
             case .answeredOnAnotherDevice(let device): device.rawValue
             }
-        try txn.execute(GuestUpgradeWrite.upsert, Parameters(step.code, device), effect: .bookkeeping)
+        try txn.execute(guestUpgradeWrite, Parameters(step.code, device), effect: .bookkeeping)
     }
 
     /// Deletes the row: the attempt ended.
     package static func delete(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(GuestUpgradeDelete.row, NoBindings(), effect: .bookkeeping)
+        try txn.execute(guestUpgradeDelete, NoBindings(), effect: .bookkeeping)
     }
 }
 
@@ -81,7 +81,7 @@ package protocol GuestUpgradeSource: ~Copyable {
 extension WriteTransaction: GuestUpgradeSource {
     /// The row through this transaction.
     package func queryUpgrade() throws(StoreFailure) -> GuestUpgradeRow? {
-        try query(GuestUpgradeQuery.row, NoBindings()).first
+        try query(guestUpgradeQuery, NoBindings()).first
     }
 }
 
@@ -89,7 +89,7 @@ extension WriteTransaction: GuestUpgradeSource {
 extension ReadTransaction: GuestUpgradeSource {
     /// The row through this snapshot.
     package func queryUpgrade() throws(StoreFailure) -> GuestUpgradeRow? {
-        try query(GuestUpgradeQuery.row, NoBindings()).first
+        try query(guestUpgradeQuery, NoBindings()).first
     }
 }
 
@@ -117,27 +117,21 @@ package struct GuestUpgradeRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the journal's row.
-private enum GuestUpgradeQuery {
-    /// The one row.
-    static let row: some StoreQuery<NoBindings, GuestUpgradeRow> = AccountModule.query(
-        "SELECT step, device_id FROM guest_upgrade WHERE id = 1"
-    )
-}
+/// The one row.
+private let guestUpgradeQuery: some StoreQuery<NoBindings, GuestUpgradeRow> = AccountModule.query(
+    "SELECT step, device_id FROM guest_upgrade WHERE id = 1"
+)
 
 /// Writes the journal's row.
-private enum GuestUpgradeWrite {
-    /// Insert or replace the one row.
-    /// Step code, device ID.
-    static let upsert: some StoreStatement<Parameters<GuestUpgradeStepCode, String?>> = AccountModule.statement(
-        "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, ?, ?)"
-    )
-}
+/// Insert or replace the one row.
+/// Step code, device ID.
+private let guestUpgradeWrite: some StoreStatement<Parameters<GuestUpgradeStepCode, String?>> = AccountModule.statement(
+    "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, ?, ?)"
+)
 
 /// Deletes the journal's row.
-private enum GuestUpgradeDelete {
-    /// The one row.
-    static let row: some StoreStatement<NoBindings> = AccountModule.statement("DELETE FROM guest_upgrade WHERE id = 1")
-}
+/// The one row.
+private let guestUpgradeDelete: some StoreStatement<NoBindings> = AccountModule.statement("DELETE FROM guest_upgrade WHERE id = 1")
 
 /// What a credentials commit of an upgrade does to the journal.
 package enum GuestUpgradeJournalChange: Sendable, Equatable {

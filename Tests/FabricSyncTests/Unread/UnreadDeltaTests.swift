@@ -103,7 +103,7 @@ struct UnreadDeltaTests {
         let limited = try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.next(since: 0, limit: 1, limited: .limited, prevBatch: 0))
         let gap = try #require(limited.gapsPlaced.first?.gap)
         try await fixture.write { txn throws(StoreFailure) in
-            try txn.execute(UnreadCertaintyStrip.gapBits, NoBindings(), effect: .bookkeeping)
+            try txn.execute(unreadCertaintyStrip, NoBindings(), effect: .bookkeeping)
         }
         let stripped = try await fixture.storedFirstGap(Self.room, scope: .main)
 
@@ -131,7 +131,7 @@ struct UnreadDeltaTests {
         let recorded = try await fixture.auditMatches(Self.room)
 
         try await fixture.write { txn throws(StoreFailure) in
-            try txn.execute(UnreadCertaintyStrip.gapBits, NoBindings(), effect: .bookkeeping)
+            try txn.execute(unreadCertaintyStrip, NoBindings(), effect: .bookkeeping)
         }
         let stripped = try await fixture.auditMatches(Self.room)
 
@@ -155,7 +155,7 @@ struct UnreadDeltaTests {
         let recorded = try await fixture.storedFirstGap(Self.room, scope: .main)
 
         try await fixture.write { txn throws(StoreFailure) in
-            try txn.execute(UnreadMainGapSet.room, newer.value, effect: .bookkeeping)
+            try txn.execute(unreadMainGapSet, newer.value, effect: .bookkeeping)
         }
         let replaced = try await fixture.storedFirstGap(Self.room, scope: .main)
 
@@ -282,7 +282,7 @@ extension UnreadFixture {
                 case .main: (2, -1)
                 case .thread(let root): (3, root.value)
                 }
-            guard let certainty = try txn.query(UnreadCertaintyProbe.ofScope, Parameters(nid, code, root)).first else {
+            guard let certainty = try txn.query(unreadCertaintyProbe, Parameters(nid, code, root)).first else {
                 return nil
             }
             return try? GapID((certainty >> 32) & 0x7FFF_FFFF)
@@ -312,9 +312,9 @@ extension UnreadFixture {
         let counts = counts
         try await write { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
-            try txn.execute(UnreadBootstrapSet.room, Parameters(bootstrap, nid), effect: .bookkeeping)
+            try txn.execute(unreadBootstrapSet, Parameters(bootstrap, nid), effect: .bookkeeping)
             if let notificationHint {
-                try txn.execute(UnreadHintSet.room, Parameters(nid, notificationHint), effect: .bookkeeping)
+                try txn.execute(unreadHintSet, Parameters(nid, notificationHint), effect: .bookkeeping)
             }
             if recount {
                 try counts.rebuildRoom(room, in: &txn)
@@ -324,46 +324,36 @@ extension UnreadFixture {
 }
 
 /// The stored certainty of one row.
-private enum UnreadCertaintyProbe {
-    /// By room, scope code and root.
-    /// Room, scope code, root placeholder or root.
-    static let ofScope: some StoreQuery<Parameters<RoomNid, Int64, Int64>, Int64> = SyncModule.query(
-        "SELECT certainty FROM room_unread WHERE room_nid = ?1 AND thread = ?2 AND root_nid = ?3"
-    )
-}
+/// By room, scope code and root.
+/// Room, scope code, root placeholder or root.
+private let unreadCertaintyProbe: some StoreQuery<Parameters<RoomNid, Int64, Int64>, Int64> = SyncModule.query(
+    "SELECT certainty FROM room_unread WHERE room_nid = ?1 AND thread = ?2 AND root_nid = ?3"
+)
 
 /// Clears the gap bits of every row, as a build before them writes the certainty.
-private enum UnreadCertaintyStrip {
-    /// Every row.
-    static let gapBits: some StoreStatement<NoBindings> = SyncModule.statement(
-        "UPDATE room_unread SET certainty = certainty & 4294967295"
-    )
-}
+/// Every row.
+private let unreadCertaintyStrip: some StoreStatement<NoBindings> = SyncModule.statement(
+    "UPDATE room_unread SET certainty = certainty & 4294967295"
+)
 
 /// Records another oldest gap in the main rows, keeping their flags and counts.
-private enum UnreadMainGapSet {
-    /// Every main row.
-    /// Binds the gap ID.
-    static let room: some StoreStatement<Int64> = SyncModule.statement(
-        "UPDATE room_unread SET certainty = (certainty & 4294967295) | (?1 << 32) WHERE thread = 2"
-    )
-}
+/// Every main row.
+/// Binds the gap ID.
+private let unreadMainGapSet: some StoreStatement<Int64> = SyncModule.statement(
+    "UPDATE room_unread SET certainty = (certainty & 4294967295) | (?1 << 32) WHERE thread = 2"
+)
 
 /// Sets a room's bootstrap state.
-private enum UnreadBootstrapSet {
-    /// Binds the state and the room.
-    static let room: some StoreStatement<Parameters<RoomBootstrap, RoomNid>> = SyncModule.statement(
-        "UPDATE room_meta SET bootstrap = ?1 WHERE room_nid = ?2"
-    )
-}
+/// Binds the state and the room.
+private let unreadBootstrapSet: some StoreStatement<Parameters<RoomBootstrap, RoomNid>> = SyncModule.statement(
+    "UPDATE room_meta SET bootstrap = ?1 WHERE room_nid = ?2"
+)
 
 /// Stores a room's server notification count.
-private enum UnreadHintSet {
-    /// Binds the room and the count.
-    static let room: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
-        """
-        INSERT INTO server_hint (room_nid, notification_count, highlight_count, updated_commit) VALUES (?1, ?2, 0, 1)
-        ON CONFLICT (room_nid) DO UPDATE SET notification_count = excluded.notification_count
-        """
-    )
-}
+/// Binds the room and the count.
+private let unreadHintSet: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
+    """
+    INSERT INTO server_hint (room_nid, notification_count, highlight_count, updated_commit) VALUES (?1, ?2, 0, 1)
+    ON CONFLICT (room_nid) DO UPDATE SET notification_count = excluded.notification_count
+    """
+)

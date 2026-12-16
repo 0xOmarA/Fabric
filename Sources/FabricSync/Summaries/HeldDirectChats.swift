@@ -15,27 +15,27 @@ internal import FabricStore
 enum HeldDirectChats {
     /// Records `room` as a direct chat with `inviter`.
     static func hold(room: RoomNid, roomId: RoomId, inviter: UserNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(HeldDirectWrite.hold, Parameters(room, inviter), effect: .changes([.accountData: [.room(roomId)]]))
+        try txn.execute(heldDirectWrite, Parameters(room, inviter), effect: .changes([.accountData: [.room(roomId)]]))
     }
 
     /// Whether `room` is a held direct chat.
     static func isHeld<Store: RoomStateQuerying & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> Bool {
-        try !store.query(HeldDirectQuery.ofRoom, room).isEmpty
+        try !store.query(heldDirectQuery, room).isEmpty
     }
 
     /// The inviter `room` is held under, if any.
     static func inviter(of room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> UserNid? {
-        try txn.query(HeldDirectQuery.ofRoom, room).first
+        try txn.query(heldDirectQuery, room).first
     }
 
     /// Every held row, in room order.
     static func all(in txn: borrowing WriteTransaction) throws(StoreFailure) -> [HeldDirectChat] {
-        try txn.query(HeldDirectRowsQuery.all, NoBindings())
+        try txn.query(heldDirectRowsQuery, NoBindings())
     }
 
     /// Deletes the row of `room` (published after an upgrade).
     static func release(room: RoomNid, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(HeldDirectDelete.room, room, effect: .changes([.accountData: [.room(roomId)]]))
+        try txn.execute(heldDirectDelete, room, effect: .changes([.accountData: [.room(roomId)]]))
     }
 }
 
@@ -64,34 +64,26 @@ struct HeldDirectChat: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Holds one room.
-private enum HeldDirectWrite {
-    /// The row, in the commit that writes it.
-    /// Room and inviter.
-    static let hold: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
-        """
-        INSERT OR REPLACE INTO direct_held (room_nid, inviter_nid, held_commit)
-        VALUES (?1, ?2, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// The row, in the commit that writes it.
+/// Room and inviter.
+private let heldDirectWrite: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
+    """
+    INSERT OR REPLACE INTO direct_held (room_nid, inviter_nid, held_commit)
+    VALUES (?1, ?2, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// The inviter of one held room.
-private enum HeldDirectQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, UserNid> = SyncModule.query("SELECT inviter_nid FROM direct_held WHERE room_nid = ?")
-}
+/// Binds the room.
+private let heldDirectQuery: some StoreQuery<RoomNid, UserNid> = SyncModule.query("SELECT inviter_nid FROM direct_held WHERE room_nid = ?")
 
 /// Every held row.
-private enum HeldDirectRowsQuery {
-    /// All rows.
-    /// A guest holds a handful of rows.
-    static let all: some StoreQuery<NoBindings, HeldDirectChat> = SyncModule.query(
-        "SELECT room_nid, inviter_nid FROM direct_held ORDER BY room_nid"
-    )
-}
+/// All rows.
+/// A guest holds a handful of rows.
+private let heldDirectRowsQuery: some StoreQuery<NoBindings, HeldDirectChat> = SyncModule.query(
+    "SELECT room_nid, inviter_nid FROM direct_held ORDER BY room_nid"
+)
 
 /// Deletes one held row.
-private enum HeldDirectDelete {
-    /// Binds the room.
-    static let room: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM direct_held WHERE room_nid = ?")
-}
+/// Binds the room.
+private let heldDirectDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM direct_held WHERE room_nid = ?")

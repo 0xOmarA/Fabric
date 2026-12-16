@@ -127,7 +127,7 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
 
     /// The content of the newest `m.room.avatar` event the store holds for `room`, or nil while it holds none.
     nonisolated static func newestAvatar(in room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONObject? {
-        guard let raw = try snapshot.query(NewestAvatarEventProbe.ofRoom, room.rawValue).first,
+        guard let raw = try snapshot.query(newestAvatarEventProbe, room.rawValue).first,
             case .object(let event)? = try? JSONDocument.parse(Array(raw.utf8)).root.value(), case .object(let content)? = event["content"]
         else {
             return nil
@@ -198,12 +198,10 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
 }
 
 /// The raw JSON of a room's newest stored `m.room.avatar` event, whichever way it arrived.
-private enum NewestAvatarEventProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT CAST(e.raw AS TEXT) FROM event AS e JOIN room_ref AS r ON r.room_nid = e.room_nid
-        WHERE r.room_id = ?1 AND e.type = 'm.room.avatar' ORDER BY e.event_nid DESC LIMIT 1
-        """
-    )
-}
+/// Binds the room ID.
+private let newestAvatarEventProbe: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT CAST(e.raw AS TEXT) FROM event AS e JOIN room_ref AS r ON r.room_nid = e.room_nid
+    WHERE r.room_id = ?1 AND e.type = 'm.room.avatar' ORDER BY e.event_nid DESC LIMIT 1
+    """
+)

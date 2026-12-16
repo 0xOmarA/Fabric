@@ -39,7 +39,7 @@ enum InterningResidue {
     static func releaseChunk(
         limit: Int, after cursor: inout [UInt8]?, services: any CompactionServices, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> ChunkWork {
-        let marks = try txn.query(InterningResidueQuery.after, Parameters(job.rawValue, cursor ?? [], Int64(limit)))
+        let marks = try txn.query(interningResidueQuery, Parameters(job.rawValue, cursor ?? [], Int64(limit)))
         guard let last = marks.last else {
             return .finished
         }
@@ -106,13 +106,11 @@ private enum ResidueStanding {
 
 /// Reads the residue marks after a cursor, in item order (a seek on `job_mark`'s primary key).
 /// Reads FabricWork's table.
-enum InterningResidueQuery {
-    /// The marks after an item.
-    /// Binds the job, the cursor item and the most marks.
-    static let after: some StoreQuery<Parameters<String, [UInt8], Int64>, [UInt8]> = SyncModule.query(
-        "SELECT item FROM job_mark WHERE job = ?1 AND item > ?2 ORDER BY item LIMIT ?3"
-    )
-}
+/// The marks after an item.
+/// Binds the job, the cursor item and the most marks.
+let interningResidueQuery: some StoreQuery<Parameters<String, [UInt8], Int64>, [UInt8]> = SyncModule.query(
+    "SELECT item FROM job_mark WHERE job = ?1 AND item > ?2 ORDER BY item LIMIT ?3"
+)
 
 /// Reads one residue integer's `event_ref` room and whether its event row is stored.
 enum ResidueEventQuery: StoreQuery, SyncStatement {

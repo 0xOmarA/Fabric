@@ -217,7 +217,7 @@ extension AppScene {
 
     /// The typing state `account`'s store holds for `room` now, without waiting.
     func typingState(of room: RoomId, account: AccountKey) async throws -> OwnTyping? {
-        try await read(account) { snapshot throws(StoreFailure) in try snapshot.query(TypingStateProbe.ofRoom, room.rawValue).first?.state }
+        try await read(account) { snapshot throws(StoreFailure) in try snapshot.query(typingStateProbe, room.rawValue).first?.state }
     }
 
     /// The typing state `account` last recorded for `room`, imported or not: the newest `sync.setTyping` command of the
@@ -257,12 +257,10 @@ extension AppScene {
 }
 
 /// The desired typing state of a room, by room ID.
-private enum TypingStateProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, TypingStateRow> = SyncModule.query(
-        "SELECT t.desired FROM typing_outbox AS t JOIN room_ref AS r ON r.room_nid = t.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+private let typingStateProbe: some StoreQuery<String, TypingStateRow> = SyncModule.query(
+    "SELECT t.desired FROM typing_outbox AS t JOIN room_ref AS r ON r.room_nid = t.room_nid WHERE r.room_id = ?1"
+)
 
 /// One typing state.
 private struct TypingStateRow: Sendable, SQLRowDecodable {

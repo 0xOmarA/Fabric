@@ -19,7 +19,7 @@ package import FabricStore
 package enum ArrivalEventReading {
     /// The stored event `id`'s readable parts in `account`'s store, `nil` when the store does not hold it.
     package static func event(_ id: EventId, account: AccountKey, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ArrivalEventParts? {
-        guard case .interned(let reference) = try snapshot.lookup(id), let stored = try snapshot.query(RelationEventQuery.byNid, reference.nid).first else {
+        guard case .interned(let reference) = try snapshot.lookup(id), let stored = try snapshot.query(RelationsSQL.event, reference.nid).first else {
             return nil
         }
         let outer = try? JSONDocument.parse(stored.raw).root

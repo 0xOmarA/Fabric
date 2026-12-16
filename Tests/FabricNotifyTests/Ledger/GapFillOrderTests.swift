@@ -30,7 +30,7 @@ struct GapFillOrderTests {
         }
         let deepGap = try #require(try await fixture.gaps(deepRoom).first)
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestWorkPriority.ofGap, Parameters(GapPriority.deep, deepGap), effect: .bookkeeping)
+            try txn.execute(testWorkPriority, Parameters(GapPriority.deep, deepGap), effect: .bookkeeping)
         }
         let rows = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
         var expected: [IntentID] = []

@@ -18,7 +18,7 @@ package enum SearchKeptRows {
         _ event: EventId, room: RoomNid, version: [UInt8], state: SearchKeptState = .current, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(
-            SearchKeptKeep.keep,
+            searchKeptKeep,
             Parameters(SearchModule.keptKey(of: event), room, SearchModule.keptVersion(version), state.rawValue),
             effect: .bookkeeping)
     }
@@ -26,23 +26,23 @@ package enum SearchKeptRows {
     /// How many messages of `room` eviction took before the search file held them (`notInFile` rows): history of the
     /// conversation that search cannot reach until pages bring it back.
     package static func unreachableCount(of room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int {
-        Int(clamping: try snapshot.query(SearchKeptUnreachable.count, room).first ?? 0)
+        Int(clamping: try snapshot.query(searchKeptUnreachable, room).first ?? 0)
     }
 
     /// The conversations with a coverage gap: at least one `notInFile` row. The gate never counts such a
     /// conversation as covered by the search file (search-spec-proposal.md#the-search-engine-contract).
     package static func gapRooms(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomNid] {
-        try snapshot.query(SearchKeptGapRooms.all, NoBindings())
+        try snapshot.query(searchKeptGapRooms, NoBindings())
     }
 
     /// Whether `room` has a coverage gap; one seek of `search_kept_room`.
     package static func hasGap(_ room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try !snapshot.query(SearchKeptGapRoom.first, room).isEmpty
+        try !snapshot.query(searchKeptGapRoom, room).isEmpty
     }
 
     /// Deletes `event`'s row, if any: a redaction of it, or the event stored again (its row vouches again).
     package static func forget(_ event: EventId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SearchKeptForget.forget, SearchModule.keptKey(of: event), effect: .bookkeeping)
+        try txn.execute(searchKeptForget, SearchModule.keptKey(of: event), effect: .bookkeeping)
     }
 
     /// Marks `event`'s row, if any, as replaced by the edit `edit`: its version becomes the edit's
@@ -50,7 +50,7 @@ package enum SearchKeptRows {
     /// the edit's text under that version.
     package static func replace(_ event: EventId, byEdit edit: EventId, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            SearchKeptReplace.replace,
+            searchKeptReplace,
             Parameters(editVersion(of: edit), SearchKeptState.replaced.rawValue, SearchModule.keptKey(of: event)),
             effect: .bookkeeping)
     }
@@ -60,7 +60,7 @@ package enum SearchKeptRows {
     /// arrived meanwhile stays `replaced`.
     package static func confirm(_ event: EventId, version: [UInt8], in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            SearchKeptConfirm.confirm,
+            searchKeptConfirm,
             Parameters(SearchKeptState.current.rawValue, SearchModule.keptKey(of: event), SearchModule.keptVersion(version)),
             effect: .bookkeeping)
     }
@@ -68,21 +68,21 @@ package enum SearchKeptRows {
     /// Deletes at most `limit` rows of `room` (a forgotten room, or one the person may no longer read), returning how
     /// many went; the caller asks again while it returns `limit`.
     package static func deleteRows(of room: RoomNid, limit: Int, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
-        let keys = try txn.query(SearchKeptRoomKeys.keys, Parameters(room, Int64(limit)))
+        let keys = try txn.query(searchKeptRoomKeys, Parameters(room, Int64(limit)))
         for key in keys {
-            try txn.execute(SearchKeptForget.forget, key, effect: .bookkeeping)
+            try txn.execute(searchKeptForget, key, effect: .bookkeeping)
         }
         return keys.count
     }
 
     /// The row of `event`, if any.
     package static func fact(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SearchKeptFact? {
-        try snapshot.query(SearchKeptFactQuery.byKey, SearchModule.keptKey(of: event)).first
+        try snapshot.query(searchKeptFactQuery, SearchModule.keptKey(of: event)).first
     }
 
     /// The row of `event`, if any, in a write transaction.
     package static func fact(of event: EventId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> SearchKeptFact? {
-        try txn.query(SearchKeptFactQuery.byKey, SearchModule.keptKey(of: event)).first
+        try txn.query(searchKeptFactQuery, SearchModule.keptKey(of: event)).first
     }
 
     /// The version an evicted original takes when the edit `edit` replaces it: the first 16 bytes of SHA-256 of
@@ -119,77 +119,59 @@ package struct SearchKeptFact: SQLRowDecodable, Sendable, Equatable {
 }
 
 /// Inserts or overwrites a row.
-private enum SearchKeptKeep {
-    /// Key, room, version, state.
-    static let keep: some StoreStatement<Parameters<[UInt8], RoomNid, [UInt8], Int64>> = SearchModule.statement(
-        """
-        INSERT INTO search_kept (event_key, room_nid, content_version, state) VALUES (?1, ?2, ?3, ?4)
-        ON CONFLICT (event_key) DO UPDATE
-        SET room_nid = excluded.room_nid, content_version = excluded.content_version, state = excluded.state
-        """
-    )
-}
+/// Key, room, version, state.
+private let searchKeptKeep: some StoreStatement<Parameters<[UInt8], RoomNid, [UInt8], Int64>> = SearchModule.statement(
+    """
+    INSERT INTO search_kept (event_key, room_nid, content_version, state) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT (event_key) DO UPDATE
+    SET room_nid = excluded.room_nid, content_version = excluded.content_version, state = excluded.state
+    """
+)
 
 /// Deletes a row by key.
-private enum SearchKeptForget {
-    /// Binds the key.
-    static let forget: some StoreStatement<[UInt8]> = SearchModule.statement("DELETE FROM search_kept WHERE event_key = ?1")
-}
+/// Binds the key.
+private let searchKeptForget: some StoreStatement<[UInt8]> = SearchModule.statement("DELETE FROM search_kept WHERE event_key = ?1")
 
 /// Sets the version and state of an existing row.
-private enum SearchKeptReplace {
-    /// Version, state, key.
-    static let replace: some StoreStatement<Parameters<[UInt8], Int64, [UInt8]>> = SearchModule.statement(
-        "UPDATE search_kept SET content_version = ?1, state = ?2 WHERE event_key = ?3"
-    )
-}
+/// Version, state, key.
+private let searchKeptReplace: some StoreStatement<Parameters<[UInt8], Int64, [UInt8]>> = SearchModule.statement(
+    "UPDATE search_kept SET content_version = ?1, state = ?2 WHERE event_key = ?3"
+)
 
 /// Marks a row current when its version is the one indexed.
-private enum SearchKeptConfirm {
-    /// State, key, version.
-    static let confirm: some StoreStatement<Parameters<Int64, [UInt8], [UInt8]>> = SearchModule.statement(
-        "UPDATE search_kept SET state = ?1 WHERE event_key = ?2 AND content_version = ?3"
-    )
-}
+/// State, key, version.
+private let searchKeptConfirm: some StoreStatement<Parameters<Int64, [UInt8], [UInt8]>> = SearchModule.statement(
+    "UPDATE search_kept SET state = ?1 WHERE event_key = ?2 AND content_version = ?3"
+)
 
 /// One row by key.
-private enum SearchKeptFactQuery {
-    /// Binds the key.
-    static let byKey: some StoreQuery<[UInt8], SearchKeptFact> = SearchModule.query(
-        "SELECT room_nid, content_version, state FROM search_kept WHERE event_key = ?1"
-    )
-}
+/// Binds the key.
+private let searchKeptFactQuery: some StoreQuery<[UInt8], SearchKeptFact> = SearchModule.query(
+    "SELECT room_nid, content_version, state FROM search_kept WHERE event_key = ?1"
+)
 
 /// Up to a limit of a room's keys.
-private enum SearchKeptRoomKeys {
-    /// Room, limit.
-    static let keys: some StoreQuery<Parameters<RoomNid, Int64>, [UInt8]> = SearchModule.query(
-        "SELECT event_key FROM search_kept WHERE room_nid = ?1 LIMIT ?2"
-    )
-}
+/// Room, limit.
+private let searchKeptRoomKeys: some StoreQuery<Parameters<RoomNid, Int64>, [UInt8]> = SearchModule.query(
+    "SELECT event_key FROM search_kept WHERE room_nid = ?1 LIMIT ?2"
+)
 
 /// Counts a room's `notInFile` rows.
-enum SearchKeptUnreachable {
-    /// Binds the room.
-    /// A range of `search_kept_room`.
-    static let count: some StoreQuery<RoomNid, Int64> = SearchModule.query(
-        "SELECT count(*) FROM search_kept WHERE room_nid = ?1 AND state = 3"
-    )
-}
+/// Binds the room.
+/// A range of `search_kept_room`.
+private let searchKeptUnreachable: some StoreQuery<RoomNid, Int64> = SearchModule.query(
+    "SELECT count(*) FROM search_kept WHERE room_nid = ?1 AND state = 3"
+)
 
 /// Every conversation with a `notInFile` row, in room order; read once per account-wide question, not per message.
-enum SearchKeptGapRooms {
-    /// Every such conversation.
-    static let all: some StoreQuery<NoBindings, RoomNid> = SearchModule.query(
-        "SELECT DISTINCT room_nid FROM search_kept WHERE state = 3 ORDER BY room_nid"
-    )
-}
+/// Every such conversation.
+private let searchKeptGapRooms: some StoreQuery<NoBindings, RoomNid> = SearchModule.query(
+    "SELECT DISTINCT room_nid FROM search_kept WHERE state = 3 ORDER BY room_nid"
+)
 
 /// One conversation's first `notInFile` row, if any.
-enum SearchKeptGapRoom {
-    /// Binds the room.
-    /// A seek of `search_kept_room`.
-    static let first: some StoreQuery<RoomNid, RoomNid> = SearchModule.query(
-        "SELECT room_nid FROM search_kept WHERE room_nid = ?1 AND state = 3 LIMIT 1"
-    )
-}
+/// Binds the room.
+/// A seek of `search_kept_room`.
+private let searchKeptGapRoom: some StoreQuery<RoomNid, RoomNid> = SearchModule.query(
+    "SELECT room_nid FROM search_kept WHERE room_nid = ?1 AND state = 3 LIMIT 1"
+)

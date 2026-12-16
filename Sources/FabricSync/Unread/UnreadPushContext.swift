@@ -66,7 +66,7 @@ struct UnreadPushContext: Sendable {
     private static func displayName<Store: UnreadReading & ~Copyable>(
         room: RoomNid, own: UserNid?, coverage: Completeness, in store: borrowing Store
     ) throws(StoreFailure) -> Knowledge<UserText> {
-        let row = try own.flatMap { user throws(StoreFailure) in try store.query(OwnMemberNameQuery.ofMember, Parameters(room, user)).first }
+        let row = try own.flatMap { user throws(StoreFailure) in try store.query(ownMemberNameQuery, Parameters(room, user)).first }
         switch (row?.name, row, coverage) {
         case (.some(let name), _, _): return .known(UserText(name))
         case (.none, .some, _), (.none, .none, .complete): return .confirmedAbsent
@@ -81,9 +81,9 @@ struct UnreadPushContext: Sendable {
     ) throws(StoreFailure) -> Knowledge<Int> {
         switch coverage {
         case .complete:
-            return .known(Int(try store.query(JoinedMemberCountQuery.ofRoom, room).first ?? 0))
+            return .known(Int(try store.query(joinedMemberCountQuery, room).first ?? 0))
         case .partial(let reason):
-            guard let hinted = try store.query(UnreadServerHintQuery.ofRoom, room).first?.joined else {
+            guard let hinted = try store.query(unreadServerHintQuery, room).first?.joined else {
                 return .unknown(reason)
             }
             return .known(Int(hinted))
@@ -141,7 +141,7 @@ struct StoredStateEvent {
     static func read<Store: UnreadReading & ~Copyable>(_ type: String, room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> StoredStateEvent?
     {
-        guard let row = try store.query(StateContentQuery.byKey, Parameters(room, type, "")).first, row.validity == .valid else {
+        guard let row = try store.query(RoomStateSQL.contentByKey, Parameters(room, type, "")).first, row.validity == .valid else {
             return nil
         }
         let root: JSONView
@@ -180,31 +180,25 @@ extension Knowledge {
 
 /// Reads the user's member row name.
 /// Runs per counted room.
-enum OwnMemberNameQuery {
-    /// Binds the room and the user.
-    static let ofMember: some HotQuery<Parameters<RoomNid, UserNid>, MemberNameRow> = SyncModule.hotQuery(
-        "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
-    )
-}
+/// Binds the room and the user.
+private let ownMemberNameQuery: some HotQuery<Parameters<RoomNid, UserNid>, MemberNameRow> = SyncModule.hotQuery(
+    "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
+)
 
 /// Counts the joined members of a room.
 /// Runs per counted room with a complete member list.
-enum JoinedMemberCountQuery {
-    /// Binds the room.
-    /// Served by the covering index `room_member_by_membership`.
-    static let ofRoom: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery(
-        "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
-    )
-}
+/// Binds the room.
+/// Served by the covering index `room_member_by_membership`.
+private let joinedMemberCountQuery: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery(
+    "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
+)
 
 /// Reads a room's server hints.
 /// Runs per counted room.
-enum UnreadServerHintQuery {
-    /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, UnreadServerHintRow> = SyncModule.hotQuery(
-        "SELECT joined_count, notification_count, highlight_count FROM server_hint WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+let unreadServerHintQuery: some HotQuery<RoomNid, UnreadServerHintRow> = SyncModule.hotQuery(
+    "SELECT joined_count, notification_count, highlight_count FROM server_hint WHERE room_nid = ?1"
+)
 
 /// A member row's name.
 struct MemberNameRow: Sendable, SQLRowDecodable {

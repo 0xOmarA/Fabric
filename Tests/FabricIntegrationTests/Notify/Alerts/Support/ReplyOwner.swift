@@ -31,10 +31,10 @@ enum ReplyOwner {
         let own = owner.own
         let creator = IntentCreator(kinds: owner.kinds)
         try await owner.write { txn throws(StoreFailure) in
-            guard try txn.query(ReplyBindingProbe.any, NoBindings()).isEmpty else {
+            guard try txn.query(replyBindingProbe, NoBindings()).isEmpty else {
                 return
             }
-            try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping)
+            try txn.execute(TestEncryptionSQL.insertBinding, NoBindings(), effect: .bookkeeping)
             _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
         }
         try await owner.observeServerTime()
@@ -109,7 +109,5 @@ enum ReplyOwner {
 }
 
 /// Whether the identity binding exists.
-private enum ReplyBindingProbe {
-    /// Any row.
-    static let any: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")
-}
+/// Any row.
+private let replyBindingProbe: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")

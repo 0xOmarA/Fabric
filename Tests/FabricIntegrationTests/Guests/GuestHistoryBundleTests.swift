@@ -232,7 +232,7 @@ struct HistoryBundleRound: Sendable {
                 bodies.append(try await guest.decryptedBody(of: event))
             }
             let imported = try await guest.read { snapshot throws(StoreFailure) in
-                try snapshot.query(BundleSessionCount.historyBundle, SessionProvenanceKind.historyBundle.rawValue).first ?? 0
+                try snapshot.query(bundleSessionCount, SessionProvenanceKind.historyBundle.rawValue).first ?? 0
             }
             let requests = guest.requests(on: mac.server)
             let bundles = await pat.counts.bundlesSent
@@ -251,7 +251,7 @@ struct HistoryBundleRound: Sendable {
         let owner = try await account.process.owner(of: account.key)
         let controller = owner.paginationController(sender: account.process.environment.network.sender, time: account.process.environment.time)
         for _ in 0..<10 {
-            let gaps = try await account.read { snapshot throws(StoreFailure) in try snapshot.query(MainGaps.newestFirst, room.rawValue) }
+            let gaps = try await account.read { snapshot throws(StoreFailure) in try snapshot.query(mainGaps, room.rawValue) }
             guard let newest = gaps.first else {
                 return
             }
@@ -265,23 +265,19 @@ struct HistoryBundleRound: Sendable {
 }
 
 /// The guest store's sessions of one provenance.
-private enum BundleSessionCount {
-    /// By `inbound_megolm.provenance`.
-    /// Binds the provenance code.
-    static let historyBundle: some StoreQuery<Int64, Int64> = E2EEModule.query(
-        "SELECT COUNT(*) FROM inbound_megolm WHERE provenance = ?1"
-    )
-}
+/// By `inbound_megolm.provenance`.
+/// Binds the provenance code.
+private let bundleSessionCount: some StoreQuery<Int64, Int64> = E2EEModule.query(
+    "SELECT COUNT(*) FROM inbound_megolm WHERE provenance = ?1"
+)
 
 /// A room's `main` timeline gaps.
-private enum MainGaps {
-    /// Newest first, by room ID.
-    /// Binds the room ID.
-    /// `timeline_sequence.role` 1 is `main` and `timeline_item.kind` 2 a gap.
-    static let newestFirst: some StoreQuery<String, Int64> = SyncModule.query(
-        """
-        SELECT ti.gap_id FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
-        JOIN room_ref AS r ON r.room_nid = ts.room_nid WHERE r.room_id = ?1 AND ts.role = 1 AND ti.kind = 2 ORDER BY ti.order_key DESC
-        """
-    )
-}
+/// Newest first, by room ID.
+/// Binds the room ID.
+/// `timeline_sequence.role` 1 is `main` and `timeline_item.kind` 2 a gap.
+private let mainGaps: some StoreQuery<String, Int64> = SyncModule.query(
+    """
+    SELECT ti.gap_id FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
+    JOIN room_ref AS r ON r.room_nid = ts.room_nid WHERE r.room_id = ?1 AND ts.role = 1 AND ti.kind = 2 ORDER BY ti.order_key DESC
+    """
+)

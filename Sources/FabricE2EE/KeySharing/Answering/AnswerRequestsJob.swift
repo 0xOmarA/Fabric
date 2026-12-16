@@ -51,7 +51,7 @@ package struct AnswerRequestsJob: DeferredJob {
             return .chunk(Self.requestsPerChunk)
         }
         guard case .interned(let user) = try snapshot.lookup(device.user),
-            !(try snapshot.query(OpenRequestsQuery.answerable, Parameters(user, Int64(1)))).isEmpty
+            !(try snapshot.query(openRequestsQuery, Parameters(user, Int64(1)))).isEmpty
         else {
             return .drained
         }
@@ -73,7 +73,7 @@ package struct AnswerRequestsJob: DeferredJob {
         guard case .interned(let user) = try txn.lookup(device.user) else {
             return swept > 0 ? .progressed(processed: swept) : .drained
         }
-        let open = try txn.query(OpenRequestsQuery.answerable, Parameters(user, Int64(output)))
+        let open = try txn.query(openRequestsQuery, Parameters(user, Int64(output)))
         guard !open.isEmpty else {
             return swept > 0 ? .progressed(processed: swept) : .drained
         }
@@ -84,7 +84,7 @@ package struct AnswerRequestsJob: DeferredJob {
             }
             switch try answer(request, from: requester, in: &txn) {
             case .closed(let state):
-                try txn.execute(RequestClose.close, Parameters(state, request.requester.rawValue, request.requestID), effect: .bookkeeping)
+                try txn.execute(requestClose, Parameters(state, request.requester.rawValue, request.requestID), effect: .bookkeeping)
             case .sending(let batch):
                 try IncomingRequestStore.answering(requester: request.requester, requestID: request.requestID, batch: batch, in: &txn)
             }
@@ -183,26 +183,22 @@ private struct OpenKeyRequest: SQLRowDecodable, Sendable {
 /// fresh (`list_state` 2), as for secret requests: a request that arrives in the batch that marks the own list changed
 /// (a reset of the identity on another device) waits for the list's `/keys/query`, so the requester is judged by the
 /// current self-signing key, never by the one it may just have lost.
-private enum OpenRequestsQuery {
-    /// Answerable now.
-    /// Binds the account's user and the limit.
-    /// Open room-key requests of stored own devices, once the own list is fresh (`list_state` 2).
-    static let answerable: some StoreQuery<Parameters<UserNid, Int64>, OpenKeyRequest> = E2EEModule.query(
-        """
-        SELECT r.requester, r.request_id, r.subject FROM incoming_request AS r
-        WHERE r.state = 1 AND r.kind = 1
-          AND EXISTS (SELECT 1 FROM device AS d WHERE d.user_nid = ?1 AND d.device_id = r.requester)
-          AND EXISTS (SELECT 1 FROM tracked_user AS t WHERE t.user_nid = ?1 AND t.list_state = 2)
-        ORDER BY r.requester, r.request_id LIMIT ?2
-        """
-    )
-}
+/// Answerable now.
+/// Binds the account's user and the limit.
+/// Open room-key requests of stored own devices, once the own list is fresh (`list_state` 2).
+private let openRequestsQuery: some StoreQuery<Parameters<UserNid, Int64>, OpenKeyRequest> = E2EEModule.query(
+    """
+    SELECT r.requester, r.request_id, r.subject FROM incoming_request AS r
+    WHERE r.state = 1 AND r.kind = 1
+      AND EXISTS (SELECT 1 FROM device AS d WHERE d.user_nid = ?1 AND d.device_id = r.requester)
+      AND EXISTS (SELECT 1 FROM tracked_user AS t WHERE t.user_nid = ?1 AND t.list_state = 2)
+    ORDER BY r.requester, r.request_id LIMIT ?2
+    """
+)
 
 /// Closes one request with its final state.
-private enum RequestClose {
-    /// State, requester and request ID.
-    /// A request cancelled meanwhile stays cancelled.
-    static let close: some StoreStatement<Parameters<IncomingState, String, String>> = E2EEModule.statement(
-        "UPDATE incoming_request SET state = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1"
-    )
-}
+/// State, requester and request ID.
+/// A request cancelled meanwhile stays cancelled.
+private let requestClose: some StoreStatement<Parameters<IncomingState, String, String>> = E2EEModule.statement(
+    "UPDATE incoming_request SET state = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1"
+)

@@ -151,18 +151,16 @@ actor StoreReader {
 
     /// The version of the snapshot the first read establishes.
     private func snapshotVersion() throws(StoreFailure) -> StoreVersion {
-        let row = try CoreQueries.single(StatementRunner.rows(SnapshotVersionQuery.current, NoBindings(), on: connection))
+        let row = try CoreQueries.single(StatementRunner.rows(snapshotVersionQuery, NoBindings(), on: connection))
         return row.version
     }
 }
 
 /// Reads the version of a snapshot.
-private enum SnapshotVersionQuery {
-    /// Generation and commit counter.
-    static let current: some StoreQuery<NoBindings, SnapshotVersionRow> = CoreModule.query(
-        "SELECT o.generation, m.commit_seq FROM ownership AS o, store_meta AS m WHERE o.id = 1 AND m.id = 1"
-    )
-}
+/// Generation and commit counter.
+private let snapshotVersionQuery: some StoreQuery<NoBindings, SnapshotVersionRow> = CoreModule.query(
+    "SELECT o.generation, m.commit_seq FROM ownership AS o, store_meta AS m WHERE o.id = 1 AND m.id = 1"
+)
 
 /// One snapshot's version.
 private struct SnapshotVersionRow: SQLRowDecodable, Sendable {

@@ -43,7 +43,7 @@ package struct ActiveServerNoticesReading: Sendable {
     /// The active notices now.
     package func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActiveServerNotices {
         var rooms: [RoomId] = []
-        for row in try snapshot.query(JoinedTaggedRoomsQuery.all, NoBindings()) {
+        for row in try snapshot.query(joinedTaggedRoomsQuery, NoBindings()) {
             let content = try? TagContent(json: JSONDocument.parse(row.content).root)
             guard ServerNoticeRule.marksNoticeRoom(content), case .interned(let room) = try snapshot.identifier(of: row.room) else {
                 continue
@@ -101,13 +101,11 @@ struct TaggedRoomRow: SQLRowDecodable, Sendable {
 }
 
 /// Every joined room's `m.tag` document, for the rooms tagged `m.server_notice`.
-enum JoinedTaggedRoomsQuery {
-    /// Every row.
-    /// The rooms with room account data of type `m.tag` whose own membership is joined.
-    static let all: some StoreQuery<NoBindings, TaggedRoomRow> = SyncModule.query(
-        """
-        SELECT a.room_nid, a.content FROM account_data AS a JOIN room_meta AS m ON m.room_nid = a.room_nid
-        WHERE a.scope = 2 AND a.type = 'm.tag' AND m.own_membership = 1
-        """
-    )
-}
+/// Every row.
+/// The rooms with room account data of type `m.tag` whose own membership is joined.
+private let joinedTaggedRoomsQuery: some StoreQuery<NoBindings, TaggedRoomRow> = SyncModule.query(
+    """
+    SELECT a.room_nid, a.content FROM account_data AS a JOIN room_meta AS m ON m.room_nid = a.room_nid
+    WHERE a.scope = 2 AND a.type = 'm.tag' AND m.own_membership = 1
+    """
+)

@@ -53,7 +53,7 @@ struct LaunchPathTests {
         let roomsAtFirstFrame = composition.window?.session?.list.displayed.count
         let encryptedRow = composition.window?.timeline.displayed.first { $0.id == .item(.event(encrypted)) }?.content
         let decryptedAtFirstFrame = try await scene.read(account.key) { snapshot throws(StoreFailure) in
-            try snapshot.query(DecryptedEventCount.all, NoBindings()).first ?? -1
+            try snapshot.query(decryptedEventCount, NoBindings()).first ?? -1
         }
         await scene.settle { scene.milestones.index(of: "runtimeStarted") != nil && !scene.server.exchanges.isEmpty }
         let order = (scene.milestones.index(of: "firstFrame"), scene.milestones.index(of: "runtimeStarted"))
@@ -202,7 +202,5 @@ struct LaunchPathTests {
 }
 
 /// The decryption results the store holds.
-enum DecryptedEventCount {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM decrypted_event")
-}
+/// Every row.
+private let decryptedEventCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM decrypted_event")

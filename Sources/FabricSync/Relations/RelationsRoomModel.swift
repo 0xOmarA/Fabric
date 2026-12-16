@@ -28,7 +28,7 @@ struct RelationsRoomModel: Sendable, Equatable {
     static func computed<Store: RelationsReading & ~Copyable>(
         room: RoomNid, ownUser: UserNid?, plaintext: any RelationPlaintextSource, in store: borrowing Store
     ) throws(StoreFailure) -> RelationsRoomModel {
-        let stored = try store.query(RoomEventsQuery.ofRoom, room)
+        let stored = try store.query(roomEventsQuery, room)
         var formulas = RelationFormulas(plaintextSource: plaintext, preloaded: stored)
         let events = stored.compactMap(\.asInput)
         let byNid = Dictionary(events.map { ($0.nid, $0) }, uniquingKeysWith: { first, _ in first })
@@ -40,7 +40,7 @@ struct RelationsRoomModel: Sendable, Equatable {
             }
             assignments.append(StoredAssignment(event: event.nid, assignment: try formulas.assignment(of: event, in: store)))
         }
-        let outgoing = try OutgoingContribution.read(store.query(AllOutgoingRelationsQuery.all, NoBindings()), in: store)
+        let outgoing = try OutgoingContribution.read(store.query(RoomRelationsSQL.allOutgoing, NoBindings()), in: store)
         let inputs = RoomRelationInputs(relations: relations, events: byNid)
         var effective: [EffectiveContentValue] = []
         for event in events {
@@ -79,11 +79,11 @@ struct RelationsRoomModel: Sendable, Equatable {
         throws(StoreFailure) -> RelationsRoomModel
     {
         RelationsRoomModel(
-            relations: try store.query(RoomStoredRelationsQuery.ofRoom, room),
-            assignments: try store.query(RoomStoredAssignmentsQuery.ofRoom, room),
-            effective: try store.query(RoomStoredEffectiveQuery.ofRoom, room),
-            aggregates: try store.query(RoomStoredAggregatesQuery.ofRoom, room),
-            summaries: try store.query(RoomStoredSummariesQuery.ofRoom, room))
+            relations: try store.query(roomStoredRelationsQuery, room),
+            assignments: try store.query(roomStoredAssignmentsQuery, room),
+            effective: try store.query(roomStoredEffectiveQuery, room),
+            aggregates: try store.query(roomStoredAggregatesQuery, room),
+            summaries: try store.query(RoomRelationsSQL.summariesByRoom, room))
     }
 
     /// A model with no rows: the digest of a scope outside every room.
@@ -154,83 +154,84 @@ extension MainPosition {
     static func of<Store: RelationsReading & ~Copyable>(_ event: EventNid, in store: borrowing Store)
         throws(StoreFailure) -> MainPosition
     {
-        try store.query(MainPositionQuery.ofEvent, event).first.map(MainPosition.placed) ?? .notPlaced
+        try store.query(RelationsSQL.mainPosition, event).first.map(MainPosition.placed) ?? .notPlaced
     }
 }
 
 /// The stored events of one room, every column the formulas read (ordinary: rebuild and audit only).
-private enum RoomEventsQuery {
-    /// The events, by integer.
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, RelationEvent> = SyncModule.query(
-        """
-        SELECT e.event_nid, r.event_id, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.redaction,
-               e.redacted_by, e.raw, e.first_commit, e.timeline_entry
-        FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid
-        WHERE e.room_nid = ? ORDER BY e.event_nid
-        """
-    )
-}
+/// The events, by integer.
+/// Binds the room.
+private let roomEventsQuery: some StoreQuery<RoomNid, RelationEvent> = SyncModule.query(
+    """
+    SELECT e.event_nid, r.event_id, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.redaction,
+           e.redacted_by, e.raw, e.first_commit, e.timeline_entry
+    FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid
+    WHERE e.room_nid = ? ORDER BY e.event_nid
+    """
+)
 
 /// The stored relation rows of one room (ordinary).
-private enum RoomStoredRelationsQuery {
-    /// The rows, by relating event.
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, RelationRowValue> = SyncModule.query(
-        """
-        SELECT relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key, key_norm, validity,
-               validity_reason, order_ts
-        FROM event_relation WHERE room_nid = ? ORDER BY relating_nid
-        """
-    )
-}
+/// The rows, by relating event.
+/// Binds the room.
+private let roomStoredRelationsQuery: some StoreQuery<RoomNid, RelationRowValue> = SyncModule.query(
+    """
+    SELECT relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key, key_norm, validity,
+           validity_reason, order_ts
+    FROM event_relation WHERE room_nid = ? ORDER BY relating_nid
+    """
+)
 
 /// The stored thread assignments of one room's events (ordinary).
-private enum RoomStoredAssignmentsQuery {
-    /// The rows, by event.
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, StoredAssignment> = SyncModule.query(
-        """
-        SELECT t.event_nid, t.thread, t.root_nid, t.waits_on
-        FROM event AS e JOIN event_thread AS t ON t.event_nid = e.event_nid
-        WHERE e.room_nid = ? ORDER BY t.event_nid
-        """
-    )
-}
+/// The rows, by event.
+/// Binds the room.
+private let roomStoredAssignmentsQuery: some StoreQuery<RoomNid, StoredAssignment> = SyncModule.query(
+    """
+    SELECT t.event_nid, t.thread, t.root_nid, t.waits_on
+    FROM event AS e JOIN event_thread AS t ON t.event_nid = e.event_nid
+    WHERE e.room_nid = ? ORDER BY t.event_nid
+    """
+)
 
 /// The stored effective content pointers of one room's events (ordinary).
-private enum RoomStoredEffectiveQuery {
-    /// The rows, by event.
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, EffectiveContentValue> = SyncModule.query(
-        """
-        SELECT f.event_nid, f.edit_nid, f.pending_edit_txn, f.edit_count, f.content_version
-        FROM event AS e JOIN event_effective AS f ON f.event_nid = e.event_nid
-        WHERE e.room_nid = ? ORDER BY f.event_nid
-        """
-    )
-}
+/// The rows, by event.
+/// Binds the room.
+private let roomStoredEffectiveQuery: some StoreQuery<RoomNid, EffectiveContentValue> = SyncModule.query(
+    """
+    SELECT f.event_nid, f.edit_nid, f.pending_edit_txn, f.edit_count, f.content_version
+    FROM event AS e JOIN event_effective AS f ON f.event_nid = e.event_nid
+    WHERE e.room_nid = ? ORDER BY f.event_nid
+    """
+)
 
 /// The stored aggregates of the targets whose home is one room, as their rows record it
 /// (`reaction_aggregate_room`; ordinary).
-private enum RoomStoredAggregatesQuery {
-    /// The rows, by target then key.
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, ReactionAggregateValue> = SyncModule.query(
-        """
-        SELECT target_nid, key_norm, count, own_relating_nid, own_txn, first_order FROM reaction_aggregate
-        WHERE room_nid = ? ORDER BY target_nid, key_norm
-        """
-    )
-}
+/// The rows, by target then key.
+/// Binds the room.
+private let roomStoredAggregatesQuery: some StoreQuery<RoomNid, ReactionAggregateValue> = SyncModule.query(
+    """
+    SELECT target_nid, key_norm, count, own_relating_nid, own_txn, first_order FROM reaction_aggregate
+    WHERE room_nid = ? ORDER BY target_nid, key_norm
+    """
+)
 
-/// Every outgoing reaction and edit whose target is a stored event (ordinary: rebuild and audit only).
-enum AllOutgoingRelationsQuery {
+/// Outgoing relations and stored thread summaries in a room.
+enum RoomRelationsSQL {
+    /// Every outgoing reaction and edit whose target is a stored event (ordinary: rebuild and audit only).
     /// The items, in queue order.
-    static let all: some StoreQuery<NoBindings, OutgoingRelationRow> = SyncModule.query(
+    static let allOutgoing: some StoreQuery<NoBindings, OutgoingRelationRow> = SyncModule.query(
         """
         SELECT txn_id, room_nid, kind, target_event_nid, content, lane_seq, created_commit FROM outgoing
         WHERE target_kind = 2 AND kind IN (3, 4) ORDER BY room_nid, lane_seq
+        """
+    )
+
+    /// The stored summaries of one room's threads (ordinary).
+    /// The rows, by root.
+    /// Binds the room.
+    static let summariesByRoom: some StoreQuery<RoomNid, ThreadSummaryValue> = SyncModule.query(
+        """
+        SELECT root_nid, room_nid, reply_count, server_count, latest_nid, participated, activity_commit
+        FROM thread_summary WHERE room_nid = ? ORDER BY root_nid
         """
     )
 }
@@ -260,16 +261,4 @@ enum EventHomeQuery {
         }
         return home
     }
-}
-
-/// The stored summaries of one room's threads (ordinary).
-enum RoomStoredSummariesQuery {
-    /// The rows, by root.
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, ThreadSummaryValue> = SyncModule.query(
-        """
-        SELECT root_nid, room_nid, reply_count, server_count, latest_nid, participated, activity_commit
-        FROM thread_summary WHERE room_nid = ? ORDER BY root_nid
-        """
-    )
 }

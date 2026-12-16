@@ -117,7 +117,7 @@ struct SearchAuthorityTests {
         let whileDeleting = try await store.read { snapshot throws(StoreFailure) in try StoreSearchAuthority.standing(of: records, in: snapshot) }
         try await store.evict(held, in: room)
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(KeptRoomDelete.deleteRoom, try txn.intern(room), effect: .bookkeeping)
+            try txn.execute(keptRoomDelete, try txn.intern(room), effect: .bookkeeping)
             try JobMarks.remove(job: JobName(StoreSearchAuthority.forgetJob), item: mark, in: &txn)
         }
         let afterDeletion = try await store.read { snapshot throws(StoreFailure) in try StoreSearchAuthority.standing(of: records, in: snapshot) }
@@ -215,7 +215,7 @@ struct SearchAuthorityTests {
         try await store.write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
             try txn.execute(
-                KeptRowWrite.insert, Parameters(SearchModule.keptKey(of: event.id), roomNid, SearchModule.keptVersion(version), state.rawValue),
+                keptRowWrite, Parameters(SearchModule.keptKey(of: event.id), roomNid, SearchModule.keptVersion(version), state.rawValue),
                 effect: .bookkeeping)
         }
     }
@@ -229,16 +229,12 @@ struct SearchAuthorityTests {
 }
 
 /// Writes one `search_kept` row.
-enum KeptRowWrite {
-    /// Binds the key, the conversation, the version, the state.
-    static let insert: some StoreStatement<Parameters<[UInt8], RoomNid, [UInt8], Int64>> = SearchModule.statement(
-        "INSERT INTO search_kept (event_key, room_nid, content_version, state) VALUES (?, ?, ?, ?)"
-    )
-}
+/// Binds the key, the conversation, the version, the state.
+private let keptRowWrite: some StoreStatement<Parameters<[UInt8], RoomNid, [UInt8], Int64>> = SearchModule.statement(
+    "INSERT INTO search_kept (event_key, room_nid, content_version, state) VALUES (?, ?, ?, ?)"
+)
 
 /// Deletes a conversation's `search_kept` rows, as finishing a forget does.
-enum KeptRoomDelete {
-    /// Every row of one conversation.
-    /// Binds the conversation.
-    static let deleteRoom: some StoreStatement<RoomNid> = SearchModule.statement("DELETE FROM search_kept WHERE room_nid = ?")
-}
+/// Every row of one conversation.
+/// Binds the conversation.
+private let keptRoomDelete: some StoreStatement<RoomNid> = SearchModule.statement("DELETE FROM search_kept WHERE room_nid = ?")

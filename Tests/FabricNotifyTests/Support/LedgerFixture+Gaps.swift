@@ -13,7 +13,7 @@ extension LedgerFixture {
     @discardableResult
     func insertGap(_ room: RoomId, after: GapID, marked: GapMarking) async throws -> GapID {
         try await write(.commandImport(.random())) { txn throws(StoreFailure) in
-            guard let anchor = try txn.query(TestGapItemQuery.ofGap, after.value).first else {
+            guard let anchor = try txn.query(testGapItemQuery, after.value).first else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "anchor gap missing"))
             }
             let effect: StatementEffect =
@@ -21,9 +21,9 @@ extension LedgerFixture {
                 case .timeline: .changes([.timeline: [.room(room)]])
                 case .bookkeeping: .bookkeeping
                 }
-            try txn.execute(TestGapWrite.row, anchor.sequence, effect: effect)
-            let gap = try txn.query(TestLastRowQuery.id, NoBindings()).first ?? 0
-            try txn.execute(TestGapItemWrite.item, Parameters(anchor.sequence, anchor.key + [1], gap), effect: effect)
+            try txn.execute(testGapWrite, anchor.sequence, effect: effect)
+            let gap = try txn.query(testLastRowQuery, NoBindings()).first ?? 0
+            try txn.execute(testGapItemWrite, Parameters(anchor.sequence, anchor.key + [1], gap), effect: effect)
             return try! GapID(gap)
         }
     }
@@ -54,7 +54,7 @@ extension LedgerFixture {
 
     /// Whether a live intent with this ID exists.
     func intentExists(_ intent: IntentID) async throws -> Bool {
-        try await read { snapshot throws(StoreFailure) in try !snapshot.query(TestIntentQuery.byId, intent.bytes).isEmpty }
+        try await read { snapshot throws(StoreFailure) in try !snapshot.query(testIntentQuery, intent.bytes).isEmpty }
     }
 
     /// The gap-fill assignment of `intent`.
@@ -86,35 +86,29 @@ struct TestGapItem: Sendable, SQLRowDecodable {
 }
 
 /// Reads a gap's item.
-enum TestGapItemQuery {
-    /// Binds the gap ID.
-    static let ofGap: some StoreQuery<Int64, TestGapItem> = SyncModule.query(
-        "SELECT sequence_id, order_key FROM timeline_item WHERE gap_id = ?1"
-    )
-}
+/// Binds the gap ID.
+private let testGapItemQuery: some StoreQuery<Int64, TestGapItem> = SyncModule.query(
+    "SELECT sequence_id, order_key FROM timeline_item WHERE gap_id = ?1"
+)
 
 /// Inserts a gap row.
-enum TestGapWrite {
-    /// A fillable gap with a backward token.
-    /// Binds the sequence.
-    static let row: some StoreStatement<Int64> = SyncModule.statement(
-        """
-        INSERT INTO timeline_gap (sequence_id, backward_token, forward_token, cause, fill, attempts, last_failure, created_commit)
-        VALUES (?1, 'b_inserted', NULL, 1, 1, 0, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// A fillable gap with a backward token.
+/// Binds the sequence.
+private let testGapWrite: some StoreStatement<Int64> = SyncModule.statement(
+    """
+    INSERT INTO timeline_gap (sequence_id, backward_token, forward_token, cause, fill, attempts, last_failure, created_commit)
+    VALUES (?1, 'b_inserted', NULL, 1, 1, 0, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// Inserts a gap's item.
-enum TestGapItemWrite {
-    /// Sequence, key, gap.
-    static let item: some StoreStatement<Parameters<Int64, [UInt8], Int64>> = SyncModule.statement(
-        """
-        INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit)
-        VALUES (?1, ?2, 2, NULL, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// Sequence, key, gap.
+private let testGapItemWrite: some StoreStatement<Parameters<Int64, [UInt8], Int64>> = SyncModule.statement(
+    """
+    INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit)
+    VALUES (?1, ?2, 2, NULL, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// Removes a coalesced gap.
 enum TestGapRemove: SyncStatement {
@@ -136,13 +130,9 @@ enum TestGapRemove: SyncStatement {
 }
 
 /// Reads the last inserted rowid.
-enum TestLastRowQuery {
-    /// The rowid.
-    static let id: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT last_insert_rowid()")
-}
+/// The rowid.
+private let testLastRowQuery: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT last_insert_rowid()")
 
 /// Reads an intent by ID.
-enum TestIntentQuery {
-    /// Binds the ID bytes.
-    static let byId: some StoreQuery<[UInt8], String> = WorkModule.query("SELECT kind FROM intent WHERE intent_id = ?1")
-}
+/// Binds the ID bytes.
+private let testIntentQuery: some StoreQuery<[UInt8], String> = WorkModule.query("SELECT kind FROM intent WHERE intent_id = ?1")

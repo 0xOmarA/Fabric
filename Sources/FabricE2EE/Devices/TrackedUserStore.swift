@@ -16,7 +16,7 @@ package enum TrackedUserStore {
     package static func user<Source: CryptoStateSource & ~Copyable>(
         _ user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> TrackedUserLookup {
-        guard let row = try source.query(TrackedUserQuery.byUser, user).first else {
+        guard let row = try source.query(TrackedUserSQL.byUser, user).first else {
             return .confirmedAbsent
         }
         return .found(row.record)
@@ -57,7 +57,7 @@ package enum TrackedUserStore {
 
     /// Marks every tracked user's list dirty (continuity lost, EI 1.14, DC 6.8).
     package static func markAllDirty(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(TrackedUserBulkWrite.markAllDirty, NoBindings(), effect: .changes([.trust: [.account]]))
+        try txn.execute(TrackedUserSQL.markAllDirty, NoBindings(), effect: .changes([.trust: [.account]]))
     }
 
     /// Stops following `user` (`device_lists.left`); stored devices stay for attribution.
@@ -70,14 +70,14 @@ package enum TrackedUserStore {
     package static func pendingQueries<Source: CryptoStateSource & ~Copyable>(
         limit: Int64, in source: borrowing Source
     ) throws(StoreFailure) -> [PendingQuery] {
-        try source.query(PendingQueryQuery.batch, limit)
+        try source.query(TrackedUserSQL.pendingBatch, limit)
     }
 
     /// Whether any tracked user's list still needs a query.
     package static func queryDemand<Source: CryptoStateSource & ~Copyable>(
         in source: borrowing Source
     ) throws(StoreFailure) -> QueryDemand {
-        try source.query(PendingQueryProbe.any, NoBindings()).isEmpty ? .none : .pending
+        try source.query(TrackedUserSQL.hasPending, NoBindings()).isEmpty ? .none : .pending
     }
 
     /// Records an applied query: the user becomes `fresh` at this commit only if no dirty mark arrived since
@@ -94,7 +94,7 @@ package enum TrackedUserStore {
             case .at(let instant): instant.milliseconds
             }
         try txn.execute(
-            TrackedUserFreshWrite.fresh, Parameters(query.generation.value, validatedAt, query.nid),
+            TrackedUserSQL.markFresh, Parameters(query.generation.value, validatedAt, query.nid),
             effect: .changes([.trust: [.user(query.user)]]))
         return .fresh
     }
@@ -103,7 +103,7 @@ package enum TrackedUserStore {
     /// consecutive failure, and `failing` unless a newer dirty mark asks for another query anyway.
     package static func recordFailure(_ query: PendingQuery, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            TrackedUserFailureWrite.failure, Parameters(query.generation.value, query.nid),
+            TrackedUserSQL.recordFailure, Parameters(query.generation.value, query.nid),
             effect: .changes([.trust: [.user(query.user)]]))
     }
 }

@@ -112,7 +112,7 @@ enum ShapeReader {
         guard case .interned(let roomNid) = try txn.lookup(room) else {
             return StoredShape(shape: TimelineShape(sequences: []), gapIDs: [])
         }
-        let rows = try txn.query(ShapeQuery.items, roomNid)
+        let rows = try txn.query(shapeQuery, roomNid)
         var sequences: [ShapeSequence] = []
         var gapIDs: [[GapID?]] = []
         var lastSequence: Int64?
@@ -133,7 +133,7 @@ enum ShapeReader {
         guard case .interned(let roomNid) = try txn.lookup(room) else {
             return -1
         }
-        return try txn.query(LiveGapSeqQuery.ofRoom, roomNid).first ?? -1
+        return try txn.query(liveGapSeqQuery, roomNid).first ?? -1
     }
 }
 
@@ -208,23 +208,19 @@ struct ShapeRow: SQLRowDecodable, Sendable {
 }
 
 /// Every item of a room's sequences, main first, islands by rowid, items by key.
-enum ShapeQuery {
-    /// Binds the room.
-    static let items: some StoreQuery<RoomNid, ShapeRow> = SyncModule.query(
-        """
-        SELECT ts.sequence_id, ts.role, ti.kind, er.event_id, ti.gap_id, g.backward_token, g.forward_token, g.cause, ti.boundary
-        FROM timeline_sequence AS ts
-        JOIN timeline_item AS ti ON ti.sequence_id = ts.sequence_id
-        LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
-        LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-        WHERE ts.room_nid = ?1
-        ORDER BY ts.role, ts.sequence_id, ti.order_key
-        """
-    )
-}
+/// Binds the room.
+private let shapeQuery: some StoreQuery<RoomNid, ShapeRow> = SyncModule.query(
+    """
+    SELECT ts.sequence_id, ts.role, ti.kind, er.event_id, ti.gap_id, g.backward_token, g.forward_token, g.cause, ti.boundary
+    FROM timeline_sequence AS ts
+    JOIN timeline_item AS ti ON ti.sequence_id = ts.sequence_id
+    LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
+    LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
+    WHERE ts.room_nid = ?1
+    ORDER BY ts.role, ts.sequence_id, ti.order_key
+    """
+)
 
 /// A room's `live_gap_seq`.
-enum LiveGapSeqQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1")
-}
+/// Binds the room.
+private let liveGapSeqQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1")

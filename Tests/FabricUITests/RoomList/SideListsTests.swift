@@ -239,7 +239,7 @@ struct SideListsTests {
         try await store.invite(invited, stripped: [])
         _ = try await store.writer.write(.commandImport(TraceID.random()), context: store.context) { txn throws(StoreFailure) in
             guard case .interned(let row) = try txn.lookup(invited) else { return }
-            try txn.execute(SeedActivityInvite.one, Parameters(row.value, ActivityReasons.invitation.rawValue), effect: .bookkeeping)
+            try txn.execute(seedActivityInvite, Parameters(row.value, ActivityReasons.invitation.rawValue), effect: .bookkeeping)
         }
         let frames = HandFrameSource()
         let scheduler = FrameScheduler(source: frames)
@@ -759,16 +759,14 @@ struct IgnoredMemberLoading: MemberListLoading {
 }
 
 /// Seeds only the projected occurrence so this test measures the rail's first-frame scheduling.
-private enum SeedActivityInvite {
-    /// The seed statement.
-    /// Binds the invited room and reason bit.
-    /// Gives the seed the invitation's real membership epoch.
-    static let one: some StoreStatement<Parameters<Int64, Int64>> = NotifyModule.statement(
-        """
-        INSERT INTO activity_occurrence
-          (occurrence_id, room_nid, reasons, origin_ts, group_key, membership_epoch, initially_unread)
-        SELECT 'invite', room_nid, ?2, 1, 'invite', membership_epoch, 1 FROM room_meta
-        WHERE room_nid = ?1
-        """
-    )
-}
+/// The seed statement.
+/// Binds the invited room and reason bit.
+/// Gives the seed the invitation's real membership epoch.
+private let seedActivityInvite: some StoreStatement<Parameters<Int64, Int64>> = NotifyModule.statement(
+    """
+    INSERT INTO activity_occurrence
+      (occurrence_id, room_nid, reasons, origin_ts, group_key, membership_epoch, initially_unread)
+    SELECT 'invite', room_nid, ?2, 1, 'invite', membership_epoch, 1 FROM room_meta
+    WHERE room_nid = ?1
+    """
+)

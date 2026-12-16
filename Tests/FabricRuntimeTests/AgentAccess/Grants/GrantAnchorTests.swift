@@ -43,10 +43,10 @@ struct GrantAnchorTests {
         let alice = Array(GrantWorld.alice.rawValue.utf8)
         let bob = Array(GrantWorld.bob.rawValue.utf8)
 
-        let aliceBody = try await copied.raw().read { txn throws(StoreFailure) in try txn.query(GrantTableSave.rows, NoBindings()) }
+        let aliceBody = try await copied.raw().read { txn throws(StoreFailure) in try txn.query(grantTableSave, NoBindings()) }
             .first { $0.account == alice }?.body ?? []
         try await copied.raw().write { txn throws(StoreFailure) in try txn.execute(GrantRowEdit.body, .body(aliceBody, client, bob)) }
-        let scriptBody = try await foreign.raw().read { txn throws(StoreFailure) in try txn.query(GrantTableSave.rows, NoBindings()) }
+        let scriptBody = try await foreign.raw().read { txn throws(StoreFailure) in try txn.query(grantTableSave, NoBindings()) }
             .first { $0.client == GrantWorld.script.key.bytes }?.body ?? []
         try await foreign.raw().write { txn throws(StoreFailure) in try txn.execute(GrantRowEdit.body, .body(scriptBody, client, alice)) }
         let foreignSet = try await foreign.verified()
@@ -68,7 +68,7 @@ struct GrantAnchorTests {
     @Test func replayedEarlierGrantRowsAreRefused() async throws {
         let world = try await GrantWorld.make("replay")
         try await world.approve(on: [GrantWorld.alice])
-        let saved = try await world.raw().read { txn throws(StoreFailure) in try txn.query(GrantTableSave.rows, NoBindings()) }
+        let saved = try await world.raw().read { txn throws(StoreFailure) in try txn.query(grantTableSave, NoBindings()) }
         let savedAnchor = await world.anchor.raw()
         let record = try #require(try await world.verified().clients[GrantWorld.claude.key])
         try await world.writer.setGrants(of: record, grants: [GrantWorld.alice: GrantWorld.body(.read, classes: [.read])])

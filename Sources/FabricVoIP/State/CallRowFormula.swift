@@ -33,7 +33,7 @@ struct CallRowFormula: Sendable {
             reportedAge: stored.reportedAge)
         let settlement = CallReduction.settle(invite: facts, events: index, own: own)
         let membership = try settlement.counterpart.flatMap { user throws(StoreFailure) in
-            try store.query(MemberMembershipQuery.row, Parameters(slot.room, user)).first?.membership
+            try store.query(CallSQL.membership, Parameters(slot.room, user)).first?.membership
         }
         return CallRow(
             slot: slot, direction: settlement.direction, caller: facts.sender, callerParty: facts.party,

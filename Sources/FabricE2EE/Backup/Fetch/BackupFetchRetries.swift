@@ -84,7 +84,7 @@ package actor BackupFetchRetries {
     /// Reads the waiting sessions, starts the asks due now and returns when to look again.
     private func pass() async throws(StoreFailure) -> ClockReading? {
         let read = try await readers.read { snapshot throws(StoreFailure) in
-            (waiting: try snapshot.query(WaitingFetches.read, NoBindings()), mark: try BackupStateStore.keysMark(in: snapshot))
+            (waiting: try snapshot.query(waitingFetches, NoBindings()), mark: try BackupStateStore.keysMark(in: snapshot))
         }.value
         let now = clock.now
         pace.observe(read.waiting, mark: read.mark, at: now)
@@ -121,17 +121,15 @@ extension WaitingFetch: SQLRowDecodable {
 
 /// The sessions a fetch was started for against the current version whose messages still wait for a reason the backup
 /// can answer: 1 `keyNotYetReceived`, 2 `sentBeforeThisDevice`, 7 `ratchetedPastIndex`.
-private enum WaitingFetches {
-    /// One session.
-    /// The room is that of its most urgent message.
-    static let read: some StoreQuery<NoBindings, WaitingFetch> = E2EEModule.query(
-        """
-        SELECT a.session_id, r.room_id, min(u.priority)
-        FROM backup_fetch_asked AS a
-        JOIN backup_state AS s ON s.id = 1 AND s.version = a.version
-        JOIN undecryptable AS u ON u.session_id = a.session_id AND u.reason IN (1, 2, 7)
-        JOIN room_ref AS r ON r.room_nid = u.room_nid
-        GROUP BY a.session_id
-        """
-    )
-}
+/// One session.
+/// The room is that of its most urgent message.
+private let waitingFetches: some StoreQuery<NoBindings, WaitingFetch> = E2EEModule.query(
+    """
+    SELECT a.session_id, r.room_id, min(u.priority)
+    FROM backup_fetch_asked AS a
+    JOIN backup_state AS s ON s.id = 1 AND s.version = a.version
+    JOIN undecryptable AS u ON u.session_id = a.session_id AND u.reason IN (1, 2, 7)
+    JOIN room_ref AS r ON r.room_nid = u.room_nid
+    GROUP BY a.session_id
+    """
+)

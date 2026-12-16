@@ -91,7 +91,7 @@ final class EncryptionDevice: Sendable {
     /// Runs the intent engine until no E2EE intent is pending, then stops it.
     func settle() async throws {
         try await withEngine { engine in
-            while let next = try await self.store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
+            while let next = try await self.store.read({ txn throws(StoreFailure) in try txn.query(liveIntentProbe, NoBindings()) }).first {
                 let outcome = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
                 if case .engineStopped = outcome {
                     throw E2EEDeviceError.engineStopped(next.kind)

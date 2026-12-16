@@ -53,7 +53,7 @@ package struct HeldVerifications: Sendable {
             return .keyNotHeld
         }
         var unsigned: [HeldPin] = []
-        for row in try source.query(VerifiedPinQuery.all, NoBindings()) where row.user != ownNid {
+        for row in try source.query(verifiedPinQuery, NoBindings()) where row.user != ownNid {
             guard case .found(let stored) = try CrossSigningKeys.key(.master, of: row.user, in: source), stored.validity == .valid,
                 stored.publicKey == row.masterKey, let master = try? Ed25519PublicKey(validating: row.masterKey),
                 case .interned(let user) = try source.identifier(of: row.user)
@@ -63,7 +63,7 @@ package struct HeldVerifications: Sendable {
             if Self.isSigned(stored.signedJSON, by: signer, of: own.user) {
                 continue
             }
-            if try source.query(RefusalQuery.exists, Parameters(row.user, row.masterKey, signer.bytes)).first == 1 {
+            if try source.query(refusalQuery, Parameters(row.user, row.masterKey, signer.bytes)).first == 1 {
                 continue
             }
             unsigned.append(HeldPin(user: user, masterKey: master, signer: signer))
@@ -94,7 +94,7 @@ package struct HeldVerifications: Sendable {
     package static func recordRefusal(_ pin: HeldPin, in txn: inout WriteTransaction) throws(StoreFailure) {
         let nid = try txn.intern(pin.user)
         try txn.execute(
-            RefusalInsert.insert, Parameters(nid, pin.masterKey.bytes, pin.signer.bytes), effect: .changes([.trust: [.user(pin.user)]]))
+            refusalInsert, Parameters(nid, pin.masterKey.bytes, pin.signer.bytes), effect: .changes([.trust: [.user(pin.user)]]))
     }
 
     /// Whether the master key object `bytes` carries a valid signature of `owner`'s key `signer`.
@@ -170,28 +170,22 @@ private struct VerifiedPinRow: SQLRowDecodable, Sendable {
 }
 
 /// Every `verified` pin.
-private enum VerifiedPinQuery {
-    /// In user order.
-    /// The SQL (state 2 is `PinState.verified`).
-    static let all: some StoreQuery<NoBindings, VerifiedPinRow> = E2EEModule.query(
-        "SELECT user_nid, master_key FROM identity_pin WHERE state = 2 ORDER BY user_nid"
-    )
-}
+/// In user order.
+/// The SQL (state 2 is `PinState.verified`).
+private let verifiedPinQuery: some StoreQuery<NoBindings, VerifiedPinRow> = E2EEModule.query(
+    "SELECT user_nid, master_key FROM identity_pin WHERE state = 2 ORDER BY user_nid"
+)
 
 /// Whether a refusal is recorded for a pin under a signer.
-private enum RefusalQuery {
-    /// 1 when one is, 0 otherwise.
-    /// User, master key, signer key.
-    static let exists: some StoreQuery<Parameters<UserNid, [UInt8], [UInt8]>, Int64> = E2EEModule.query(
-        "SELECT EXISTS (SELECT 1 FROM held_signature_refusal WHERE user_nid = ? AND master_key = ? AND signer_key = ?)"
-    )
-}
+/// 1 when one is, 0 otherwise.
+/// User, master key, signer key.
+private let refusalQuery: some StoreQuery<Parameters<UserNid, [UInt8], [UInt8]>, Int64> = E2EEModule.query(
+    "SELECT EXISTS (SELECT 1 FROM held_signature_refusal WHERE user_nid = ? AND master_key = ? AND signer_key = ?)"
+)
 
 /// Records a refusal.
-private enum RefusalInsert {
-    /// Once per pin and signer.
-    /// User, master key, signer key.
-    static let insert: some StoreStatement<Parameters<UserNid, [UInt8], [UInt8]>> = E2EEModule.statement(
-        "INSERT OR IGNORE INTO held_signature_refusal (user_nid, master_key, signer_key) VALUES (?, ?, ?)"
-    )
-}
+/// Once per pin and signer.
+/// User, master key, signer key.
+private let refusalInsert: some StoreStatement<Parameters<UserNid, [UInt8], [UInt8]>> = E2EEModule.statement(
+    "INSERT OR IGNORE INTO held_signature_refusal (user_nid, master_key, signer_key) VALUES (?, ?, ?)"
+)

@@ -14,7 +14,7 @@ package enum SentTransactions {
     /// The transaction `event` was sent under from this device; nil when it was not (another device's message, a
     /// message of this account stored before this device sent it, any other sender's event).
     package static func transaction(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TransactionId? {
-        guard let text = try snapshot.query(SentTransactionQuery.byEvent, event).first else {
+        guard let text = try snapshot.query(sentTransactionQuery, event).first else {
             return nil
         }
         return try? TransactionId(text)
@@ -27,7 +27,7 @@ package enum SentTransactions {
     {
         var events: [TransactionId: EventId] = [:]
         for transaction in transactions {
-            guard let nid = try snapshot.query(EventTransactionQuery.byTransaction, transaction.rawValue).first,
+            guard let nid = try snapshot.query(eventTransactionQuery, transaction.rawValue).first,
                 case .interned(let event) = try snapshot.identifier(of: nid)
             else {
                 continue
@@ -40,9 +40,7 @@ package enum SentTransactions {
 
 /// Reads `event_txn` by its event.
 /// Runs per own event of a timeline page.
-private enum SentTransactionQuery {
-    /// The transaction of an event.
-    /// Binds the event's integer.
-    /// `event_nid` is unique, so the lookup is one index probe.
-    static let byEvent: some HotQuery<EventNid, String> = SyncModule.hotQuery("SELECT txn_id FROM event_txn WHERE event_nid = ?1")
-}
+/// The transaction of an event.
+/// Binds the event's integer.
+/// `event_nid` is unique, so the lookup is one index probe.
+private let sentTransactionQuery: some HotQuery<EventNid, String> = SyncModule.hotQuery("SELECT txn_id FROM event_txn WHERE event_nid = ?1")

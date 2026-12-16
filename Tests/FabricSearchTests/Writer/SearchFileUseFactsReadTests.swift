@@ -47,9 +47,9 @@ struct SearchFileUseFactsReadTests {
         try Self.person(repliedLongAgo, replied: Self.now - 40 * Self.day, on: connection)
         connection.close()
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(DirectEntryProbe.insert, Parameters(direct.rawValue, "!dm:fabric.test", Int64(1)), effect: .bookkeeping)
-            try txn.execute(DirectEntryProbe.insert, Parameters(me.rawValue, "!self:fabric.test", Int64(1)), effect: .bookkeeping)
-            try txn.execute(DirectEntryProbe.insert, Parameters(invalidDirect.rawValue, "not a room", Int64(3)), effect: .bookkeeping)
+            try txn.execute(directEntryProbe, Parameters(direct.rawValue, "!dm:fabric.test", Int64(1)), effect: .bookkeeping)
+            try txn.execute(directEntryProbe, Parameters(me.rawValue, "!self:fabric.test", Int64(1)), effect: .bookkeeping)
+            try txn.execute(directEntryProbe, Parameters(invalidDirect.rawValue, "not a room", Int64(3)), effect: .bookkeeping)
         }
         let readers = try ReaderPool(
             store: store.location, connections: try ReaderCount(1), profile: .host, sealing: FixedKeys(), searchFile: opened.attachment)
@@ -90,13 +90,11 @@ struct SearchFileUseFactsReadTests {
 }
 
 /// Writes one `direct_entry` row, as the sync applies `m.direct`.
-enum DirectEntryProbe {
-    /// One entry.
-    /// Binds the user, the room and the validity.
-    static let insert: some StoreStatement<Parameters<String, String, Int64>> = SyncModule.statement(
-        "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?, ?, ?)"
-    )
-}
+/// One entry.
+/// Binds the user, the room and the validity.
+private let directEntryProbe: some StoreStatement<Parameters<String, String, Int64>> = SyncModule.statement(
+    "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?, ?, ?)"
+)
 
 extension String {
     /// The string with leading zeros up to `width` characters.

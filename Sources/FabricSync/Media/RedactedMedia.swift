@@ -36,7 +36,7 @@ package enum RedactedMedia {
     package static func deleted(among events: [EventId], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<EventId> {
         var deleted: Set<EventId> = []
         for event in events {
-            guard case .interned(let reference) = try snapshot.lookup(event), let stored = try snapshot.query(RelationEventQuery.byNid, reference.nid).first,
+            guard case .interned(let reference) = try snapshot.lookup(event), let stored = try snapshot.query(RelationsSQL.event, reference.nid).first,
                 stored.redaction != .none
             else {
                 continue

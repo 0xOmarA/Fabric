@@ -27,7 +27,7 @@ enum EncryptionInspection {
     static func ageListValidation(of user: UserId, byDays days: Int64, in store: E2EEStore) async throws {
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(
-                ValidationAge.back, Parameters(days * 86_400_000, try txn.intern(user)), effect: .changes([.trust: [.user(user)]]))
+                validationAge, Parameters(days * 86_400_000, try txn.intern(user)), effect: .changes([.trust: [.user(user)]]))
         }
     }
 
@@ -40,21 +40,21 @@ enum EncryptionInspection {
     /// Overwrites the sealed ratchet of `room`'s outbound session with bytes that do not authenticate.
     static func corruptOutboundSession(of room: RoomId, in store: E2EEStore) async throws {
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(CorruptOutbound.state, try txn.intern(room), effect: .bookkeeping)
+            try txn.execute(corruptOutbound, try txn.intern(room), effect: .bookkeeping)
         }
     }
 
     /// The share states of `session` by device ID.
     static func shares(of session: OutboundSessionRef, in store: E2EEStore) async throws -> [String: Int64] {
         try await store.read { txn throws(StoreFailure) in
-            Dictionary(uniqueKeysWithValues: try txn.query(ShareStates.ofSession, session.sessionId.rawValue).map { ($0.device, $0.state) })
+            Dictionary(uniqueKeysWithValues: try txn.query(shareStates, session.sessionId.rawValue).map { ($0.device, $0.state) })
         }
     }
 
     /// The batch carrying the share of `session` to `device`, when it is encrypted or sent.
     static func batch(of session: OutboundSessionRef, device: String, in store: E2EEStore) async throws -> IntentID? {
         try await store.read { txn throws(StoreFailure) in
-            try txn.query(ShareBatch.ofDevice, Parameters(session.sessionId.rawValue, device)).first?.batch
+            try txn.query(shareBatch, Parameters(session.sessionId.rawValue, device)).first?.batch
         }
     }
 
@@ -100,20 +100,16 @@ private enum PinWrite: E2EEStatement {
 }
 
 /// Moves a list validation back.
-private enum ValidationAge {
-    /// Milliseconds and user.
-    static let back: some StoreStatement<Parameters<Int64, UserNid>> = E2EEModule.statement(
-        "UPDATE tracked_user SET validated_at = validated_at - ? WHERE user_nid = ?"
-    )
-}
+/// Milliseconds and user.
+private let validationAge: some StoreStatement<Parameters<Int64, UserNid>> = E2EEModule.statement(
+    "UPDATE tracked_user SET validated_at = validated_at - ? WHERE user_nid = ?"
+)
 
 /// Corrupts an outbound session's sealed ratchet.
-private enum CorruptOutbound {
-    /// Binds the room.
-    static let state: some StoreStatement<RoomNid> = E2EEModule.statement(
-        "UPDATE outbound_megolm SET state = zeroblob(64) WHERE room_nid = ?"
-    )
-}
+/// Binds the room.
+private let corruptOutbound: some StoreStatement<RoomNid> = E2EEModule.statement(
+    "UPDATE outbound_megolm SET state = zeroblob(64) WHERE room_nid = ?"
+)
 
 /// One share's device and state.
 struct ShareStateRow: Sendable, SQLRowDecodable {
@@ -130,12 +126,10 @@ struct ShareStateRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one session's share states.
-private enum ShareStates {
-    /// Binds the session ID.
-    static let ofSession: some StoreQuery<String, ShareStateRow> = E2EEModule.query(
-        "SELECT device_id, state FROM key_share WHERE session_id = ?"
-    )
-}
+/// Binds the session ID.
+private let shareStates: some StoreQuery<String, ShareStateRow> = E2EEModule.query(
+    "SELECT device_id, state FROM key_share WHERE session_id = ?"
+)
 
 /// One share's batch.
 struct ShareBatchRow: Sendable, SQLRowDecodable {
@@ -153,9 +147,7 @@ struct ShareBatchRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one share's batch.
-private enum ShareBatch {
-    /// Session and device.
-    static let ofDevice: some StoreQuery<Parameters<String, String>, ShareBatchRow> = E2EEModule.query(
-        "SELECT batch_id FROM key_share WHERE session_id = ? AND device_id = ? AND batch_id IS NOT NULL"
-    )
-}
+/// Session and device.
+private let shareBatch: some StoreQuery<Parameters<String, String>, ShareBatchRow> = E2EEModule.query(
+    "SELECT batch_id FROM key_share WHERE session_id = ? AND device_id = ? AND batch_id IS NOT NULL"
+)

@@ -75,7 +75,7 @@ package struct SearchIndexJob: DeferredJob {
         guard try SearchVerificationJob.requestedRebuilds(in: snapshot).isEmpty else {
             return .drained
         }
-        let pending = try snapshot.query(DrainablePendingQuery.next, Int64(chunk.documents))
+        let pending = try snapshot.query(SearchTableSQL.nextPending, Int64(chunk.documents))
         if !pending.isEmpty {
             let key = try snapshot.derivedKey(.searchIndex)
             var items: [PlannedDocument] = []
@@ -88,7 +88,7 @@ package struct SearchIndexJob: DeferredJob {
                     }
                 items.append(
                     PlannedDocument(
-                        event: row.event, version: try snapshot.query(ContentVersionQuery.byNid, row.event).first,
+                        event: row.event, version: try snapshot.query(EventSQL.contentVersion, row.event).first,
                         classification: classification, room: room, tokens: nil))
             }
             return .chunk(SearchIndexPlan(work: .documents(key: key, items: items)))
@@ -187,7 +187,7 @@ package struct SearchIndexJob: DeferredJob {
                 applied += 1
                 continue
             }
-            guard try txn.query(ContentVersionQuery.byNid, item.event).first == item.version else {
+            guard try txn.query(EventSQL.contentVersion, item.event).first == item.version else {
                 continue
             }
             let decision: IndexingDecision =
@@ -198,14 +198,14 @@ package struct SearchIndexJob: DeferredJob {
                 }
             let fallback = try ContainerRoom.of(item.event, in: txn)
             guard let container = item.classification.counted?.room ?? fallback else {
-                try txn.execute(PendingDelete.byEvent, item.event, effect: .bookkeeping)
+                try txn.execute(SearchTableSQL.deletePending, item.event, effect: .bookkeeping)
                 applied += 1
                 continue
             }
             let standing = try IndexTransition(event: item.event, container: container, old: old, fullText: .intact).apply(
                 item.classification, decision: decision, receiveLimit: limit, deltas: &deltas, in: &txn)
             if standing == .pending {
-                try txn.execute(PendingAttempt.byEvent, item.event, effect: .bookkeeping)
+                try txn.execute(SearchTableSQL.recordAttempt, item.event, effect: .bookkeeping)
             }
             applied += 1
         }

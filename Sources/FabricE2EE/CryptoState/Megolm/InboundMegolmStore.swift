@@ -21,7 +21,7 @@ package enum InboundMegolmStore {
     package static func session<Source: CryptoStateSource & ~Copyable>(
         _ id: FabricCrypto.MegolmSessionId, in source: borrowing Source
     ) throws(StoreFailure) -> InboundSessionLookup {
-        guard let row = try source.query(InboundByIdQuery.read, id.value).first else {
+        guard let row = try source.query(inboundByIdQuery, id.value).first else {
             return .confirmedAbsent
         }
         let location = ratchetLocation(of: id)
@@ -47,13 +47,13 @@ package enum InboundMegolmStore {
         let id = copy.state.sessionId
         let ratchet = try CryptoStateCodec.seal(copy.state, at: ratchetLocation(of: id), in: txn)
         try txn.execute(
-            InboundInsert.insert,
+            inboundInsert,
             Parameters(
                 id.value, copy.room, copy.sender.curve.bytes, copy.sender.user, copy.sender.claimedEd25519.bytes,
                 copy.state.signingKey.bytes, Int64(copy.state.firstKnownIndex.value), ratchet, copy.provenance.kind,
                 copy.provenance.payload.bytes, copy.sharedHistory),
             effect: Self.backupPending)
-        guard let raw = try txn.query(InboundNidQuery.read, id.value).first else {
+        guard let raw = try txn.query(inboundNidQuery, id.value).first else {
             throw missingRow("inbound_megolm")
         }
         do {
@@ -70,7 +70,7 @@ package enum InboundMegolmStore {
         _ copy: MegolmInboundState, capability: SessionProvenanceKind, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let id = copy.sessionId
-        guard let signingKey = try txn.query(InboundSigningKeyQuery.read, id.value).first else {
+        guard let signingKey = try txn.query(inboundSigningKeyQuery, id.value).first else {
             throw missingRow("inbound_megolm")
         }
         guard signingKey == copy.signingKey.bytes else {
@@ -79,7 +79,7 @@ package enum InboundMegolmStore {
         }
         let ratchet = try CryptoStateCodec.seal(copy, at: ratchetLocation(of: id), in: txn)
         try txn.execute(
-            RatchetUpdate.update, Parameters(ratchet, Int64(copy.firstKnownIndex.value), capability, id.value),
+            ratchetUpdate, Parameters(ratchet, Int64(copy.firstKnownIndex.value), capability, id.value),
             effect: Self.backupPending)
     }
 
@@ -92,7 +92,7 @@ package enum InboundMegolmStore {
         _ id: FabricCrypto.MegolmSessionId, to provenance: StoredProvenance, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(
-            ProvenanceUpdate.update, Parameters(provenance.kind, provenance.payload.bytes, id.value), effect: .bookkeeping)
+            provenanceUpdate, Parameters(provenance.kind, provenance.payload.bytes, id.value), effect: .bookkeeping)
     }
 
     /// Where the sealed ratchet of session `id` lives.
@@ -288,62 +288,50 @@ private struct InboundRow: SQLRowDecodable, Sendable {
 
 /// Reads one session.
 /// Runs per encrypted event.
-private enum InboundByIdQuery {
-    /// Binds the session ID text.
-    static let read: some HotQuery<String, InboundRow> = E2EEModule.hotQuery(
-        """
-        SELECT session_nid, room_nid, sender_curve, sender_user_nid, claimed_ed25519, signing_key, first_index,
-               ratchet, capability, provenance, provenance_ref, shared_history, backed_up_gen, row_version
-        FROM inbound_megolm WHERE session_id = ?
-        """
-    )
-}
+/// Binds the session ID text.
+private let inboundByIdQuery: some HotQuery<String, InboundRow> = E2EEModule.hotQuery(
+    """
+    SELECT session_nid, room_nid, sender_curve, sender_user_nid, claimed_ed25519, signing_key, first_index,
+           ratchet, capability, provenance, provenance_ref, shared_history, backed_up_gen, row_version
+    FROM inbound_megolm WHERE session_id = ?
+    """
+)
 
 /// Reads a session's internal number.
-private enum InboundNidQuery {
-    /// Binds the session ID text.
-    static let read: some StoreQuery<String, Int64> = E2EEModule.query("SELECT session_nid FROM inbound_megolm WHERE session_id = ?")
-}
+/// Binds the session ID text.
+private let inboundNidQuery: some StoreQuery<String, Int64> = E2EEModule.query("SELECT session_nid FROM inbound_megolm WHERE session_id = ?")
 
 /// Reads a session's signing key, without opening its ratchet.
-private enum InboundSigningKeyQuery {
-    /// Binds the session ID text.
-    static let read: some StoreQuery<String, [UInt8]> = E2EEModule.query("SELECT signing_key FROM inbound_megolm WHERE session_id = ?")
-}
+/// Binds the session ID text.
+private let inboundSigningKeyQuery: some StoreQuery<String, [UInt8]> = E2EEModule.query("SELECT signing_key FROM inbound_megolm WHERE session_id = ?")
 
 /// Inserts the first copy of a session: capability equals provenance, no backup, row version 1.
-private enum InboundInsert {
-    /// Session ID, room, sender curve, sender user, claimed key, signing key, first index, sealed ratchet,
-    /// provenance kind, provenance payload, shared history.
-    static let insert: some StoreStatement<Parameters<
-        String, RoomNid, [UInt8], UserNid, [UInt8], [UInt8], Int64, SealedBlob, SessionProvenanceKind, [UInt8],
-        SharedHistory
-    >> = E2EEModule.statement(
-        """
-        INSERT INTO inbound_megolm
-          (session_id, room_nid, sender_curve, sender_user_nid, claimed_ed25519, signing_key, first_index, ratchet,
-           capability, provenance, provenance_ref, shared_history, backed_up_gen, row_version)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, ?11, NULL, 1)
-        """
-    )
-}
+/// Session ID, room, sender curve, sender user, claimed key, signing key, first index, sealed ratchet,
+/// provenance kind, provenance payload, shared history.
+private let inboundInsert: some StoreStatement<Parameters<
+    String, RoomNid, [UInt8], UserNid, [UInt8], [UInt8], Int64, SealedBlob, SessionProvenanceKind, [UInt8],
+    SharedHistory
+>> = E2EEModule.statement(
+    """
+    INSERT INTO inbound_megolm
+      (session_id, room_nid, sender_curve, sender_user_nid, claimed_ed25519, signing_key, first_index, ratchet,
+       capability, provenance, provenance_ref, shared_history, backed_up_gen, row_version)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, ?11, NULL, 1)
+    """
+)
 
 /// Replaces a session's ratchet with an earlier, connecting copy.
-private enum RatchetUpdate {
-    /// Sealed ratchet, first index, capability and session ID.
-    static let update: some StoreStatement<Parameters<SealedBlob, Int64, SessionProvenanceKind, String>> = E2EEModule.statement(
-        """
-        UPDATE inbound_megolm
-        SET ratchet = ?1, first_index = ?2, capability = ?3, backed_up_gen = NULL, row_version = row_version + 1
-        WHERE session_id = ?4
-        """
-    )
-}
+/// Sealed ratchet, first index, capability and session ID.
+private let ratchetUpdate: some StoreStatement<Parameters<SealedBlob, Int64, SessionProvenanceKind, String>> = E2EEModule.statement(
+    """
+    UPDATE inbound_megolm
+    SET ratchet = ?1, first_index = ?2, capability = ?3, backed_up_gen = NULL, row_version = row_version + 1
+    WHERE session_id = ?4
+    """
+)
 
 /// Records a session's provenance.
-private enum ProvenanceUpdate {
-    /// Provenance kind, payload and session ID.
-    static let update: some StoreStatement<Parameters<SessionProvenanceKind, [UInt8], String>> = E2EEModule.statement(
-        "UPDATE inbound_megolm SET provenance = ?1, provenance_ref = ?2 WHERE session_id = ?3"
-    )
-}
+/// Provenance kind, payload and session ID.
+private let provenanceUpdate: some StoreStatement<Parameters<SessionProvenanceKind, [UInt8], String>> = E2EEModule.statement(
+    "UPDATE inbound_megolm SET provenance = ?1, provenance_ref = ?2 WHERE session_id = ?3"
+)

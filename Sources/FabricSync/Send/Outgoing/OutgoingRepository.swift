@@ -43,7 +43,7 @@ package struct OutgoingRepository: Sendable {
             guard case .interned(let nid) = try snapshot.lookup(room) else {
                 return ([], [])
             }
-            let items = try snapshot.query(OutgoingRoomQuery.ofRoom, nid).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
+            let items = try snapshot.query(OutgoingSQL.byRoom, nid).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
             return (items, try HeldActs.inRoom(room, in: snapshot))
         }.value
         let storedIDs = Set(stored.map(\.transaction))
@@ -104,7 +104,7 @@ package struct OutgoingRepository: Sendable {
         let inboxed = try await inboxSends()
         let (stored, firstMessages) = try await readers.read { snapshot throws(StoreFailure) in
             (
-                try snapshot.query(OutgoingAllQuery.all, NoBindings()).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) },
+                try snapshot.query(OutgoingSQL.all, NoBindings()).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) },
                 try HeldConversations.unsentFirstMessages(in: snapshot)
             )
         }.value
@@ -118,7 +118,7 @@ package struct OutgoingRepository: Sendable {
     /// CR-W14-20).
     package func failedItems() async throws(StoreFailure) -> [OutgoingItem] {
         try await readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(OutgoingAllQuery.all, NoBindings()).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
+            try snapshot.query(OutgoingSQL.all, NoBindings()).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
                 .filter(\.needsUser)
         }.value
     }

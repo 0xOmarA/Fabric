@@ -54,17 +54,17 @@ package enum StoredServerFacts: Sendable, Equatable {
 package enum ServerFactsRecord {
     /// The facts as a snapshot holds them.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredServerFacts {
-        try decode(try snapshot.query(ServerFactsQuery.document, NoBindings()).first)
+        try decode(try snapshot.query(serverFactsQuery, NoBindings()).first)
     }
 
     /// The facts as the writer's transaction holds them.
     package static func read(in txn: borrowing WriteTransaction) throws(StoreFailure) -> StoredServerFacts {
-        try decode(try txn.query(ServerFactsQuery.document, NoBindings()).first)
+        try decode(try txn.query(serverFactsQuery, NoBindings()).first)
     }
 
     /// Replaces the row with `facts`, marking `serverFacts` at account scope.
     package static func record(_ facts: ServerFacts, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(ServerFactsWrite.upsert, facts.jsonValue().encoded(), effect: .changes([.serverFacts: [.account]]))
+        try txn.execute(serverFactsWrite, facts.jsonValue().encoded(), effect: .changes([.serverFacts: [.account]]))
     }
 
     /// The value of a row, or `neverRecorded` without one; a document this build cannot decode is a corrupt row.
@@ -81,18 +81,14 @@ package enum ServerFactsRecord {
 }
 
 /// The facts document.
-enum ServerFactsQuery {
-    /// The one row's document.
-    static let document: some StoreQuery<NoBindings, [UInt8]> = EdgeModule.query(
-        "SELECT document FROM server_facts WHERE singleton = 1"
-    )
-}
+/// The one row's document.
+private let serverFactsQuery: some StoreQuery<NoBindings, [UInt8]> = EdgeModule.query(
+    "SELECT document FROM server_facts WHERE singleton = 1"
+)
 
 /// Writes the facts document.
-enum ServerFactsWrite {
-    /// Inserts the row or replaces its document.
-    /// Binds the JSON bytes.
-    static let upsert: some StoreStatement<[UInt8]> = EdgeModule.statement(
-        "INSERT INTO server_facts (singleton, document) VALUES (1, ?1) ON CONFLICT (singleton) DO UPDATE SET document = excluded.document"
-    )
-}
+/// Inserts the row or replaces its document.
+/// Binds the JSON bytes.
+private let serverFactsWrite: some StoreStatement<[UInt8]> = EdgeModule.statement(
+    "INSERT INTO server_facts (singleton, document) VALUES (1, ?1) ON CONFLICT (singleton) DO UPDATE SET document = excluded.document"
+)

@@ -59,7 +59,7 @@ package struct ToDeviceOutbox: Sendable {
     /// first: the messages of one ordered conversation (a verification flow) that have not left yet.
     package static func liveSends(ordering: [UInt8], in txn: borrowing WriteTransaction) throws(StoreFailure) -> [IntentID] {
         let prefix = IdempotencyKey(kind: SendToDeviceKind.id, natural: ordering).bytes
-        return try txn.query(OrderedSendsQuery.live, Parameters(Int64(prefix.count), prefix)).map(\.id)
+        return try txn.query(orderedSendsQuery, Parameters(Int64(prefix.count), prefix)).map(\.id)
     }
 
     /// Inserts one intent whose ID is its batch; its idempotency key is `ordering` followed by its ID, so
@@ -85,14 +85,12 @@ package struct ToDeviceOutbox: Sendable {
 }
 
 /// The live to-device intents whose idempotency key starts with a prefix, oldest first.
-private enum OrderedSendsQuery {
-    /// Pending, awaiting observation or parked.
-    /// Binds the prefix's length and bytes.
-    static let live: some StoreQuery<Parameters<Int64, [UInt8]>, IntentHeader> = WorkModule.query(
-        """
-        SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
-               park_reason, terminal_reason, created_commit, trace
-        FROM intent WHERE substr(idempotency_key, 1, ?1) = ?2 AND state IN (1, 2, 3) ORDER BY created_commit, intent_id
-        """
-    )
-}
+/// Pending, awaiting observation or parked.
+/// Binds the prefix's length and bytes.
+private let orderedSendsQuery: some StoreQuery<Parameters<Int64, [UInt8]>, IntentHeader> = WorkModule.query(
+    """
+    SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
+           park_reason, terminal_reason, created_commit, trace
+    FROM intent WHERE substr(idempotency_key, 1, ?1) = ?2 AND state IN (1, 2, 3) ORDER BY created_commit, intent_id
+    """
+)

@@ -26,21 +26,21 @@ package enum KnockRefusals {
             try end(room, nid: nid, in: &txn)
             return
         }
-        try txn.execute(RefusedKnockUpsert.row, Parameters(nid, try PendingCommit.read(in: txn)), effect: .changes([.membership: [.room(room)]]))
+        try txn.execute(refusedKnockUpsert, Parameters(nid, try PendingCommit.read(in: txn)), effect: .changes([.membership: [.room(room)]]))
     }
 
     /// Ends the record of `room`, if it has one: a membership decided without an own member event names no sender, so it
     /// never records a refusal.
     static func end(_ room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard try txn.query(RefusedKnockQuery.ofRoom, nid).first != nil else {
+        guard try txn.query(refusedKnockQuery, nid).first != nil else {
             return
         }
-        try txn.execute(RefusedKnockDelete.row, nid, effect: .changes([.membership: [.room(room)]]))
+        try txn.execute(refusedKnockDelete, nid, effect: .changes([.membership: [.room(room)]]))
     }
 
     /// Whether ingest recorded a refusal of the account's request to join the room `nid`.
     package static func recorded<T: RoomStateQuerying & ~Copyable>(_ nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
-        try txn.query(RefusedKnockQuery.ofRoom, nid).first != nil
+        try txn.query(refusedKnockQuery, nid).first != nil
     }
 
     /// The membership before `event`: the one its `unsigned.prev_content` states, else the one the store held.
@@ -54,22 +54,16 @@ package enum KnockRefusals {
 }
 
 /// A room's recorded refusal.
-enum RefusedKnockQuery {
-    /// Binds the room.
-    /// The commit that recorded it.
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT refused_commit FROM refused_knock WHERE room_nid = ?")
-}
+/// Binds the room.
+/// The commit that recorded it.
+private let refusedKnockQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT refused_commit FROM refused_knock WHERE room_nid = ?")
 
 /// Records or replaces a room's refusal.
-enum RefusedKnockUpsert {
-    /// Room, commit.
-    static let row: some StoreStatement<Parameters<RoomNid, CommitSeq>> = SyncModule.statement(
-        "INSERT INTO refused_knock (room_nid, refused_commit) VALUES (?, ?) ON CONFLICT (room_nid) DO UPDATE SET refused_commit = excluded.refused_commit"
-    )
-}
+/// Room, commit.
+private let refusedKnockUpsert: some StoreStatement<Parameters<RoomNid, CommitSeq>> = SyncModule.statement(
+    "INSERT INTO refused_knock (room_nid, refused_commit) VALUES (?, ?) ON CONFLICT (room_nid) DO UPDATE SET refused_commit = excluded.refused_commit"
+)
 
 /// Ends a room's refusal.
-enum RefusedKnockDelete {
-    /// Binds the room.
-    static let row: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM refused_knock WHERE room_nid = ?")
-}
+/// Binds the room.
+private let refusedKnockDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM refused_knock WHERE room_nid = ?")

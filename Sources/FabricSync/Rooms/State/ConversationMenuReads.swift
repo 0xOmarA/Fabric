@@ -21,7 +21,7 @@ package enum ConversationMenuReads {
     /// The room's stored tags (its `m.tag` room account data); none when it has no such document or one that does not
     /// parse.
     package static func tags<Store: UnreadReading & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> StoredRoomTags {
-        guard case .interned(let nid) = try store.lookup(room), let bytes = try store.query(RoomAccountDataQuery.content, Parameters(nid, "m.tag")).first,
+        guard case .interned(let nid) = try store.lookup(room), let bytes = try store.query(SummaryInputSQL.accountData, Parameters(nid, "m.tag")).first,
             let content = try? TagContent(json: JSONDocument.parse(bytes).root)
         else {
             return StoredRoomTags(names: [])
@@ -36,7 +36,7 @@ package enum ConversationMenuReads {
     {
         var orders: [Double] = []
         for room in rooms {
-            guard case .interned(let nid) = try store.lookup(room), let bytes = try store.query(RoomAccountDataQuery.content, Parameters(nid, "m.tag")).first,
+            guard case .interned(let nid) = try store.lookup(room), let bytes = try store.query(SummaryInputSQL.accountData, Parameters(nid, "m.tag")).first,
                 let content = try? TagContent(json: JSONDocument.parse(bytes).root),
                 let order = content.tags?.first(where: { $0.name == tag })?.order
             else {
@@ -55,7 +55,7 @@ package enum ConversationMenuReads {
         var found: [OrderedTaggedRoom] = []
         for room in rooms {
             var order: Double?
-            if case .interned(let nid) = try store.lookup(room), let bytes = try store.query(RoomAccountDataQuery.content, Parameters(nid, "m.tag")).first,
+            if case .interned(let nid) = try store.lookup(room), let bytes = try store.query(SummaryInputSQL.accountData, Parameters(nid, "m.tag")).first,
                 let content = try? TagContent(json: JSONDocument.parse(bytes).root)
             {
                 order = content.tags?.first(where: { $0.name == tag })?.order?.double()
@@ -96,7 +96,7 @@ package enum ConversationMenuReads {
         let joined = set.members.filter { $0.membership == .join }.map(\.user)
         var count = joined.count
         if case .partial = set.completeness, case .interned(let nid) = try store.lookup(room),
-            let hinted = try store.query(UnreadServerHintQuery.ofRoom, nid).first?.joined
+            let hinted = try store.query(unreadServerHintQuery, nid).first?.joined
         {
             count = max(Int(clamping: hinted), joined.count)
         }
@@ -148,11 +148,11 @@ package enum ConversationMenuReads {
         guard case .interned(let nid) = try store.lookup(room) else {
             return 0
         }
-        let indexed = Int(clamping: try store.query(MemberCountsQuery.byRoom, Parameters(nid)).first?.joined ?? 0)
+        let indexed = Int(clamping: try store.query(RoomStateSQL.memberCounts, Parameters(nid)).first?.joined ?? 0)
         if case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store), case .complete = meta.memberCoverage {
             return indexed
         }
-        guard let hinted = try store.query(UnreadServerHintQuery.ofRoom, nid).first?.joined else {
+        guard let hinted = try store.query(unreadServerHintQuery, nid).first?.joined else {
             return indexed
         }
         return max(Int(clamping: hinted), indexed)
@@ -160,7 +160,7 @@ package enum ConversationMenuReads {
 
     /// Every room the account is joined to, whatever the list shows (Add Conversations… offers them all, 3.13.2).
     package static func joinedRooms<Store: UnreadReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [RoomId] {
-        try store.query(JoinedRoomIDsQuery.all, NoBindings()).compactMap { try? RoomId($0) }
+        try store.query(joinedRoomIDsQuery, NoBindings()).compactMap { try? RoomId($0) }
     }
 
     /// The server's joined count of a one-to-one conversation: the person and the user.
@@ -184,14 +184,14 @@ package enum ConversationMenuReads {
         guard case .interned(let nid) = try store.lookup(room) else {
             return nil
         }
-        let others = try store.query(OtherJoinedQuery.firstTwo, Parameters(nid, user.rawValue)).compactMap { try? UserId($0) }
+        let others = try store.query(otherJoinedQuery, Parameters(nid, user.rawValue)).compactMap { try? UserId($0) }
         guard others.count <= 1 else {
             return nil
         }
         if case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store), case .complete = meta.memberCoverage {
             return others.first
         }
-        guard let hint = try store.query(PeerHintQuery.ofRoom, nid).first, let joined = hint.joined else {
+        guard let hint = try store.query(peerHintQuery, nid).first, let joined = hint.joined else {
             return others.first
         }
         guard joined == Self.countedWithUser else {
@@ -209,7 +209,7 @@ package enum ConversationMenuReads {
     /// new favourite after all of them, hidden by the list's view or scope or beyond its first page included (3.4.5).
     package static func rooms<Store: UnreadReading & ~Copyable>(taggedWith tag: TagName, in store: borrowing Store) throws(StoreFailure) -> [RoomId] {
         var found: [RoomId] = []
-        for bytes in try store.query(TagDocumentsQuery.all, NoBindings()) {
+        for bytes in try store.query(tagDocumentsQuery, NoBindings()) {
             guard let content = try? TagContent(json: JSONDocument.parse(bytes.content).root), content.tags?.contains(where: { $0.name == tag }) == true,
                 let room = try? RoomId(bytes.room)
             else {
@@ -354,15 +354,13 @@ package enum StoredRoomAccess: Sendable, Equatable {
 }
 
 /// Every room's stored `m.tag` room account data, with the room's ID.
-enum TagDocumentsQuery {
-    /// Every room with an `m.tag` document.
-    /// The room and its document.
-    static let all: some StoreQuery<NoBindings, TagDocumentRow> = SyncModule.query(
-        """
-        SELECT r.room_id, d.content FROM account_data AS d JOIN room_ref AS r ON r.room_nid = d.room_nid WHERE d.scope = 2 AND d.type = 'm.tag'
-        """
-    )
-}
+/// Every room with an `m.tag` document.
+/// The room and its document.
+private let tagDocumentsQuery: some StoreQuery<NoBindings, TagDocumentRow> = SyncModule.query(
+    """
+    SELECT r.room_id, d.content FROM account_data AS d JOIN room_ref AS r ON r.room_nid = d.room_nid WHERE d.scope = 2 AND d.type = 'm.tag'
+    """
+)
 
 /// One room's `m.tag` document.
 struct TagDocumentRow: Sendable, SQLRowDecodable {
@@ -423,20 +421,16 @@ package enum CallPlacingRefusal: Sendable, Equatable {
 }
 
 /// A room's joined members other than one user, at most two, through the member index by membership.
-private enum OtherJoinedQuery {
-    /// Binds the room and the user left out.
-    static let firstTwo: some StoreQuery<Parameters<RoomNid, String>, String> = SyncModule.query(
-        "SELECT user_id FROM room_member WHERE room_nid = ?1 AND membership = 1 AND user_id != ?2 ORDER BY user_id LIMIT 2"
-    )
-}
+/// Binds the room and the user left out.
+private let otherJoinedQuery: some StoreQuery<Parameters<RoomNid, String>, String> = SyncModule.query(
+    "SELECT user_id FROM room_member WHERE room_nid = ?1 AND membership = 1 AND user_id != ?2 ORDER BY user_id LIMIT 2"
+)
 
 /// The server's summary of a room: `m.heroes` and `m.joined_member_count`, as last sent (`soleOtherJoined`).
-private enum PeerHintQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, PeerHint> = SyncModule.query(
-        "SELECT heroes, joined_count FROM server_hint WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let peerHintQuery: some StoreQuery<RoomNid, PeerHint> = SyncModule.query(
+    "SELECT heroes, joined_count FROM server_hint WHERE room_nid = ?1"
+)
 
 /// `m.heroes` and `m.joined_member_count` as the server last sent them.
 private struct PeerHint: Sendable, SQLRowDecodable {
@@ -453,9 +447,7 @@ private struct PeerHint: Sendable, SQLRowDecodable {
 }
 
 /// The rooms the store holds as joined.
-private enum JoinedRoomIDsQuery {
-    /// Every joined room.
-    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
-        "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1"
-    )
-}
+/// Every joined room.
+private let joinedRoomIDsQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
+    "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1"
+)

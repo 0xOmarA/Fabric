@@ -40,7 +40,7 @@ package struct InboxWriter: Sendable {
                 case .serial(let key): key
                 }
             let positions = try transaction.query(
-                InboxInsertQuery.insert,
+                inboxInsertQuery,
                 Parameters(
                     command.id.bytes, command.kind.rawValue, command.payloadVersion.value, lane, sealed,
                     command.origin.rawValue, command.trace, command.stamp?.wall, command.stamp?.boot, command.stamp?.continuous,
@@ -54,7 +54,7 @@ package struct InboxWriter: Sendable {
     /// Up to `limit` rows in arrival order, each readable or reported as unreadable.
     package func entries(limit: Int) async throws(StoreFailure) -> [InboxEntry] {
         try await database.read { transaction throws(StoreFailure) in
-            try transaction.query(InboxSelectQuery.oldest, Int64(limit)).map { row throws(StoreFailure) in
+            try transaction.query(inboxSelectQuery, Int64(limit)).map { row throws(StoreFailure) in
                 try row.entry(unsealingWith: transaction)
             }
         }
@@ -70,7 +70,7 @@ package struct InboxWriter: Sendable {
     /// watermark that later appends are guaranteed to exceed; `CommandID` is the identity.
     package func entries(after sequence: InboxSequence, limit: Int) async throws(StoreFailure) -> [InboxEntry] {
         try await database.read { transaction throws(StoreFailure) in
-            try transaction.query(InboxSelectAfterQuery.after, Parameters(sequence.value, Int64(limit))).map {
+            try transaction.query(inboxSelectAfterQuery, Parameters(sequence.value, Int64(limit))).map {
                 row throws(StoreFailure) in
                 try row.entry(unsealingWith: transaction)
             }
@@ -81,7 +81,7 @@ package struct InboxWriter: Sendable {
     /// withdrawals before it imports anything, agent access 7.3).
     package func entries(ofKind kind: InboxCommandKind) async throws(StoreFailure) -> [InboxEntry] {
         try await database.read { transaction throws(StoreFailure) in
-            try transaction.query(InboxSelectKindQuery.ofKind, kind.rawValue).map { row throws(StoreFailure) in
+            try transaction.query(inboxSelectKindQuery, kind.rawValue).map { row throws(StoreFailure) in
                 try row.entry(unsealingWith: transaction)
             }
         }
@@ -91,7 +91,7 @@ package struct InboxWriter: Sendable {
     package func deleteImported(_ ids: [CommandID]) async throws(StoreFailure) {
         try await database.write { transaction throws(StoreFailure) in
             for id in ids {
-                try transaction.execute(InboxDeleteStatement.delete, id.bytes)
+                try transaction.execute(inboxDeleteStatement, id.bytes)
             }
         }
     }
@@ -166,62 +166,52 @@ private struct InboxStoredRow: SQLRowDecodable, Sendable {
 }
 
 /// Appends a command.
-private enum InboxInsertQuery {
-    /// Inserts unless the command ID is present, returning the new `seq`.
-    /// ID, kind, payload version, lane, sealed payload, origin, trace and the stamp's four columns.
-    /// The new `seq`.
-    static let insert: some StoreQuery<Parameters<
-        [UInt8], String, Int64, String?, SealedBlob, String, TraceID, Int64?, [UInt8]?, Int64?, [UInt8]?
-    >, Int64> = InboxModule.query(
-        """
-        INSERT INTO command (command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
-          written_build)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (command_id) DO NOTHING RETURNING seq
-        """
-    )
-}
+/// Inserts unless the command ID is present, returning the new `seq`.
+/// ID, kind, payload version, lane, sealed payload, origin, trace and the stamp's four columns.
+/// The new `seq`.
+private let inboxInsertQuery: some StoreQuery<Parameters<
+    [UInt8], String, Int64, String?, SealedBlob, String, TraceID, Int64?, [UInt8]?, Int64?, [UInt8]?
+>, Int64> = InboxModule.query(
+    """
+    INSERT INTO command (command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
+      written_build)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (command_id) DO NOTHING RETURNING seq
+    """
+)
 
 /// Reads the oldest rows.
-private enum InboxSelectQuery {
-    /// Rows in `seq` order, limited.
-    /// Binds the limit.
-    static let oldest: some StoreQuery<Int64, InboxStoredRow> = InboxModule.query(
-        """
-        SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
-          written_build
-        FROM command ORDER BY seq LIMIT ?
-        """
-    )
-}
+/// Rows in `seq` order, limited.
+/// Binds the limit.
+private let inboxSelectQuery: some StoreQuery<Int64, InboxStoredRow> = InboxModule.query(
+    """
+    SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
+      written_build
+    FROM command ORDER BY seq LIMIT ?
+    """
+)
 
 /// Reads the rows after a position, a range scan of the rowid.
-private enum InboxSelectAfterQuery {
-    /// Rows with a greater `seq`, in `seq` order, limited.
-    /// Binds the position the page starts after, and the limit.
-    static let after: some StoreQuery<Parameters<Int64, Int64>, InboxStoredRow> = InboxModule.query(
-        """
-        SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
-          written_build FROM command
-        WHERE seq > ? ORDER BY seq LIMIT ?
-        """
-    )
-}
+/// Rows with a greater `seq`, in `seq` order, limited.
+/// Binds the position the page starts after, and the limit.
+private let inboxSelectAfterQuery: some StoreQuery<Parameters<Int64, Int64>, InboxStoredRow> = InboxModule.query(
+    """
+    SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
+      written_build FROM command
+    WHERE seq > ? ORDER BY seq LIMIT ?
+    """
+)
 
 /// Reads the rows of one kind.
-private enum InboxSelectKindQuery {
-    /// Rows of the kind, in `seq` order.
-    /// Binds the kind.
-    static let ofKind: some StoreQuery<String, InboxStoredRow> = InboxModule.query(
-        """
-        SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
-          written_build
-        FROM command WHERE kind = ? ORDER BY seq
-        """
-    )
-}
+/// Rows of the kind, in `seq` order.
+/// Binds the kind.
+private let inboxSelectKindQuery: some StoreQuery<String, InboxStoredRow> = InboxModule.query(
+    """
+    SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
+      written_build
+    FROM command WHERE kind = ? ORDER BY seq
+    """
+)
 
 /// Deletes an imported row.
-private enum InboxDeleteStatement {
-    /// Binds the command ID.
-    static let delete: some StoreStatement<[UInt8]> = InboxModule.statement("DELETE FROM command WHERE command_id = ?")
-}
+/// Binds the command ID.
+private let inboxDeleteStatement: some StoreStatement<[UInt8]> = InboxModule.statement("DELETE FROM command WHERE command_id = ?")

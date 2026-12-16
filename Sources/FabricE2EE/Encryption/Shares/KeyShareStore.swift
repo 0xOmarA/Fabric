@@ -26,7 +26,7 @@ internal import FabricWork
 package enum KeyShareStore {
     /// Every share of `session`, in user and device order.
     package static func rows(of session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [KeyShareRow] {
-        try txn.query(ShareRowsQuery.ofSession, session.rawValue)
+        try txn.query(shareRowsQuery, session.rawValue)
     }
 
     /// Inserts one share of `session`.
@@ -58,12 +58,12 @@ package enum KeyShareStore {
         user: UserNid, device: DeviceId, session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(
-            ShareDelete.one, Parameters(session.rawValue, user, device.rawValue), effect: .changes([.outgoing: [.room(room)]]))
+            shareDelete, Parameters(session.rawValue, user, device.rawValue), effect: .changes([.outgoing: [.room(room)]]))
     }
 
     /// Removes every share of a discarded session.
     package static func deleteSession(_ session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SessionSharesDelete.all, session.rawValue, effect: .changes([.outgoing: [.room(room)]]))
+        try txn.execute(sessionSharesDelete, session.rawValue, effect: .changes([.outgoing: [.room(room)]]))
     }
 
 }
@@ -241,16 +241,14 @@ extension KeyShareRow: SQLRowDecodable {
 
 /// Reads one session's shares.
 /// Runs per encrypted send.
-private enum ShareRowsQuery {
-    /// Binds the session ID.
-    /// The primary key's prefix serves it.
-    static let ofSession: some HotQuery<String, KeyShareRow> = E2EEModule.hotQuery(
-        """
-        SELECT user_nid, device_id, state, from_index, batch_id, withheld_code
-        FROM key_share WHERE session_id = ? ORDER BY user_nid, device_id
-        """
-    )
-}
+/// Binds the session ID.
+/// The primary key's prefix serves it.
+private let shareRowsQuery: some HotQuery<String, KeyShareRow> = E2EEModule.hotQuery(
+    """
+    SELECT user_nid, device_id, state, from_index, batch_id, withheld_code
+    FROM key_share WHERE session_id = ? ORDER BY user_nid, device_id
+    """
+)
 
 /// Writes one share.
 private enum ShareWrite: E2EEStatement {
@@ -280,17 +278,13 @@ private enum ShareWrite: E2EEStatement {
 }
 
 /// Removes one share.
-private enum ShareDelete {
-    /// One share.
-    /// Session, user and device.
-    static let one: some StoreStatement<Parameters<String, UserNid, String>> = E2EEModule.statement(
-        "DELETE FROM key_share WHERE session_id = ? AND user_nid = ? AND device_id = ?"
-    )
-}
+/// One share.
+/// Session, user and device.
+private let shareDelete: some StoreStatement<Parameters<String, UserNid, String>> = E2EEModule.statement(
+    "DELETE FROM key_share WHERE session_id = ? AND user_nid = ? AND device_id = ?"
+)
 
 /// Removes every share of a session.
-private enum SessionSharesDelete {
-    /// Every share.
-    /// Binds the session ID.
-    static let all: some StoreStatement<String> = E2EEModule.statement("DELETE FROM key_share WHERE session_id = ?")
-}
+/// Every share.
+/// Binds the session ID.
+private let sessionSharesDelete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM key_share WHERE session_id = ?")

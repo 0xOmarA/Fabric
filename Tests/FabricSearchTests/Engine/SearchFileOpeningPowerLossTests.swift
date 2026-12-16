@@ -121,14 +121,14 @@ private struct OpeningCutScenario: PowerCutScenario {
         case .throwAway:
             let opened = try await Self.open(store)
             try await store.write { txn throws(StoreFailure) in
-                try txn.execute(CutsBlobWrite.value, Parameters(SearchStateKey.moved.rawValue, opened.identity.salt.bytes), effect: .bookkeeping)
-                try txn.execute(CutsIntegerWrite.value, Parameters(SearchStateKey.buildCursor.rawValue, Int64(99)), effect: .bookkeeping)
-                try txn.execute(CutsIntegerWrite.value, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(100)), effect: .bookkeeping)
+                try txn.execute(cutsBlobWrite, Parameters(SearchStateKey.moved.rawValue, opened.identity.salt.bytes), effect: .bookkeeping)
+                try txn.execute(cutsIntegerWrite, Parameters(SearchStateKey.buildCursor.rawValue, Int64(99)), effect: .bookkeeping)
+                try txn.execute(cutsIntegerWrite, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(100)), effect: .bookkeeping)
             }
         case .promote:
             let opened = try await Self.open(store)
             let next = try await store.write { txn throws(StoreFailure) in
-                try txn.execute(CutsBlobWrite.value, Parameters(SearchStateKey.moved.rawValue, opened.identity.salt.bytes), effect: .bookkeeping)
+                try txn.execute(cutsBlobWrite, Parameters(SearchStateKey.moved.rawValue, opened.identity.salt.bytes), effect: .bookkeeping)
                 let next = try SearchFileGenerations.beginKeyChange(in: &txn)
                 return (next, try SearchFileGenerations.pageKey(of: next, in: txn))
             }
@@ -155,7 +155,7 @@ private struct OpeningCutScenario: PowerCutScenario {
             let first = try await Self.open(store)
             let second = try await Self.open(store)
             let moved = try await store.read { snapshot throws(StoreFailure) in
-                try snapshot.query(CutsMovedQuery.value, SearchStateKey.moved.rawValue).first
+                try snapshot.query(cutsMovedQuery, SearchStateKey.moved.rawValue).first
             }
             await store.close()
             return .opened(
@@ -197,25 +197,19 @@ private struct OpeningCutScenario: PowerCutScenario {
 }
 
 /// One blob value of `search_state`.
-private enum CutsBlobWrite {
-    /// Binds the key and the value.
-    static let value: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
-        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
-    )
-}
+/// Binds the key and the value.
+private let cutsBlobWrite: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
+    "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+)
 
 /// One integer value of `search_state`.
-private enum CutsIntegerWrite {
-    /// Binds the key and the value.
-    static let value: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
-        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
-    )
-}
+/// Binds the key and the value.
+private let cutsIntegerWrite: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
+    "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+)
 
 /// `moved`'s bytes.
-private enum CutsMovedQuery {
-    /// Binds the key.
-    static let value: some StoreQuery<String, [UInt8]> = SearchModule.query(
-        "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'blob'"
-    )
-}
+/// Binds the key.
+private let cutsMovedQuery: some StoreQuery<String, [UInt8]> = SearchModule.query(
+    "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'blob'"
+)

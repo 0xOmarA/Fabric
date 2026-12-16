@@ -60,7 +60,7 @@ struct RoomReduction {
             return nil
         }
         if case .unread = fullyRead {
-            fullyRead = .read(try txn.query(FullyReadKeyQuery.ofRoom, room).first?.key)
+            fullyRead = .read(try txn.query(fullyReadKeyQuery, room).first?.key)
         }
         if case .read(let key?) = fullyRead, !OrderBytes.precedes(key, order) {
             return .readMarker
@@ -110,9 +110,7 @@ struct FullyReadKeyRow: Sendable, SQLRowDecodable {
 /// Reads a room's read marker.
 /// Reads DC's table.
 /// Runs per room with open candidates.
-enum FullyReadKeyQuery {
-    /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, FullyReadKeyRow> = NotifyModule.hotQuery(
-        "SELECT resolved_key FROM fully_read WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let fullyReadKeyQuery: some HotQuery<RoomNid, FullyReadKeyRow> = NotifyModule.hotQuery(
+    "SELECT resolved_key FROM fully_read WHERE room_nid = ?1"
+)

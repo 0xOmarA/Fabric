@@ -67,7 +67,7 @@ package struct RoomNameRuleRevisionJob: DeferredJob {
             guard Self.stamp(of: try JobMarks.next(job: Self.name, limit: 1, in: txn).filter { $0.item == Self.stampItem }) < Self.revision else {
                 return .progressed(processed: 0)
             }
-            let rooms = try txn.query(EmptyTitledRoomsQuery.all, NoBindings())
+            let rooms = try txn.query(emptyTitledRoomsQuery, NoBindings())
             for room in rooms {
                 try JobMarks.add(job: Self.name, item: Self.item(room), priority: MarkPriority(0), in: &txn)
             }
@@ -103,10 +103,8 @@ package struct RoomNameRuleRevisionJob: DeferredJob {
 
 /// The rooms whose stored title is an empty room's (`NameSource.emptyWas`, code 4).
 /// Runs once per naming rule revision.
-enum EmptyTitledRoomsQuery {
-    /// Every such room.
-    /// One pass over the summaries, once per naming rule revision.
-    static let all: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
-        "SELECT room_nid FROM room_summary WHERE name_source = 4 ORDER BY room_nid"
-    )
-}
+/// Every such room.
+/// One pass over the summaries, once per naming rule revision.
+private let emptyTitledRoomsQuery: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
+    "SELECT room_nid FROM room_summary WHERE name_source = 4 ORDER BY room_nid"
+)

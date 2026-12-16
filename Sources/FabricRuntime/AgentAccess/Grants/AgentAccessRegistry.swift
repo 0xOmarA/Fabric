@@ -41,7 +41,7 @@ package actor AgentAccessRegistry {
     /// The module generation; 0 before the first write.
     package func generation() async throws(StoreFailure) -> Int64 {
         try await database.read { txn throws(StoreFailure) in
-            try txn.query(AccessGenerationQuery.current, NoBindings()).first ?? 0
+            try txn.query(AgentAccessSQL.generation, NoBindings()).first ?? 0
         }
     }
 
@@ -49,7 +49,7 @@ package actor AgentAccessRegistry {
     /// unrecognised code reads as `off`, since a code this build does not know cannot be assumed to grant.
     package func accessPreference() async throws(StoreFailure) -> AgentAccessPreference {
         let code = try await database.read { txn throws(StoreFailure) in
-            try txn.query(AccessPreferenceQuery.current, NoBindings()).first
+            try txn.query(DevicePreferenceSQL.currentAccess, NoBindings()).first
         }
         guard let code else {
             return .on
@@ -61,9 +61,9 @@ package actor AgentAccessRegistry {
     /// build's code, or damage), and so are grant rows whose keys do not decode.
     package func snapshot() async throws(StoreFailure) -> AccessRegistrySnapshot {
         try await database.read { txn throws(StoreFailure) in
-            let generation = try txn.query(AccessGenerationQuery.current, NoBindings()).first ?? 0
-            let clients = try txn.query(AccessClientQuery.all, NoBindings()).compactMap(Self.record(of:))
-            let grants = try txn.query(AccessGrantQuery.all, NoBindings()).compactMap(\.row)
+            let generation = try txn.query(AgentAccessSQL.generation, NoBindings()).first ?? 0
+            let clients = try txn.query(AgentAccessSQL.clients, NoBindings()).compactMap(Self.record(of:))
+            let grants = try txn.query(AgentAccessSQL.grants, NoBindings()).compactMap(\.row)
             return AccessRegistrySnapshot(generation: generation, clients: clients, grants: grants)
         }
     }
@@ -71,21 +71,21 @@ package actor AgentAccessRegistry {
     /// Whether at least one grant row names `account` (the arrival journal's switch, 8.2).
     package func hasGrantRows(for account: AccountKey) async throws(StoreFailure) -> Bool {
         try await database.read { txn throws(StoreFailure) in
-            try (txn.query(AccessGrantPresenceQuery.rows, Array(account.rawValue.utf8)).first ?? 0) > 0
+            try (txn.query(AgentAccessSQL.grantPresence, Array(account.rawValue.utf8)).first ?? 0) > 0
         }
     }
 
     /// The answers recorded for `step`, newest first.
     package func stepAnswers(_ step: StepID) async throws(StoreFailure) -> [ControlRequest] {
         try await database.read { txn throws(StoreFailure) in
-            Self.requests(of: try txn.query(AccessControlAnswerQuery.byStep, step.bytes))
+            Self.requests(of: try txn.query(AgentAccessSQL.answerByStep, step.bytes))
         }
     }
 
     /// Every clear and forget request, oldest first.
     package func controlRequests() async throws(StoreFailure) -> [ControlRequest] {
         try await database.read { txn throws(StoreFailure) in
-            Self.requests(of: try txn.query(AccessControlRequestQuery.all, NoBindings()))
+            Self.requests(of: try txn.query(AgentAccessSQL.requests, NoBindings()))
         }
     }
 
@@ -105,11 +105,11 @@ package actor AgentAccessRegistry {
                 return .generationMoved
             }
             try txn.execute(
-                AccessClientStatement.upsert,
+                AgentAccessSQL.upsertClient,
                 Parameters(key.bytes, code, identity.kind.rawValue, identity.displayName, identity.iconPath, decision.rawValue, generation))
             try txn.execute(AccessClientDelete.grants, key.bytes)
             for (account, sealed) in grants {
-                try txn.execute(AccessGrantStatement.upsert, Parameters(key.bytes, Array(account.rawValue.utf8), generation, sealed))
+                try txn.execute(AgentAccessSQL.upsertGrant, Parameters(key.bytes, Array(account.rawValue.utf8), generation, sealed))
             }
             return .written(generation)
         }
@@ -164,11 +164,11 @@ package actor AgentAccessRegistry {
 
     /// Moves the generation from `expected` to the next inside `txn`; `nil` when it is not `expected`.
     private static func advance(_ txn: inout DatabaseTransaction, from expected: Int64) throws(StoreFailure) -> Int64? {
-        let stored = try txn.query(AccessGenerationQuery.current, NoBindings()).first ?? 0
+        let stored = try txn.query(AgentAccessSQL.generation, NoBindings()).first ?? 0
         guard stored == expected else {
             return nil
         }
-        try txn.execute(AccessGenerationStatement.bump, NoBindings())
+        try txn.execute(AgentAccessSQL.bumpGeneration, NoBindings())
         return stored + 1
     }
 
@@ -176,13 +176,13 @@ package actor AgentAccessRegistry {
     /// make a pending clear or forget name an old generation.
     func writeStepAnswer(_ id: ControlRequestID, step: StepID, answer: StepAnswer, mac: AccessMAC, account: AccountKey) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            let generation = try txn.query(AccessGenerationQuery.current, NoBindings()).first ?? 0
+            let generation = try txn.query(AgentAccessSQL.generation, NoBindings()).first ?? 0
             try txn.execute(
-                AccessControlStatement.insert,
+                AgentAccessSQL.insertRequest,
                 Parameters(id.bytes, Int64(1), generation, Optional(step.bytes), Optional(answer.code), [UInt8]?.none, Int64?.none, [UInt8]?.none))
-            try txn.execute(AccessControlMACStatement.insert, Parameters(id.bytes, Array(account.rawValue.utf8), mac.bytes))
+            try txn.execute(AgentAccessSQL.insertMAC, Parameters(id.bytes, Array(account.rawValue.utf8), mac.bytes))
             try txn.execute(AccessControlTrim.stepAnswers, Int64(Self.retainedStepAnswers))
-            try txn.execute(AccessControlOrphans.macs, NoBindings())
+            try txn.execute(AgentAccessSQL.orphanedMACs, NoBindings())
         }
     }
 
@@ -193,8 +193,8 @@ package actor AgentAccessRegistry {
         _ id: ControlRequestID, action: ControlAction, macs: @Sendable (ControlRequest) throws(StoreFailure) -> [AccountKey: AccessMAC]
     ) async throws(StoreFailure) -> ControlRequest {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(AccessGenerationStatement.bump, NoBindings())
-            let generation = try txn.query(AccessGenerationQuery.current, NoBindings()).first ?? 1
+            try txn.execute(AgentAccessSQL.bumpGeneration, NoBindings())
+            let generation = try txn.query(AgentAccessSQL.generation, NoBindings()).first ?? 1
             let unsigned = ControlRequest(id: id, action: action, generation: generation, macs: [:])
             let request = ControlRequest(id: id, action: action, generation: generation, macs: try macs(unsigned))
             try Self.insertControl(request, in: &txn)
@@ -225,12 +225,12 @@ package actor AgentAccessRegistry {
             try txn.execute(AccessControlForgetTrim.ofClient, .client(key.bytes))
         }
         try txn.execute(
-            AccessControlStatement.insert,
+            AgentAccessSQL.insertRequest,
             Parameters(request.id.bytes, request.action.code, request.generation, [UInt8]?.none, Int64?.none, Optional(file), before, client))
         try txn.execute(AccessControlForgetTrim.keepNewest, .count(retainedForgets))
-        try txn.execute(AccessControlOrphans.macs, NoBindings())
+        try txn.execute(AgentAccessSQL.orphanedMACs, NoBindings())
         for (account, mac) in request.macs {
-            try txn.execute(AccessControlMACStatement.insert, Parameters(request.id.bytes, Array(account.rawValue.utf8), mac.bytes))
+            try txn.execute(AgentAccessSQL.insertMAC, Parameters(request.id.bytes, Array(account.rawValue.utf8), mac.bytes))
         }
     }
 

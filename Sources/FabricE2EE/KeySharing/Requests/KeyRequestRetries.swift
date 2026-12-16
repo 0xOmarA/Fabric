@@ -98,7 +98,7 @@ package actor KeyRequestRetries {
         guard case .known(let now) = homeserver.now() else {
             return nil
         }
-        let tracked = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(SettledRequests.read, NoBindings()) }.value
+        let tracked = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(settledRequests, NoBindings()) }.value
         let settled = tracked.filter(\.settled)
         let unstamped = settled.filter { $0.askedAt == nil }
         let due = settled.filter { request in
@@ -123,7 +123,7 @@ package actor KeyRequestRetries {
         let asked = try await writer.write(.job(Self.job, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)) {
             txn throws(StoreFailure) -> [MegolmSessionId]? in
             for request in unstamped {
-                try txn.execute(RequestStamp.firstSeen, Parameters(now.milliseconds, request.session), effect: .bookkeeping)
+                try txn.execute(requestStamp, Parameters(now.milliseconds, request.session), effect: .bookkeeping)
             }
             guard !chosen.isEmpty else {
                 return []
@@ -137,7 +137,7 @@ package actor KeyRequestRetries {
                     continue
                 }
                 try txn.execute(
-                    RequestSetAside.askAgain, Parameters(now.milliseconds, request.session),
+                    requestSetAside, Parameters(now.milliseconds, request.session),
                     effect: try KeyRequestStore.waitingRows(of: [request.session], in: txn))
                 if try requests.ensure(session, room: room, roomNid: request.room, in: &txn) {
                     asked.append(session)
@@ -159,7 +159,7 @@ package actor KeyRequestRetries {
         if due.count > chosen.count {
             return spacingLeft ?? KeyRequestPace.tickSpacing
         }
-        let after = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(SettledRequests.read, NoBindings()) }.value
+        let after = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(settledRequests, NoBindings()) }.value
         return Self.nextWait(after, now: now)
     }
 
@@ -220,37 +220,31 @@ private struct SettledRequest: SQLRowDecodable, Sendable {
 }
 
 /// The requests the pace still has a step for, each with whether it is settled.
-private enum SettledRequests {
-    /// One request.
-    /// Requests with fewer than three asks again, of sessions with a message undecryptable as
-    /// `keyNotYetReceived` (1) or `ratchetedPastIndex` (7); settled when sent (2) or cancelled (4), or pending (1) with no
-    /// live intent (pending 1, awaiting observation 2, parked 3).
-    static let read: some StoreQuery<NoBindings, SettledRequest> = E2EEModule.query(
-        """
-        SELECT k.session_id, k.room_nid, k.asks, k.asked_at, min(u.priority),
-          (k.state IN (2, 4)
-            OR (k.state = 1 AND NOT EXISTS (SELECT 1 FROM intent AS i WHERE i.intent_id = k.intent_id AND i.state IN (1, 2, 3))))
-        FROM key_request AS k JOIN undecryptable AS u ON u.session_id = k.session_id AND u.reason IN (1, 7)
-        WHERE k.asks < 3 AND k.state IN (1, 2, 4)
-        GROUP BY k.session_id
-        """
-    )
-}
+/// One request.
+/// Requests with fewer than three asks again, of sessions with a message undecryptable as
+/// `keyNotYetReceived` (1) or `ratchetedPastIndex` (7); settled when sent (2) or cancelled (4), or pending (1) with no
+/// live intent (pending 1, awaiting observation 2, parked 3).
+private let settledRequests: some StoreQuery<NoBindings, SettledRequest> = E2EEModule.query(
+    """
+    SELECT k.session_id, k.room_nid, k.asks, k.asked_at, min(u.priority),
+      (k.state IN (2, 4)
+        OR (k.state = 1 AND NOT EXISTS (SELECT 1 FROM intent AS i WHERE i.intent_id = k.intent_id AND i.state IN (1, 2, 3))))
+    FROM key_request AS k JOIN undecryptable AS u ON u.session_id = k.session_id AND u.reason IN (1, 7)
+    WHERE k.asks < 3 AND k.state IN (1, 2, 4)
+    GROUP BY k.session_id
+    """
+)
 
 /// Stamps a request the timer sees settled for the first time.
-private enum RequestStamp {
-    /// The stamp.
-    /// Binds the homeserver time and the session.
-    static let firstSeen: some StoreStatement<Parameters<Int64, String>> = E2EEModule.statement(
-        "UPDATE key_request SET asked_at = ?1 WHERE session_id = ?2 AND asked_at IS NULL"
-    )
-}
+/// The stamp.
+/// Binds the homeserver time and the session.
+private let requestStamp: some StoreStatement<Parameters<Int64, String>> = E2EEModule.statement(
+    "UPDATE key_request SET asked_at = ?1 WHERE session_id = ?2 AND asked_at IS NULL"
+)
 
 /// Sets a due request aside so `KeyRequests.ensure` opens it anew, counting the ask.
-private enum RequestSetAside {
-    /// Binds the homeserver time and the session.
-    /// State 4 (cancelled) does not stand, so the request is opened again; the open keeps `asks` and `asked_at`.
-    static let askAgain: some StoreStatement<Parameters<Int64, String>> = E2EEModule.statement(
-        "UPDATE key_request SET state = 4, asks = asks + 1, asked_at = ?1 WHERE session_id = ?2"
-    )
-}
+/// Binds the homeserver time and the session.
+/// State 4 (cancelled) does not stand, so the request is opened again; the open keeps `asks` and `asked_at`.
+private let requestSetAside: some StoreStatement<Parameters<Int64, String>> = E2EEModule.statement(
+    "UPDATE key_request SET state = 4, asks = asks + 1, asked_at = ?1 WHERE session_id = ?2"
+)

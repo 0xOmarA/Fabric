@@ -26,7 +26,7 @@ package struct StoredEncryptedEvents: EncryptedEventSource {
     package func encryptedEvents(_ events: [EventNid], in txn: borrowing WriteTransaction) throws(StoreFailure) -> [StoredEncryptedEvent] {
         var stored: [StoredEncryptedEvent] = []
         for nid in events {
-            guard let row = try txn.query(EncryptedEventQuery.byNid, nid).first, case .interned(let room) = try txn.identifier(of: row.room),
+            guard let row = try txn.query(encryptedEventQuery, nid).first, case .interned(let room) = try txn.identifier(of: row.room),
                 let event = row.ref(nid: nid, room: room)
             else {
                 continue
@@ -142,7 +142,7 @@ enum EncryptedEventRefs {
         var refs: [EncryptedEventRef] = []
         for id in events {
             guard case .interned(let reference) = try txn.lookup(id), reference.container == roomNid, seen.insert(reference.nid).inserted,
-                let row = try txn.query(EncryptedEventQuery.byNid, reference.nid).first, let ref = row.ref(nid: reference.nid, room: room)
+                let row = try txn.query(encryptedEventQuery, reference.nid).first, let ref = row.ref(nid: reference.nid, room: room)
             else {
                 continue
             }
@@ -185,10 +185,8 @@ private struct EncryptedEventRow: Sendable, SQLRowDecodable {
 
 /// Reads one stored event.
 /// Per waiting event of a late key and per encrypted event a write stores.
-private enum EncryptedEventQuery {
-    /// By integer.
-    /// Binds the event.
-    static let byNid: some HotQuery<EventNid, EncryptedEventRow> = SyncModule.hotQuery(
-        "SELECT room_nid, type, raw, redaction FROM event WHERE event_nid = ?1"
-    )
-}
+/// By integer.
+/// Binds the event.
+private let encryptedEventQuery: some HotQuery<EventNid, EncryptedEventRow> = SyncModule.hotQuery(
+    "SELECT room_nid, type, raw, redaction FROM event WHERE event_nid = ?1"
+)

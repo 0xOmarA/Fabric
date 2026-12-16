@@ -30,7 +30,7 @@ enum UpgradeLinks {
         while !frontier.isEmpty, depth < chainLimit {
             var next: [RoomNid] = []
             for room in frontier {
-                for predecessor in try txn.query(ListPredecessorQuery.ofSuccessor, room) where rooms.insert(predecessor).inserted {
+                for predecessor in try txn.query(RoomListSQL.predecessor, room) where rooms.insert(predecessor).inserted {
                     next.append(predecessor)
                 }
             }

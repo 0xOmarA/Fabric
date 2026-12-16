@@ -7,17 +7,17 @@ import FabricSync
 extension EngineProbes {
     /// The listed rooms in room-list order.
     static func listOrder(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [String] {
-        try snapshot.query(ListOrderProbe.all, NoBindings())
+        try snapshot.query(listOrderProbe, NoBindings())
     }
 
     /// The room's preview state code (`PreviewState`).
     static func previewState(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewState? {
-        try snapshot.query(PreviewStateProbe.ofRoom, room.rawValue).first.flatMap(PreviewState.init(rawValue:))
+        try snapshot.query(previewStateProbe, room.rawValue).first.flatMap(PreviewState.init(rawValue:))
     }
 
     /// The event the room's summary points at as its latest event.
     static func latestEvent(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
-        try snapshot.query(LatestEventProbe.ofRoom, room.rawValue).first
+        try snapshot.query(latestEventProbe, room.rawValue).first
     }
 
     /// The room's total highlight count.
@@ -38,12 +38,12 @@ extension EngineProbes {
 
     /// The state codes of every key request row (`RequestState`: 1 pending, 2 sent, 3 fulfilled, 4 cancelled).
     static func keyRequestStates(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [Int64] {
-        try snapshot.query(KeyRequestProbe.states, NoBindings())
+        try snapshot.query(keyRequestProbe, NoBindings())
     }
 
     /// The sessions waiting for the re-decryption job.
     static func redecryptMarks(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64 {
-        try snapshot.query(RedecryptMarkProbe.count, NoBindings()).first ?? 0
+        try snapshot.query(redecryptMarkProbe, NoBindings()).first ?? 0
     }
 
     /// The events among `events` that EI stored as decrypted.
@@ -57,66 +57,52 @@ extension EngineProbes {
 
     /// Whether `device` of `user` is stored and `user`'s self-signing key is stored as valid.
     static func crossSignedDeviceKnown(_ device: DeviceId, of user: UserId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        let devices = try snapshot.query(DeviceProbe.ofUser, user.rawValue)
-        let selfSigning = try snapshot.query(SelfSigningProbe.validOfUser, user.rawValue).first ?? 0
+        let devices = try snapshot.query(deviceProbe, user.rawValue)
+        let selfSigning = try snapshot.query(selfSigningProbe, user.rawValue).first ?? 0
         return devices.contains(device.rawValue) && selfSigning > 0
     }
 }
 
 /// The listed rooms by sort key.
-private enum ListOrderProbe {
-    /// Every entry.
-    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
-        "SELECT r.room_id FROM room_list_entry AS e JOIN room_ref AS r ON r.room_nid = e.room_nid ORDER BY e.sort_key"
-    )
-}
+/// Every entry.
+private let listOrderProbe: some StoreQuery<NoBindings, String> = SyncModule.query(
+    "SELECT r.room_id FROM room_list_entry AS e JOIN room_ref AS r ON r.room_nid = e.room_nid ORDER BY e.sort_key"
+)
 
 /// A room's preview state.
-private enum PreviewStateProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT s.preview_state FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+private let previewStateProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT s.preview_state FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1"
+)
 
 /// A room's latest event.
-private enum LatestEventProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT er.event_id FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid
-        JOIN event_ref AS er ON er.event_nid = s.latest_event_nid WHERE r.room_id = ?1
-        """
-    )
-}
+/// Binds the room ID.
+private let latestEventProbe: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT er.event_id FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid
+    JOIN event_ref AS er ON er.event_nid = s.latest_event_nid WHERE r.room_id = ?1
+    """
+)
 
 /// The key request rows.
-private enum KeyRequestProbe {
-    /// Every row's state.
-    static let states: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT state FROM key_request ORDER BY session_id")
-}
+/// Every row's state.
+private let keyRequestProbe: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT state FROM key_request ORDER BY session_id")
 
 /// The re-decryption marks.
-private enum RedecryptMarkProbe {
-    /// Their number.
-    static let count: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM redecrypt_mark")
-}
+/// Their number.
+private let redecryptMarkProbe: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM redecrypt_mark")
 
 /// A user's stored devices.
-private enum DeviceProbe {
-    /// Binds the user ID.
-    static let ofUser: some StoreQuery<String, String> = E2EEModule.query(
-        "SELECT d.device_id FROM device AS d JOIN user_ref AS u ON u.user_nid = d.user_nid WHERE u.user_id = ?1 AND d.listing = 1"
-    )
-}
+/// Binds the user ID.
+private let deviceProbe: some StoreQuery<String, String> = E2EEModule.query(
+    "SELECT d.device_id FROM device AS d JOIN user_ref AS u ON u.user_nid = d.user_nid WHERE u.user_id = ?1 AND d.listing = 1"
+)
 
 /// A user's valid self-signing key.
-private enum SelfSigningProbe {
-    /// Binds the user ID.
-    static let validOfUser: some StoreQuery<String, Int64> = E2EEModule.query(
-        """
-        SELECT COUNT(*) FROM cross_signing_key AS k JOIN user_ref AS u ON u.user_nid = k.user_nid
-        WHERE u.user_id = ?1 AND k.usage = 2 AND k.validity = 1
-        """
-    )
-}
+/// Binds the user ID.
+private let selfSigningProbe: some StoreQuery<String, Int64> = E2EEModule.query(
+    """
+    SELECT COUNT(*) FROM cross_signing_key AS k JOIN user_ref AS u ON u.user_nid = k.user_nid
+    WHERE u.user_id = ?1 AND k.usage = 2 AND k.validity = 1
+    """
+)

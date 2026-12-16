@@ -19,8 +19,8 @@ struct WorkCounterTests {
         let writer = try await fixture.writer()
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) in
-            try txn.execute(ProbeFill.items, Parameters(Int64(items), room), effect: .bookkeeping)
-            try txn.execute(ProbeTotalRecompute.room, room, effect: .bookkeeping)
+            try txn.execute(TestProbeSQL.fill, Parameters(Int64(items), room), effect: .bookkeeping)
+            try txn.execute(TestProbeSQL.recomputeTotal, room, effect: .bookkeeping)
         }
         return try fixture.readers(connections: 1)
     }
@@ -63,7 +63,7 @@ struct WorkCounterTests {
         let writer = try await StoreFixture.fresh().writer()
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) in
-            try txn.execute(ProbeFill.items, Parameters(Int64(500), Self.room), effect: .bookkeeping)
+            try txn.execute(TestProbeSQL.fill, Parameters(Int64(500), Self.room), effect: .bookkeeping)
         }
 
         let idle = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
@@ -103,7 +103,7 @@ struct WorkCounterTests {
     private static func insertSteps(with writer: FencedWriter, label: String) async throws -> Int64 {
         try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) in
-            try txn.execute(ProbeInsert.item, Parameters(room, label, Int64(1)), effect: .bookkeeping)
+            try txn.execute(TestProbeSQL.insert, Parameters(room, label, Int64(1)), effect: .bookkeeping)
             return txn.statementSteps
         }.value
     }

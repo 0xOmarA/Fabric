@@ -77,14 +77,13 @@ enum Builds {
     }
 }
 
-/// Inserts a note.
-enum NoteInsert {
+/// Notes shared by the storage fixtures.
+enum TestNoteSQL {
+    /// Inserts a note.
     /// Binds the body.
-    static let body: some StoreStatement<String> = NoteModule.statement("INSERT INTO note (body) VALUES (?)")
-}
+    static let insert: some StoreStatement<String> = NoteModule.statement("INSERT INTO note (body) VALUES (?)")
 
-/// Reads notes.
-enum NoteBodies {
+    /// Reads notes.
     /// Every body in order.
-    static let all: some StoreQuery<NoBindings, String> = NoteModule.query("SELECT body FROM note ORDER BY id")
+    static let bodies: some StoreQuery<NoBindings, String> = NoteModule.query("SELECT body FROM note ORDER BY id")
 }

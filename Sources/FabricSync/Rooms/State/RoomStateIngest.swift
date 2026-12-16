@@ -335,7 +335,7 @@ package struct RoomStateIngest: Sendable {
         guard joined != nil || invited != nil else {
             return false
         }
-        let held = try txn.query(MemberCountsQuery.byRoom, Parameters(context.nid)).first ?? MemberCounts(joined: 0, invited: 0)
+        let held = try txn.query(RoomStateSQL.memberCounts, Parameters(context.nid)).first ?? MemberCounts(joined: 0, invited: 0)
         let joinedShort = joined.map { held.joined < $0 } ?? false
         let invitedShort = invited.map { held.invited < $0 } ?? false
         return joinedShort || invitedShort
@@ -371,7 +371,7 @@ package struct RoomStateIngest: Sendable {
         var departures: [MemberChange] = []
         for item in lagging {
             guard case .member(let user, let content) = MemberReading(item), case .interned(let userNid) = try txn.lookup(user),
-                let row = try txn.query(MemberRowQuery.byUser, Parameters(context.nid, userNid)).first
+                let row = try txn.query(RoomStateSQL.memberByUser, Parameters(context.nid, userNid)).first
             else {
                 continue
             }
@@ -387,7 +387,7 @@ package struct RoomStateIngest: Sendable {
     /// Whether `item`'s key holds `item` in the store.
     private func holds(_ item: StateItem, context: StateWriteContext, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
         guard case .interned(let reference) = try txn.lookup(item.eventId),
-            let row = try txn.query(StateRowQuery.byKey, Parameters(context.nid, item.type.rawValue, item.stateKey.rawValue)).first
+            let row = try txn.query(RoomStateSQL.rowByKey, Parameters(context.nid, item.type.rawValue, item.stateKey.rawValue)).first
         else {
             return false
         }
@@ -450,7 +450,7 @@ package struct RoomStateIngest: Sendable {
             case .all: true
             case .listed(let types): types.contains { $0.rawValue == StateTypes.encryption }
             }
-        guard covers, try txn.query(StateRowQuery.byKey, Parameters(context.nid, StateTypes.encryption, "")).isEmpty else {
+        guard covers, try txn.query(RoomStateSQL.rowByKey, Parameters(context.nid, StateTypes.encryption, "")).isEmpty else {
             return
         }
         try RoomEncryptionStore.observe(

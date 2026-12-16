@@ -76,12 +76,12 @@ struct SearchFileRealFileTests {
         _ = await file.connection.checkpointer.settled()
         _ = try await file.live.drain()
         try await file.store.store([TestEvent.text("real-third", "third message", at: 1_700_000_002_000)], in: Self.room)
-        let outbox = try await file.store.read { txn throws(StoreFailure) in try txn.query(OutboxProbe.rows, NoBindings()) }
+        let outbox = try await file.store.read { txn throws(StoreFailure) in try txn.query(TestSearchSQL.outbox, NoBindings()) }
         let storeSeen = try await file.store.read { txn throws(StoreFailure) in
-            try txn.query(StoreStateProbe.value, SearchStateKey.appliedCommit.rawValue).first
+            try txn.query(storeStateProbe, SearchStateKey.appliedCommit.rawValue).first
         }
         let checkpointed = try await file.connection.read { txn throws(StoreFailure) in
-            try txn.query(SearchMetaIntegerQuery.value, SearchMetaKey.checkpointedCommit.rawValue).first
+            try txn.query(SearchFileSQL.metaInteger, SearchMetaKey.checkpointedCommit.rawValue).first
         }
 
         #expect(!outbox.contains(first.id.rawValue))

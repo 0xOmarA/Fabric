@@ -178,8 +178,8 @@ package actor ContextLoader {
         throws(StoreFailure) -> EventId?
     {
         guard case .interned(let roomNid) = try store.lookup(room), case .interned(let reference) = try lookupEvent(event, in: store),
-            reference.container == roomNid, let relation = try store.query(StoredRelationQuery.byRelating, reference.nid).first,
-            case .replace = relation.kind, let target = relation.targetNid, let text = try store.query(FocusEventIDQuery.byNid, target).first,
+            reference.container == roomNid, let relation = try store.query(RelationsSQL.storedRelation, reference.nid).first,
+            case .replace = relation.kind, let target = relation.targetNid, let text = try store.query(focusEventIDQuery, target).first,
             let original = try? EventId(text), case .interned(let targetReference) = try lookupEvent(original, in: store),
             targetReference.container == roomNid
         else {
@@ -204,7 +204,7 @@ package actor ContextLoader {
     private static func lookupEvent<T: RoomStateQuerying & ~Copyable>(_ event: EventId, in store: borrowing T) throws(StoreFailure)
         -> InternLookup<EventReference>
     {
-        guard let row = try store.query(EventReferenceQuery.byID, event.rawValue).first else {
+        guard let row = try store.query(eventReferenceQuery, event.rawValue).first else {
             return .notInterned
         }
         return .interned(row)
@@ -295,11 +295,9 @@ private enum StoredFocus: Sendable {
 }
 
 /// The ID of an interned event, by its integer.
-private enum FocusEventIDQuery {
-    /// By integer.
-    /// Binds the event.
-    static let byNid: some StoreQuery<EventNid, String> = DataCoreModule.query("SELECT event_id FROM event_ref WHERE event_nid = ?1")
-}
+/// By integer.
+/// Binds the event.
+private let focusEventIDQuery: some StoreQuery<EventNid, String> = DataCoreModule.query("SELECT event_id FROM event_ref WHERE event_nid = ?1")
 
 /// One opening: a room, an event, and whether an edit resolves to its original (a link's opening and a jump's place
 /// different events for the same edit, so they never share an answer).
@@ -314,9 +312,7 @@ private struct FocusKey: Hashable, Sendable {
 
 /// Finds an event's interning by its ID.
 /// Once per lookup.
-enum EventReferenceQuery {
-    /// Binds the event ID text.
-    static let byID: some HotQuery<String, EventReference> = DataCoreModule.hotQuery(
-        "SELECT event_nid, room_nid FROM event_ref WHERE event_id = ?1"
-    )
-}
+/// Binds the event ID text.
+private let eventReferenceQuery: some HotQuery<String, EventReference> = DataCoreModule.hotQuery(
+    "SELECT event_nid, room_nid FROM event_ref WHERE event_id = ?1"
+)

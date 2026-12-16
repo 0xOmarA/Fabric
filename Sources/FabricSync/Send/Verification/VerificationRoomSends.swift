@@ -98,7 +98,7 @@ package struct VerificationRoomSends: VerificationRoomTransport {
         guard case .interned(let nid) = try txn.lookup(room) else {
             return .absent
         }
-        for row in try txn.query(OutgoingRoomQuery.ofRoom, nid) {
+        for row in try txn.query(OutgoingSQL.byRoom, nid) {
             let record = try row.record(in: txn)
             guard record.kind == .verification else {
                 continue

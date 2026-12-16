@@ -247,8 +247,8 @@ struct RoomListTests {
 
         let commit = try await fixture.writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
             let nid = try txn.intern(second)
-            try txn.execute(SummaryTestAccountData.upsert, Parameters(nid, "m.tag", Array(#"{"tags":{"m.favourite":{"order":0.1}}}"#.utf8)), effect: .bookkeeping)
-            try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([.accountData: [.room(second)]]))
+            try txn.execute(TestSummarySQL.upsertAccountData, Parameters(nid, "m.tag", Array(#"{"tags":{"m.favourite":{"order":0.1}}}"#.utf8)), effect: .bookkeeping)
+            try txn.execute(TestSummarySQL.touchMeta, NoBindings(), effect: .changes([.accountData: [.room(second)]]))
         }.record
         let after = try await fixture.list().map(\.room)
 

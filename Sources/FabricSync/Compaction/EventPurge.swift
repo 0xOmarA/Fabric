@@ -40,10 +40,10 @@ struct EventPurge {
         let leaving = Set(doomed)
         var named = Set<EventNid>()
         for event in doomed {
-            guard try txn.query(IsRedaction.byNid, event).first == 1,
-                let redaction = try txn.query(RelationEventQuery.byNid, event).first, case .redacts(let target) = redaction.link,
+            guard try txn.query(isRedaction, event).first == 1,
+                let redaction = try txn.query(RelationsSQL.event, event).first, case .redacts(let target) = redaction.link,
                 case .interned(let reference) = try txn.lookup(target), !leaving.contains(reference.nid),
-                let stored = try txn.query(RelationEventQuery.byNid, reference.nid).first, stored.redaction == .redacted(by: event)
+                let stored = try txn.query(RelationsSQL.event, reference.nid).first, stored.redaction == .redacted(by: event)
             else {
                 continue
             }
@@ -68,15 +68,13 @@ struct EventPurge {
 }
 
 /// Only redactions can be named by the surviving state through `redacted_by`.
-private enum IsRedaction {
-    /// The event being deleted.
-    /// Local event ID.
-    /// One for a redaction, zero for any other type.
-    /// Look up the type by primary key.
-    static let byNid: some StoreQuery<EventNid, Int64> = SyncModule.query(
-        "SELECT type = 'm.room.redaction' FROM event WHERE event_nid = ?1"
-    )
-}
+/// The event being deleted.
+/// Local event ID.
+/// One for a redaction, zero for any other type.
+/// Look up the type by primary key.
+private let isRedaction: some StoreQuery<EventNid, Int64> = SyncModule.query(
+    "SELECT type = 'm.room.redaction' FROM event WHERE event_nid = ?1"
+)
 
 /// Whether one deleted event's integer is still named elsewhere, each a seek of an index or key that leads with the
 /// event (Law 11: the cost of one probe does not grow with the room).

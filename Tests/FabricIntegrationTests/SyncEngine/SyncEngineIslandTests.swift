@@ -37,16 +37,16 @@ struct SyncEngineIslandTests {
                 sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer,
                 settlement: FetchedEventSettlement(account: fixture.alice, payloads: NoStoredPayloads()), time: fixture.net.clocks.timeSource)
             _ = await loader.focus(on: newest, in: room, trace: .random())
-            let island = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }
+            let island = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(storedItemsQuery, room.rawValue) }
 
             try await fixture.net.proxy.release(name: "held")
             _ = try await owner.untilCommitted("the held response is applied") { snapshot throws(StoreFailure) -> Bool? in
-                let order = StoredOrder(rows: try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue))
+                let order = StoredOrder(rows: try snapshot.query(storedItemsQuery, room.rawValue))
                 return order.islands.isEmpty && order.mainEvents.contains(newest.rawValue) ? true : nil
             }
             stop.request(.terminating)
             _ = try await task.value.get()
-            let order = StoredOrder(rows: try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) })
+            let order = StoredOrder(rows: try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(storedItemsQuery, room.rawValue) })
             let server = try await fixture.serverOrder(of: room)
             await bob.stop()
 

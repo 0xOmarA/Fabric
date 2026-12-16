@@ -84,7 +84,7 @@ package struct RoomListOrder: Projection {
         guard case .inside(let roomId) = scope.room, case .interned(let nid) = try snapshot.lookup(roomId) else {
             return Self.digest(nil, tags: [])
         }
-        return Self.digest(try snapshot.query(StoredListEntryQuery.ofRoom, nid).first, tags: try snapshot.query(StoredUserTagsQuery.ofRoom, nid))
+        return Self.digest(try snapshot.query(RoomListSQL.storedEntry, nid).first, tags: try snapshot.query(RoomListSQL.userTags, nid))
     }
 
     /// Writes `room`'s entry and user-tag rows again from its summary, membership, hold and invite: the rewrite
@@ -100,7 +100,7 @@ package struct RoomListOrder: Projection {
         guard let membership = try ownMembership(of: room, in: store) else {
             return .excluded(.notKnown)
         }
-        guard let summary = try store.query(ListSummaryQuery.ofRoom, room).first else {
+        guard let summary = try store.query(RoomListSQL.summary, room).first else {
             return .excluded(.notSummarised)
         }
         switch membership {
@@ -184,28 +184,28 @@ package struct RoomListOrder: Projection {
         guard case .interned(let roomId) = try txn.identifier(of: room) else {
             return
         }
-        let stored = try txn.query(StoredListEntryQuery.ofRoom, room).first
-        let storedTags = try txn.query(StoredUserTagsQuery.ofRoom, room)
+        let stored = try txn.query(RoomListSQL.storedEntry, room).first
+        let storedTags = try txn.query(RoomListSQL.userTags, room)
         let marks = StatementEffect.changes([.roomListOrder: [.room(roomId)]])
         let wantedTags: [UserTagRow]
         switch try placement(of: room, id: roomId, in: txn) {
         case .listed(let listed):
             wantedTags = listed.userTags
             if listed.entry != stored {
-                try txn.execute(ListEntryUpsert.row, Parameters(room, listed.entry.section, listed.entry.key.bytes, listed.entry.sidebarOrder), effect: marks)
+                try txn.execute(RoomListSQL.upsertEntry, Parameters(room, listed.entry.section, listed.entry.key.bytes, listed.entry.sidebarOrder), effect: marks)
             }
         case .excluded:
             wantedTags = []
             if stored != nil {
-                try txn.execute(ListEntryDelete.row, room, effect: marks)
+                try txn.execute(RoomListSQL.deleteEntry, room, effect: marks)
             }
         }
         guard wantedTags != storedTags else {
             return
         }
-        try txn.execute(UserTagDelete.ofRoom, room, effect: marks)
+        try txn.execute(RoomListSQL.deleteTags, room, effect: marks)
         for tag in wantedTags {
-            try txn.execute(UserTagInsert.row, Parameters(tag.name, room, tag.key.bytes), effect: marks)
+            try txn.execute(RoomListSQL.insertTag, Parameters(tag.name, room, tag.key.bytes), effect: marks)
         }
     }
 
@@ -214,7 +214,7 @@ package struct RoomListOrder: Projection {
     private static func inviteExclusion<Store: SummaryReading & ~Copyable>(of room: RoomNid, in store: borrowing Store)
         throws(StoreFailure) -> ListExclusion?
     {
-        guard let invite = try store.query(ListInviteQuery.ofRoom, room).first else {
+        guard let invite = try store.query(RoomListSQL.invite, room).first else {
             return nil
         }
         if case .dismissed = invite.dismissal {
@@ -245,7 +245,7 @@ package struct RoomListOrder: Projection {
                 return true
             }
             chain.append(current)
-            next = try store.query(ListSummaryQuery.ofRoom, current).first?.successor
+            next = try store.query(RoomListSQL.summary, current).first?.successor
         }
         return true
     }
@@ -270,7 +270,7 @@ package struct RoomListOrder: Projection {
     private static func ownMembership<Store: SummaryReading & ~Copyable>(of room: RoomNid, in store: borrowing Store)
         throws(StoreFailure) -> OwnMembership?
     {
-        guard let code = try store.query(ListMembershipQuery.ofRoom, room).first else {
+        guard let code = try store.query(RoomListSQL.membership, room).first else {
             return nil
         }
         guard let membership = OwnMembership(rawValue: code) else {

@@ -24,7 +24,7 @@ struct WiredFilePager: MessageSearchPaging {
         if request.after == nil {
             // If there is nothing to apply, the window can read without lining up behind the writer.
             let pending: Bool? = request.interactive ? try? await handle.file.readers.read { snapshot throws(StoreFailure) in
-                try !snapshot.query(WiredOutboxPendingQuery.any, SearchMetaKey.appliedCommit.rawValue).isEmpty
+                try !snapshot.query(SearchWiringSQL.hasPendingOutbox, SearchMetaKey.appliedCommit.rawValue).isEmpty
             }.value : true
             if pending != false { await handle.catchUp() }
         }
@@ -63,7 +63,7 @@ struct WiredFilePager: MessageSearchPaging {
                 }
                 let state = try WiredMoveState.read(salt: file.identity.salt, in: snapshot)
                 let indexed = if state.begun && !state.moved {
-                    try snapshot.query(WiredRecordCountQuery.all, NoBindings()).first ?? 0
+                    try snapshot.query(SearchWiringSQL.recordCount, NoBindings()).first ?? 0
                 } else { Int64(0) }
                 let coverage = try SearchCoverageReading.report(
                     of: request.scope, visible: request.visible, preparing: state.preparing(indexed: Int(indexed)), in: snapshot)

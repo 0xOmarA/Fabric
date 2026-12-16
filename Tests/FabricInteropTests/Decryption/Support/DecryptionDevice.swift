@@ -38,7 +38,7 @@ struct DecryptionDevice: Sendable {
             core: core, creator: creator, events: events, relevance: relevance,
             ingest: Self.ingest(core: core, creator: creator, events: events, relevance: relevance))
         try await core.write { txn throws(StoreFailure) in
-            try txn.execute(DeviceSinceStatement.set, deviceSince, effect: .bookkeeping)
+            try txn.execute(deviceSinceStatement, deviceSince, effect: .bookkeeping)
         }
         return device
     }
@@ -117,7 +117,5 @@ extension JSONValue {
 }
 
 /// Sets `identity_binding.device_since`.
-private enum DeviceSinceStatement {
-    /// Milliseconds.
-    static let set: some StoreStatement<Int64> = AccountModule.statement("UPDATE identity_binding SET device_since = ? WHERE id = 1")
-}
+/// Milliseconds.
+private let deviceSinceStatement: some StoreStatement<Int64> = AccountModule.statement("UPDATE identity_binding SET device_since = ? WHERE id = 1")

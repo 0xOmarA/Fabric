@@ -33,7 +33,7 @@ package struct OwnDisplayNames: AgentReadable {
             }
             let facts = RoomFacts(account: own)
             var shown = 0
-            for row in try snapshot.query(OwnJoinedNameQuery.ofUser, nid) {
+            for row in try snapshot.query(ownJoinedNameQuery, nid) {
                 if case .unencryptedOnly = rooms, case .encrypted = try facts.encryption(of: row.room, in: snapshot) {
                     continue
                 }
@@ -48,17 +48,15 @@ package struct OwnDisplayNames: AgentReadable {
 }
 
 /// The user's display name in each room they have joined, an empty text where the member event carries none.
-private enum OwnJoinedNameQuery {
-    /// Binds the user.
-    /// `own_membership` 1 and `membership` 1 are joined.
-    static let ofUser: some StoreQuery<UserNid, OwnJoinedName> = SyncModule.query(
-        """
-        SELECT r.room_id, COALESCE(m.display_name, '') FROM room_member AS m JOIN room_meta AS meta ON meta.room_nid = m.room_nid
-        JOIN room_ref AS r ON r.room_nid = m.room_nid
-        WHERE m.user_nid = ?1 AND m.membership = 1 AND meta.own_membership = 1
-        """
-    )
-}
+/// Binds the user.
+/// `own_membership` 1 and `membership` 1 are joined.
+private let ownJoinedNameQuery: some StoreQuery<UserNid, OwnJoinedName> = SyncModule.query(
+    """
+    SELECT r.room_id, COALESCE(m.display_name, '') FROM room_member AS m JOIN room_meta AS meta ON meta.room_nid = m.room_nid
+    JOIN room_ref AS r ON r.room_nid = m.room_nid
+    WHERE m.user_nid = ?1 AND m.membership = 1 AND meta.own_membership = 1
+    """
+)
 
 /// One joined room of the user and the name its own member event shows.
 private struct OwnJoinedName: Sendable, SQLRowDecodable {

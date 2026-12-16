@@ -131,8 +131,8 @@ struct CryptoIngestTests {
         let decisions = try await unit.write { txn throws(StoreFailure) in
             let first = try repair.trigger(peer: peer, user: bob, at: .known(start), in: &txn)
             let whileRunning = try repair.trigger(peer: peer, user: bob, at: .known(start.advanced(by: .seconds(60))), in: &txn)
-            try txn.execute(UnitRepairEnd.all, NoBindings(), effect: .bookkeeping)
-            try txn.execute(UnitRepairIntentEnd.all, NoBindings(), effect: .bookkeeping)
+            try txn.execute(unitRepairEnd, NoBindings(), effect: .bookkeeping)
+            try txn.execute(unitRepairIntentEnd, NoBindings(), effect: .bookkeeping)
             let soon = try repair.trigger(peer: peer, user: bob, at: .known(start.advanced(by: .seconds(1_800))), in: &txn)
             let unknown = try repair.trigger(peer: peer, user: bob, at: .unknown(.notReportedByServer), in: &txn)
             let later = try repair.trigger(peer: peer, user: bob, at: .known(start.advanced(by: .seconds(3_660))), in: &txn)
@@ -198,13 +198,9 @@ struct CryptoIngestTests {
 }
 
 /// Removes the repair intents, as their successful recording transactions do.
-private enum UnitRepairIntentEnd {
-    /// Every repair intent.
-    static let all: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent WHERE kind = 'e2ee.repairChannel'")
-}
+/// Every repair intent.
+private let unitRepairIntentEnd: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent WHERE kind = 'e2ee.repairChannel'")
 
 /// Ends every repair, as their intents' recording transactions do.
-private enum UnitRepairEnd {
-    /// Every row.
-    static let all: some StoreStatement<NoBindings> = E2EEModule.statement("UPDATE olm_repair SET intent_id = NULL")
-}
+/// Every row.
+private let unitRepairEnd: some StoreStatement<NoBindings> = E2EEModule.statement("UPDATE olm_repair SET intent_id = NULL")

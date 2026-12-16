@@ -88,7 +88,7 @@ package struct ArrivalJournal: ToDeviceArrivalSink {
 
     /// Whether the journal already holds a row of `event`: a re-placement of it is never an arrival again.
     package func holdsRow(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        try txn.query(ArrivalEventQuery.anyRow, event).first != nil
+        try txn.query(ArrivalSQL.event, event).first != nil
     }
 
     /// Whether `event` has a row still waiting for its decryption and no settle row yet: the ledger then evaluates the
@@ -97,13 +97,13 @@ package struct ArrivalJournal: ToDeviceArrivalSink {
         guard case .recording = recording.current else {
             return false
         }
-        return try txn.query(ArrivalPendingQuery.awaitingSettle, event).first != nil
+        return try txn.query(ArrivalSQL.pending, event).first != nil
     }
 
     /// Appends the `settle` row of `event`, decrypted in this transaction, pointing at its pending row, with what is known
     /// now; once per event, and only while the pending row is in the journal.
     package func recordSettle(of event: EventNid, mention: ArrivalMention, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard case .recording = recording.current, let pending = try txn.query(ArrivalPendingQuery.awaitingSettle, event).first else {
+        guard case .recording = recording.current, let pending = try txn.query(ArrivalSQL.pending, event).first else {
             return
         }
         var flags = pending.flags
@@ -129,7 +129,7 @@ package struct ArrivalJournal: ToDeviceArrivalSink {
             return
         }
         let decided = mentionsMe ? ArrivalFlag.mentionsMe.bit : 0
-        try txn.execute(ArrivalMentionSettle.ofEvent, Parameters(decided, event), effect: .bookkeeping)
+        try txn.execute(ArrivalSQL.settleMention, Parameters(decided, event), effect: .bookkeeping)
     }
 
     /// Records an account-data document written in this transaction: global when `room` is absent.
@@ -164,7 +164,7 @@ package struct ArrivalJournal: ToDeviceArrivalSink {
 
     /// Deletes every row and the epoch: the account's last grant went, or agent access was turned off.
     func stop(in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard try txn.query(ArrivalEpochQuery.current, NoBindings()).first != nil else {
+        guard try txn.query(ArrivalSQL.currentEpoch, NoBindings()).first != nil else {
             return
         }
         try txn.execute(ArrivalReset.deleteRows, NoBindings(), effect: .bookkeeping)
@@ -173,7 +173,7 @@ package struct ArrivalJournal: ToDeviceArrivalSink {
 
     /// Appends `row` after starting an epoch when none exists, and prunes at every `pruneInterval`th sequence.
     private func append(_ row: ArrivalRow, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(ArrivalEpochStart.ifAbsent, ArrivalEpoch.random().bytes, effect: .bookkeeping)
+        try txn.execute(ArrivalSQL.startEpochIfAbsent, ArrivalEpoch.random().bytes, effect: .bookkeeping)
         let arrived: Int64
         if case .known(let now) = clock.now() {
             arrived = now.milliseconds
@@ -183,7 +183,7 @@ package struct ArrivalJournal: ToDeviceArrivalSink {
             arrived = try txn.query(ArrivalScalarQuery.newestArrival, NoBindings()).first ?? 0
         }
         try txn.execute(
-            ArrivalInsert.row,
+            ArrivalSQL.insert,
             Parameters(
                 row.source, row.type, row.room?.value, row.event?.value, row.sender?.value, row.stateKey, row.settles, row.flags.rawValue, arrived),
             effect: .bookkeeping)

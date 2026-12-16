@@ -75,11 +75,11 @@ struct ProjectionTests {
         let committed = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) -> StoreFailure? in
             try txn.isolated(.room(good)) { room throws(StoreFailure) in
-                try room.execute(ProbeInsert.item, Parameters(good.rawValue, "good", Int64(2)), effect: .changes([.timeline: [.room(good)]]))
+                try room.execute(TestProbeSQL.insert, Parameters(good.rawValue, "good", Int64(2)), effect: .changes([.timeline: [.room(good)]]))
             }
             do throws(StoreFailure) {
                 try txn.isolated(.room(bad)) { room throws(StoreFailure) in
-                    try room.execute(ProbeInsert.item, Parameters(bad.rawValue, "bad", Int64(3)), effect: .changes([.timeline: [.room(bad)]]))
+                    try room.execute(TestProbeSQL.insert, Parameters(bad.rawValue, "bad", Int64(3)), effect: .changes([.timeline: [.room(bad)]]))
                     throw StoreFailure.constraint(ConstraintName(kind: .check, detail: "injected"))
                 }
                 return nil
@@ -105,11 +105,11 @@ struct ProjectionTests {
         let committed = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) -> StoreFailure? in
             try txn.isolated(.room(kept)) { outer throws(StoreFailure) -> StoreFailure? in
-                try outer.execute(ProbeInsert.item, Parameters(kept.rawValue, "kept", Int64(1)), effect: .changes([.timeline: [.room(kept)]]))
+                try outer.execute(TestProbeSQL.insert, Parameters(kept.rawValue, "kept", Int64(1)), effect: .changes([.timeline: [.room(kept)]]))
                 do throws(StoreFailure) {
                     try outer.isolated(.room(discarded)) { inner throws(StoreFailure) in
                         try inner.execute(
-                            ProbeInsert.item, Parameters(discarded.rawValue, "discarded", Int64(4)),
+                            TestProbeSQL.insert, Parameters(discarded.rawValue, "discarded", Int64(4)),
                             effect: .changes([.timeline: [.room(kept), .room(discarded)]]))
                         try inner.runProjections([.perRoom], restrictedTo: .everything)
                         throw StoreFailure.constraint(ConstraintName(kind: .check, detail: "injected"))
@@ -140,7 +140,7 @@ struct ProjectionTests {
 
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { inner throws(StoreFailure) in
-                try inner.execute(ProbeInsert.item, Parameters(room.rawValue, "x", Int64(1)), effect: .changes([.timeline: [.room(room)]]))
+                try inner.execute(TestProbeSQL.insert, Parameters(room.rawValue, "x", Int64(1)), effect: .changes([.timeline: [.room(room)]]))
                 try inner.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
             }
         }
@@ -162,7 +162,7 @@ struct ProjectionTests {
             for event in [first, second] {
                 try txn.isolated(.room(room)) { inner throws(StoreFailure) in
                     try inner.execute(
-                        ProbeInsert.item, Parameters(room.rawValue, event.rawValue, Int64(1)),
+                        TestProbeSQL.insert, Parameters(room.rawValue, event.rawValue, Int64(1)),
                         effect: .changes([.timeline: [.room(room), .event(room, event)]]))
                     try inner.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
                 }
@@ -184,12 +184,12 @@ struct ProjectionTests {
 
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             try txn.isolated(.room(projected)) { inner throws(StoreFailure) in
-                try inner.execute(ProbeInsert.item, Parameters(projected.rawValue, "early", Int64(1)), effect: .changes([.timeline: [.room(projected)]]))
+                try inner.execute(TestProbeSQL.insert, Parameters(projected.rawValue, "early", Int64(1)), effect: .changes([.timeline: [.room(projected)]]))
                 try inner.runProjections([.perEvent, .perRoom], restrictedTo: .room(projected))
                 try inner.execute(
-                    ProbeInsert.item, Parameters(projected.rawValue, "late", Int64(1)), effect: .changes([.timeline: [.event(projected, late)]]))
+                    TestProbeSQL.insert, Parameters(projected.rawValue, "late", Int64(1)), effect: .changes([.timeline: [.event(projected, late)]]))
             }
-            try txn.execute(ProbeInsert.item, Parameters(other.rawValue, "other", Int64(1)), effect: .changes([.timeline: [.room(other)]]))
+            try txn.execute(TestProbeSQL.insert, Parameters(other.rawValue, "other", Int64(1)), effect: .changes([.timeline: [.room(other)]]))
         }
 
         #expect(counter.applied == [DirtySet([.timeline: [.room(projected)]]), DirtySet([.timeline: [.event(projected, late), .room(other)]])])
@@ -205,7 +205,7 @@ struct ProjectionTests {
 
         let committed = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
             txn throws(StoreFailure) -> StoreFailure? in
-            try txn.execute(ProbeInsert.item, Parameters(room.rawValue, "x", Int64(1)), effect: .changes([.timeline: [.room(room)]]))
+            try txn.execute(TestProbeSQL.insert, Parameters(room.rawValue, "x", Int64(1)), effect: .changes([.timeline: [.room(room)]]))
             do throws(StoreFailure) {
                 try txn.isolated(.room(room)) { inner throws(StoreFailure) in
                     try inner.runProjections([.perRoom], restrictedTo: .room(room))
@@ -230,7 +230,7 @@ struct ProjectionTests {
         let writer = try await fixture.writer(feed: feed)
 
         let record = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
-            try txn.execute(ProbeInsert.item, Parameters("!r:example.org", "bookkeeping", Int64(1)), effect: .bookkeeping)
+            try txn.execute(TestProbeSQL.insert, Parameters("!r:example.org", "bookkeeping", Int64(1)), effect: .bookkeeping)
         }.record
 
         #expect(record.changes.isEmpty)

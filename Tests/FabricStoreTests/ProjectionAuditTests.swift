@@ -44,7 +44,7 @@ struct ProjectionAuditTests {
         try await writer.insertProbe(room: damaged.rawValue, label: "a", amount: 4)
         try await writer.insertProbe(room: healthy.rawValue, label: "b", amount: 6)
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
-            try txn.execute(ProbeTotalForce.room, Parameters(damaged.rawValue, Int64(999)), effect: .bookkeeping)
+            try txn.execute(TestProbeSQL.forceTotal, Parameters(damaged.rawValue, Int64(999)), effect: .bookkeeping)
         }
         let readers = try fixture.readers()
         let audit = ProjectionAudit(registry: registry, readers: readers)

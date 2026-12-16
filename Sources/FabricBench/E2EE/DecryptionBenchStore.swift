@@ -88,7 +88,7 @@ struct DecryptionBenchStore: Sendable {
             let binding = try identity.binding()
             try await write(writer) { txn throws(StoreFailure) in
                 try IdentityBindingRecord.create(binding, in: &txn)
-                try txn.execute(BenchDeviceSince.set, deviceSince.milliseconds, effect: .bookkeeping)
+                try txn.execute(benchDeviceSince, deviceSince.milliseconds, effect: .bookkeeping)
             }
             var kinds = IntentKindRegistry()
             try BenchInvariant.lifted("request key kind") { () throws(IntentRegistrationError) in
@@ -214,7 +214,5 @@ private struct BenchIdentity {
 
 /// Sets `identity_binding.device_since`, whose writer is DC's sync engine (the first committed batch), which a
 /// benchmark of the decryption service does not run.
-private enum BenchDeviceSince {
-    /// Milliseconds.
-    static let set: some StoreStatement<Int64> = AccountModule.statement("UPDATE identity_binding SET device_since = ? WHERE id = 1")
-}
+/// Milliseconds.
+private let benchDeviceSince: some StoreStatement<Int64> = AccountModule.statement("UPDATE identity_binding SET device_since = ? WHERE id = 1")

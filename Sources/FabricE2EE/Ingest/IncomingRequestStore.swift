@@ -27,7 +27,7 @@ package enum IncomingRequestStore {
         requester: DeviceId, requestID: String, kind: IncomingRequestKind, subject: [UInt8], in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(
-            RequestInsert.insert, Parameters(requester.rawValue, requestID, kind, subject), effect: .bookkeeping)
+            requestInsert, Parameters(requester.rawValue, requestID, kind, subject), effect: .bookkeeping)
     }
 
     /// Cancels the open request `requestID` of `requester`; a closed request changes nothing, and a request
@@ -35,29 +35,29 @@ package enum IncomingRequestStore {
     package static func cancel(
         requester: DeviceId, requestID: String, kind: IncomingRequestKind, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        try txn.execute(RequestCancel.cancel, Parameters(requester.rawValue, requestID, kind), effect: .bookkeeping)
+        try txn.execute(requestCancel, Parameters(requester.rawValue, requestID, kind), effect: .bookkeeping)
     }
 
     /// Records that `batch`, a to-device intent created in this transaction, carries the answer to the open request
     /// `requestID` of `requester`.
     static func answering(requester: DeviceId, requestID: String, batch: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(RequestAnswering.mark, Parameters(batch.bytes, requester.rawValue, requestID), effect: .bookkeeping)
+        try txn.execute(requestAnswering, Parameters(batch.bytes, requester.rawValue, requestID), effect: .bookkeeping)
     }
 
     /// The answer `batch` carries left: its request is answered.
     static func delivered(batch: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(RequestDelivered.mark, batch.bytes, effect: .bookkeeping)
+        try txn.execute(requestDelivered, batch.bytes, effect: .bookkeeping)
     }
 
     /// Whether `batch` carries the answer to a request cancelled since it was queued: the send then carries nothing.
     static func isCancelledAnswer<Source: CryptoStateSource & ~Copyable>(batch: IntentID, in source: borrowing Source) throws(StoreFailure) -> Bool {
-        try source.query(CancelledAnswer.probe, batch.bytes).first ?? 0 > 0
+        try source.query(cancelledAnswer, batch.bytes).first ?? 0 > 0
     }
 
     /// Whether a request is still answering though its intent ended without the answer leaving.
     static func hasUndelivered(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        for row in try snapshot.query(AnsweringRows.all, NoBindings()) {
-            if try snapshot.query(LiveIntentProbe.probe, row.batch).first ?? 0 == 0 {
+        for row in try snapshot.query(answeringRows, NoBindings()) {
+            if try snapshot.query(liveIntentProbe, row.batch).first ?? 0 == 0 {
                 return true
             }
         }
@@ -68,9 +68,9 @@ package enum IncomingRequestStore {
     @discardableResult
     static func sweepUndelivered(in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
         var swept = 0
-        for row in try txn.query(AnsweringRows.all, NoBindings()) {
-            if try txn.query(LiveIntentProbe.probe, row.batch).first ?? 0 == 0 {
-                try txn.execute(UndeliveredMark.mark, Parameters(row.requester, row.requestID), effect: .bookkeeping)
+        for row in try txn.query(answeringRows, NoBindings()) {
+            if try txn.query(liveIntentProbe, row.batch).first ?? 0 == 0 {
+                try txn.execute(undeliveredMark, Parameters(row.requester, row.requestID), effect: .bookkeeping)
                 swept += 1
             }
         }
@@ -81,7 +81,7 @@ package enum IncomingRequestStore {
     package static func count<Source: CryptoStateSource & ~Copyable>(
         in state: IncomingState, in source: borrowing Source
     ) throws(StoreFailure) -> Int64 {
-        try source.query(RequestCount.byState, state).first ?? 0
+        try source.query(requestCount, state).first ?? 0
     }
 }
 
@@ -110,62 +110,50 @@ package enum IncomingState: Int64, PersistedCode, CaseIterable, Sendable {
 }
 
 /// Records a request.
-private enum RequestInsert {
-    /// Requester, request ID, kind and subject.
-    static let insert: some StoreStatement<Parameters<String, String, IncomingRequestKind, [UInt8]>> = E2EEModule.statement(
-        """
-        INSERT INTO incoming_request (requester, request_id, kind, subject, state) VALUES (?, ?, ?, ?, 1)
-        ON CONFLICT (requester, request_id) DO UPDATE SET state = 1, answer_batch = NULL WHERE state = 6
-        """
-    )
-}
+/// Requester, request ID, kind and subject.
+private let requestInsert: some StoreStatement<Parameters<String, String, IncomingRequestKind, [UInt8]>> = E2EEModule.statement(
+    """
+    INSERT INTO incoming_request (requester, request_id, kind, subject, state) VALUES (?, ?, ?, ?, 1)
+    ON CONFLICT (requester, request_id) DO UPDATE SET state = 1, answer_batch = NULL WHERE state = 6
+    """
+)
 
 /// Cancels a request.
-private enum RequestCancel {
-    /// Requester, request ID and kind.
-    /// A cancellation that arrives first records the request as cancelled with an empty subject, so
-    /// the request itself never opens.
-    static let cancel: some StoreStatement<Parameters<String, String, IncomingRequestKind>> = E2EEModule.statement(
-        """
-        INSERT INTO incoming_request (requester, request_id, kind, subject, state) VALUES (?1, ?2, ?3, x'', 4)
-        ON CONFLICT (requester, request_id) DO UPDATE SET state = 4 WHERE state IN (1, 5)
-        """
-    )
-}
+/// Requester, request ID and kind.
+/// A cancellation that arrives first records the request as cancelled with an empty subject, so
+/// the request itself never opens.
+private let requestCancel: some StoreStatement<Parameters<String, String, IncomingRequestKind>> = E2EEModule.statement(
+    """
+    INSERT INTO incoming_request (requester, request_id, kind, subject, state) VALUES (?1, ?2, ?3, x'', 4)
+    ON CONFLICT (requester, request_id) DO UPDATE SET state = 4 WHERE state IN (1, 5)
+    """
+)
 
 /// Counts requests by state.
-private enum RequestCount {
-    /// The count.
-    /// Binds the state.
-    static let byState: some StoreQuery<IncomingState, Int64> = E2EEModule.query(
-        "SELECT count(*) FROM incoming_request WHERE state = ?"
-    )
-}
+/// The count.
+/// Binds the state.
+private let requestCount: some StoreQuery<IncomingState, Int64> = E2EEModule.query(
+    "SELECT count(*) FROM incoming_request WHERE state = ?"
+)
 
 /// Records an answer on its way.
-private enum RequestAnswering {
-    /// Binds the intent, requester and request ID.
-    static let mark: some StoreStatement<Parameters<[UInt8], String, String>> = E2EEModule.statement(
-        "UPDATE incoming_request SET state = 5, answer_batch = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1"
-    )
-}
+/// Binds the intent, requester and request ID.
+private let requestAnswering: some StoreStatement<Parameters<[UInt8], String, String>> = E2EEModule.statement(
+    "UPDATE incoming_request SET state = 5, answer_batch = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1"
+)
 
 /// Marks an answer delivered.
-private enum RequestDelivered {
-    /// Binds the intent.
-    /// A request cancelled meanwhile stays cancelled.
-    static let mark: some StoreStatement<[UInt8]> = E2EEModule.statement(
-        "UPDATE incoming_request SET state = 2, answer_batch = NULL WHERE answer_batch = ?1 AND state = 5"
-    )
-}
+/// Binds the intent.
+/// A request cancelled meanwhile stays cancelled.
+private let requestDelivered: some StoreStatement<[UInt8]> = E2EEModule.statement(
+    "UPDATE incoming_request SET state = 2, answer_batch = NULL WHERE answer_batch = ?1 AND state = 5"
+)
 
 /// Whether an intent's answer was cancelled.
-private enum CancelledAnswer {
-    /// Binds the intent.
-    static let probe: some StoreQuery<[UInt8], Int64> = E2EEModule.query(
-        "SELECT count(*) FROM incoming_request WHERE answer_batch = ?1 AND state = 4"
-    )
-}
+/// Binds the intent.
+private let cancelledAnswer: some StoreQuery<[UInt8], Int64> = E2EEModule.query(
+    "SELECT count(*) FROM incoming_request WHERE answer_batch = ?1 AND state = 4"
+)
 
 /// One answering request with the intent carrying its answer.
 private struct AnsweringRow: Sendable, SQLRowDecodable {
@@ -185,25 +173,19 @@ private struct AnsweringRow: Sendable, SQLRowDecodable {
 }
 
 /// The answering requests.
-private enum AnsweringRows {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, AnsweringRow> = E2EEModule.query(
-        "SELECT requester, request_id, answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL"
-    )
-}
+/// All of them.
+private let answeringRows: some StoreQuery<NoBindings, AnsweringRow> = E2EEModule.query(
+    "SELECT requester, request_id, answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL"
+)
 
 /// Whether an intent is live: pending, running or parked.
-private enum LiveIntentProbe {
-    /// Binds the intent's ID bytes.
-    static let probe: some StoreQuery<[UInt8], Int64> = WorkModule.query(
-        "SELECT count(*) FROM intent WHERE intent_id = ?1 AND state IN (1, 2, 3)"
-    )
-}
+/// Binds the intent's ID bytes.
+private let liveIntentProbe: some StoreQuery<[UInt8], Int64> = WorkModule.query(
+    "SELECT count(*) FROM intent WHERE intent_id = ?1 AND state IN (1, 2, 3)"
+)
 
 /// Marks one answering request undelivered.
-private enum UndeliveredMark {
-    /// Requester and request ID.
-    static let mark: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
-        "UPDATE incoming_request SET state = 6, answer_batch = NULL WHERE requester = ?1 AND request_id = ?2 AND state = 5"
-    )
-}
+/// Requester and request ID.
+private let undeliveredMark: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
+    "UPDATE incoming_request SET state = 6, answer_batch = NULL WHERE requester = ?1 AND request_id = ?2 AND state = 5"
+)

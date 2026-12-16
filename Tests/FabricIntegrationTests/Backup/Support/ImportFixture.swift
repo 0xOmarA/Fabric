@@ -142,7 +142,7 @@ enum ImportFixture {
 
     /// How many sessions `store` holds.
     static func heldCount(in store: E2EEStore) async throws -> Int64 {
-        try await store.read { txn throws(StoreFailure) in try txn.query(InboundSessionCount.all, NoBindings()).first ?? 0 }
+        try await store.read { txn throws(StoreFailure) in try txn.query(inboundSessionCount, NoBindings()).first ?? 0 }
     }
 
     /// How many sessions `store` holds with provenance `imported(.keyExport)`: each held session is read back
@@ -150,7 +150,7 @@ enum ImportFixture {
     static func keyExportCopies(in store: E2EEStore) async throws -> Int {
         try await store.read { txn throws(StoreFailure) in
             var matching = 0
-            for text in try txn.query(InboundSessionIds.all, NoBindings()) {
+            for text in try txn.query(inboundSessionIds, NoBindings()) {
                 guard let key = try? Ed25519PublicKey(base64: text),
                     case .found(let stored) = try InboundMegolmStore.session(FabricCrypto.MegolmSessionId(signingKey: key), in: txn),
                     try SessionProvenance(stored: stored.provenance) == .imported(.keyExport)
@@ -218,9 +218,9 @@ struct MergeCountingImportJob: DeferredJob {
     /// Commits through the real job and keeps the sessions its transaction added; fails the transaction after the
     /// real job's commit returned when `interference` says so, as a writer whose commit fails would.
     func commit(_ output: KeyImportChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
-        let before = try txn.query(InboundSessionCount.all, NoBindings()).first ?? 0
+        let before = try txn.query(inboundSessionCount, NoBindings()).first ?? 0
         let outcome = try job.commit(output, in: &txn)
-        let after = try txn.query(InboundSessionCount.all, NoBindings()).first ?? 0
+        let after = try txn.query(inboundSessionCount, NoBindings()).first ?? 0
         merges.stage(after - before)
         if interference.failsNextTransaction() {
             throw .io(code: 5)
@@ -316,13 +316,9 @@ private struct MergeAdditions: Sendable {
 }
 
 /// Counts every inbound session.
-enum InboundSessionCount {
-    /// The count.
-    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM inbound_megolm")
-}
+/// The count.
+private let inboundSessionCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM inbound_megolm")
 
 /// The session IDs of every inbound Megolm session, for the provenance count of a test export.
-enum InboundSessionIds {
-    /// Every ID.
-    static let all: some StoreQuery<NoBindings, String> = E2EEModule.query("SELECT session_id FROM inbound_megolm")
-}
+/// Every ID.
+private let inboundSessionIds: some StoreQuery<NoBindings, String> = E2EEModule.query("SELECT session_id FROM inbound_megolm")

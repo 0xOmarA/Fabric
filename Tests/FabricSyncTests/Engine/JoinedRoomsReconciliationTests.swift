@@ -40,7 +40,7 @@ struct JoinedRoomsReconciliationTests {
         try await local.apply(through: "fresh")
         let kept = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.kept, snapshot) }
         let gone = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) }
-        let checks = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LiveMembershipChecks.count, NoBindings()).first }
+        let checks = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(liveMembershipChecks, NoBindings()).first }
 
         #expect(local.server.joinedRoomsRequests == 1)
         #expect(kept == .joined)
@@ -85,7 +85,7 @@ struct JoinedRoomsReconciliationTests {
 
         try await local.start(local.parts(absentRooms: .ownMemberState)).stop(whenParkedFrom: "fresh")
         let gone = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) }
-        let checks = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LiveMembershipChecks.count, NoBindings()).first }
+        let checks = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(liveMembershipChecks, NoBindings()).first }
 
         #expect(local.server.joinedRoomsRequests == 0)
         #expect(local.server.memberStateRequests == 1)
@@ -146,9 +146,7 @@ struct JoinedRoomsReconciliationTests {
 }
 
 /// The live checks of an own membership.
-private enum LiveMembershipChecks {
-    /// Their count.
-    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
-        "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)"
-    )
-}
+/// Their count.
+private let liveMembershipChecks: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+    "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)"
+)

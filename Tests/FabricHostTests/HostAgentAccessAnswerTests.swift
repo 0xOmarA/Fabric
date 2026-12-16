@@ -209,7 +209,7 @@ struct HostAgentAccessAnswerTests {
             return
         }
         let selectOneSteps = try await readers.read { snapshot throws(StoreFailure) -> Int64 in
-            _ = try snapshot.query(OneRowQuery.one, NoBindings())
+            _ = try snapshot.query(oneRowQuery, NoBindings())
             return snapshot.statementSteps
         }.value
         _ = await world.send("probe", ["probe": "accessWork"])

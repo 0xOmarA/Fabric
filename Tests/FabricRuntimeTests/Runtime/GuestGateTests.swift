@@ -185,7 +185,7 @@ struct GuestGateReading: Sendable, Equatable {
     static func read(_ launch: GuestLaunch) async throws -> GuestGateReading {
         try await launch.owner().readers.read { snapshot throws(StoreFailure) in
             GuestGateReading(
-                bootSession: try snapshot.query(GuestBootProbe.session, NoBindings()).first ?? "",
+                bootSession: try snapshot.query(guestBootProbe, NoBindings()).first ?? "",
                 gate: try snapshot.query(GuestGateProbe.gate, NoBindings()).first ?? 0,
                 basis: try snapshot.query(GuestGateProbe.basis, NoBindings()).first ?? 0,
                 keyCounter: try snapshot.query(GuestOutboundProbe.counter, NoBindings()).first ?? 0,
@@ -261,12 +261,10 @@ enum GuestGateSteps {
 }
 
 /// A store's boot session.
-private enum GuestBootProbe {
-    /// `identity_binding.boot_session` in hex.
-    static let session: some StoreQuery<NoBindings, String> = AccountModule.query(
-        "SELECT hex(boot_session) FROM identity_binding WHERE id = 1"
-    )
-}
+/// `identity_binding.boot_session` in hex.
+private let guestBootProbe: some StoreQuery<NoBindings, String> = AccountModule.query(
+    "SELECT hex(boot_session) FROM identity_binding WHERE id = 1"
+)
 
 /// A store's gate.
 private enum GuestGateProbe: StoreQuery, AccountStatement {

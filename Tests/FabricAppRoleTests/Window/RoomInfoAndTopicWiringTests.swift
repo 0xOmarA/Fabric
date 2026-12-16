@@ -76,7 +76,7 @@ extension OpenWindow {
     func recordedPayloads<Kind: IntentKind>(of kind: Kind.Type) async throws -> [Kind.Payload] where Kind.Payload: Sendable {
         try await scene.read(account.key) { snapshot throws(StoreFailure) -> [Kind.Payload] in
             var payloads: [Kind.Payload] = []
-            for bytes in try snapshot.query(IntentIDsOfKind.byKind, Parameters(Kind.id.rawValue)) {
+            for bytes in try snapshot.query(intentIDsOfKind, Parameters(Kind.id.rawValue)) {
                 guard let intent = try? IntentID(bytes: bytes), case .found(let payload) = try IntentRecords.payload(of: intent, as: kind, in: snapshot) else {
                     continue
                 }

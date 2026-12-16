@@ -19,7 +19,7 @@ package enum VerificationFlowStore {
     package static func flow<Source: TrustSource & ~Copyable>(_ id: FlowID, own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> FlowLookup
     {
-        guard let row = try source.query(FlowRead.byID, id.rawValue).first else {
+        guard let row = try source.query(flowRead, id.rawValue).first else {
             return .confirmedAbsent
         }
         return .found(try decode(row, own: own, in: source))
@@ -29,7 +29,7 @@ package enum VerificationFlowStore {
     package static func due<Source: TrustSource & ~Copyable>(at instant: ServerInstant, in source: borrowing Source)
         throws(StoreFailure) -> [FlowID]
     {
-        try source.query(FlowDue.at, instant.milliseconds).compactMap { try? FlowID($0) }
+        try source.query(flowDue, instant.milliseconds).compactMap { try? FlowID($0) }
     }
 
     /// The earliest deadline of an open flow strictly after `instant`, if any: what `VerificationDeadlines` sleeps
@@ -39,7 +39,7 @@ package enum VerificationFlowStore {
     package static func nextDeadline<Source: TrustSource & ~Copyable>(after instant: ServerInstant, in source: borrowing Source)
         throws(StoreFailure) -> ServerInstant?
     {
-        try source.query(FlowNextDeadline.after, instant.milliseconds).first.map(ServerInstant.init(milliseconds:))
+        try source.query(flowNextDeadline, instant.milliseconds).first.map(ServerInstant.init(milliseconds:))
     }
 
     /// Every flow, newest deadline first (readers list them; there are only ever a handful).
@@ -47,7 +47,7 @@ package enum VerificationFlowStore {
         -> [StoredFlow]
     {
         var flows: [StoredFlow] = []
-        for row in try source.query(FlowReadAll.all, NoBindings()) {
+        for row in try source.query(flowReadAll, NoBindings()) {
             flows.append(try decode(row, own: own, in: source))
         }
         return flows
@@ -59,7 +59,7 @@ package enum VerificationFlowStore {
         throws(StoreFailure) -> [StoredFlow]
     {
         var flows: [StoredFlow] = []
-        for row in try source.query(FlowReadOpen.byPeer, peer) {
+        for row in try source.query(flowReadOpen, peer) {
             flows.append(try decode(row, own: own, in: source))
         }
         return flows
@@ -80,7 +80,7 @@ package enum VerificationFlowStore {
         let outcome: Int64? = if case .done(let result) = flow.state.phase { result.code.rawValue } else { nil }
         let detail: [UInt8]? = if case .done(let result) = flow.state.phase { PhaseCoding.encode(result).encoded() } else { nil }
         try txn.execute(
-            FlowWrite.upsert,
+            flowWrite,
             Parameters(
                 flow.identity.id.rawValue, flow.identity.transport.code, peer, flow.identity.peerDevice?.rawValue, flow.identity.role.rawValue,
                 sealed, flow.identity.pinned.map { $0.jsonValue().encoded() } ?? JSONValue.object(JSONObject()).encoded(),
@@ -91,7 +91,7 @@ package enum VerificationFlowStore {
     /// Deletes the flow `id` and marks `trust` at `own`: a placeholder for this device's own in-room request that
     /// expired before the request was recorded leaves nothing behind (EI 1.24).
     package static func delete(_ id: FlowID, own: UserId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(FlowDelete.byID, id.rawValue, effect: .changes([.trust: [.user(own)]]))
+        try txn.execute(flowDelete, id.rawValue, effect: .changes([.trust: [.user(own)]]))
     }
 
     /// Where a flow's sealed state lives.
@@ -202,7 +202,7 @@ extension FlowTransport {
 extension TrustSource where Self: ~Copyable {
     /// The user ID behind `nid`.
     func identifierOfUser(_ nid: UserNid) throws(StoreFailure) -> InternLookup<UserId> {
-        guard let text = try query(UserTextRead.byNid, nid).first, let user = try? UserId(text) else {
+        guard let text = try query(userTextRead, nid).first, let user = try? UserId(text) else {
             return .notInterned
         }
         return .interned(user)
@@ -253,82 +253,66 @@ private struct FlowRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one flow.
-private enum FlowRead {
-    /// Binds the flow ID.
-    static let byID: some StoreQuery<String, FlowRow> = E2EEModule.query(
-        """
-        SELECT flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at
-        FROM verification_flow WHERE flow_id = ?
-        """
-    )
-}
+/// Binds the flow ID.
+private let flowRead: some StoreQuery<String, FlowRow> = E2EEModule.query(
+    """
+    SELECT flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at
+    FROM verification_flow WHERE flow_id = ?
+    """
+)
 
 /// Reads every flow.
-private enum FlowReadAll {
-    /// Newest deadline first.
-    static let all: some StoreQuery<NoBindings, FlowRow> = E2EEModule.query(
-        """
-        SELECT flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at
-        FROM verification_flow ORDER BY expires_at DESC
-        """
-    )
-}
+/// Newest deadline first.
+private let flowReadAll: some StoreQuery<NoBindings, FlowRow> = E2EEModule.query(
+    """
+    SELECT flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at
+    FROM verification_flow ORDER BY expires_at DESC
+    """
+)
 
 /// Reads the open flows with one peer user.
-private enum FlowReadOpen {
-    /// By the peer user, in flow ID order.
-    /// Binds the peer user.
-    static let byPeer: some StoreQuery<UserNid, FlowRow> = E2EEModule.query(
-        """
-        SELECT flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at
-        FROM verification_flow WHERE outcome IS NULL AND peer_user_nid = ? ORDER BY flow_id
-        """
-    )
-}
+/// By the peer user, in flow ID order.
+/// Binds the peer user.
+private let flowReadOpen: some StoreQuery<UserNid, FlowRow> = E2EEModule.query(
+    """
+    SELECT flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at
+    FROM verification_flow WHERE outcome IS NULL AND peer_user_nid = ? ORDER BY flow_id
+    """
+)
 
 /// Open flows past their deadline.
-private enum FlowDue {
-    /// At an instant.
-    /// Binds the instant in milliseconds.
-    static let at: some StoreQuery<Int64, String> = E2EEModule.query(
-        "SELECT flow_id FROM verification_flow WHERE outcome IS NULL AND expires_at <= ? ORDER BY expires_at"
-    )
-}
+/// At an instant.
+/// Binds the instant in milliseconds.
+private let flowDue: some StoreQuery<Int64, String> = E2EEModule.query(
+    "SELECT flow_id FROM verification_flow WHERE outcome IS NULL AND expires_at <= ? ORDER BY expires_at"
+)
 
 /// The earliest open deadline after an instant.
-private enum FlowNextDeadline {
-    /// The minimum after the bound instant.
-    /// Binds the instant in milliseconds.
-    /// The deadline in milliseconds.
-    static let after: some StoreQuery<Int64, Int64> = E2EEModule.query(
-        "SELECT expires_at FROM verification_flow WHERE outcome IS NULL AND expires_at > ? ORDER BY expires_at LIMIT 1"
-    )
-}
+/// The minimum after the bound instant.
+/// Binds the instant in milliseconds.
+/// The deadline in milliseconds.
+private let flowNextDeadline: some StoreQuery<Int64, Int64> = E2EEModule.query(
+    "SELECT expires_at FROM verification_flow WHERE outcome IS NULL AND expires_at > ? ORDER BY expires_at LIMIT 1"
+)
 
 /// Deletes one flow.
-private enum FlowDelete {
-    /// Binds the flow ID.
-    static let byID: some StoreStatement<String> = E2EEModule.statement("DELETE FROM verification_flow WHERE flow_id = ?")
-}
+/// Binds the flow ID.
+private let flowDelete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM verification_flow WHERE flow_id = ?")
 
 /// Upserts one flow.
-private enum FlowWrite {
-    /// Every column.
-    static let upsert: some StoreStatement<
-        Parameters<String, Int64, UserNid, String?, Int64, SealedBlob, [UInt8], Int64, Int64?, [UInt8]?>
-    > = E2EEModule.statement(
-        """
-        INSERT INTO verification_flow
-          (flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at, outcome, outcome_detail)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-        ON CONFLICT (flow_id) DO UPDATE SET transport = ?2, peer_user_nid = ?3, peer_device = ?4, role = ?5, phase = ?6,
-          pinned_keys = ?7, expires_at = ?8, outcome = ?9, outcome_detail = ?10
-        """
-    )
-}
+/// Every column.
+private let flowWrite: some StoreStatement<
+    Parameters<String, Int64, UserNid, String?, Int64, SealedBlob, [UInt8], Int64, Int64?, [UInt8]?>
+> = E2EEModule.statement(
+    """
+    INSERT INTO verification_flow
+      (flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at, outcome, outcome_detail)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+    ON CONFLICT (flow_id) DO UPDATE SET transport = ?2, peer_user_nid = ?3, peer_device = ?4, role = ?5, phase = ?6,
+      pinned_keys = ?7, expires_at = ?8, outcome = ?9, outcome_detail = ?10
+    """
+)
 
 /// The user ID text behind an integer.
-private enum UserTextRead {
-    /// Binds the integer.
-    static let byNid: some StoreQuery<UserNid, String> = DataCoreModule.query("SELECT user_id FROM user_ref WHERE user_nid = ?")
-}
+/// Binds the integer.
+private let userTextRead: some StoreQuery<UserNid, String> = DataCoreModule.query("SELECT user_id FROM user_ref WHERE user_nid = ?")

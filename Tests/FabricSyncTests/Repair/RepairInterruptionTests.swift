@@ -55,10 +55,10 @@ struct RepairInterruptionTests {
 
         try await resumed.finish()
         let members = try await Self.snapshotMembers(fixture)
-        let joined = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(JoinedSnapshotMembers.all, NoBindings()) }
+        let joined = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(joinedSnapshotMembers, NoBindings()) }
             .compactMap(Self.memberIndex).sorted()
-        let names = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(RoomNameKeys.all, NoBindings()).first ?? 0 }
-        let keys = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateKeyCount.of, NoBindings()).first ?? 0 }
+        let names = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(roomNameKeys, NoBindings()).first ?? 0 }
+        let keys = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(TestRepairSQL.stateKeyCount, NoBindings()).first ?? 0 }
         let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: room.room, in: snapshot) }
         let stateRequests = await fixture.server.requests(.state).count
         let spillLeft = FileManager.default.fileExists(atPath: resumed.spillFile.path(percentEncoded: false))
@@ -82,7 +82,7 @@ struct RepairInterruptionTests {
 
     /// The indexes `i` of the scripted snapshot's members `@u<i>:server.example` the room's state holds, ascending.
     static func snapshotMembers(_ fixture: PaginationFixture) async throws -> [Int] {
-        try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(SnapshotMemberKeys.all, NoBindings()) }
+        try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(snapshotMemberKeys, NoBindings()) }
             .compactMap(memberIndex).sorted()
     }
 
@@ -101,23 +101,17 @@ enum RepairInterruption: Sendable, Equatable {
 }
 
 /// The state keys of the scripted snapshot's members.
-enum SnapshotMemberKeys {
-    /// Every `m.room.member` key of a `@u<i>:server.example` user.
-    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
-        "SELECT state_key FROM room_state WHERE type = 'm.room.member' AND state_key LIKE '@u%:server.example'"
-    )
-}
+/// Every `m.room.member` key of a `@u<i>:server.example` user.
+private let snapshotMemberKeys: some StoreQuery<NoBindings, String> = SyncModule.query(
+    "SELECT state_key FROM room_state WHERE type = 'm.room.member' AND state_key LIKE '@u%:server.example'"
+)
 
 /// The scripted snapshot's members the room's member index holds as joined.
-enum JoinedSnapshotMembers {
-    /// Every joined `@u<i>:server.example` member.
-    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
-        "SELECT user_id FROM room_member WHERE membership = 1 AND user_id LIKE '@u%:server.example'"
-    )
-}
+/// Every joined `@u<i>:server.example` member.
+private let joinedSnapshotMembers: some StoreQuery<NoBindings, String> = SyncModule.query(
+    "SELECT user_id FROM room_member WHERE membership = 1 AND user_id LIKE '@u%:server.example'"
+)
 
 /// Counts the stored `m.room.name` keys.
-enum RoomNameKeys {
-    /// Every room's.
-    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM room_state WHERE type = 'm.room.name'")
-}
+/// Every room's.
+private let roomNameKeys: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM room_state WHERE type = 'm.room.name'")

@@ -76,12 +76,12 @@ package struct SyntheticTimelineSeeder: Sendable {
     package static func digest(of readers: ReaderPool) async throws(StoreFailure) -> SyntheticTimelineDigest {
         try await readers.read { snapshot throws(StoreFailure) in
             var digester = SyntheticTimelineDigester()
-            for room in try snapshot.query(SyntheticRoomRows.all, NoBindings()) {
+            for room in try snapshot.query(SyntheticTimelineSQL.allRooms, NoBindings()) {
                 digester.addRoom(
                     index: room.index, roomId: room.roomId, name: room.name,
                     lastActivityMilliseconds: room.lastActivityMilliseconds)
             }
-            for event in try snapshot.query(SyntheticEventRows.all, NoBindings()) {
+            for event in try snapshot.query(SyntheticTimelineSQL.allEvents, NoBindings()) {
                 digester.addEvent(
                     roomIndex: event.roomIndex, position: event.position, eventId: event.eventId,
                     sender: event.sender, originServerTimestamp: event.originServerTimestamp, body: event.body)
@@ -102,12 +102,12 @@ package struct SyntheticTimelineSeeder: Sendable {
                 for room in batch {
                     let scope = DirtyScope.room(room.roomId)
                     try transaction.execute(
-                        SyntheticRoomInsert.room,
+                        SyntheticTimelineSQL.insertRoom,
                         Parameters(room.index, room.roomId.rawValue, room.name, room.lastActivityMilliseconds),
                         effect: .changes([.summary: [scope]]))
                     for event in room.events {
                         try transaction.execute(
-                            SyntheticEventInsert.event,
+                            SyntheticTimelineSQL.insertEvent,
                             Parameters(
                                 room.index, event.position, event.eventId.rawValue, event.sender.rawValue,
                                 event.originServerTimestamp, event.body),

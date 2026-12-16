@@ -25,7 +25,7 @@ package enum RetiredOutboundStore {
         let state = try CryptoStateCodec.seal(session.state, at: stateLocation(of: id), in: txn)
         let initialKey = try CryptoStateCodec.seal(session.initialKey, at: initialKeyLocation(of: id), in: txn)
         try txn.execute(
-            RetiredInsert.insert,
+            retiredInsert,
             Parameters(
                 id, session.room, state, initialKey, session.createdAt.milliseconds, session.messages, session.rotation.encoded,
                 session.sharedHistory, retiredAt.milliseconds),
@@ -36,7 +36,7 @@ package enum RetiredOutboundStore {
     static func session<Source: CryptoStateSource & ~Copyable>(
         _ session: FabricCore.MegolmSessionId, in source: borrowing Source
     ) throws(StoreFailure) -> OutboundSessionLookup {
-        guard let row = try source.query(RetiredBySession.read, session.rawValue).first else {
+        guard let row = try source.query(retiredBySession, session.rawValue).first else {
             return .confirmedAbsent
         }
         let state = try CryptoStateCodec.open(row.state, as: MegolmOutboundState.self, at: stateLocation(of: row.sessionId), in: source)
@@ -54,14 +54,14 @@ package enum RetiredOutboundStore {
     static func sessions<Source: CryptoStateSource & ~Copyable>(
         of room: RoomNid, in source: borrowing Source
     ) throws(StoreFailure) -> [RetiredSession] {
-        try source.query(RetiredByRoom.read, room)
+        try source.query(retiredByRoom, room)
     }
 
     /// Discards the retired session `session` with the rows still kept for it.
     static func discard(_ session: FabricCore.MegolmSessionId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         try KeyShareStore.deleteSession(session, room: room, in: &txn)
         try DeferredRecipientStore.deleteSession(session, room: room, in: &txn)
-        try txn.execute(RetiredDelete.one, session.rawValue, effect: .bookkeeping)
+        try txn.execute(retiredDelete, session.rawValue, effect: .bookkeeping)
     }
 
     /// Where a retired session's sealed ratchet lives.
@@ -138,40 +138,32 @@ private struct RetiredRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one retired session.
-private enum RetiredBySession {
-    /// Binds the session ID.
-    static let read: some StoreQuery<String, RetiredRow> = E2EEModule.query(
-        """
-        SELECT session_id, room_nid, state, initial_key, created_at, messages, rotation, shared_history
-        FROM retired_outbound WHERE session_id = ?
-        """
-    )
-}
+/// Binds the session ID.
+private let retiredBySession: some StoreQuery<String, RetiredRow> = E2EEModule.query(
+    """
+    SELECT session_id, room_nid, state, initial_key, created_at, messages, rotation, shared_history
+    FROM retired_outbound WHERE session_id = ?
+    """
+)
 
 /// Lists a room's retired sessions.
-private enum RetiredByRoom {
-    /// Binds the room.
-    static let read: some StoreQuery<RoomNid, RetiredSession> = E2EEModule.query(
-        "SELECT session_id, retired_at FROM retired_outbound WHERE room_nid = ? ORDER BY retired_at, session_id"
-    )
-}
+/// Binds the room.
+private let retiredByRoom: some StoreQuery<RoomNid, RetiredSession> = E2EEModule.query(
+    "SELECT session_id, retired_at FROM retired_outbound WHERE room_nid = ? ORDER BY retired_at, session_id"
+)
 
 /// Keeps one retired session.
-private enum RetiredInsert {
-    /// Session, room, sealed state, sealed initial key, created at, messages, rotation bytes, shared history, retired at.
-    static let insert: some StoreStatement<
-        Parameters<String, RoomNid, SealedBlob, SealedBlob, Int64, Int64, [UInt8], SharedHistory, Int64>
-    > = E2EEModule.statement(
-        """
-        INSERT INTO retired_outbound
-          (session_id, room_nid, state, initial_key, created_at, messages, rotation, shared_history, retired_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """
-    )
-}
+/// Session, room, sealed state, sealed initial key, created at, messages, rotation bytes, shared history, retired at.
+private let retiredInsert: some StoreStatement<
+    Parameters<String, RoomNid, SealedBlob, SealedBlob, Int64, Int64, [UInt8], SharedHistory, Int64>
+> = E2EEModule.statement(
+    """
+    INSERT INTO retired_outbound
+      (session_id, room_nid, state, initial_key, created_at, messages, rotation, shared_history, retired_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+)
 
 /// Discards one retired session.
-private enum RetiredDelete {
-    /// Binds the session ID.
-    static let one: some StoreStatement<String> = E2EEModule.statement("DELETE FROM retired_outbound WHERE session_id = ?")
-}
+/// Binds the session ID.
+private let retiredDelete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM retired_outbound WHERE session_id = ?")

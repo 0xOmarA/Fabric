@@ -94,8 +94,8 @@ struct CommitBoundaryTests {
 
         let run = try await CrashPoints.withRules([rule], world: root.root) { scope in
             let database = try await SharedDatabase.open(url, kind: .agentStatus, modules: try SchemaModuleSet([NoteModule.self]), profile: .agent).database
-            let write = await Self.outcome { try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "lost") } }
-            let notes = try await database.read { txn throws(StoreFailure) in try txn.query(NoteBodies.all, NoBindings()) }
+            let write = await Self.outcome { try await database.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "lost") } }
+            let notes = try await database.read { txn throws(StoreFailure) in try txn.query(TestNoteSQL.bodies, NoBindings()) }
             return (write: write, notes: notes, listed: scope.boundaries.map(\.text), faults: scope.faults)
         }
 

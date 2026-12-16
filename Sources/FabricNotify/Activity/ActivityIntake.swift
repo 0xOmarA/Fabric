@@ -96,7 +96,7 @@ struct ActivityIntake {
         for id in events {
             guard case .interned(let reference) = try txn.lookup(id) else { continue }
             let event = reference.nid
-            let relation = try txn.query(RelationOfEventQuery.ofRelating, event).first
+            let relation = try txn.query(LedgerEventSQL.relation, event).first
             if relation?.type == .annotation {
                 if let relation { targets.insert(relation.target) }
                 // The addition's withdrawn row also needs removal on redaction or validity changes.
@@ -129,7 +129,7 @@ struct ActivityIntake {
             case .interned(let sender) = try txn.identifier(of: stored.sender),
             case .interned(let id) = try txn.identifier(of: stored.nid)
         else { return }
-        let thread = try txn.query(EventThreadQuery.ofEvent, stored.nid).first
+        let thread = try txn.query(LedgerEventSQL.thread, stored.nid).first
         guard thread?.kind != .unresolved else { return }
         let edit = try EventReads.latestEdit(of: stored.nid, in: txn)
         let root = thread?.root
@@ -201,7 +201,7 @@ struct ActivityIntake {
     }
 
     private func invite(room: RoomNid, roomID: RoomId, epoch: Int64, effect: StatementEffect, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard let invitation = try txn.query(InviteRowQuery.ofRoom, room).first, case .shown = try InviteVisibility.of(inviter: invitation.inviter, in: txn) else { return }
+        guard let invitation = try txn.query(inviteRowQuery, room).first, case .shown = try InviteVisibility.of(inviter: invitation.inviter, in: txn) else { return }
         let key = "invite/\(roomID.rawValue)/\(epoch)"
         let time: Int64
         if case .known(let now) = configuration.homeserverClock.now { time = now.milliseconds } else { time = 0 }
@@ -214,14 +214,14 @@ struct ActivityIntake {
 
     /// A confirmed own leave command, or a newer own authored leave state event, proves decline rather than revocation.
     private func declinedInvite(room: RoomNid, roomID: RoomId, epoch: Int64, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        guard let first = try txn.query(ActivityPendingInvite.ofEpoch, Parameters(room, epoch, ActivityReasons.invitation.rawValue)).first else {
+        guard let first = try txn.query(ActivityInviteSQL.pendingByEpoch, Parameters(room, epoch, ActivityReasons.invitation.rawValue)).first else {
             return false
         }
         if case .intent(let intent, _) = txn.origin,
             case .found(let payload) = try IntentRecords.payload(of: intent, as: MembershipKind.self, in: txn),
             payload.room == roomID, case .leave = payload.action
         { return true }
-        let source = try txn.query(ActivityOwnLeaveEvent.afterInvite, Parameters(room, configuration.account.rawValue, own, first)).first
+        let source = try txn.query(ActivityInviteSQL.leaveAfterInvite, Parameters(room, configuration.account.rawValue, own, first)).first
         guard let source, let event = try? JSONDocument.parse(source) else { return false }
         return (try? event.root["content"]?.member("membership").string()) == "leave"
     }
@@ -230,7 +230,7 @@ struct ActivityIntake {
     private func settleInvite(
         _ result: ActivityInvitationOutcome, room: RoomNid, epoch: Int64, effect: StatementEffect, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        try txn.execute(ActivityInviteSettlement.update, Parameters(room, epoch, ActivityReasons.invitation.rawValue, result), effectIfMatched: effect)
+        try txn.execute(ActivityInviteSQL.settle, Parameters(room, epoch, ActivityReasons.invitation.rawValue, result), effectIfMatched: effect)
     }
 
     private func wasJoined(_ placement: EventPlacement, in context: ActivityIntakeRoom, txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {

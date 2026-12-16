@@ -19,7 +19,7 @@ package import FabricStore
 package enum CredentialsRecord {
     /// The row with every sealed column opened, or `notWritten` before login stored it.
     package static func read(in txn: borrowing WriteTransaction) throws(StoreFailure) -> CredentialsLookup {
-        guard let row = try txn.query(CredentialsRead.row, NoBindings()).first else {
+        guard let row = try txn.query(credentialsRead, NoBindings()).first else {
             return .notWritten
         }
         let key = AccountSealedColumns.credentialsRowKey
@@ -45,7 +45,7 @@ package enum CredentialsRecord {
     /// Whether `snapshot` holds the row: the commit point of an account's creation (EI 1.9), read without the key by
     /// `CreationRecovery` through a reader that opens nothing sealed.
     package static func exists(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CredentialsPresence {
-        try snapshot.query(CredentialsCount.rows, NoBindings()).first == 0 ? .notWritten : .written
+        try snapshot.query(credentialsCount, NoBindings()).first == 0 ? .notWritten : .written
     }
 
     /// Writes the first row of a new store: `generation` 0, `refresh_state = idle`, the schedule of `credentials`
@@ -60,13 +60,13 @@ package enum CredentialsRecord {
     /// Sets the stored token's access (EI 1.36): in the creation transaction, and in the upgrade's transaction that commits
     /// the upgraded token as a member's. A refresh or re-authentication keeps the access the row holds.
     static func setAccess(_ access: TokenAccess, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(CredentialsAccessUpdate.access, TokenAccessCode.code(of: access), effect: .bookkeeping)
+        try txn.execute(credentialsAccessUpdate, TokenAccessCode.code(of: access), effect: .bookkeeping)
     }
 
     /// Commits that a refresh request with the stored refresh token may reach the server (EI 1.10 step 2): the
     /// next owner replays it before anything else.
     static func markInFlight(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(CredentialsStateUpdate.state, RefreshState.inFlight, effect: .bookkeeping)
+        try txn.execute(credentialsStateUpdate, RefreshState.inFlight, effect: .bookkeeping)
     }
 
     /// Forgets the stored refresh token after the server refused it (401 or 403, EI 1.10): that token can never succeed,
@@ -74,7 +74,7 @@ package enum CredentialsRecord {
     /// `refresh_state = refused` tells that owner the session ends as `refreshTokenExpired` when the access token stops
     /// working.
     static func forgetRefreshToken(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(CredentialsRefreshForget.forget, RefreshState.refused, effect: .bookkeeping)
+        try txn.execute(credentialsRefreshForget, RefreshState.refused, effect: .bookkeeping)
     }
 
     /// Stores a new pair at `generation` with `refresh_state = idle` and its schedule (EI 1.10 step 3). A pair
@@ -206,16 +206,14 @@ private struct CredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the whole row.
-private enum CredentialsRead {
-    /// The decoded columns.
-    static let row: some StoreQuery<NoBindings, CredentialsRow> = AccountModule.query(
-        """
-        SELECT generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at,
-          access
-        FROM credentials WHERE id = 1
-        """
-    )
-}
+/// The decoded columns.
+private let credentialsRead: some StoreQuery<NoBindings, CredentialsRow> = AccountModule.query(
+    """
+    SELECT generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at,
+      access
+    FROM credentials WHERE id = 1
+    """
+)
 
 /// Writes every column of the row.
 private enum CredentialsWrite: AccountStatement {
@@ -246,35 +244,27 @@ private enum CredentialsWrite: AccountStatement {
 }
 
 /// Sets `refresh_state`.
-private enum CredentialsStateUpdate {
-    /// The state column.
-    /// Binds the new state.
-    static let state: some StoreStatement<RefreshState> = AccountModule.statement(
-        "UPDATE credentials SET refresh_state = ? WHERE id = 1"
-    )
-}
+/// The state column.
+/// Binds the new state.
+private let credentialsStateUpdate: some StoreStatement<RefreshState> = AccountModule.statement(
+    "UPDATE credentials SET refresh_state = ? WHERE id = 1"
+)
 
 /// Clears `refresh_token` and sets `refresh_state`.
-private enum CredentialsRefreshForget {
-    /// The refresh token and its state.
-    /// Binds the new state.
-    static let forget: some StoreStatement<RefreshState> = AccountModule.statement(
-        "UPDATE credentials SET refresh_token = NULL, refresh_state = ? WHERE id = 1"
-    )
-}
+/// The refresh token and its state.
+/// Binds the new state.
+private let credentialsRefreshForget: some StoreStatement<RefreshState> = AccountModule.statement(
+    "UPDATE credentials SET refresh_token = NULL, refresh_state = ? WHERE id = 1"
+)
 
 /// Sets `access`.
-private enum CredentialsAccessUpdate {
-    /// The access column.
-    /// Binds the access code.
-    static let access: some StoreStatement<Int64> = AccountModule.statement("UPDATE credentials SET access = ? WHERE id = 1")
-}
+/// The access column.
+/// Binds the access code.
+private let credentialsAccessUpdate: some StoreStatement<Int64> = AccountModule.statement("UPDATE credentials SET access = ? WHERE id = 1")
 
 /// Counts the row without opening a sealed column.
-private enum CredentialsCount {
-    /// The number of rows: 0 or 1.
-    static let rows: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT count(*) FROM credentials WHERE id = 1")
-}
+/// The number of rows: 0 or 1.
+private let credentialsCount: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT count(*) FROM credentials WHERE id = 1")
 
 /// Whether a store holds its `credentials` row.
 package enum CredentialsPresence: Sendable, Equatable {

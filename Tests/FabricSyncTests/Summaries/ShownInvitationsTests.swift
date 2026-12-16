@@ -25,7 +25,7 @@ struct ShownInvitationsTests {
         _ = try await fixture.writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
             try txn.execute(OlderRows.dismiss, try txn.intern(rooms[1]), effect: .bookkeeping)
             try txn.execute(OlderRows.request, try txn.intern(rooms[2]), effect: .bookkeeping)
-            try txn.execute(IgnoredRow.ignore, try txn.intern(spam), effect: .bookkeeping)
+            try txn.execute(ignoredRow, try txn.intern(spam), effect: .bookkeeping)
         }
 
         let listed = try await fixture.read { snapshot throws(StoreFailure) in try ShownInvitations.rooms(in: snapshot) }
@@ -55,10 +55,8 @@ private enum OlderRows: SyncStatement {
 }
 
 /// A user on the ignore list, as the account data's writer records one.
-private enum IgnoredRow {
-    /// Ignores the user.
-    /// Binds the user.
-    static let ignore: some StoreStatement<UserNid> = SyncModule.statement(
-        "INSERT INTO ignored_user (user_nid, since_commit) VALUES (?1, 0)"
-    )
-}
+/// Ignores the user.
+/// Binds the user.
+private let ignoredRow: some StoreStatement<UserNid> = SyncModule.statement(
+    "INSERT INTO ignored_user (user_nid, since_commit) VALUES (?1, 0)"
+)

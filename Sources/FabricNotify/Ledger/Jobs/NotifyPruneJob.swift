@@ -69,13 +69,13 @@ package struct NotifyPruneJob: DeferredJob {
         let nextDecision = try snapshot.query(PruneStateQuery.nextDecision, NoBindings()).first ?? 1
         let commit = try snapshot.query(PruneStateQuery.commit, NoBindings()).first ?? 0
         let bounds = PruneBounds(decisionBelow: nextDecision &- retainedDecisions, commitAtMost: commit &- retainedCommits)
-        let presented = try snapshot.query(PrunePresentedQuery.terminal, Parameters(bounds.decisionBelow, Int64(1)))
-        let candidates = try snapshot.query(PruneCandidatesQuery.terminal, Parameters(bounds.commitAtMost, Int64(1)))
+        let presented = try snapshot.query(prunePresentedQuery, Parameters(bounds.decisionBelow, Int64(1)))
+        let candidates = try snapshot.query(pruneCandidatesQuery, Parameters(bounds.commitAtMost, Int64(1)))
         var counted = false
-        for kind in HistoryKind.allCases where !(try snapshot.query(HistoryExcessQuery.beyond, Parameters(kind, retainedRecords))).isEmpty {
+        for kind in HistoryKind.allCases where !(try snapshot.query(HistorySQL.excess, Parameters(kind, retainedRecords))).isEmpty {
             counted = true
         }
-        if !(try snapshot.query(IgnoredRingExcessQuery.beyond, retainedIgnoredRings)).isEmpty {
+        if !(try snapshot.query(HistorySQL.excessIgnoredRings, retainedIgnoredRings)).isEmpty {
             counted = true
         }
         return presented.isEmpty && candidates.isEmpty && !counted ? .drained : .chunk(bounds)
@@ -89,9 +89,9 @@ package struct NotifyPruneJob: DeferredJob {
     /// Deletes one chunk of each kind of row.
     package func commit(_ output: PruneBounds, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         var processed = 0
-        let alerts = try txn.query(PruneAlertsQuery.ended, NoBindings())
-        for identifier in try txn.query(PrunePresentedQuery.terminal, Parameters(output.decisionBelow, chunkRows)) {
-            try txn.execute(PrunePresentedDelete.row, identifier, effect: .bookkeeping)
+        let alerts = try txn.query(pruneAlertsQuery, NoBindings())
+        for identifier in try txn.query(prunePresentedQuery, Parameters(output.decisionBelow, chunkRows)) {
+            try txn.execute(prunePresentedDelete, identifier, effect: .bookkeeping)
             processed += 1
             guard let parsed = try? NotificationIdentifier(identifier), let parts = try? parsed.parts, case .alert(let kind, let digest, let generation) = parts.subject,
                 kind != .quarantinedActivity
@@ -99,22 +99,22 @@ package struct NotifyPruneJob: DeferredJob {
                 continue
             }
             for alert in alerts where alert.generation == generation && AlertKeyDigest(of: alert.key) == digest {
-                try txn.execute(PruneAlertDelete.row, alert.key.bytes, effect: .bookkeeping)
+                try txn.execute(pruneAlertDelete, alert.key.bytes, effect: .bookkeeping)
             }
         }
-        for candidate in try txn.query(PruneCandidatesQuery.terminal, Parameters(output.commitAtMost, chunkRows)) {
-            try txn.execute(PruneCandidateDelete.row, Parameters(candidate.room, candidate.subject), effect: .bookkeeping)
+        for candidate in try txn.query(pruneCandidatesQuery, Parameters(output.commitAtMost, chunkRows)) {
+            try txn.execute(pruneCandidateDelete, Parameters(candidate.room, candidate.subject), effect: .bookkeeping)
             processed += 1
         }
-        try txn.execute(PruneRingsDelete.orphaned, NoBindings(), effect: .bookkeeping)
+        try txn.execute(pruneRingsDelete, NoBindings(), effect: .bookkeeping)
         for kind in HistoryKind.allCases {
-            for record in try txn.query(HistoryPruneQuery.oldest, Parameters(kind, retainedRecords, chunkRows)) {
-                try txn.execute(HistoryDelete.row, record, effect: .bookkeeping)
+            for record in try txn.query(HistorySQL.pruneOldest, Parameters(kind, retainedRecords, chunkRows)) {
+                try txn.execute(HistorySQL.delete, record, effect: .bookkeeping)
                 processed &+= 1
             }
         }
-        for invite in try txn.query(IgnoredRingPruneQuery.oldest, Parameters(retainedIgnoredRings, chunkRows)) {
-            try txn.execute(IgnoredRingDelete.row, invite, effect: .bookkeeping)
+        for invite in try txn.query(HistorySQL.pruneOldestIgnoredRings, Parameters(retainedIgnoredRings, chunkRows)) {
+            try txn.execute(HistorySQL.deleteIgnoredRing, invite, effect: .bookkeeping)
             processed &+= 1
         }
         return processed == 0 ? .drained : .progressed(processed: processed)
@@ -170,14 +170,12 @@ enum PruneStateQuery: StoreQuery, NotifyStatement {
 }
 
 /// Reads terminal presented rows old enough to prune.
-enum PrunePresentedQuery {
-    /// Below a decision, at most a count.
-    /// Decision bound and limit.
-    /// Served by `notify_presented_terminal`.
-    static let terminal: some StoreQuery<Parameters<Int64, Int64>, String> = NotifyModule.query(
-        "SELECT identifier FROM notify_presented WHERE state IN (3, 4, 5) AND decision_seq < ?1 ORDER BY decision_seq LIMIT ?2"
-    )
-}
+/// Below a decision, at most a count.
+/// Decision bound and limit.
+/// Served by `notify_presented_terminal`.
+private let prunePresentedQuery: some StoreQuery<Parameters<Int64, Int64>, String> = NotifyModule.query(
+    "SELECT identifier FROM notify_presented WHERE state IN (3, 4, 5) AND decision_seq < ?1 ORDER BY decision_seq LIMIT ?2"
+)
 
 /// One terminal candidate's key.
 struct PrunedCandidate: Sendable, SQLRowDecodable {
@@ -194,50 +192,38 @@ struct PrunedCandidate: Sendable, SQLRowDecodable {
 }
 
 /// Reads terminal candidates old enough to prune.
-enum PruneCandidatesQuery {
-    /// At or before a commit, at most a count.
-    /// Commit bound and limit.
-    /// Served by `notify_candidate_terminal`.
-    static let terminal: some StoreQuery<Parameters<Int64, Int64>, PrunedCandidate> = NotifyModule.query(
-        "SELECT room_nid, subject_nid FROM notify_candidate WHERE state IN (7, 8) AND arrival_commit <= ?1 ORDER BY arrival_commit LIMIT ?2"
-    )
-}
+/// At or before a commit, at most a count.
+/// Commit bound and limit.
+/// Served by `notify_candidate_terminal`.
+private let pruneCandidatesQuery: some StoreQuery<Parameters<Int64, Int64>, PrunedCandidate> = NotifyModule.query(
+    "SELECT room_nid, subject_nid FROM notify_candidate WHERE state IN (7, 8) AND arrival_commit <= ?1 ORDER BY arrival_commit LIMIT ?2"
+)
 
 /// Reads the alerts that may go with their presented row.
-enum PruneAlertsQuery {
-    /// Withdrawn or dismissed verification and failed-reply alerts.
-    static let ended: some StoreQuery<NoBindings, AlertRow> = NotifyModule.query(
-        "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE kind IN (1, 2) AND state IN (2, 3)"
-    )
-}
+/// Withdrawn or dismissed verification and failed-reply alerts.
+private let pruneAlertsQuery: some StoreQuery<NoBindings, AlertRow> = NotifyModule.query(
+    "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE kind IN (1, 2) AND state IN (2, 3)"
+)
 
 /// Deletes a pruned presented row.
-enum PrunePresentedDelete {
-    /// Binds the identifier.
-    static let row: some StoreStatement<String> = NotifyModule.statement("DELETE FROM notify_presented WHERE identifier = ?1")
-}
+/// Binds the identifier.
+private let prunePresentedDelete: some StoreStatement<String> = NotifyModule.statement("DELETE FROM notify_presented WHERE identifier = ?1")
 
 /// Deletes a pruned alert.
-enum PruneAlertDelete {
-    /// Binds the key bytes.
-    static let row: some StoreStatement<[UInt8]> = NotifyModule.statement("DELETE FROM notify_alert WHERE alert_key = ?1")
-}
+/// Binds the key bytes.
+private let pruneAlertDelete: some StoreStatement<[UInt8]> = NotifyModule.statement("DELETE FROM notify_alert WHERE alert_key = ?1")
 
 /// Deletes one candidate.
-enum PruneCandidateDelete {
-    /// Room and subject.
-    static let row: some StoreStatement<Parameters<Int64, Int64>> = NotifyModule.statement(
-        "DELETE FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2"
-    )
-}
+/// Room and subject.
+private let pruneCandidateDelete: some StoreStatement<Parameters<Int64, Int64>> = NotifyModule.statement(
+    "DELETE FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2"
+)
 
 /// Deletes ended rings whose invite candidate is gone.
-enum PruneRingsDelete {
-    /// Every such ring.
-    static let orphaned: some StoreStatement<NoBindings> = NotifyModule.statement(
-        """
-        DELETE FROM notify_ring WHERE state = 3
-          AND NOT EXISTS (SELECT 1 FROM notify_candidate AS c WHERE c.room_nid = notify_ring.room_nid AND c.subject_nid = notify_ring.invite_nid)
-        """
-    )
-}
+/// Every such ring.
+private let pruneRingsDelete: some StoreStatement<NoBindings> = NotifyModule.statement(
+    """
+    DELETE FROM notify_ring WHERE state = 3
+      AND NOT EXISTS (SELECT 1 FROM notify_candidate AS c WHERE c.room_nid = notify_ring.room_nid AND c.subject_nid = notify_ring.invite_nid)
+    """
+)

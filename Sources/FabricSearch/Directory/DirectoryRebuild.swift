@@ -31,10 +31,10 @@ enum DirectoryRebuild {
     /// Recomputes the room rows of the next `roomsPerChunk` known rooms after `after`, leaving a people mark for
     /// each joined one; returns the last room done when more may remain, nil when every room is done.
     static func chunk(after: RoomNid?, in txn: inout WriteTransaction) throws(StoreFailure) -> RoomNid? {
-        let page = try txn.query(KnownRoomPageQuery.page, Parameters(after?.value ?? 0, Int64(roomsPerChunk)))
+        let page = try txn.query(knownRoomPageQuery, Parameters(after?.value ?? 0, Int64(roomsPerChunk)))
         for room in page {
             try RoomDirectory.refresh(room, in: &txn)
-            if try txn.query(OwnMembershipQuery.ofRoom, room).first.flatMap(OwnMembership.init(rawValue:)) == .joined {
+            if try txn.query(DirectorySQL.ownMembership, room).first.flatMap(OwnMembership.init(rawValue:)) == .joined {
                 try SearchIndexJob.markRoomPeople(room, in: &txn)
             }
         }
@@ -93,10 +93,8 @@ enum DirectoryTableClear: SearchStatement, CaseIterable {
 }
 
 /// Reads the next known rooms by integer.
-enum KnownRoomPageQuery {
-    /// Binds the integer to continue after, the page size.
-    /// `room_nid` is the primary key.
-    static let page: some StoreQuery<Parameters<Int64, Int64>, RoomNid> = SyncModule.query(
-        "SELECT room_nid FROM room_meta WHERE room_nid > ? ORDER BY room_nid LIMIT ?"
-    )
-}
+/// Binds the integer to continue after, the page size.
+/// `room_nid` is the primary key.
+private let knownRoomPageQuery: some StoreQuery<Parameters<Int64, Int64>, RoomNid> = SyncModule.query(
+    "SELECT room_nid FROM room_meta WHERE room_nid > ? ORDER BY room_nid LIMIT ?"
+)

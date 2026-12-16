@@ -46,7 +46,7 @@ struct GuestNamePolicyIntegrationTests {
         return await CommitWait.until(feed: owner.feed) { () async -> NameEditEnd? in
             do {
                 return try await readers.read { snapshot throws(StoreFailure) -> NameEditEnd? in
-                    guard let raw = try snapshot.query(NameEditQuery.ids, NoBindings()).first, let id = try? IntentID(bytes: raw) else {
+                    guard let raw = try snapshot.query(nameEditQuery, NoBindings()).first, let id = try? IntentID(bytes: raw) else {
                         return .succeeded
                     }
                     guard case .found(let header) = try IntentRecords.header(of: id, in: snapshot), header.state == .failed else {
@@ -82,9 +82,7 @@ enum NameEditEnd: Sendable, Equatable {
 }
 
 /// The IDs of the store's profile-edit intents.
-private enum NameEditQuery {
-    /// Every such intent.
-    static let ids: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = 'edge.profileEdit' ORDER BY created_commit"
-    )
-}
+/// Every such intent.
+private let nameEditQuery: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = 'edge.profileEdit' ORDER BY created_commit"
+)

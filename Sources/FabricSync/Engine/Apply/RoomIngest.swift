@@ -269,7 +269,7 @@ enum BootstrapOverlap {
             guard case .interned(let reference) = try txn.lookup(event), reference.container == roomNid else {
                 continue
             }
-            if try txn.query(MainPlacementQuery.ofEvent, Parameters(reference.nid, roomNid)).first != nil {
+            if try txn.query(mainPlacementQuery, Parameters(reference.nid, roomNid)).first != nil {
                 return true
             }
         }
@@ -376,13 +376,11 @@ extension Decoded where Value == ReceiptEntry {
 
 /// Whether an event is placed in a room's main sequence.
 /// Per event of a bootstrap chunk.
-private enum MainPlacementQuery {
-    /// One event.
-    /// Binds the event and the room.
-    static let ofEvent: some HotQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.hotQuery(
-        """
-        SELECT ti.event_nid FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
-        WHERE ti.event_nid = ?1 AND ts.room_nid = ?2 AND ts.role = 1
-        """
-    )
-}
+/// One event.
+/// Binds the event and the room.
+private let mainPlacementQuery: some HotQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.hotQuery(
+    """
+    SELECT ti.event_nid FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
+    WHERE ti.event_nid = ?1 AND ts.room_nid = ?2 AND ts.role = 1
+    """
+)

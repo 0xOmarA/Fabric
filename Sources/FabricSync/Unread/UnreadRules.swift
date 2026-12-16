@@ -170,9 +170,9 @@ struct AccountCountingFacts: Sendable {
     static func read<Store: UnreadReading & ~Copyable>(
         account: UserId, in store: borrowing Store, decoder: StoredPushRules = StoredPushRules()
     ) throws(StoreFailure) -> AccountCountingFacts {
-        let bytes = try store.query(AccountDataQuery.ofKey, Parameters(AccountDataScopeKind.global, Int64(-1), "m.push_rules")).first
+        let bytes = try store.query(accountDataQuery, Parameters(AccountDataScopeKind.global, Int64(-1), "m.push_rules")).first
         let rules = decoder.rules(for: account, bytes: bytes)
-        let ignored = try store.query(IgnoredUsersQuery.all, NoBindings())
+        let ignored = try store.query(ignoredUsersQuery, NoBindings())
         return AccountCountingFacts(
             rules: rules, ignored: IgnoredUsers(users: Set(ignored.map(\.user))), ignoredNids: Set(ignored.map(\.nid)))
     }
@@ -180,20 +180,16 @@ struct AccountCountingFacts: Sendable {
 
 /// Reads one account-data document's content bytes.
 /// Runs per transaction that counts.
-enum AccountDataQuery {
-    /// Scope, room placeholder or room, type.
-    static let ofKey: some HotQuery<Parameters<AccountDataScopeKind, Int64, String>, [UInt8]> = SyncModule.hotQuery(
-        "SELECT content FROM account_data WHERE scope = ?1 AND room_nid = ?2 AND type = ?3"
-    )
-}
+/// Scope, room placeholder or room, type.
+let accountDataQuery: some HotQuery<Parameters<AccountDataScopeKind, Int64, String>, [UInt8]> = SyncModule.hotQuery(
+    "SELECT content FROM account_data WHERE scope = ?1 AND room_nid = ?2 AND type = ?3"
+)
 
 /// Reads the ignored users.
-enum IgnoredUsersQuery {
-    /// Every ignored user.
-    static let all: some StoreQuery<NoBindings, IgnoredUserRow> = SyncModule.query(
-        "SELECT i.user_nid, u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid"
-    )
-}
+/// Every ignored user.
+private let ignoredUsersQuery: some StoreQuery<NoBindings, IgnoredUserRow> = SyncModule.query(
+    "SELECT i.user_nid, u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid"
+)
 
 /// One ignored user.
 struct IgnoredUserRow: Sendable, SQLRowDecodable {

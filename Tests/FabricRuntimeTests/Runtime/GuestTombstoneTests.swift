@@ -88,7 +88,7 @@ enum GuestTombstoneSteps {
     /// The inviter under whom the guest's store holds `room` direct (`direct_held`), nil when it holds it not.
     static func heldInviter(of room: RoomId, in launch: GuestLaunch) async throws -> String? {
         try await launch.owner().readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(GuestHeldDirectQuery.inviter, room.rawValue).first
+            try snapshot.query(guestHeldDirectQuery, room.rawValue).first
         }.value
     }
 
@@ -119,12 +119,10 @@ enum GuestTombstoneError: Error {
 }
 
 /// A held direct chat's inviter.
-private enum GuestHeldDirectQuery {
-    /// Binds the room ID.
-    static let inviter: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT u.user_id FROM direct_held AS d JOIN room_ref AS r ON r.room_nid = d.room_nid
-        JOIN user_ref AS u ON u.user_nid = d.inviter_nid WHERE r.room_id = ?1
-        """
-    )
-}
+/// Binds the room ID.
+private let guestHeldDirectQuery: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT u.user_id FROM direct_held AS d JOIN room_ref AS r ON r.room_nid = d.room_nid
+    JOIN user_ref AS u ON u.user_nid = d.inviter_nid WHERE r.room_id = ?1
+    """
+)

@@ -539,16 +539,14 @@ enum OwnEcho {
         let reference = try txn.intern(event.id, receivedIn: roomNid)
         let sender = try txn.intern(event.sender)
         try txn.execute(
-            SeedEventInsert.event, Parameters(reference.nid, roomNid, sender, event.originTimestamp.milliseconds, event.raw, Int64(event.raw.count)),
+            seedEventInsert, Parameters(reference.nid, roomNid, sender, event.originTimestamp.milliseconds, event.raw, Int64(event.raw.count)),
             effect: .bookkeeping)
-        try txn.execute(OwnEchoLink.insert, Parameters("txn-\(event.id.rawValue)", reference.nid), effect: .bookkeeping)
+        try txn.execute(ownEchoLink, Parameters("txn-\(event.id.rawValue)", reference.nid), effect: .bookkeeping)
     }
 }
 
 /// Links a transaction ID to an own event.
-enum OwnEchoLink {
-    /// Transaction ID and event.
-    static let insert: some StoreStatement<Parameters<String, EventNid>> = SyncModule.statement(
-        "INSERT INTO event_txn (txn_id, event_nid, intent_id) VALUES (?1, ?2, NULL)"
-    )
-}
+/// Transaction ID and event.
+private let ownEchoLink: some StoreStatement<Parameters<String, EventNid>> = SyncModule.statement(
+    "INSERT INTO event_txn (txn_id, event_nid, intent_id) VALUES (?1, ?2, NULL)"
+)

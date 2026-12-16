@@ -145,7 +145,7 @@ extension LedgerView {
                 continue
             }
             nids[event] = reference.nid
-            if let key = try snapshot.query(TestItemKeyQuery.ofEvent, reference.nid).first {
+            if let key = try snapshot.query(TestRoomSQL.itemKey, reference.nid).first {
                 keys[event] = key
             }
         }
@@ -163,9 +163,9 @@ extension LedgerView {
                 continue
             }
             rooms[room] = nid
-            mainEvents[room] = try snapshot.query(TestMainEventsQuery.ofRoom, nid).map { try! EventNid($0) }
-            mainItems[room] = try snapshot.query(TestMainItemsQuery.ofRoom, nid)
-            gaps[room] = try snapshot.query(TestGapsQuery.ofRoom, nid).map { try! GapID($0) }
+            mainEvents[room] = try snapshot.query(TestIslandSQL.mainEvents, nid).map { try! EventNid($0) }
+            mainItems[room] = try snapshot.query(TestIslandSQL.mainItems, nid)
+            gaps[room] = try snapshot.query(TestRoomSQL.gaps, nid).map { try! GapID($0) }
             alerts[room] = try LedgerInspection.alert(.room(nid), in: snapshot)
         }
         var presented: [PresentedNotification] = []

@@ -30,7 +30,7 @@ struct MigrationResumeTests {
         let olderWriter = try await older.writer()
         for amount in [Int64(5), 7, 11] {
             try await SchemaFixture.write(olderWriter) { txn throws(StoreFailure) in
-                try txn.execute(LedgerStatement.insert, amount, effect: .bookkeeping)
+                try txn.execute(TestMigrationSQL.insertLedger, amount, effect: .bookkeeping)
             }
         }
         await olderWriter.release()
@@ -52,7 +52,7 @@ struct MigrationResumeTests {
             let snapshot = try await newer.readers().read { txn throws(StoreFailure) in
                 LedgerSnapshot(
                     version: try txn.query(CatalogVersionQuery.version, LedgerV4Module.id.rawValue),
-                    total: try txn.query(LedgerTotalQuery.total, NoBindings()),
+                    total: try txn.query(TestMigrationSQL.ledgerTotal, NoBindings()),
                     indexes: try txn.query(LedgerIndexQuery.names, NoBindings()))
             }.value
             return LedgerRecovery(
@@ -320,7 +320,7 @@ struct DigestSeed: Sendable {
         }
         await writer.release()
         return try await fixture.readers().read { txn throws(StoreFailure) in
-            DigestResult(rows: try txn.query(DigestRowsQuery.all, NoBindings()), job: try txn.migrationJob(EventDigestBackfill.id))
+            DigestResult(rows: try txn.query(TestMigrationSQL.digests, NoBindings()), job: try txn.migrationJob(EventDigestBackfill.id))
         }.value
     }
 

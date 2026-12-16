@@ -113,7 +113,7 @@ struct RoomReconcile {
             return nil
         }
         let events = try txn.query(
-            RoomEventsByTypeQuery.page, Parameters(room, Self.types[step.typeIndex], step.after, Int64(Self.eventsPerChunk)))
+            roomEventsByTypeQuery, Parameters(room, Self.types[step.typeIndex], step.after, Int64(Self.eventsPerChunk)))
         var deltas: [RoomNid: CoverageCounts] = [:]
         for event in events {
             let old = try StoredStanding.read(event, in: txn)
@@ -145,10 +145,8 @@ struct RoomReconcile {
 }
 
 /// A room's events of one type, by integer.
-enum RoomEventsByTypeQuery {
-    /// room, type, the integer to continue after, the page size.
-    /// `event_room_type` holds `(room_nid, type, event_nid)`, so this is a range seek.
-    static let page: some StoreQuery<Parameters<RoomNid, String, Int64, Int64>, EventNid> = SyncModule.query(
-        "SELECT event_nid FROM event WHERE room_nid = ? AND type = ? AND event_nid > ? ORDER BY event_nid LIMIT ?"
-    )
-}
+/// room, type, the integer to continue after, the page size.
+/// `event_room_type` holds `(room_nid, type, event_nid)`, so this is a range seek.
+private let roomEventsByTypeQuery: some StoreQuery<Parameters<RoomNid, String, Int64, Int64>, EventNid> = SyncModule.query(
+    "SELECT event_nid FROM event WHERE room_nid = ? AND type = ? AND event_nid > ? ORDER BY event_nid LIMIT ?"
+)

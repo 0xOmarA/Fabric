@@ -76,9 +76,9 @@ struct StorageFailureTests {
 
         let failure = await #expect(throws: StoreFailure.self) {
             _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
-                try txn.execute(ProbeInsert.item, Parameters("!r:example.org", "unsealed part", Int64(1)), effect: .bookkeeping)
+                try txn.execute(TestProbeSQL.insert, Parameters("!r:example.org", "unsealed part", Int64(1)), effect: .bookkeeping)
                 let blob = try txn.seal([1, 2, 3], column: ProbeModule.secretColumn, rowKey: [1])
-                try txn.execute(ProbeSecretWrite.put, Parameters([UInt8]([1]), blob), effect: .bookkeeping)
+                try txn.execute(TestProbeSQL.putSecret, Parameters([UInt8]([1]), blob), effect: .bookkeeping)
             }
         }
 
@@ -130,7 +130,7 @@ private struct MatrixStore {
     func insertBulk() async throws {
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             for label in Self.bulk {
-                try txn.execute(ProbeInsert.item, Parameters("!bulk:example.org", label, Int64(1)), effect: .bookkeeping)
+                try txn.execute(TestProbeSQL.insert, Parameters("!bulk:example.org", label, Int64(1)), effect: .bookkeeping)
             }
         }
     }

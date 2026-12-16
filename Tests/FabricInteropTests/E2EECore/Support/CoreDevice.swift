@@ -60,7 +60,7 @@ struct CoreDevice: Sendable {
             own: own, writer: try FencedWriter(store: location, lease: lease, registry: .empty, sealing: keys, feed: feed),
             readers: try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys), feed: feed,
             kinds: kinds, creator: creator, ingest: CryptoIngest(device: own, creator: creator, sources: .detached), time: ManualTimeSource())
-        try await device.write { txn throws(StoreFailure) in try txn.execute(CoreBinding.insert, NoBindings(), effect: .bookkeeping) }
+        try await device.write { txn throws(StoreFailure) in try txn.execute(coreBinding, NoBindings(), effect: .bookkeeping) }
         try await device.publishLocally(oneTimeKeys: oneTimeKeys)
         return device
     }
@@ -99,7 +99,7 @@ struct CoreDevice: Sendable {
         _ = await PendingWaits.shared.awaiting("the core device's engine is idle") { await activity.idle() }
         let live: [CoreIntent]
         do {
-            live = try await read { txn throws(StoreFailure) in try txn.query(CoreLiveIntents.live, NoBindings()) }
+            live = try await read { txn throws(StoreFailure) in try txn.query(coreLiveIntents, NoBindings()) }
         } catch {
             await engine.stop()
             throw error
@@ -143,7 +143,7 @@ struct CoreDevice: Sendable {
             }
             try PreKeyStore.markPublished(batch: batch, now: ServerInstant(milliseconds: 1_000), in: &txn)
             try OlmAccountStore.setDeviceKeysState(.published, in: &txn)
-            try txn.execute(CoreIntentWipe.all, NoBindings(), effect: .bookkeeping)
+            try txn.execute(coreIntentWipe, NoBindings(), effect: .bookkeeping)
         }
     }
 
@@ -214,12 +214,10 @@ struct CoreOnline: WorkConditions {
 }
 
 /// The live E2EE intents, oldest first.
-enum CoreLiveIntents {
-    /// Pending or awaiting observation.
-    static let live: some StoreQuery<NoBindings, CoreIntent> = WorkModule.query(
-        "SELECT intent_id, kind FROM intent WHERE kind LIKE 'e2ee.%' AND state IN (1, 2) ORDER BY rowid"
-    )
-}
+/// Pending or awaiting observation.
+private let coreLiveIntents: some StoreQuery<NoBindings, CoreIntent> = WorkModule.query(
+    "SELECT intent_id, kind FROM intent WHERE kind LIKE 'e2ee.%' AND state IN (1, 2) ORDER BY rowid"
+)
 
 /// One live intent.
 struct CoreIntent: Sendable, SQLRowDecodable {
@@ -240,20 +238,16 @@ struct CoreIntent: Sendable, SQLRowDecodable {
 }
 
 /// The identity binding login writes, at watermark 0 with a confirmed gate.
-enum CoreBinding {
-    /// The insert.
-    static let insert: some StoreStatement<NoBindings> = AccountModule.statement(
-        """
-        INSERT INTO identity_binding
-          (id, store_id, user_nid, device_id, host_uuid, key_check, watermark, watermark_commit, boot_session, gate,
-           device_since, created_build)
-        VALUES (1, zeroblob(16), 1, 'ALICEDEVICE', zeroblob(16), zeroblob(32), 0, NULL, zeroblob(16), 2, NULL, 1)
-        """
-    )
-}
+/// The insert.
+let coreBinding: some StoreStatement<NoBindings> = AccountModule.statement(
+    """
+    INSERT INTO identity_binding
+      (id, store_id, user_nid, device_id, host_uuid, key_check, watermark, watermark_commit, boot_session, gate,
+       device_since, created_build)
+    VALUES (1, zeroblob(16), 1, 'ALICEDEVICE', zeroblob(16), zeroblob(32), 0, NULL, zeroblob(16), 2, NULL, 1)
+    """
+)
 
 /// Removes every intent: the upload the account creation queued is published by hand here.
-enum CoreIntentWipe {
-    /// Every row.
-    static let all: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")
-}
+/// Every row.
+private let coreIntentWipe: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")

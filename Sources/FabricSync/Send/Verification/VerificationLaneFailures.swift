@@ -42,7 +42,7 @@ struct VerificationLaneFailures {
                 return .handledByOwner(discarding: [])
             }
             var discarded: [IntentID] = []
-            for row in try txn.query(VerificationQueueQuery.after, Parameters(record.roomNid, record.laneSequence)) {
+            for row in try txn.query(verificationQueueQuery, Parameters(record.roomNid, record.laneSequence)) {
                 let later = try row.record(in: txn)
                 guard Self.flow(of: try OutgoingRows.content(of: later, in: txn)) == flow else {
                     continue
@@ -67,15 +67,13 @@ struct VerificationLaneFailures {
 }
 
 /// The verification items of a room queued after a lane position (`outgoing_room`).
-private enum VerificationQueueQuery {
-    /// After a position.
-    /// Binds the room and the position.
-    /// Kind 11 is `verification`.
-    static let after: some StoreQuery<Parameters<RoomNid, Int64>, OutgoingRow> = SyncModule.query(
-        """
-        SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
-               content, phase, progress, failure, event_nid, created_commit
-        FROM outgoing WHERE room_nid = ?1 AND kind = 11 AND lane_seq > ?2 ORDER BY lane_seq
-        """
-    )
-}
+/// After a position.
+/// Binds the room and the position.
+/// Kind 11 is `verification`.
+private let verificationQueueQuery: some StoreQuery<Parameters<RoomNid, Int64>, OutgoingRow> = SyncModule.query(
+    """
+    SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
+           content, phase, progress, failure, event_nid, created_commit
+    FROM outgoing WHERE room_nid = ?1 AND kind = 11 AND lane_seq > ?2 ORDER BY lane_seq
+    """
+)

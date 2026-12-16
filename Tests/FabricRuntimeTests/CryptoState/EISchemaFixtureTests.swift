@@ -297,7 +297,7 @@ struct AccountReadBack: Sendable {
     static func read(_ store: CryptoStore) async throws -> AccountReadBack {
         try await CryptoStore.read(try store.readers()) { snapshot throws(StoreFailure) in
             guard case .bound(let binding) = try IdentityBindingStore.binding(in: snapshot),
-                let credentials = try snapshot.query(CredentialsQuery.read, NoBindings()).first
+                let credentials = try snapshot.query(credentialsQuery, NoBindings()).first
             else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "account fixture rows missing"))
             }
@@ -305,7 +305,7 @@ struct AccountReadBack: Sendable {
                 credentials.accessToken, column: AccountSealedColumns.accessToken, rowKey: AccountSealedColumns.credentialsRowKey)
             let refresh = try snapshot.unseal(
                 credentials.refreshToken, column: AccountSealedColumns.refreshToken, rowKey: AccountSealedColumns.credentialsRowKey)
-            let bootstrap = try snapshot.query(BootstrapQuery.read, NoBindings())
+            let bootstrap = try snapshot.query(bootstrapQuery, NoBindings())
             return AccountReadBack(
                 accessToken: String(decoding: access, as: UTF8.self), refreshToken: String(decoding: refresh, as: UTF8.self),
                 generation: credentials.generation, authAPI: credentials.authAPI, refreshState: credentials.refreshState,
@@ -339,12 +339,10 @@ struct CredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the credentials row.
-enum CredentialsQuery {
-    /// The read.
-    static let read: some StoreQuery<NoBindings, CredentialsRow> = AccountModule.query(
-        "SELECT generation, auth_api, access_token, refresh_token, refresh_state FROM credentials WHERE id = 1"
-    )
-}
+/// The read.
+private let credentialsQuery: some StoreQuery<NoBindings, CredentialsRow> = AccountModule.query(
+    "SELECT generation, auth_api, access_token, refresh_token, refresh_state FROM credentials WHERE id = 1"
+)
 
 /// One checklist row.
 struct BootstrapRow: SQLRowDecodable, Sendable {
@@ -361,12 +359,10 @@ struct BootstrapRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the checklist.
-enum BootstrapQuery {
-    /// The read.
-    static let read: some StoreQuery<NoBindings, BootstrapRow> = AccountModule.query(
-        "SELECT item, state FROM device_bootstrap ORDER BY item"
-    )
-}
+/// The read.
+private let bootstrapQuery: some StoreQuery<NoBindings, BootstrapRow> = AccountModule.query(
+    "SELECT item, state FROM device_bootstrap ORDER BY item"
+)
 
 /// A fixture copy whose module claims the version after this build's, offered to the owner and the readers.
 struct NewerModuleOutcome: Sendable {

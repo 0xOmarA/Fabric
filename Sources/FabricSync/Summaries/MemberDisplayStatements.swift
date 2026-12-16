@@ -7,12 +7,13 @@ internal import FabricStore
 // sharing an affected name through `room_member_by_name`, each with its stored name joined in. A rebuild walks
 // one room's members through the primary key, a batch at a time.
 
-/// The members whose member event the running transaction wrote (`room_state.written_commit`), with their
-/// index row (absent once the event reads as absent) and their stored name.
-/// Per commit that changes a room's state.
-enum ChangedMemberQuery {
+/// Member display names and the changes that invalidate them.
+enum MemberDisplaySQL {
+    /// The members whose member event the running transaction wrote (`room_state.written_commit`), with their
+    /// index row (absent once the event reads as absent) and their stored name.
+    /// Per commit that changes a room's state.
     /// Binds the room and the pending commit.
-    static let inCommit: some HotQuery<Parameters<RoomNid, CommitSeq>, ChangedMember> = SyncModule.hotQuery(
+    static let changedMembers: some HotQuery<Parameters<RoomNid, CommitSeq>, ChangedMember> = SyncModule.hotQuery(
         """
         SELECT u.user_nid, u.user_id, m.display_name, m.membership, d.name FROM room_state AS s
         JOIN user_ref AS u ON u.user_id = s.state_key
@@ -21,29 +22,25 @@ enum ChangedMemberQuery {
         WHERE s.room_nid = ?1 AND s.written_commit = ?2 AND s.type = 'm.room.member'
         """
     )
-}
 
-/// Every member of one room as name disambiguation reads it (whole-room rebuild and audit only).
-enum RoomMemberNamesQuery {
+    /// Every member of one room as name disambiguation reads it (whole-room rebuild and audit only).
     /// Every member of the room.
     /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, MemberNameInput> = SyncModule.query(
+    static let roomNames: some StoreQuery<RoomNid, MemberNameInput> = SyncModule.query(
         """
         SELECT m.user_nid, u.user_id, m.display_name, m.membership FROM room_member AS m
         JOIN user_ref AS u ON u.user_nid = m.user_nid WHERE m.room_nid = ?1
         """
     )
-}
 
-/// The members of one room whose look-alike key (`name_fold`) is one of a set of keys, with their stored names:
-/// complete for each key, so a key's count is exact. `CROSS JOIN` keeps the keys as the outer loop: without it
-/// SQLite walks every member of the room and probes the keys for each.
-/// Per commit that changes a room's state.
-enum MemberNameInputQuery {
+    /// The members of one room whose look-alike key (`name_fold`) is one of a set of keys, with their stored names:
+    /// complete for each key, so a key's count is exact. `CROSS JOIN` keeps the keys as the outer loop: without it
+    /// SQLite walks every member of the room and probes the keys for each.
+    /// Per commit that changes a room's state.
     /// By room and a JSON array of names.
     /// Binds the room and the names.
     /// One member with its stored name.
-    static let named: some HotQuery<Parameters<RoomNid, DisplayNameSet>, MemberNameState> = SyncModule.hotQuery(
+    static let nameInput: some HotQuery<Parameters<RoomNid, DisplayNameSet>, MemberNameState> = SyncModule.hotQuery(
         """
         SELECT m.user_nid, u.user_id, m.display_name, m.membership, d.name FROM json_each(?2) AS n
         CROSS JOIN room_member AS m ON m.room_nid = ?1 AND m.name_fold = n.value
@@ -51,6 +48,43 @@ enum MemberNameInputQuery {
         LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
         """
     )
+
+    /// The stored name of one member (hot: per hero of a room without a name).
+    /// Per hero.
+    /// Binds the room and the member.
+    static let name: some HotQuery<Parameters<RoomNid, UserNid>, String> = SyncModule.hotQuery(
+        "SELECT name FROM member_display WHERE room_nid = ? AND user_nid = ?"
+    )
+
+    /// Stored names of one room.
+    /// Binds the room.
+    static let rows: some StoreQuery<RoomNid, MemberDisplayRow> = SyncModule.query(
+        """
+        SELECT d.user_nid, u.user_id, d.name FROM member_display AS d JOIN user_ref AS u ON u.user_nid = d.user_nid
+        WHERE d.room_nid = ?1
+        """
+    )
+
+    /// Writes or replaces one name (hot).
+    /// Per changed name.
+    /// Room, member, name.
+    static let upsert: some HotStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.hotStatement(
+        """
+        INSERT INTO member_display (room_nid, user_nid, name) VALUES (?, ?, ?)
+        ON CONFLICT (room_nid, user_nid) DO UPDATE SET name = excluded.name
+        """
+    )
+
+    /// Deletes one name (hot).
+    /// Per removed member.
+    /// Room and member.
+    static let delete: some HotStatement<Parameters<RoomNid, UserNid>> = SyncModule.hotStatement(
+        "DELETE FROM member_display WHERE room_nid = ? AND user_nid = ?"
+    )
+
+    /// Deletes every name of a room before a rebuild writes them again.
+    /// Binds the room.
+    static let clear: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM member_display WHERE room_nid = ?")
 }
 
 /// One batch of a room's members in user order for a chunked rebuild, each with its stored name and the number
@@ -131,26 +165,6 @@ struct DisplayNameSet: SQLBindable {
         let array = JSONValue.array(names.map { .string($0.text) })
         try String(decoding: array.encoded(), as: UTF8.self).bind(to: &cursor)
     }
-}
-
-/// The stored name of one member (hot: per hero of a room without a name).
-/// Per hero.
-enum MemberDisplayQuery {
-    /// Binds the room and the member.
-    static let name: some HotQuery<Parameters<RoomNid, UserNid>, String> = SyncModule.hotQuery(
-        "SELECT name FROM member_display WHERE room_nid = ? AND user_nid = ?"
-    )
-}
-
-/// Stored names of one room.
-enum MemberDisplayRowQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, MemberDisplayRow> = SyncModule.query(
-        """
-        SELECT d.user_nid, u.user_id, d.name FROM member_display AS d JOIN user_ref AS u ON u.user_nid = d.user_nid
-        WHERE d.room_nid = ?1
-        """
-    )
 }
 
 /// Deletes the stored names of a span of one room's users whose member row is gone, for a chunked rebuild.
@@ -238,33 +252,6 @@ enum UserSpan: SQLBindable {
             try end.bind(to: &cursor)
         }
     }
-}
-
-/// Writes or replaces one name (hot).
-/// Per changed name.
-enum MemberDisplayWrite {
-    /// Room, member, name.
-    static let upsert: some HotStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.hotStatement(
-        """
-        INSERT INTO member_display (room_nid, user_nid, name) VALUES (?, ?, ?)
-        ON CONFLICT (room_nid, user_nid) DO UPDATE SET name = excluded.name
-        """
-    )
-}
-
-/// Deletes one name (hot).
-/// Per removed member.
-enum MemberDisplayDelete {
-    /// Room and member.
-    static let one: some HotStatement<Parameters<RoomNid, UserNid>> = SyncModule.hotStatement(
-        "DELETE FROM member_display WHERE room_nid = ? AND user_nid = ?"
-    )
-}
-
-/// Deletes every name of a room before a rebuild writes them again.
-enum MemberDisplayClear {
-    /// Binds the room.
-    static let room: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM member_display WHERE room_nid = ?")
 }
 
 extension MemberNameInput: SQLRowDecodable {

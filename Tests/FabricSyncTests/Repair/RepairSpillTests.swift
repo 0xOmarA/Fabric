@@ -27,7 +27,7 @@ struct RepairSpillTests {
         try handle.close()
 
         try await driver.finish()
-        let keys = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateKeyCount.of, NoBindings()).first ?? 0 }
+        let keys = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(TestRepairSQL.stateKeyCount, NoBindings()).first ?? 0 }
         let spillLeft = FileManager.default.fileExists(atPath: driver.spillFile.path(percentEncoded: false))
 
         #expect(Array(driver.transactions.map(\.step).prefix(5)) == [.capture, .fetchState, .applyState, .applyState, .fetchState])

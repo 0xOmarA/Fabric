@@ -21,60 +21,52 @@ package enum PreKeyRetention {
 
     /// Removes the oldest published one-time keys beyond the newest 1,000.
     package static func pruneOneTimeKeys(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(OneTimeKeyPrune.prune, publishedOneTimeKeyLimit, effect: .bookkeeping)
+        try txn.execute(oneTimeKeyPrune, publishedOneTimeKeyLimit, effect: .bookkeeping)
     }
 
     /// Removes every superseded fallback key; runs just before a newer fallback supersedes the current one.
     package static func removeSupersededFallbacks(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(FallbackRemoval.allSuperseded, NoBindings(), effect: .bookkeeping)
+        try txn.execute(fallbackRemoval, NoBindings(), effect: .bookkeeping)
     }
 
     /// Removes the superseded fallback keys whose grace has passed at `now` (homeserver time).
     package static func expireFallbacks(now: ServerInstant, in txn: inout WriteTransaction) throws(StoreFailure) {
         let cutoff = now.advanced(by: .zero - fallbackGrace)
-        try txn.execute(FallbackExpiry.expire, cutoff.milliseconds, effect: .bookkeeping)
+        try txn.execute(fallbackExpiry, cutoff.milliseconds, effect: .bookkeeping)
     }
 
     /// Marks the keys of `batch` published without superseding older fallback keys: used when the upload's
     /// response carried no homeserver time to stamp the supersession with, so the older key stays usable until
     /// a later publication supersedes both.
     package static func publishWithoutSupersession(batch: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(BatchPublication.publish, batch.bytes, effect: .bookkeeping)
+        try txn.execute(batchPublication, batch.bytes, effect: .bookkeeping)
     }
 }
 
 /// Removes one-time keys beyond the newest `limit` published ones.
-private enum OneTimeKeyPrune {
-    /// Binds the limit.
-    /// The newest keys by commit, then by ID, are kept.
-    static let prune: some StoreStatement<Int64> = E2EEModule.statement(
-        """
-        DELETE FROM prekey WHERE kind = 1 AND state = 3 AND key_id IN (
-          SELECT key_id FROM prekey WHERE kind = 1 AND state = 3 ORDER BY created_seq DESC, key_id DESC LIMIT -1 OFFSET ?)
-        """
-    )
-}
+/// Binds the limit.
+/// The newest keys by commit, then by ID, are kept.
+private let oneTimeKeyPrune: some StoreStatement<Int64> = E2EEModule.statement(
+    """
+    DELETE FROM prekey WHERE kind = 1 AND state = 3 AND key_id IN (
+      SELECT key_id FROM prekey WHERE kind = 1 AND state = 3 ORDER BY created_seq DESC, key_id DESC LIMIT -1 OFFSET ?)
+    """
+)
 
 /// Removes superseded fallback keys.
-private enum FallbackRemoval {
-    /// Every superseded fallback key.
-    static let allSuperseded: some StoreStatement<NoBindings> = E2EEModule.statement("DELETE FROM prekey WHERE kind = 2 AND state = 4")
-}
+/// Every superseded fallback key.
+private let fallbackRemoval: some StoreStatement<NoBindings> = E2EEModule.statement("DELETE FROM prekey WHERE kind = 2 AND state = 4")
 
 /// Removes superseded fallback keys superseded at or before an instant.
-private enum FallbackExpiry {
-    /// The expiry.
-    /// Binds the cutoff in homeserver milliseconds.
-    static let expire: some StoreStatement<Int64> = E2EEModule.statement(
-        "DELETE FROM prekey WHERE kind = 2 AND state = 4 AND superseded_at <= ?"
-    )
-}
+/// The expiry.
+/// Binds the cutoff in homeserver milliseconds.
+private let fallbackExpiry: some StoreStatement<Int64> = E2EEModule.statement(
+    "DELETE FROM prekey WHERE kind = 2 AND state = 4 AND superseded_at <= ?"
+)
 
 /// Publishes one batch without touching other keys.
-private enum BatchPublication {
-    /// The publication.
-    /// Binds the batch.
-    static let publish: some StoreStatement<[UInt8]> = E2EEModule.statement(
-        "UPDATE prekey SET state = 3, batch_id = NULL WHERE batch_id = ?"
-    )
-}
+/// The publication.
+/// Binds the batch.
+private let batchPublication: some StoreStatement<[UInt8]> = E2EEModule.statement(
+    "UPDATE prekey SET state = 3, batch_id = NULL WHERE batch_id = ?"
+)

@@ -27,22 +27,22 @@ enum IntentTransmission {
 
     /// The row of `id` in a snapshot, `nil` when it has none.
     static func state(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> State? {
-        try state(rows: snapshot.query(IntentTransmissionQuery.byID, id.bytes))
+        try state(rows: snapshot.query(intentTransmissionQuery, id.bytes))
     }
 
     /// The row of `id`, `nil` when it has none.
     static func state(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> State? {
-        try state(rows: txn.query(IntentTransmissionQuery.byID, id.bytes))
+        try state(rows: txn.query(intentTransmissionQuery, id.bytes))
     }
 
     /// Writes `state` for `id`.
     static func set(_ state: State, for id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(IntentTransmissionStatement.upsert, Parameters(id.bytes, state.rawValue), effect: .bookkeeping)
+        try txn.execute(intentTransmissionStatement, Parameters(id.bytes, state.rawValue), effect: .bookkeeping)
     }
 
     /// Deletes the row of `id`: a request of it may have left, or the intent is gone.
     static func forget(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(IntentTransmissionDeleteStatement.byID, id.bytes, effect: .bookkeeping)
+        try txn.execute(intentTransmissionDeleteStatement, id.bytes, effect: .bookkeeping)
     }
 
     /// Records how an attempt of `id` ended: a started (`armed`) request that failed `notSent` leaves the row `clear`,
@@ -72,24 +72,18 @@ enum IntentTransmission {
 }
 
 /// Reads `intent_transmission`.
-enum IntentTransmissionQuery {
-    /// The state of one intent's row.
-    /// Binds the intent ID.
-    static let byID: some StoreQuery<[UInt8], Int64> = WorkModule.query("SELECT state FROM intent_transmission WHERE intent_id = ?")
-}
+/// The state of one intent's row.
+/// Binds the intent ID.
+private let intentTransmissionQuery: some StoreQuery<[UInt8], Int64> = WorkModule.query("SELECT state FROM intent_transmission WHERE intent_id = ?")
 
 /// Writes one row of `intent_transmission`.
-enum IntentTransmissionStatement {
-    /// Inserts or replaces one intent's row.
-    /// Binds the intent ID and the state.
-    static let upsert: some StoreStatement<Parameters<[UInt8], Int64>> = WorkModule.statement(
-        "INSERT INTO intent_transmission (intent_id, state) VALUES (?, ?) ON CONFLICT (intent_id) DO UPDATE SET state = excluded.state"
-    )
-}
+/// Inserts or replaces one intent's row.
+/// Binds the intent ID and the state.
+private let intentTransmissionStatement: some StoreStatement<Parameters<[UInt8], Int64>> = WorkModule.statement(
+    "INSERT INTO intent_transmission (intent_id, state) VALUES (?, ?) ON CONFLICT (intent_id) DO UPDATE SET state = excluded.state"
+)
 
 /// Deletes one row of `intent_transmission`.
-enum IntentTransmissionDeleteStatement {
-    /// Deletes one intent's row.
-    /// Binds the intent ID.
-    static let byID: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent_transmission WHERE intent_id = ?")
-}
+/// Deletes one intent's row.
+/// Binds the intent ID.
+private let intentTransmissionDeleteStatement: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent_transmission WHERE intent_id = ?")

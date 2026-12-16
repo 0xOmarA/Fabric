@@ -45,14 +45,14 @@ struct IgnoredUsersSyncTests {
         try await local.apply(through: "s2")
         let hiddenList = try await Self.listedRooms(local)
         let hiddenSenders = try await Self.senders(windows, room)
-        let refreshesWhileIgnored = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(RefreshKeyQuery.all, NoBindings()) }
+        let refreshesWhileIgnored = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(refreshKeyQuery, NoBindings()) }
         let marks = local.feed.subscribe([.accountData])
         local.server.answer(since: "s2", with: .body(Self.response("s3", ignored: [], withRooms: false)))
         try await local.apply(through: "s3")
         let markedRooms = Set(marks.drain().flatMap { $0.changes.scopes(of: .accountData) })
         let restoredList = try await Self.listedRooms(local)
         let restoredSenders = try await Self.senders(windows, room)
-        let refreshes = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(RefreshKeyQuery.all, NoBindings()) }
+        let refreshes = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(refreshKeyQuery, NoBindings()) }
 
         #expect(listed.contains(try RoomId(Self.invited)))
         #expect(!hiddenList.contains(try RoomId(Self.invited)))
@@ -129,12 +129,10 @@ struct IgnoredUsersSyncTests {
 }
 
 /// The natural keys (`refresh:<room>`) of the `sync.refreshRoomState` intents.
-private enum RefreshKeyQuery {
-    /// Every refresh, oldest first.
-    static let all: some StoreQuery<NoBindings, RefreshKey> = WorkModule.query(
-        "SELECT idempotency_key FROM intent WHERE kind = 'sync.refreshRoomState' ORDER BY created_commit, rowid"
-    )
-}
+/// Every refresh, oldest first.
+private let refreshKeyQuery: some StoreQuery<NoBindings, RefreshKey> = WorkModule.query(
+    "SELECT idempotency_key FROM intent WHERE kind = 'sync.refreshRoomState' ORDER BY created_commit, rowid"
+)
 
 /// One refresh intent's natural key.
 private struct RefreshKey: SQLRowDecodable, Sendable {

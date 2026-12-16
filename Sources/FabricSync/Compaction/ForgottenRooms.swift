@@ -38,7 +38,7 @@ package enum ForgottenRooms {
     package static func isScheduled<Store: RoomStateQuerying & ~Copyable>(_ room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> Bool
     {
-        !(try store.query(ForgottenMarkQuery.ofRoom, Parameters(CompactionJob.name.rawValue, Array(room.rawValue.utf8)))).isEmpty
+        !(try store.query(forgottenMarkQuery, Parameters(CompactionJob.name.rawValue, Array(room.rawValue.utf8)))).isEmpty
     }
 
     /// Whether a forgotten room waits in a snapshot.
@@ -57,7 +57,7 @@ package enum ForgottenRooms {
         }
         guard let text = String(validating: mark.item, as: UTF8.self), let room = try? RoomId(text),
             case .interned(let roomNid) = try txn.lookup(room),
-            let membership = try txn.query(ForgottenMembershipQuery.ofRoom, roomNid).first,
+            let membership = try txn.query(forgottenMembershipQuery, roomNid).first,
             membership == OwnMembership.left.rawValue || membership == OwnMembership.banned.rawValue
         else {
             try JobMarks.remove(job: CompactionJob.name, item: mark.item, in: &txn)
@@ -104,9 +104,9 @@ package enum ForgottenRooms {
         let read: [ForgottenScanRow]
         switch from {
         case .beginning:
-            read = try txn.query(ForgottenEventsQuery.fromStart, Parameters(roomNid, Int64(rows)))
+            read = try txn.query(forgottenEventsQuery, Parameters(roomNid, Int64(rows)))
         case .after(let position):
-            read = try txn.query(ForgottenEventsAfterQuery.after, Parameters(roomNid, position.type, position.event, Int64(rows)))
+            read = try txn.query(forgottenEventsAfterQuery, Parameters(roomNid, position.type, position.event, Int64(rows)))
         }
         let doomed = read.filter { $0.category == .message }.map(\.event)
         var work = ChunkWork.scanned
@@ -127,18 +127,18 @@ package enum ForgottenRooms {
     private static func deleteTimeline(of room: RoomId, _ roomNid: RoomNid, rows: Int, in txn: inout WriteTransaction) throws(StoreFailure)
         -> ChunkWork
     {
-        let items = try txn.query(ForgottenItemsQuery.next, Parameters(roomNid, Int64(rows)))
+        let items = try txn.query(forgottenItemsQuery, Parameters(roomNid, Int64(rows)))
         if !items.isEmpty {
             let mark: StatementEffect = .changes([.timeline: [.room(room)]])
             for item in items {
-                try txn.execute(ForgottenItemDelete.item, Parameters(item.sequence, item.key), effect: mark)
+                try txn.execute(forgottenItemDelete, Parameters(item.sequence, item.key), effect: mark)
             }
             return .worked(items.count)
         }
         for statement in ForgottenStructureDelete.allCases {
             try txn.execute(statement, roomNid, effect: .changes([.timeline: [.room(room)]]))
         }
-        try txn.execute(ForgottenTokensDelete.room, roomNid, effect: .changes([.roomState: [.room(room)]]))
+        try txn.execute(forgottenTokensDelete, roomNid, effect: .changes([.roomState: [.room(room)]]))
         return .finished
     }
 }
@@ -218,21 +218,17 @@ struct ForgottenItem: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's own membership.
-enum ForgottenMembershipQuery {
-    /// Binds the room.
-    /// The `OwnMembership` code.
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT own_membership FROM room_meta WHERE room_nid = ?1")
-}
+/// Binds the room.
+/// The `OwnMembership` code.
+private let forgottenMembershipQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT own_membership FROM room_meta WHERE room_nid = ?1")
 
 /// Reads whether one room's forget mark is stored.
 /// Reads FabricWork's table.
-enum ForgottenMarkQuery {
-    /// Binds the compaction job's name and the room ID's bytes, the mark's key.
-    /// A seek on `job_mark`'s primary key.
-    static let ofRoom: some StoreQuery<Parameters<String, [UInt8]>, Int64> = SyncModule.query(
-        "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2"
-    )
-}
+/// Binds the compaction job's name and the room ID's bytes, the mark's key.
+/// A seek on `job_mark`'s primary key.
+private let forgottenMarkQuery: some StoreQuery<Parameters<String, [UInt8]>, Int64> = SyncModule.query(
+    "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2"
+)
 
 /// One row of a pass over a forgotten room's events.
 struct ForgottenScanRow: Sendable, SQLRowDecodable {
@@ -253,46 +249,38 @@ struct ForgottenScanRow: Sendable, SQLRowDecodable {
 
 /// Reads a forgotten room's first events in `event_room_type` order, state rows included, so a chunk reads a bounded
 /// number of rows however much state the room keeps.
-enum ForgottenEventsQuery {
-    /// At most a count.
-    /// Binds the room and the count.
-    static let fromStart: some StoreQuery<Parameters<RoomNid, Int64>, ForgottenScanRow> = SyncModule.query(
-        "SELECT event_nid, type, state_key IS NULL FROM event WHERE room_nid = ?1 ORDER BY type, event_nid LIMIT ?2"
-    )
-}
+/// At most a count.
+/// Binds the room and the count.
+private let forgottenEventsQuery: some StoreQuery<Parameters<RoomNid, Int64>, ForgottenScanRow> = SyncModule.query(
+    "SELECT event_nid, type, state_key IS NULL FROM event WHERE room_nid = ?1 ORDER BY type, event_nid LIMIT ?2"
+)
 
 /// Reads a forgotten room's next events after a place in `event_room_type` order (a seek, then at most a count of
 /// rows).
-enum ForgottenEventsAfterQuery {
-    /// After a type and integer.
-    /// Binds the room, the place's type and integer, and the count.
-    static let after: some StoreQuery<Parameters<RoomNid, String, EventNid, Int64>, ForgottenScanRow> = SyncModule.query(
-        """
-        SELECT event_nid, type, state_key IS NULL FROM event WHERE room_nid = ?1 AND (type, event_nid) > (?2, ?3)
-        ORDER BY type, event_nid LIMIT ?4
-        """
-    )
-}
+/// After a type and integer.
+/// Binds the room, the place's type and integer, and the count.
+private let forgottenEventsAfterQuery: some StoreQuery<Parameters<RoomNid, String, EventNid, Int64>, ForgottenScanRow> = SyncModule.query(
+    """
+    SELECT event_nid, type, state_key IS NULL FROM event WHERE room_nid = ?1 AND (type, event_nid) > (?2, ?3)
+    ORDER BY type, event_nid LIMIT ?4
+    """
+)
 
 /// Reads a forgotten room's next timeline items.
-enum ForgottenItemsQuery {
-    /// At most a count.
-    /// Binds the room and the count.
-    static let next: some StoreQuery<Parameters<RoomNid, Int64>, ForgottenItem> = SyncModule.query(
-        """
-        SELECT i.sequence_id, i.order_key FROM timeline_sequence AS s JOIN timeline_item AS i ON i.sequence_id = s.sequence_id
-        WHERE s.room_nid = ?1 LIMIT ?2
-        """
-    )
-}
+/// At most a count.
+/// Binds the room and the count.
+private let forgottenItemsQuery: some StoreQuery<Parameters<RoomNid, Int64>, ForgottenItem> = SyncModule.query(
+    """
+    SELECT i.sequence_id, i.order_key FROM timeline_sequence AS s JOIN timeline_item AS i ON i.sequence_id = s.sequence_id
+    WHERE s.room_nid = ?1 LIMIT ?2
+    """
+)
 
 /// Deletes one timeline item of a forgotten room.
-enum ForgottenItemDelete {
-    /// Binds the sequence and the key.
-    static let item: some StoreStatement<Parameters<SequenceID, OrderKey>> = SyncModule.statement(
-        "DELETE FROM timeline_item WHERE sequence_id = ?1 AND order_key = ?2"
-    )
-}
+/// Binds the sequence and the key.
+private let forgottenItemDelete: some StoreStatement<Parameters<SequenceID, OrderKey>> = SyncModule.statement(
+    "DELETE FROM timeline_item WHERE sequence_id = ?1 AND order_key = ?2"
+)
 
 /// The deletions of a forgotten room's timeline structure once its items are gone, in order.
 enum ForgottenStructureDelete: SyncStatement, CaseIterable {
@@ -319,8 +307,6 @@ enum ForgottenStructureDelete: SyncStatement, CaseIterable {
 
 /// Drops a forgotten room's accepted third-party invitation tokens with the rest of its history (DC 9.9): the only
 /// statement that removes a token.
-enum ForgottenTokensDelete {
-    /// Every token of the room.
-    /// Binds the room.
-    static let room: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM accepted_invite_token WHERE room_nid = ?1")
-}
+/// Every token of the room.
+/// Binds the room.
+private let forgottenTokensDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM accepted_invite_token WHERE room_nid = ?1")

@@ -44,7 +44,7 @@ struct ReadMarkerCapabilityTests {
             let third = try await bob.send("three", in: room)
             try await otherDevice.setFullyRead(third, in: room)
             try await Self.untilStored(surface, "the other device's marker") { snapshot throws(StoreFailure) in
-                try snapshot.query(ResolvedFullyReadProbe.ofRoom, room.rawValue).first == third.rawValue ? true : nil
+                try snapshot.query(resolvedFullyReadProbe, room.rawValue).first == third.rawValue ? true : nil
             }
             let behind = try Command(SetFullyReadCommand(room: room, event: first), lane: .independent, origin: .ui)
             let later = try Command(
@@ -56,13 +56,13 @@ struct ReadMarkerCapabilityTests {
             _ = try await surface.commands.submit(behind)
             _ = try await surface.commands.submit(later)
             try await Self.untilStored(surface, "the later receipt's outbox row") { snapshot throws(StoreFailure) in
-                (try snapshot.query(OutboxRowsProbe.ofKind, Parameters(room.rawValue, OwnMarkerKind.readPrivate)).first ?? 0) > 0 ? true : nil
+                (try snapshot.query(outboxRowsProbe, Parameters(room.rawValue, OwnMarkerKind.readPrivate)).first ?? 0) > 0 ? true : nil
             }
             let desired = try await surface.readers.read { snapshot throws(StoreFailure) in
-                try snapshot.query(OutboxRowsProbe.ofKind, Parameters(room.rawValue, OwnMarkerKind.fullyRead)).first ?? 0
+                try snapshot.query(outboxRowsProbe, Parameters(room.rawValue, OwnMarkerKind.fullyRead)).first ?? 0
             }.value
             let stored = try await surface.readers.read { snapshot throws(StoreFailure) in
-                try snapshot.query(ResolvedFullyReadProbe.ofRoom, room.rawValue).first
+                try snapshot.query(resolvedFullyReadProbe, room.rawValue).first
             }.value
             let served = try await otherDevice.fullyRead(in: room)
 
@@ -94,8 +94,8 @@ struct ReadMarkerCapabilityTests {
             let reply = try await bob.sendThreadReply("in the thread", root: root, in: room)
             let main = try await bob.send("after the thread", in: room)
             try await Self.untilStored(surface, "Bob's messages") { snapshot throws(StoreFailure) in
-                let placedMain = try snapshot.query(PlacedEventProbe.byID, main.rawValue).first ?? 0
-                let placedReply = try snapshot.query(PlacedEventProbe.byID, reply.rawValue).first ?? 0
+                let placedMain = try snapshot.query(placedEventProbe, main.rawValue).first ?? 0
+                let placedReply = try snapshot.query(placedEventProbe, reply.rawValue).first ?? 0
                 return placedMain > 0 && placedReply > 0 ? true : nil
             }
             let commands = [
@@ -113,12 +113,12 @@ struct ReadMarkerCapabilityTests {
                 _ = try await surface.commands.submit(command)
             }
             try await Self.untilStored(surface, "the three acknowledgements or a refused marker") { snapshot throws(StoreFailure) in
-                let acknowledged = try snapshot.query(AcknowledgedOutboxProbe.ofRoom, room.rawValue).first ?? 0
-                let failed = try snapshot.query(FailedMarkerIntentsProbe.count, NoBindings()).first ?? 0
+                let acknowledged = try snapshot.query(acknowledgedOutboxProbe, room.rawValue).first ?? 0
+                let failed = try snapshot.query(failedMarkerIntentsProbe, NoBindings()).first ?? 0
                 return acknowledged == 3 || failed > 0 ? true : nil
             }
             let acknowledged = try await surface.readers.read { snapshot throws(StoreFailure) in
-                try snapshot.query(AcknowledgedOutboxProbe.ofRoom, room.rawValue).first ?? 0
+                try snapshot.query(acknowledgedOutboxProbe, room.rawValue).first ?? 0
             }.value
             let fullyRead = try await otherDevice.fullyRead(in: room)
             let receipts = try await otherDevice.ownReadReceipts(in: room, type: receipt == .read ? "m.read" : "m.read.private")
@@ -144,13 +144,13 @@ struct ReadMarkerCapabilityTests {
             try await otherDevice.join(room)
             let own = try await otherDevice.send("hello", in: room)
             try await Self.untilStored(surface, "the own message") { snapshot throws(StoreFailure) in
-                (try snapshot.query(PlacedEventProbe.byID, own.rawValue).first ?? 0) > 0 ? true : nil
+                (try snapshot.query(placedEventProbe, own.rawValue).first ?? 0) > 0 ? true : nil
             }
             let before = await Self.seenByOfNewTimeline(over: surface, room: room, event: own)
 
             try await bob.postReadReceipt(own, in: room)
             try await Self.untilStored(surface, "Bob's receipt") { snapshot throws(StoreFailure) in
-                try snapshot.query(PlacedReadReceiptProbe.ofUser, bob.account.userID.rawValue).first == own.rawValue ? true : nil
+                try snapshot.query(placedReadReceiptProbe, bob.account.userID.rawValue).first == own.rawValue ? true : nil
             }
             let after = await Self.seenByOfNewTimeline(over: surface, room: room, event: own)
 
@@ -199,59 +199,47 @@ enum CapabilityWaitError: Error {
 }
 
 /// How many timeline items place an event, by event ID.
-private enum PlacedEventProbe {
-    /// Binds the event ID.
-    static let byID: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT count(*) FROM timeline_item AS t JOIN event_ref AS e ON e.event_nid = t.event_nid WHERE e.event_id = ?1 AND t.kind = 1"
-    )
-}
+/// Binds the event ID.
+private let placedEventProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT count(*) FROM timeline_item AS t JOIN event_ref AS e ON e.event_nid = t.event_nid WHERE e.event_id = ?1 AND t.kind = 1"
+)
 
 /// The event a room's stored `m.fully_read` names, once it is placed.
-private enum ResolvedFullyReadProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT e.event_id FROM fully_read AS f JOIN room_ref AS r ON r.room_nid = f.room_nid JOIN event_ref AS e ON e.event_nid = f.event_nid
-        WHERE r.room_id = ?1 AND f.resolved_key IS NOT NULL
-        """
-    )
-}
+/// Binds the room ID.
+private let resolvedFullyReadProbe: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT e.event_id FROM fully_read AS f JOIN room_ref AS r ON r.room_nid = f.room_nid JOIN event_ref AS e ON e.event_nid = f.event_nid
+    WHERE r.room_id = ?1 AND f.resolved_key IS NOT NULL
+    """
+)
 
 /// The events a user's placed `m.read` receipts name.
-private enum PlacedReadReceiptProbe {
-    /// Binds the user ID.
-    static let ofUser: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT e.event_id FROM receipt AS c JOIN user_ref AS u ON u.user_nid = c.user_nid JOIN event_ref AS e ON e.event_nid = c.event_nid
-        WHERE u.user_id = ?1 AND c.receipt_type = 1 AND c.resolved_key IS NOT NULL
-        """
-    )
-}
+/// Binds the user ID.
+private let placedReadReceiptProbe: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT e.event_id FROM receipt AS c JOIN user_ref AS u ON u.user_nid = c.user_nid JOIN event_ref AS e ON e.event_nid = c.event_nid
+    WHERE u.user_id = ?1 AND c.receipt_type = 1 AND c.resolved_key IS NOT NULL
+    """
+)
 
 /// How many own markers or receipts of one kind a room ever desired (`receipt_outbox` rows).
-private enum OutboxRowsProbe {
-    /// By room ID and marker kind.
-    /// Binds the room ID and the kind.
-    static let ofKind: some StoreQuery<Parameters<String, OwnMarkerKind>, Int64> = SyncModule.query(
-        "SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1 AND o.kind = ?2"
-    )
-}
+/// By room ID and marker kind.
+/// Binds the room ID and the kind.
+private let outboxRowsProbe: some StoreQuery<Parameters<String, OwnMarkerKind>, Int64> = SyncModule.query(
+    "SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1 AND o.kind = ?2"
+)
 
 /// How many own markers and receipts of a room the server acknowledged at their desired position.
-private enum AcknowledgedOutboxProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        """
-        SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
-        WHERE r.room_id = ?1 AND o.sent_key IS NOT NULL AND o.sent_key = o.desired_key
-        """
-    )
-}
+/// Binds the room ID.
+private let acknowledgedOutboxProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    """
+    SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
+    WHERE r.room_id = ?1 AND o.sent_key IS NOT NULL AND o.sent_key = o.desired_key
+    """
+)
 
 /// How many `sync.publishMarker` intents failed for good.
-private enum FailedMarkerIntentsProbe {
-    /// The count.
-    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
-        "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state = 5"
-    )
-}
+/// The count.
+private let failedMarkerIntentsProbe: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+    "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state = 5"
+)

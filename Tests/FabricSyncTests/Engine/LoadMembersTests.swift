@@ -254,7 +254,7 @@ struct SyncedRoom: Sendable {
 
     /// The live `sync.loadMembers` intents.
     func liveLoadings() async throws -> Int64 {
-        try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LiveLoadingsProbe.count, NoBindings()).first ?? 0 }
+        try await local.read { snapshot throws(StoreFailure) in try snapshot.query(liveLoadingsProbe, NoBindings()).first ?? 0 }
     }
 
     /// Whether intent `id`'s spill file exists.
@@ -335,9 +335,7 @@ private enum LoadMembersProbe: StoreQuery, SyncStatement {
 }
 
 /// Counts the live `sync.loadMembers` intents.
-private enum LiveLoadingsProbe {
-    /// Every live one.
-    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
-        "SELECT COUNT(*) FROM intent WHERE kind = 'sync.loadMembers' AND state IN (1, 2, 3)"
-    )
-}
+/// Every live one.
+private let liveLoadingsProbe: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+    "SELECT COUNT(*) FROM intent WHERE kind = 'sync.loadMembers' AND state IN (1, 2, 3)"
+)

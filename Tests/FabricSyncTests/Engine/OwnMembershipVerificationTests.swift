@@ -27,8 +27,8 @@ struct OwnMembershipVerificationTests {
 
         try await local.apply(through: "s2")
         let afterBatch = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
-        let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
-        let commits = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(JoinCommitQuery.ofMessage, Parameters("$lazy-0", room)).first }
+        let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(verificationIntentsQuery, NoBindings()).first }
+        let commits = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(joinCommitQuery, Parameters("$lazy-0", room)).first }
 
         #expect(afterBatch?.own == OwnMembership.joined.rawValue)
         #expect(queued == 0)
@@ -45,7 +45,7 @@ struct OwnMembershipVerificationTests {
         let room = Self.room
         try await local.apply(through: "s2")
         let beforeRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
-        let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
+        let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(verificationIntentsQuery, NoBindings()).first }
         local.server.answerMemberState(#"{"membership":"join"}"#)
 
         try await Self.runIntents(local)
@@ -71,7 +71,7 @@ struct OwnMembershipVerificationTests {
 
         try await local.apply(through: "s2")
         let afterBatch = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
-        let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
+        let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(verificationIntentsQuery, NoBindings()).first }
 
         #expect(afterBatch?.own == OwnMembership.left.rawValue)
         #expect(queued == 0)
@@ -93,7 +93,7 @@ struct OwnMembershipVerificationTests {
 
         try await Self.runIntents(local)
         let afterRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
-        let live = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
+        let live = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(verificationIntentsQuery, NoBindings()).first }
 
         #expect(local.server.memberStateRequests == 2)
         #expect(afterRead?.own == OwnMembership.left.rawValue)
@@ -149,7 +149,7 @@ struct OwnMembershipVerificationTests {
 
     /// The room's own membership and live state codes.
     private static func meta(of room: String, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> OwnRow? {
-        try snapshot.query(OwnRowQuery.ofRoom, room).first
+        try snapshot.query(ownRowQuery, room).first
     }
 
     /// The stored streaming token, or none.
@@ -176,20 +176,16 @@ private struct OwnRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's own membership and live state.
-private enum OwnRowQuery {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, OwnRow> = SyncModule.query(
-        "SELECT m.own_membership, m.live_state FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+private let ownRowQuery: some StoreQuery<String, OwnRow> = SyncModule.query(
+    "SELECT m.own_membership, m.live_state FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+)
 
 /// Counts the live `sync.verifyOwnMembership` intents.
-private enum VerificationIntentsQuery {
-    /// Every live one.
-    static let live: some StoreQuery<NoBindings, Int64> = WorkModule.query(
-        "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)"
-    )
-}
+/// Every live one.
+private let verificationIntentsQuery: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+    "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)"
+)
 
 /// The commit that placed a message and the commit that last wrote its room's own membership.
 private struct JoinCommits: Sendable, SQLRowDecodable {
@@ -206,12 +202,10 @@ private struct JoinCommits: Sendable, SQLRowDecodable {
 }
 
 /// Reads the commits of `JoinCommits`.
-private enum JoinCommitQuery {
-    /// Binds the message's event ID and the room ID.
-    static let ofMessage: some StoreQuery<Parameters<String, String>, JoinCommits> = SyncModule.query(
-        """
-        SELECT ti.inserted_commit, m.member_coverage_commit FROM event_ref AS e JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
-        JOIN room_ref AS r ON r.room_id = ?2 JOIN room_meta AS m ON m.room_nid = r.room_nid WHERE e.event_id = ?1
-        """
-    )
-}
+/// Binds the message's event ID and the room ID.
+private let joinCommitQuery: some StoreQuery<Parameters<String, String>, JoinCommits> = SyncModule.query(
+    """
+    SELECT ti.inserted_commit, m.member_coverage_commit FROM event_ref AS e JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
+    JOIN room_ref AS r ON r.room_id = ?2 JOIN room_meta AS m ON m.room_nid = r.room_nid WHERE e.event_id = ?1
+    """
+)

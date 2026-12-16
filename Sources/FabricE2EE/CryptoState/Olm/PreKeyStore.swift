@@ -26,7 +26,7 @@ package enum PreKeyStore {
         for key in keys {
             let sealed = try CryptoStateCodec.seal(key.privateKey, at: secretLocation(of: key.id), in: txn)
             try txn.execute(
-                PreKeyInsert.insert,
+                preKeyInsert,
                 Parameters(key.id.text, key.kind, key.privateKey.publicKey.bytes, sealed, batch.bytes, key.signedJSON),
                 effect: .bookkeeping)
         }
@@ -43,7 +43,7 @@ package enum PreKeyStore {
     package static func markPublished(
         batch: IntentID, now: ServerInstant, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        try txn.execute(FallbackSupersession.supersede, Parameters(now.milliseconds, batch.bytes), effect: .bookkeeping)
+        try txn.execute(fallbackSupersession, Parameters(now.milliseconds, batch.bytes), effect: .bookkeeping)
         try txn.execute(BatchTransition.published, batch.bytes, effect: .bookkeeping)
     }
 
@@ -51,27 +51,27 @@ package enum PreKeyStore {
     package static func key<Source: CryptoStateSource & ~Copyable>(
         publicKey: Curve25519PublicKey, in source: borrowing Source
     ) throws(StoreFailure) -> PreKeyLookup {
-        try lookup(source.query(PreKeyByPublicKeyQuery.read, publicKey.bytes), in: source)
+        try lookup(source.query(preKeyByPublicKeyQuery, publicKey.bytes), in: source)
     }
 
     /// The key with `id`.
     package static func key<Source: CryptoStateSource & ~Copyable>(
         _ id: PreKeyId, in source: borrowing Source
     ) throws(StoreFailure) -> PreKeyLookup {
-        try lookup(source.query(PreKeyByIdQuery.read, id.text), in: source)
+        try lookup(source.query(preKeyByIdQuery, id.text), in: source)
     }
 
     /// The public facts of every key of `kind` in `state`, oldest first; private halves stay sealed.
     package static func keys<Source: CryptoStateSource & ~Copyable>(
         _ kind: PreKeyKind, state: PreKeyState, in source: borrowing Source
     ) throws(StoreFailure) -> [PreKeyRecord] {
-        try source.query(PreKeyListQuery.byKindAndState, Parameters(kind, state)).map(\.record)
+        try source.query(preKeyListQuery, Parameters(kind, state)).map(\.record)
     }
 
     /// Removes a key: a one-time key in the transaction that stores the inbound session it created (V9), or
     /// a key the retention rules prune. Removing a key the store does not hold changes nothing.
     package static func remove(_ id: PreKeyId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(PreKeyDelete.delete, id.text, effect: .bookkeeping)
+        try txn.execute(preKeyDelete, id.text, effect: .bookkeeping)
     }
 
     /// Where the sealed private half of key `id` lives.
@@ -225,50 +225,42 @@ extension PreKeyRecord {
 }
 
 /// Reads one pre-key by key ID, with its sealed private half.
-private enum PreKeyByIdQuery {
-    /// Binds the key ID text.
-    static let read: some StoreQuery<String, PreKeyRow> = E2EEModule.query(
-        """
-        SELECT key_id, kind, public_key, state, batch_id, signed_json, superseded_at, created_seq, secret
-        FROM prekey WHERE key_id = ?
-        """
-    )
-}
+/// Binds the key ID text.
+private let preKeyByIdQuery: some StoreQuery<String, PreKeyRow> = E2EEModule.query(
+    """
+    SELECT key_id, kind, public_key, state, batch_id, signed_json, superseded_at, created_seq, secret
+    FROM prekey WHERE key_id = ?
+    """
+)
 
 /// Reads one pre-key by public key (a pre-key message names the key by its public half), with its sealed
 /// private half.
-private enum PreKeyByPublicKeyQuery {
-    /// Binds the public key bytes.
-    static let read: some StoreQuery<[UInt8], PreKeyRow> = E2EEModule.query(
-        """
-        SELECT key_id, kind, public_key, state, batch_id, signed_json, superseded_at, created_seq, secret
-        FROM prekey WHERE public_key = ?
-        """
-    )
-}
+/// Binds the public key bytes.
+private let preKeyByPublicKeyQuery: some StoreQuery<[UInt8], PreKeyRow> = E2EEModule.query(
+    """
+    SELECT key_id, kind, public_key, state, batch_id, signed_json, superseded_at, created_seq, secret
+    FROM prekey WHERE public_key = ?
+    """
+)
 
 /// Lists the public facts of the keys of one kind in one state.
-private enum PreKeyListQuery {
-    /// By kind and state, oldest first.
-    /// Kind and state.
-    static let byKindAndState: some StoreQuery<Parameters<PreKeyKind, PreKeyState>, PreKeyRecordRow> = E2EEModule.query(
-        """
-        SELECT key_id, kind, public_key, state, batch_id, signed_json, superseded_at, created_seq
-        FROM prekey WHERE kind = ? AND state = ? ORDER BY created_seq, key_id
-        """
-    )
-}
+/// By kind and state, oldest first.
+/// Kind and state.
+private let preKeyListQuery: some StoreQuery<Parameters<PreKeyKind, PreKeyState>, PreKeyRecordRow> = E2EEModule.query(
+    """
+    SELECT key_id, kind, public_key, state, batch_id, signed_json, superseded_at, created_seq
+    FROM prekey WHERE kind = ? AND state = ? ORDER BY created_seq, key_id
+    """
+)
 
 /// Inserts a generated key, with the transaction's commit as `created_seq`.
-private enum PreKeyInsert {
-    /// Key ID, kind, public key, sealed private key, batch and signed JSON.
-    static let insert: some StoreStatement<Parameters<String, PreKeyKind, [UInt8], SealedBlob, [UInt8], [UInt8]>> = E2EEModule.statement(
-        """
-        INSERT INTO prekey (key_id, kind, public_key, secret, state, batch_id, signed_json, superseded_at, created_seq)
-        VALUES (?, ?, ?, ?, 1, ?, ?, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// Key ID, kind, public key, sealed private key, batch and signed JSON.
+private let preKeyInsert: some StoreStatement<Parameters<String, PreKeyKind, [UInt8], SealedBlob, [UInt8], [UInt8]>> = E2EEModule.statement(
+    """
+    INSERT INTO prekey (key_id, kind, public_key, secret, state, batch_id, signed_json, superseded_at, created_seq)
+    VALUES (?, ?, ?, ?, 1, ?, ?, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// Moves one batch forward.
 private enum BatchTransition: E2EEStatement {
@@ -290,19 +282,15 @@ private enum BatchTransition: E2EEStatement {
 }
 
 /// Supersedes the published fallback keys when a batch publishes a newer one.
-private enum FallbackSupersession {
-    /// The supersession.
-    /// Binds the server instant and the publishing batch.
-    static let supersede: some StoreStatement<Parameters<Int64, [UInt8]>> = E2EEModule.statement(
-        """
-        UPDATE prekey SET state = 4, superseded_at = ?1
-        WHERE kind = 2 AND state = 3 AND EXISTS (SELECT 1 FROM prekey WHERE batch_id = ?2 AND kind = 2)
-        """
-    )
-}
+/// The supersession.
+/// Binds the server instant and the publishing batch.
+private let fallbackSupersession: some StoreStatement<Parameters<Int64, [UInt8]>> = E2EEModule.statement(
+    """
+    UPDATE prekey SET state = 4, superseded_at = ?1
+    WHERE kind = 2 AND state = 3 AND EXISTS (SELECT 1 FROM prekey WHERE batch_id = ?2 AND kind = 2)
+    """
+)
 
 /// Removes one key.
-private enum PreKeyDelete {
-    /// Binds the key ID text.
-    static let delete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM prekey WHERE key_id = ?")
-}
+/// Binds the key ID text.
+private let preKeyDelete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM prekey WHERE key_id = ?")

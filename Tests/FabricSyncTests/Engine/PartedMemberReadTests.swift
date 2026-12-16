@@ -122,7 +122,7 @@ struct PartedMemberReadTests {
     /// The joined members the store holds in the room.
     private static func joinedMembers(_ script: PartedDeltaScript, _ local: LocalEngine) async throws -> Int64 {
         let room = try RoomId(script.room)
-        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalJoinedCount.ofRoom, room.rawValue).first ?? 0 }
+        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(TestEngineSQL.joinedCount, room.rawValue).first ?? 0 }
     }
 }
 

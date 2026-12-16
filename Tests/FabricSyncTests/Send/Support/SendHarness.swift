@@ -168,11 +168,11 @@ struct SendHarness {
             break
         case .bound:
             try await harness.write { txn throws(StoreFailure) in
-                try txn.execute(BindingFixtureStatement.insert, try txn.intern(me), effect: .bookkeeping)
+                try txn.execute(TestBindingSQL.insert, try txn.intern(me), effect: .bookkeeping)
             }
         case .gatePending:
             try await harness.write { txn throws(StoreFailure) in
-                try txn.execute(GatedBindingFixtureStatement.insert, try txn.intern(me), effect: .bookkeeping)
+                try txn.execute(TestBindingSQL.insertGated, try txn.intern(me), effect: .bookkeeping)
             }
         }
         try await harness.join(room)
@@ -222,8 +222,8 @@ struct SendHarness {
     /// Lists `room` as the direct chat with `user` in a valid `m.direct` entry.
     func setDirect(_ room: RoomId, user: UserId) async throws {
         try await write { txn throws(StoreFailure) in
-            try txn.execute(SummaryTestDirect.insert, Parameters(user.rawValue, room.rawValue), effect: .bookkeeping)
-            try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([.accountData: [.room(room)]]))
+            try txn.execute(TestSummarySQL.insertDirect, Parameters(user.rawValue, room.rawValue), effect: .bookkeeping)
+            try txn.execute(TestSummarySQL.touchMeta, NoBindings(), effect: .changes([.accountData: [.room(room)]]))
         }
     }
 
@@ -388,7 +388,7 @@ struct SendHarness {
 
     /// The kinds and states of every intent, oldest first.
     func intents() async throws -> [String] {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(SendIntentsProbe.all, NoBindings()) }
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(sendIntentsProbe, NoBindings()) }
     }
 
     /// The world of the harness's files: a test that made the harness with `storage: .observed` reads its sync ledger.
@@ -492,10 +492,8 @@ enum HarnessWorld: Sendable {
 }
 
 /// Every intent's kind and state code as `kind:state`, oldest first.
-enum SendIntentsProbe {
-    /// All rows.
-    /// `kind:state`.
-    static let all: some StoreQuery<NoBindings, String> = WorkModule.query(
-        "SELECT kind || ':' || state FROM intent ORDER BY created_commit, rowid"
-    )
-}
+/// All rows.
+/// `kind:state`.
+let sendIntentsProbe: some StoreQuery<NoBindings, String> = WorkModule.query(
+    "SELECT kind || ':' || state FROM intent ORDER BY created_commit, rowid"
+)

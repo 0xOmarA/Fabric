@@ -18,7 +18,7 @@ package enum OlmAccountStore {
     package static func account<Source: CryptoStateSource & ~Copyable>(
         in source: borrowing Source
     ) throws(StoreFailure) -> OlmAccountRead {
-        guard let row = try source.query(AccountQuery.read, NoBindings()).first else {
+        guard let row = try source.query(accountQuery, NoBindings()).first else {
             return .confirmedAbsent
         }
         let secrets = try CryptoStateCodec.open(row.secrets, as: OlmAccountSecrets.self, at: secretsLocation, in: source)
@@ -35,7 +35,7 @@ package enum OlmAccountStore {
     package static func deviceKeysState<Source: CryptoStateSource & ~Copyable>(
         in source: borrowing Source
     ) throws(StoreFailure) -> DeviceKeysStateRead {
-        guard let row = try source.query(DeviceKeysStateQuery.read, NoBindings()).first else {
+        guard let row = try source.query(deviceKeysStateQuery, NoBindings()).first else {
             return .confirmedAbsent
         }
         return .found(row.state)
@@ -45,7 +45,7 @@ package enum OlmAccountStore {
     package static func create(_ account: NewOlmAccount, in txn: inout WriteTransaction) throws(StoreFailure) {
         let sealed = try CryptoStateCodec.seal(account.secrets, at: secretsLocation, in: txn)
         try txn.execute(
-            AccountInsert.insert,
+            accountInsert,
             Parameters(
                 account.secrets.identityKey.publicKey.bytes, account.secrets.signingKey.publicKey.bytes, sealed,
                 account.deviceKeys, Publication.unpublished),
@@ -58,7 +58,7 @@ package enum OlmAccountStore {
     /// trust commits, wakes on the commit that records the publication.
     package static func setDeviceKeysState(_ state: Publication, in txn: inout WriteTransaction) throws(StoreFailure) {
         _ = try counter(in: txn)
-        try txn.execute(DeviceKeysStateUpdate.set, state, effect: .changes([.trust: [.account]]))
+        try txn.execute(deviceKeysStateUpdate, state, effect: .changes([.trust: [.account]]))
     }
 
     /// Reserves `count` fresh key IDs and advances the custody watermark: the IDs exist only for keys this
@@ -71,7 +71,7 @@ package enum OlmAccountStore {
         guard !end.overflow else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "olm_account.next_key_counter is exhausted"))
         }
-        try txn.execute(CounterUpdate.set, end.partialValue, effect: .bookkeeping)
+        try txn.execute(counterUpdate, end.partialValue, effect: .bookkeeping)
         let watermark = try IdentityBindingStore.advanceWatermark(in: &txn)
         let ids = try (first.value..<end.partialValue).map { value throws(StoreFailure) in
             try keyCounter(value).keyId
@@ -88,7 +88,7 @@ package enum OlmAccountStore {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "olm_account.next_key_counter is exhausted"))
         }
         let jumped = try keyCounter(epoch.partialValue << 32)
-        try txn.execute(CounterUpdate.set, jumped.value, effect: .bookkeeping)
+        try txn.execute(counterUpdate, jumped.value, effect: .bookkeeping)
         return jumped
     }
 
@@ -97,7 +97,7 @@ package enum OlmAccountStore {
 
     /// The current counter; the account must exist.
     private static func counter(in txn: borrowing WriteTransaction) throws(StoreFailure) -> KeyCounter {
-        guard let raw = try txn.query(CounterQuery.read, NoBindings()).first else {
+        guard let raw = try txn.query(counterQuery, NoBindings()).first else {
             throw missingRow("olm_account")
         }
         return try keyCounter(raw)
@@ -201,12 +201,10 @@ private struct AccountRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the account row.
-private enum AccountQuery {
-    /// The row with sealed secrets.
-    static let read: some StoreQuery<NoBindings, AccountRow> = E2EEModule.query(
-        "SELECT curve25519, ed25519, secrets, next_key_counter, device_keys, device_keys_state FROM olm_account WHERE id = 1"
-    )
-}
+/// The row with sealed secrets.
+private let accountQuery: some StoreQuery<NoBindings, AccountRow> = E2EEModule.query(
+    "SELECT curve25519, ed25519, secrets, next_key_counter, device_keys, device_keys_state FROM olm_account WHERE id = 1"
+)
 
 /// The publication state of the account row.
 private struct DeviceKeysStateRow: SQLRowDecodable, Sendable {
@@ -220,38 +218,28 @@ private struct DeviceKeysStateRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the device keys' publication state alone.
-private enum DeviceKeysStateQuery {
-    /// The state.
-    static let read: some StoreQuery<NoBindings, DeviceKeysStateRow> = E2EEModule.query(
-        "SELECT device_keys_state FROM olm_account WHERE id = 1"
-    )
-}
+/// The state.
+private let deviceKeysStateQuery: some StoreQuery<NoBindings, DeviceKeysStateRow> = E2EEModule.query(
+    "SELECT device_keys_state FROM olm_account WHERE id = 1"
+)
 
 /// Reads the key-ID counter alone.
-private enum CounterQuery {
-    /// The counter.
-    static let read: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT next_key_counter FROM olm_account WHERE id = 1")
-}
+/// The counter.
+private let counterQuery: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT next_key_counter FROM olm_account WHERE id = 1")
 
 /// Inserts the account row with counter 0.
-private enum AccountInsert {
-    /// Identity key, signing key, sealed secrets, device keys and publication state.
-    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8], SealedBlob, [UInt8], Publication>> = E2EEModule.statement(
-        """
-        INSERT INTO olm_account (id, curve25519, ed25519, secrets, next_key_counter, device_keys, device_keys_state)
-        VALUES (1, ?, ?, ?, 0, ?, ?)
-        """
-    )
-}
+/// Identity key, signing key, sealed secrets, device keys and publication state.
+private let accountInsert: some StoreStatement<Parameters<[UInt8], [UInt8], SealedBlob, [UInt8], Publication>> = E2EEModule.statement(
+    """
+    INSERT INTO olm_account (id, curve25519, ed25519, secrets, next_key_counter, device_keys, device_keys_state)
+    VALUES (1, ?, ?, ?, 0, ?, ?)
+    """
+)
 
 /// Sets the device keys' publication state.
-private enum DeviceKeysStateUpdate {
-    /// Binds the publication state.
-    static let set: some StoreStatement<Publication> = E2EEModule.statement("UPDATE olm_account SET device_keys_state = ? WHERE id = 1")
-}
+/// Binds the publication state.
+private let deviceKeysStateUpdate: some StoreStatement<Publication> = E2EEModule.statement("UPDATE olm_account SET device_keys_state = ? WHERE id = 1")
 
 /// Sets the key-ID counter.
-private enum CounterUpdate {
-    /// Binds the new counter.
-    static let set: some StoreStatement<Int64> = E2EEModule.statement("UPDATE olm_account SET next_key_counter = ? WHERE id = 1")
-}
+/// Binds the new counter.
+private let counterUpdate: some StoreStatement<Int64> = E2EEModule.statement("UPDATE olm_account SET next_key_counter = ? WHERE id = 1")

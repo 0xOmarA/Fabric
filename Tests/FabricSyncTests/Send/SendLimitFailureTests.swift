@@ -127,7 +127,7 @@ struct SendLimitFailureTests {
             if case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot), case .failed(let failure) = record.phase {
                 return .failed(failure)
             }
-            let intents = try snapshot.query(SendIntentsProbe.all, NoBindings())
+            let intents = try snapshot.query(sendIntentsProbe, NoBindings())
             return !intents.isEmpty && intents.allSatisfy(ended.contains) ? .endedOtherwise : .running
         }
     }

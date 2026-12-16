@@ -103,11 +103,11 @@ extension SchemaModuleSet {
             throw StoreFailure(error)
         }
         try StatementRunner.script(SchemaCatalog.creation, on: connection)
-        let catalog = Set(try StatementRunner.rows(SchemaNameQuery.all, NoBindings(), on: connection))
+        let catalog = Set(try StatementRunner.rows(schemaNameQuery, NoBindings(), on: connection))
         for module in modules {
             _ = try SchemaCatalog.apply(.create(module), on: connection)
         }
-        return Set(try StatementRunner.rows(SchemaNameQuery.all, NoBindings(), on: connection)).subtracting(catalog)
+        return Set(try StatementRunner.rows(schemaNameQuery, NoBindings(), on: connection)).subtracting(catalog)
     }
 
     /// The identifiers of the set's modules, in registration order.
@@ -357,9 +357,7 @@ package enum SchemaModuleSetError: Error, Sendable, Equatable {
 }
 
 /// The names a file's schema declares, SQLite's own left out.
-enum SchemaNameQuery {
-    /// Every name.
-    static let all: some StoreQuery<NoBindings, String> = CoreModule.query(
-        "SELECT name FROM sqlite_schema WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'"
-    )
-}
+/// Every name.
+private let schemaNameQuery: some StoreQuery<NoBindings, String> = CoreModule.query(
+    "SELECT name FROM sqlite_schema WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'"
+)

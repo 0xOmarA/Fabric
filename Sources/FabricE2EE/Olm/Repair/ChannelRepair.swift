@@ -46,7 +46,7 @@ package struct ChannelRepair: Sendable {
             Log.crypto.notice("olm channel repair postponed: no homeserver time for this batch")
             return .serverTimeUnknown
         }
-        if let row = try txn.query(RepairQuery.read, peer.bytes).first {
+        if let row = try txn.query(repairQuery, peer.bytes).first {
             guard row.inFlight == nil else {
                 return .inFlight
             }
@@ -62,11 +62,11 @@ package struct ChannelRepair: Sendable {
             in: &txn)
         switch insertion {
         case .inserted(let id):
-            try txn.execute(RepairUpsert.upsert, Parameters(peer.bytes, instant.milliseconds, id.bytes), effect: .bookkeeping)
+            try txn.execute(repairUpsert, Parameters(peer.bytes, instant.milliseconds, id.bytes), effect: .bookkeeping)
             Log.crypto.notice("olm channel repair scheduled for a peer device")
             return .scheduled(id)
         case .alreadyLive(let id), .alreadyPresent(let id):
-            try txn.execute(RepairAdopt.adopt, Parameters(id.bytes, peer.bytes), effect: .bookkeeping)
+            try txn.execute(repairAdopt, Parameters(id.bytes, peer.bytes), effect: .bookkeeping)
             return .inFlight
         }
     }
@@ -75,7 +75,7 @@ package struct ChannelRepair: Sendable {
     package static func lastRepair<Source: CryptoStateSource & ~Copyable>(
         of peer: Curve25519PublicKey, in source: borrowing Source
     ) throws(StoreFailure) -> RepairRecordLookup {
-        guard let row = try source.query(RepairQuery.read, peer.bytes).first else {
+        guard let row = try source.query(repairQuery, peer.bytes).first else {
             return .confirmedAbsent
         }
         return .found(RepairRecord(lastRepairAt: row.lastRepairAt, inFlight: row.inFlight.map(RepairActivity.inFlight) ?? .idle))
@@ -83,7 +83,7 @@ package struct ChannelRepair: Sendable {
 
     /// Ends the in-flight repair of `peer`; its time stays for the hourly limit.
     static func finish(peer: Curve25519PublicKey, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(RepairFinish.finish, peer.bytes, effect: .bookkeeping)
+        try txn.execute(repairFinish, peer.bytes, effect: .bookkeeping)
     }
 
     /// Resets the device's shares of every active outbound Megolm session to `pending` (EI 1.15).
@@ -91,7 +91,7 @@ package struct ChannelRepair: Sendable {
         guard case .interned(let nid) = try txn.lookup(recipient.user) else {
             return
         }
-        try txn.execute(ShareReset.reset, Parameters(nid, recipient.device.rawValue), effect: .bookkeeping)
+        try txn.execute(shareReset, Parameters(nid, recipient.device.rawValue), effect: .bookkeeping)
     }
 }
 
@@ -106,7 +106,7 @@ extension ChannelRepair {
         guard case .interned(let nid) = try txn.lookup(recipient.user) else {
             return 0
         }
-        let owed = try txn.query(ResetSessionsQuery.pending, Parameters(nid, recipient.device.rawValue))
+        let owed = try txn.query(resetSessionsQuery, Parameters(nid, recipient.device.rawValue))
         guard !owed.isEmpty else {
             return 0
         }
@@ -194,58 +194,48 @@ private struct RepairRow: SQLRowDecodable, Sendable {
 
 /// Reads one peer's row, naming its repair intent only while the intent is pending (1), awaiting observation
 /// (2) or parked (3): a failed or cancelled intent, or one whose row is gone, leaves no repair in flight.
-private enum RepairQuery {
-    /// Binds the peer identity key.
-    static let read: some StoreQuery<[UInt8], RepairRow> = E2EEModule.query(
-        """
-        SELECT r.last_repair_at, i.intent_id FROM olm_repair AS r
-        LEFT JOIN intent AS i ON i.intent_id = r.intent_id AND i.state IN (1, 2, 3)
-        WHERE r.peer_curve = ?
-        """
-    )
-}
+/// Binds the peer identity key.
+private let repairQuery: some StoreQuery<[UInt8], RepairRow> = E2EEModule.query(
+    """
+    SELECT r.last_repair_at, i.intent_id FROM olm_repair AS r
+    LEFT JOIN intent AS i ON i.intent_id = r.intent_id AND i.state IN (1, 2, 3)
+    WHERE r.peer_curve = ?
+    """
+)
 
 /// Records a started repair.
-private enum RepairUpsert {
-    /// Peer, homeserver time and intent.
-    static let upsert: some StoreStatement<Parameters<[UInt8], Int64, [UInt8]>> = E2EEModule.statement(
-        """
-        INSERT INTO olm_repair (peer_curve, last_repair_at, intent_id) VALUES (?, ?, ?)
-        ON CONFLICT (peer_curve) DO UPDATE SET last_repair_at = excluded.last_repair_at, intent_id = excluded.intent_id
-        """
-    )
-}
+/// Peer, homeserver time and intent.
+private let repairUpsert: some StoreStatement<Parameters<[UInt8], Int64, [UInt8]>> = E2EEModule.statement(
+    """
+    INSERT INTO olm_repair (peer_curve, last_repair_at, intent_id) VALUES (?, ?, ?)
+    ON CONFLICT (peer_curve) DO UPDATE SET last_repair_at = excluded.last_repair_at, intent_id = excluded.intent_id
+    """
+)
 
 /// Names the live repair intent of a peer whose row lost it.
-private enum RepairAdopt {
-    /// Binds the live intent and the peer.
-    static let adopt: some StoreStatement<Parameters<[UInt8], [UInt8]>> = E2EEModule.statement(
-        "UPDATE olm_repair SET intent_id = ? WHERE peer_curve = ?"
-    )
-}
+/// Binds the live intent and the peer.
+private let repairAdopt: some StoreStatement<Parameters<[UInt8], [UInt8]>> = E2EEModule.statement(
+    "UPDATE olm_repair SET intent_id = ? WHERE peer_curve = ?"
+)
 
 /// Ends a repair.
-private enum RepairFinish {
-    /// Binds the peer.
-    static let finish: some StoreStatement<[UInt8]> = E2EEModule.statement(
-        "UPDATE olm_repair SET intent_id = NULL WHERE peer_curve = ?"
-    )
-}
+/// Binds the peer.
+private let repairFinish: some StoreStatement<[UInt8]> = E2EEModule.statement(
+    "UPDATE olm_repair SET intent_id = NULL WHERE peer_curve = ?"
+)
 
 /// Resets a device's shares of active outbound sessions.
-private enum ShareReset {
-    /// Binds the user and device.
-    /// Encrypted or sent shares of active sessions, and of replaced sessions still kept, become pending again,
-    /// keeping `from_index`.
-    static let reset: some StoreStatement<Parameters<UserNid, String>> = E2EEModule.statement(
-        """
-        UPDATE key_share SET state = 1, batch_id = NULL
-        WHERE user_nid = ? AND device_id = ? AND state IN (2, 3)
-          AND (session_id IN (SELECT session_id FROM outbound_megolm WHERE retirement = 1)
-            OR session_id IN (SELECT session_id FROM retired_outbound))
-        """
-    )
-}
+/// Binds the user and device.
+/// Encrypted or sent shares of active sessions, and of replaced sessions still kept, become pending again,
+/// keeping `from_index`.
+private let shareReset: some StoreStatement<Parameters<UserNid, String>> = E2EEModule.statement(
+    """
+    UPDATE key_share SET state = 1, batch_id = NULL
+    WHERE user_nid = ? AND device_id = ? AND state IN (2, 3)
+      AND (session_id IN (SELECT session_id FROM outbound_megolm WHERE retirement = 1)
+        OR session_id IN (SELECT session_id FROM retired_outbound))
+    """
+)
 
 /// One active outbound session that owes a device a pending share, with its room.
 private struct ResetSessionRow: SQLRowDecodable, Sendable {
@@ -262,17 +252,15 @@ private struct ResetSessionRow: SQLRowDecodable, Sendable {
 }
 
 /// The active outbound sessions holding a pending share for one device.
-private enum ResetSessionsQuery {
-    /// Binds the user and device.
-    static let pending: some StoreQuery<Parameters<UserNid, String>, ResetSessionRow> = E2EEModule.query(
-        """
-        SELECT o.session_id, r.room_id FROM outbound_megolm AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
-        WHERE o.retirement = 1
-          AND EXISTS (SELECT 1 FROM key_share AS k WHERE k.session_id = o.session_id AND k.user_nid = ?1 AND k.device_id = ?2 AND k.state = 1)
-        UNION
-        SELECT t.session_id, r.room_id FROM retired_outbound AS t JOIN room_ref AS r ON r.room_nid = t.room_nid
-        WHERE EXISTS (SELECT 1 FROM key_share AS k WHERE k.session_id = t.session_id AND k.user_nid = ?1 AND k.device_id = ?2 AND k.state = 1)
-        ORDER BY 1
-        """
-    )
-}
+/// Binds the user and device.
+private let resetSessionsQuery: some StoreQuery<Parameters<UserNid, String>, ResetSessionRow> = E2EEModule.query(
+    """
+    SELECT o.session_id, r.room_id FROM outbound_megolm AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
+    WHERE o.retirement = 1
+      AND EXISTS (SELECT 1 FROM key_share AS k WHERE k.session_id = o.session_id AND k.user_nid = ?1 AND k.device_id = ?2 AND k.state = 1)
+    UNION
+    SELECT t.session_id, r.room_id FROM retired_outbound AS t JOIN room_ref AS r ON r.room_nid = t.room_nid
+    WHERE EXISTS (SELECT 1 FROM key_share AS k WHERE k.session_id = t.session_id AND k.user_nid = ?1 AND k.device_id = ?2 AND k.state = 1)
+    ORDER BY 1
+    """
+)

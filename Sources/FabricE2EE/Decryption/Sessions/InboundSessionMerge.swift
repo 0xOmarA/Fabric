@@ -123,7 +123,7 @@ extension DecryptionService {
         )
         try InboundMegolmStore.replaceRatchet(copy.state, capability: copy.provenance.kind, in: &txn)
         try txn.execute(
-            ClaimedKeyUpdate.update, Parameters(copy.sender.claimedEd25519.bytes, copy.state.sessionId.value), effect: .bookkeeping)
+            claimedKeyUpdate, Parameters(copy.sender.claimedEd25519.bytes, copy.state.sessionId.value), effect: .bookkeeping)
         try InboundSessionWrites.authenticate(copy, in: &txn)
         try decryptAgain(text, room: copy.room, sender: copy.sender.user, in: &txn)
         return .improved
@@ -158,12 +158,10 @@ extension DecryptionService {
 }
 
 /// Sets one session's claimed signing key.
-private enum ClaimedKeyUpdate {
-    /// Binds the key and the session ID.
-    static let update: some StoreStatement<Parameters<[UInt8], String>> = E2EEModule.statement(
-        "UPDATE inbound_megolm SET claimed_ed25519 = ?1 WHERE session_id = ?2"
-    )
-}
+/// Binds the key and the session ID.
+private let claimedKeyUpdate: some StoreStatement<Parameters<[UInt8], String>> = E2EEModule.statement(
+    "UPDATE inbound_megolm SET claimed_ed25519 = ?1 WHERE session_id = ?2"
+)
 
 /// A copy of an inbound Megolm session as one delivery path received it. Unloggable: it holds the ratchet.
 package struct InboundCopy: Sendable, CustomReflectable {
@@ -245,14 +243,12 @@ private enum InboundSessionWrites {
     static func setSharedHistory(
         _ flag: SharedHistory, of session: FabricCrypto.MegolmSessionId, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        try txn.execute(SharedHistoryUpdate.update, Parameters(flag, session.value), effect: .bookkeeping)
+        try txn.execute(sharedHistoryUpdate, Parameters(flag, session.value), effect: .bookkeeping)
     }
 }
 
 /// Sets one session's shared-history flag.
-private enum SharedHistoryUpdate {
-    /// Flag and session ID.
-    static let update: some StoreStatement<Parameters<SharedHistory, String>> = E2EEModule.statement(
-        "UPDATE inbound_megolm SET shared_history = ?1 WHERE session_id = ?2"
-    )
-}
+/// Flag and session ID.
+private let sharedHistoryUpdate: some StoreStatement<Parameters<SharedHistory, String>> = E2EEModule.statement(
+    "UPDATE inbound_megolm SET shared_history = ?1 WHERE session_id = ?2"
+)

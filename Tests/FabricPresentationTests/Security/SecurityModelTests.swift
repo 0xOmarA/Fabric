@@ -25,12 +25,12 @@ struct SecurityModelTests {
         let before = security.overview
 
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(SecurityPositionWrite.streaming, NoBindings(), effect: .bookkeeping)
+            try txn.execute(TestSecuritySQL.writePosition, NoBindings(), effect: .bookkeeping)
             try txn.execute(
-                SecurityAccountDataWrite.global, Parameters("m.secret_storage.default_key", Array(#"{"key":"k1"}"#.utf8)),
+                TestSecuritySQL.writeAccountData, Parameters("m.secret_storage.default_key", Array(#"{"key":"k1"}"#.utf8)),
                 effect: .changes([.accountData: [.account]]))
             try txn.execute(
-                SecurityAccountDataWrite.global, Parameters("m.secret_storage.key.k1", Array(#"{"algorithm":"m.secret_storage.v1.aes-hmac-sha2"}"#.utf8)),
+                TestSecuritySQL.writeAccountData, Parameters("m.secret_storage.key.k1", Array(#"{"algorithm":"m.secret_storage.v1.aes-hmac-sha2"}"#.utf8)),
                 effect: .changes([.accountData: [.account]]))
         }
         await frames.run { security.statistics.applications == 2 }
@@ -96,22 +96,22 @@ struct SecurityModelTests {
 
         try await store.write { txn throws(StoreFailure) in
             try BackupStateStore.setPreference(.disabled, in: &txn)
-            try txn.execute(SecurityAccountDataWrite.global, Parameters("m.key_backup", Array(#"{"enabled":true}"#.utf8)), effect: .changes([.accountData: [.account]]))
+            try txn.execute(TestSecuritySQL.writeAccountData, Parameters("m.key_backup", Array(#"{"enabled":true}"#.utf8)), effect: .changes([.accountData: [.account]]))
         }
         await frames.run { security.statistics.applications == 2 }
         let beforeEcho = security.overview?.backup.choice
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(SecurityAccountDataUpdate.global, Parameters("m.key_backup", JSONValue.object(mine).encoded()), effect: .changes([.accountData: [.account]]))
+            try txn.execute(securityAccountDataUpdate, Parameters("m.key_backup", JSONValue.object(mine).encoded()), effect: .changes([.accountData: [.account]]))
         }
         await frames.run { security.statistics.applications == 3 }
         let echoed = security.overview?.backup.choice
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(SecurityAccountDataUpdate.global, Parameters("m.key_backup", JSONValue.object(theirs).encoded()), effect: .changes([.accountData: [.account]]))
+            try txn.execute(securityAccountDataUpdate, Parameters("m.key_backup", JSONValue.object(theirs).encoded()), effect: .changes([.accountData: [.account]]))
         }
         await frames.run { security.statistics.applications == 4 }
         let byPhone = security.overview?.backup.choice
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(SecurityAccountDataUpdate.global, Parameters("m.key_backup", Array(#"{"enabled":false}"#.utf8)), effect: .changes([.accountData: [.account]]))
+            try txn.execute(securityAccountDataUpdate, Parameters("m.key_backup", Array(#"{"enabled":false}"#.utf8)), effect: .changes([.accountData: [.account]]))
         }
         await frames.run { security.statistics.applications == 5 }
         let byAnotherClient = security.overview?.backup.choice
@@ -134,28 +134,25 @@ extension SecurityModel {
     }
 }
 
-/// The `sync_position` row of a stream with a token, as the final segment of a sync batch writes it.
-enum SecurityPositionWrite {
+/// The sync position and account data in the security fixture.
+enum TestSecuritySQL {
+    /// The `sync_position` row of a stream with a token, as the final segment of a sync batch writes it.
     /// A streaming position.
-    static let streaming: some StoreStatement<NoBindings> = SyncModule.statement(
+    static let writePosition: some StoreStatement<NoBindings> = SyncModule.statement(
         "INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, 's1', 1, x'00')"
     )
-}
 
-/// One global account-data document, as a sync batch stores it.
-enum SecurityAccountDataWrite {
+    /// One global account-data document, as a sync batch stores it.
     /// A global document.
     /// Binds the type and the content.
-    static let global: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
+    static let writeAccountData: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
         "INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 1)"
     )
 }
 
 /// Replaces one global account-data document's content, as a later sync batch does.
-enum SecurityAccountDataUpdate {
-    /// A global document.
-    /// Binds the type and the content.
-    static let global: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
-        "UPDATE account_data SET content = ?2 WHERE scope = 1 AND room_nid = -1 AND type = ?1"
-    )
-}
+/// A global document.
+/// Binds the type and the content.
+private let securityAccountDataUpdate: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
+    "UPDATE account_data SET content = ?2 WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+)

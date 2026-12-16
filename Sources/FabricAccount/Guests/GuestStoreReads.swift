@@ -28,7 +28,7 @@ package struct GuestStoreReads: Sendable {
     /// The rooms `guest`'s store holds as joined or invited, whose leaves a removal with "Leave conversations" sends.
     package func joinedOrInvitedRooms(of guest: AccountKey) async throws(StoreFailure) -> [RoomId] {
         try await read(guest) { snapshot throws(StoreFailure) in
-            try snapshot.query(GuestRoomsQuery.joinedOrInvited, NoBindings()).compactMap { try? RoomId($0) }
+            try snapshot.query(guestRoomsQuery, NoBindings()).compactMap { try? RoomId($0) }
         }
     }
 
@@ -42,9 +42,7 @@ package struct GuestStoreReads: Sendable {
 }
 
 /// The rooms of a store whose own membership is joined (1) or invited (2).
-private enum GuestRoomsQuery {
-    /// Every such room.
-    static let joinedOrInvited: some StoreQuery<NoBindings, String> = SyncModule.query(
-        "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership IN (1, 2) ORDER BY r.room_id"
-    )
-}
+/// Every such room.
+private let guestRoomsQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
+    "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership IN (1, 2) ORDER BY r.room_id"
+)

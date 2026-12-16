@@ -9,13 +9,13 @@ internal import FabricSync
 enum EventReads {
     /// The stored event, `nil` when the store does not hold it.
     static func event(_ event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> StoredEvent? {
-        try txn.query(StoredEventQuery.byNid, event).first
+        try txn.query(LedgerEventSQL.eventByNid, event).first
     }
 
     /// The thread root of an event assigned to a thread; `nil` for main (thread roots belong to main) and for an
     /// assignment still waiting on its related event.
     static func threadRoot(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> EventNid? {
-        guard let row = try txn.query(EventThreadQuery.ofEvent, event).first, case .thread = row.kind else {
+        guard let row = try txn.query(LedgerEventSQL.thread, event).first, case .thread = row.kind else {
             return nil
         }
         return row.root
@@ -23,7 +23,7 @@ enum EventReads {
 
     /// The valid `m.replace` target of an edit event.
     static func replacedEvent(by event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> EventNid? {
-        guard let row = try txn.query(RelationOfEventQuery.ofRelating, event).first, row.type == .replace, row.validity == .valid else {
+        guard let row = try txn.query(LedgerEventSQL.relation, event).first, row.type == .replace, row.validity == .valid else {
             return nil
         }
         return row.target
@@ -31,7 +31,7 @@ enum EventReads {
 
     /// The edit that currently gives an event its effective content, if any.
     static func latestEdit(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> EventNid? {
-        try txn.query(EffectiveEditQuery.ofEvent, event).first?.edit
+        try txn.query(LedgerEventSQL.effectiveEdit, event).first?.edit
     }
 
     /// The sender's label in a room (PN 1.7.10): their display name alone, as every surface but a conversation's sender
@@ -47,7 +47,7 @@ enum EventReads {
             // 2026-11-23).
             return .known(.name(named))
         }
-        if let lookup = try txn.query(SenderLookupQuery.ofMember, Parameters(room, sender)).first, lookup == SenderLookupOutcome.pending.rawValue {
+        if let lookup = try txn.query(senderLookupQuery, Parameters(room, sender)).first, lookup == SenderLookupOutcome.pending.rawValue {
             return .unknown(.partialData)
         }
         return .known(.userId(senderId))
@@ -55,7 +55,7 @@ enum EventReads {
 
     /// The room's label: its summary's display name, or the room ID before a summary exists.
     static func roomLabel(room: RoomNid, roomId: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomLabel {
-        guard let row = try txn.query(SummaryNameQuery.ofRoom, room).first else {
+        guard let row = try txn.query(summaryNameQuery, room).first else {
             return RoomLabel(.roomId(roomId))
         }
         return RoomLabel(row.name)
@@ -63,12 +63,12 @@ enum EventReads {
 
     /// The room's directness from its summary, from a ledger write or a poster read.
     static func isDirect<T: RoomStateQuerying & ~Copyable>(room: RoomNid, in store: borrowing T) throws(StoreFailure) -> Bool {
-        try store.query(SummaryNameQuery.ofRoom, room).first?.directness == .direct
+        try store.query(summaryNameQuery, room).first?.directness == .direct
     }
 
     /// The content of a room state event, `nil` when absent or invalid.
     static func stateContent(room: RoomNid, type: String, key: String, in txn: borrowing WriteTransaction) throws(StoreFailure) -> JSONDocument? {
-        guard let row = try txn.query(StateEventRawQuery.byKey, Parameters(room, type, key)).first, row.validity == .valid else {
+        guard let row = try txn.query(stateEventRawQuery, Parameters(room, type, key)).first, row.validity == .valid else {
             return nil
         }
         return try? JSONDocument.parse(row.raw)
@@ -115,13 +115,38 @@ struct StoredEvent: Sendable, Equatable, SQLRowDecodable {
     }
 }
 
-/// Reads one event.
-/// Reads DC's table.
-/// Runs per candidate.
-enum StoredEventQuery {
+/// The event, thread, relation and edit used in notification decisions.
+enum LedgerEventSQL {
+    /// Reads one event.
+    /// Reads DC's table.
+    /// Runs per candidate.
     /// Binds the event.
-    static let byNid: some HotQuery<EventNid, StoredEvent> = NotifyModule.hotQuery(
+    static let eventByNid: some HotQuery<EventNid, StoredEvent> = NotifyModule.hotQuery(
         "SELECT event_nid, room_nid, sender_nid, type, state_key, redaction, raw, first_arrival, origin_ts FROM event WHERE event_nid = ?1"
+    )
+
+    /// Reads an event's thread assignment.
+    /// Reads DC's table.
+    /// Runs per candidate.
+    /// Binds the event.
+    static let thread: some HotQuery<EventNid, EventThreadRow> = NotifyModule.hotQuery(
+        "SELECT thread, root_nid FROM event_thread WHERE event_nid = ?1"
+    )
+
+    /// Reads an event's relation.
+    /// Reads DC's table.
+    /// Runs per placed event.
+    /// Binds the relating event.
+    static let relation: some HotQuery<EventNid, RelationOfEventRow> = NotifyModule.hotQuery(
+        "SELECT target_nid, rel_type, validity FROM event_relation WHERE relating_nid = ?1"
+    )
+
+    /// Reads an event's effective edit.
+    /// Reads DC's table.
+    /// Runs per presented message.
+    /// Binds the event.
+    static let effectiveEdit: some HotQuery<EventNid, EffectiveEditRow> = NotifyModule.hotQuery(
+        "SELECT edit_nid FROM event_effective WHERE event_nid = ?1"
     )
 }
 
@@ -137,16 +162,6 @@ struct EventThreadRow: Sendable, Equatable, SQLRowDecodable {
         kind = try row.code(ThreadAssignmentKind.self, 0)
         root = try row.optionalEventNid(1)
     }
-}
-
-/// Reads an event's thread assignment.
-/// Reads DC's table.
-/// Runs per candidate.
-enum EventThreadQuery {
-    /// Binds the event.
-    static let ofEvent: some HotQuery<EventNid, EventThreadRow> = NotifyModule.hotQuery(
-        "SELECT thread, root_nid FROM event_thread WHERE event_nid = ?1"
-    )
 }
 
 /// One relation row.
@@ -166,16 +181,6 @@ struct RelationOfEventRow: Sendable, Equatable, SQLRowDecodable {
     }
 }
 
-/// Reads an event's relation.
-/// Reads DC's table.
-/// Runs per placed event.
-enum RelationOfEventQuery {
-    /// Binds the relating event.
-    static let ofRelating: some HotQuery<EventNid, RelationOfEventRow> = NotifyModule.hotQuery(
-        "SELECT target_nid, rel_type, validity FROM event_relation WHERE relating_nid = ?1"
-    )
-}
-
 /// One `event_effective` row's edit.
 struct EffectiveEditRow: Sendable, Equatable, SQLRowDecodable {
     /// The edit giving the effective content.
@@ -187,25 +192,13 @@ struct EffectiveEditRow: Sendable, Equatable, SQLRowDecodable {
     }
 }
 
-/// Reads an event's effective edit.
-/// Reads DC's table.
-/// Runs per presented message.
-enum EffectiveEditQuery {
-    /// Binds the event.
-    static let ofEvent: some HotQuery<EventNid, EffectiveEditRow> = NotifyModule.hotQuery(
-        "SELECT edit_nid FROM event_effective WHERE event_nid = ?1"
-    )
-}
-
 /// Reads a sender lookup's outcome.
 /// Reads DC's table.
 /// Runs per presented message without a display name.
-enum SenderLookupQuery {
-    /// Room and user.
-    static let ofMember: some HotQuery<Parameters<RoomNid, UserNid>, Int64> = NotifyModule.hotQuery(
-        "SELECT outcome FROM sender_lookup WHERE room_nid = ?1 AND user_nid = ?2"
-    )
-}
+/// Room and user.
+private let senderLookupQuery: some HotQuery<Parameters<RoomNid, UserNid>, Int64> = NotifyModule.hotQuery(
+    "SELECT outcome FROM sender_lookup WHERE room_nid = ?1 AND user_nid = ?2"
+)
 
 /// A room summary's name and directness.
 struct SummaryNameRow: Sendable, Equatable, SQLRowDecodable {
@@ -268,12 +261,10 @@ enum StoredRoomName {
 /// Reads a room summary's name.
 /// Reads DC's table.
 /// Runs per presented notification.
-enum SummaryNameQuery {
-    /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, SummaryNameRow> = NotifyModule.hotQuery(
-        "SELECT display_name, directness FROM room_summary WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let summaryNameQuery: some HotQuery<RoomNid, SummaryNameRow> = NotifyModule.hotQuery(
+    "SELECT display_name, directness FROM room_summary WHERE room_nid = ?1"
+)
 
 /// One state event's stored bytes.
 struct StateEventRawRow: Sendable, Equatable, SQLRowDecodable {
@@ -292,14 +283,12 @@ struct StateEventRawRow: Sendable, Equatable, SQLRowDecodable {
 /// Reads a room's current state event.
 /// Reads DC's tables.
 /// Runs per evaluated room.
-enum StateEventRawQuery {
-    /// By room, type and key.
-    /// Room, type, key.
-    /// Served by `room_state`'s primary key and `event`'s.
-    static let byKey: some HotQuery<Parameters<RoomNid, String, String>, StateEventRawRow> = NotifyModule.hotQuery(
-        """
-        SELECT e.raw, s.validity FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
-        WHERE s.room_nid = ?1 AND s.type = ?2 AND s.state_key = ?3
-        """
-    )
-}
+/// By room, type and key.
+/// Room, type, key.
+/// Served by `room_state`'s primary key and `event`'s.
+private let stateEventRawQuery: some HotQuery<Parameters<RoomNid, String, String>, StateEventRawRow> = NotifyModule.hotQuery(
+    """
+    SELECT e.raw, s.validity FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
+    WHERE s.room_nid = ?1 AND s.type = ?2 AND s.state_key = ?3
+    """
+)

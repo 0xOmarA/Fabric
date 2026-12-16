@@ -92,7 +92,7 @@ struct MarkedUnreadRuntimeTests {
                     guard case .counted(let counts) = try UnreadRead.counts(of: room, account: user, in: snapshot), counts.markedUnread == flag else {
                         return false
                     }
-                    return try snapshot.query(LiveMarkerIntentsProbe.count, NoBindings()).first == 0
+                    return try snapshot.query(liveMarkerIntentsProbe, NoBindings()).first == 0
                 }.value
                 return settled == true ? true : nil
             }
@@ -145,9 +145,7 @@ private enum MarkedUnreadWaitEnded: Error {
 }
 
 /// How many `sync.publishMarker` intents are pending, awaiting their observation or parked.
-private enum LiveMarkerIntentsProbe {
-    /// The count.
-    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
-        "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state IN (1, 2, 3)"
-    )
-}
+/// The count.
+private let liveMarkerIntentsProbe: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+    "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state IN (1, 2, 3)"
+)

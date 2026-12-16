@@ -39,7 +39,7 @@ struct SessionAttribution {
 
     /// The creating device and its owner.
     private mutating func sender(of decoded: SessionKeyCopy, in txn: borrowing WriteTransaction) throws(StoreFailure) -> InboundSender? {
-        if let held = try txn.query(HeldSenderQuery.bySession, decoded.state.sessionId.value).first {
+        if let held = try txn.query(heldSenderQuery, decoded.state.sessionId.value).first {
             let claimed: Ed25519PublicKey
             if let named = decoded.claimedEd25519 {
                 claimed = named
@@ -51,7 +51,7 @@ struct SessionAttribution {
         if let device = try device(for: decoded, in: txn) {
             return device
         }
-        guard let claimed = decoded.claimedEd25519, let owner = try txn.query(WaitingSenderBySession.first, decoded.session.rawValue).first
+        guard let claimed = decoded.claimedEd25519, let owner = try txn.query(waitingSenderBySession, decoded.session.rawValue).first
         else {
             return nil
         }
@@ -104,19 +104,15 @@ private struct HeldSender: SQLRowDecodable, Sendable {
 }
 
 /// Reads a held session's owner.
-private enum HeldSenderQuery {
-    /// Binds the session ID.
-    /// The owner and claimed key.
-    static let bySession: some StoreQuery<String, HeldSender> = E2EEModule.query(
-        "SELECT sender_user_nid, claimed_ed25519 FROM inbound_megolm WHERE session_id = ?"
-    )
-}
+/// Binds the session ID.
+/// The owner and claimed key.
+private let heldSenderQuery: some StoreQuery<String, HeldSender> = E2EEModule.query(
+    "SELECT sender_user_nid, claimed_ed25519 FROM inbound_megolm WHERE session_id = ?"
+)
 
 /// The sender of the oldest event waiting for one session.
-private enum WaitingSenderBySession {
-    /// The first waiting event.
-    /// Binds the session.
-    static let first: some StoreQuery<String, UserNid> = E2EEModule.query(
-        "SELECT sender_nid FROM undecryptable WHERE session_id = ? ORDER BY first_seq LIMIT 1"
-    )
-}
+/// The first waiting event.
+/// Binds the session.
+private let waitingSenderBySession: some StoreQuery<String, UserNid> = E2EEModule.query(
+    "SELECT sender_nid FROM undecryptable WHERE session_id = ? ORDER BY first_seq LIMIT 1"
+)

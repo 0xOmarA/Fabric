@@ -17,7 +17,7 @@ package enum UnsentResponses {
     /// Every parked or failed notification response on a room, call or verification lane.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UnsentResponse] {
         var unsent: [UnsentResponse] = []
-        for bytes in try snapshot.query(StuckIntentQuery.parkedOrFailed, NoBindings()) {
+        for bytes in try snapshot.query(stuckIntentQuery, NoBindings()) {
             guard let id = try? IntentID(bytes: bytes), case .found(let header) = try IntentRecords.header(of: id, in: snapshot),
                 case .serial(let text, _) = header.lane, let key = try? LaneKey(encoded: text),
                 case .found(.command(.notificationResponse(let notification))) = try IntentRecords.source(of: id, in: snapshot)
@@ -60,9 +60,7 @@ package enum UnsentReason: Sendable, Equatable {
 }
 
 /// Parked and failed intents.
-enum StuckIntentQuery {
-    /// States 3 and 5.
-    static let parkedOrFailed: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE state IN (3, 5)"
-    )
-}
+/// States 3 and 5.
+private let stuckIntentQuery: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE state IN (3, 5)"
+)

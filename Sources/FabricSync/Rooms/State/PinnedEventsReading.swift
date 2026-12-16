@@ -51,7 +51,7 @@ package struct PinnedEventsReading: Sendable {
     /// Who sent `room`'s current `m.room.pinned_events`, the last person to change the pins, whose name a pinned row's
     /// "Pinned by" line shows; nil without the event or a readable sender.
     package static func pinner(of room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UserId? {
-        guard let row = try snapshot.query(StateContentQuery.byKey, Parameters(room, StateTypes.pinnedEvents, "")).first,
+        guard let row = try snapshot.query(RoomStateSQL.contentByKey, Parameters(room, StateTypes.pinnedEvents, "")).first,
             let document = try? RawJSON(bytes: row.raw).document(), let text = try? document.root["sender"]?.string()
         else {
             return nil
@@ -211,7 +211,7 @@ struct PinClassifier: Sendable {
         of event: EventId, in room: RoomId, roomNid: RoomNid, noticesRoom: ServerNoticeRoom, _ snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> PinStanding {
         guard case .interned(let reference) = try snapshot.lookup(event), reference.container == roomNid,
-            let stored = try snapshot.query(RelationEventQuery.byNid, reference.nid).first
+            let stored = try snapshot.query(RelationsSQL.event, reference.nid).first
         else {
             return try Self.remembered(event, in: room, snapshot)
         }
@@ -250,8 +250,8 @@ struct PinClassifier: Sendable {
     /// encrypted envelope, an ordinary pin until its key arrives), the `m.new_content` of its winning edit when edited.
     private func readable(_ event: RelationEvent, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PinPayload {
         let original = try payload(of: event, snapshot)
-        guard let effective = try snapshot.query(StoredEffectiveQuery.ofEvent, event.nid).first, let edit = effective.edit,
-            let editEvent = try snapshot.query(RelationEventQuery.byNid, edit).first,
+        guard let effective = try snapshot.query(RelationsSQL.effectiveEvent, event.nid).first, let edit = effective.edit,
+            let editEvent = try snapshot.query(RelationsSQL.event, edit).first,
             let replacement = try payload(of: editEvent, snapshot).content?["m.new_content"], replacement.kind == .object
         else {
             return original

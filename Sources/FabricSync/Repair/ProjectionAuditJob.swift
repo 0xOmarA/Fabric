@@ -44,9 +44,9 @@ package struct ProjectionAuditJob: DeferredJob {
         guard case .admitted = pacing.admission() else {
             return .drained
         }
-        let cursor = try snapshot.query(AuditCursorQuery.current, Parameters(Self.name.rawValue, Self.cursorItem)).first ?? 0
-        let following = try snapshot.query(AuditRoomQuery.after, cursor).first
-        let first = try snapshot.query(AuditRoomQuery.after, 0).first
+        let cursor = try snapshot.query(auditCursorQuery, Parameters(Self.name.rawValue, Self.cursorItem)).first ?? 0
+        let following = try snapshot.query(auditRoomQuery, cursor).first
+        let first = try snapshot.query(auditRoomQuery, 0).first
         guard let next = following ?? first else {
             return .drained
         }
@@ -75,7 +75,7 @@ package struct ProjectionAuditJob: DeferredJob {
     /// Moves the cursor past the room; a mismatch degrades the room and queues its repair.
     package func commit(_ output: AuditResult, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         try txn.execute(
-            AuditCursorWrite.upsert, Parameters(Self.name.rawValue, Self.cursorItem, output.plan.nid.value), effect: .bookkeeping)
+            auditCursorWrite, Parameters(Self.name.rawValue, Self.cursorItem, output.plan.nid.value), effect: .bookkeeping)
         pacing.audited()
         guard !output.mismatches.isEmpty else {
             return .progressed(processed: 1)
@@ -167,29 +167,23 @@ package final class IdleAuditPacing: AuditPacing {
 }
 
 /// Reads the audit cursor.
-private enum AuditCursorQuery {
-    /// The current cursor.
-    /// Job name, item.
-    /// The last audited room integer.
-    static let current: some StoreQuery<Parameters<String, [UInt8]>, Int64> = WorkModule.query(
-        "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2"
-    )
-}
+/// The current cursor.
+/// Job name, item.
+/// The last audited room integer.
+private let auditCursorQuery: some StoreQuery<Parameters<String, [UInt8]>, Int64> = WorkModule.query(
+    "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2"
+)
 
 /// Writes the audit cursor.
-private enum AuditCursorWrite {
-    /// Job name, item, cursor.
-    static let upsert: some StoreStatement<Parameters<String, [UInt8], Int64>> = WorkModule.statement(
-        "INSERT INTO job_mark (job, item, priority) VALUES (?1, ?2, ?3) ON CONFLICT (job, item) DO UPDATE SET priority = excluded.priority"
-    )
-}
+/// Job name, item, cursor.
+private let auditCursorWrite: some StoreStatement<Parameters<String, [UInt8], Int64>> = WorkModule.statement(
+    "INSERT INTO job_mark (job, item, priority) VALUES (?1, ?2, ?3) ON CONFLICT (job, item) DO UPDATE SET priority = excluded.priority"
+)
 
 /// Finds the next room to audit.
-private enum AuditRoomQuery {
-    /// The first room after an integer.
-    /// Binds the cursor.
-    /// The primary key answers it.
-    static let after: some StoreQuery<Int64, Int64> = SyncModule.query(
-        "SELECT room_nid FROM room_meta WHERE room_nid > ?1 ORDER BY room_nid LIMIT 1"
-    )
-}
+/// The first room after an integer.
+/// Binds the cursor.
+/// The primary key answers it.
+private let auditRoomQuery: some StoreQuery<Int64, Int64> = SyncModule.query(
+    "SELECT room_nid FROM room_meta WHERE room_nid > ?1 ORDER BY room_nid LIMIT 1"
+)

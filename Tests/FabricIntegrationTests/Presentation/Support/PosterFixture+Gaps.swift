@@ -44,7 +44,7 @@ extension PosterFixture {
             guard case .interned(let nid) = try snapshot.lookup(room) else {
                 return []
             }
-            return try snapshot.query(PosterGapsQuery.ofRoom, nid).map { try! GapID($0) }
+            return try snapshot.query(posterGapsQuery, nid).map { try! GapID($0) }
         }
     }
 
@@ -114,12 +114,10 @@ enum PosterPassFailure: Error, Equatable {
 }
 
 /// Reads a room's main gaps.
-enum PosterGapsQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
-        """
-        SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id
-        JOIN timeline_item AS ti ON ti.gap_id = g.gap_id WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key
-        """
-    )
-}
+/// Binds the room.
+private let posterGapsQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+    """
+    SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id
+    JOIN timeline_item AS ti ON ti.gap_id = g.gap_id WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key
+    """
+)

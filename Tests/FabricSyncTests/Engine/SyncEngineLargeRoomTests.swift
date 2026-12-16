@@ -35,9 +35,9 @@ struct SyncEngineLargeRoomTests {
         try await local.apply(through: "s2", budget: budget)
         let records = subscription.drain()
         let roomId = try RoomId(room)
-        let tracked = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalTrackedCount.all, NoBindings()).first ?? 0 }
-        let joined = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalJoinedCount.ofRoom, roomId.rawValue).first ?? 0 }
-        let coverage = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalCoverage.ofRoom, roomId.rawValue).first }
+        let tracked = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(TestEngineSQL.trackedCount, NoBindings()).first ?? 0 }
+        let joined = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(TestEngineSQL.joinedCount, roomId.rawValue).first ?? 0 }
+        let coverage = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(TestEngineSQL.coverage, roomId.rawValue).first }
 
         let trackedPerCommit = records.map { record in record.changes.scopes(of: .trust).filter { if case .user = $0 { true } else { false } }.count }
         let partials = records.filter { record in
@@ -149,7 +149,7 @@ struct PartedDeltaScript {
     /// The room's coverage codes, `member|state`.
     func coverage(_ local: LocalEngine) async throws -> String? {
         let roomId = try RoomId(room)
-        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalCoverage.ofRoom, roomId.rawValue).first }
+        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(TestEngineSQL.coverage, roomId.rawValue).first }
     }
 }
 

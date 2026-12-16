@@ -63,8 +63,8 @@ package struct RedactionCascade: Sendable {
             }
         }
         for event in stored {
-            guard let current = try txn.query(RelationEventQuery.byNid, event.nid).first, case .none = current.redaction,
-                let waiting = try txn.query(AwaitingRedactionQuery.ofTarget, Parameters(event.nid, roomNid)).first
+            guard let current = try txn.query(RelationsSQL.event, event.nid).first, case .none = current.redaction,
+                let waiting = try txn.query(awaitingRedactionQuery, Parameters(event.nid, roomNid)).first
             else {
                 continue
             }
@@ -87,7 +87,7 @@ package struct RedactionCascade: Sendable {
     ) throws(StoreFailure) -> RedactionOutcome {
         let roomNid = try txn.intern(room)
         let reference = try txn.intern(target, receivedIn: roomNid)
-        guard let stored = try txn.query(RelationEventQuery.byNid, reference.nid).first else {
+        guard let stored = try txn.query(RelationsSQL.event, reference.nid).first else {
             // An evicted target is no longer vouched for (DC 3.6 "search_kept").
             try SearchKeptRows.forget(target, in: &txn)
             return .awaitingTarget
@@ -118,11 +118,11 @@ package struct RedactionCascade: Sendable {
         if case .relation(let relation) = stored.link, RelationRowValue.changesAnotherTypes.contains(relation.type.wireValue) {
             // What the relation was, before the redacted bytes forget it (DC 8.2, `redacted_relation`).
             try txn.execute(
-                RedactedRelationWrite.record, Parameters(stored.nid, relation.type.wireValue),
+                RedactedRelationSQL.record, Parameters(stored.nid, relation.type.wireValue),
                 effect: .changes([.redactions: [.event(room, stored.id)]]))
         }
         try txn.execute(
-            RedactionWrite.redact, Parameters(redacted, Int64(redacted.count), redaction, stored.nid),
+            redactionWrite, Parameters(redacted, Int64(redacted.count), redaction, stored.nid),
             effect: .changes([.redactions: [.event(room, stored.id)]]))
         try eraser.eventRedacted(stored.nid, in: &txn)
         try Self.observeEncryptionRedaction(of: stored, room: room, in: &txn)
@@ -141,7 +141,7 @@ package struct RedactionCascade: Sendable {
         throws(StoreFailure)
     {
         guard stored.type == StateTypes.encryption, case .state = stored.category,
-            let current = try txn.query(StateRowQuery.byKey, Parameters(stored.room, StateTypes.encryption, "")).first,
+            let current = try txn.query(RoomStateSQL.rowByKey, Parameters(stored.room, StateTypes.encryption, "")).first,
             current.event == stored.nid
         else {
             return
@@ -156,7 +156,7 @@ package struct RedactionCascade: Sendable {
         var stored: [RelationEvent] = []
         for event in events {
             guard case .interned(let reference) = try txn.lookup(event),
-                let row = try txn.query(RelationEventQuery.byNid, reference.nid).first, row.room == room
+                let row = try txn.query(RelationsSQL.event, reference.nid).first, row.room == room
             else {
                 continue
             }
@@ -238,27 +238,23 @@ package struct NoStoredPayloads: FetchedEventPayloads {
 
 /// Replaces a stored event by its redacted form.
 /// Runs per redaction.
-private enum RedactionWrite {
-    /// The update; it changes only an event that is not redacted yet.
-    /// redacted bytes, their size, the redaction, the target.
-    static let redact: some HotStatement<Parameters<[UInt8], Int64, EventNid, EventNid>> = SyncModule.hotStatement(
-        """
-        UPDATE event SET raw = ?, raw_size = ?, redaction = 2, redacted_by = ?
-        WHERE event_nid = ? AND redaction = 1
-        """
-    )
-}
+/// The update; it changes only an event that is not redacted yet.
+/// redacted bytes, their size, the redaction, the target.
+private let redactionWrite: some HotStatement<Parameters<[UInt8], Int64, EventNid, EventNid>> = SyncModule.hotStatement(
+    """
+    UPDATE event SET raw = ?, raw_size = ?, redaction = 2, redacted_by = ?
+    WHERE event_nid = ? AND redaction = 1
+    """
+)
 
 /// The redaction of one room waiting for a target (`event_thread_waits`; hot: per arriving event).
 /// Runs per arriving event.
-private enum AwaitingRedactionQuery {
-    /// The earliest waiting redaction.
-    /// target, room.
-    static let ofTarget: some HotQuery<Parameters<EventNid, RoomNid>, EventNid> = SyncModule.hotQuery(
-        """
-        SELECT t.event_nid FROM event_thread AS t JOIN event AS e ON e.event_nid = t.event_nid
-        WHERE t.waits_on = ? AND e.room_nid = ? AND e.type = 'm.room.redaction'
-        ORDER BY t.event_nid LIMIT 1
-        """
-    )
-}
+/// The earliest waiting redaction.
+/// target, room.
+private let awaitingRedactionQuery: some HotQuery<Parameters<EventNid, RoomNid>, EventNid> = SyncModule.hotQuery(
+    """
+    SELECT t.event_nid FROM event_thread AS t JOIN event AS e ON e.event_nid = t.event_nid
+    WHERE t.waits_on = ? AND e.room_nid = ? AND e.type = 'm.room.redaction'
+    ORDER BY t.event_nid LIMIT 1
+    """
+)

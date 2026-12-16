@@ -21,7 +21,7 @@ package enum OlmSessionStore {
     package static func session<Source: CryptoStateSource & ~Copyable>(
         _ id: OlmSessionId, in source: borrowing Source
     ) throws(StoreFailure) -> OlmSessionLookup {
-        guard let row = try source.query(SessionByIdQuery.read, id.value).first else {
+        guard let row = try source.query(sessionByIdQuery, id.value).first else {
             return .confirmedAbsent
         }
         return .found(try stored(row, in: source))
@@ -32,7 +32,7 @@ package enum OlmSessionStore {
     package static func sessions<Source: CryptoStateSource & ~Copyable>(
         with peer: Curve25519PublicKey, in source: borrowing Source
     ) throws(StoreFailure) -> [StoredOlmSession] {
-        try source.query(SessionsByPeerQuery.read, peer.bytes).map { row throws(StoreFailure) in
+        try source.query(sessionsByPeerQuery, peer.bytes).map { row throws(StoreFailure) in
             try stored(row, in: source)
         }
     }
@@ -78,7 +78,7 @@ package enum OlmSessionStore {
     ) throws(StoreFailure) {
         let sealed = try CryptoStateCodec.seal(session, at: stateLocation(of: session.sessionId), in: txn)
         try txn.execute(
-            SessionInsert.insert, Parameters(session.sessionId.value, peer.bytes, sealed, origin), effect: .bookkeeping)
+            sessionInsert, Parameters(session.sessionId.value, peer.bytes, sealed, origin), effect: .bookkeeping)
     }
 
     /// Replaces a stored session's state; the session must exist in this transaction.
@@ -86,7 +86,7 @@ package enum OlmSessionStore {
         _ successor: OlmSessionState, statement: SessionUpdate, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let id = successor.sessionId
-        guard !(try txn.query(SessionVersionQuery.read, id.value)).isEmpty else {
+        guard !(try txn.query(sessionVersionQuery, id.value)).isEmpty else {
             throw missingRow("olm_session")
         }
         let sealed = try CryptoStateCodec.seal(successor, at: stateLocation(of: id), in: txn)
@@ -163,44 +163,36 @@ private struct SessionRow: SQLRowDecodable, Sendable {
 
 /// Reads one session.
 /// Runs per to-device message.
-private enum SessionByIdQuery {
-    /// Binds the session ID text.
-    static let read: some HotQuery<String, SessionRow> = E2EEModule.hotQuery(
-        "SELECT session_id, peer_curve, state, origin, last_used_seq, row_version FROM olm_session WHERE session_id = ?"
-    )
-}
+/// Binds the session ID text.
+private let sessionByIdQuery: some HotQuery<String, SessionRow> = E2EEModule.hotQuery(
+    "SELECT session_id, peer_curve, state, origin, last_used_seq, row_version FROM olm_session WHERE session_id = ?"
+)
 
 /// Reads a peer's sessions, most recently used first.
 /// Runs per to-device message and per recipient device of a share.
-private enum SessionsByPeerQuery {
-    /// Binds the peer identity key bytes.
-    /// The session ID breaks ties so the order is total.
-    static let read: some HotQuery<[UInt8], SessionRow> = E2EEModule.hotQuery(
-        """
-        SELECT session_id, peer_curve, state, origin, last_used_seq, row_version FROM olm_session
-        WHERE peer_curve = ? ORDER BY last_used_seq DESC, session_id
-        """
-    )
-}
+/// Binds the peer identity key bytes.
+/// The session ID breaks ties so the order is total.
+private let sessionsByPeerQuery: some HotQuery<[UInt8], SessionRow> = E2EEModule.hotQuery(
+    """
+    SELECT session_id, peer_curve, state, origin, last_used_seq, row_version FROM olm_session
+    WHERE peer_curve = ? ORDER BY last_used_seq DESC, session_id
+    """
+)
 
 /// Reads whether a session exists, without opening its state.
 /// Runs per encryption and decryption.
-private enum SessionVersionQuery {
-    /// Binds the session ID text.
-    static let read: some HotQuery<String, Int64> = E2EEModule.hotQuery("SELECT row_version FROM olm_session WHERE session_id = ?")
-}
+/// Binds the session ID text.
+private let sessionVersionQuery: some HotQuery<String, Int64> = E2EEModule.hotQuery("SELECT row_version FROM olm_session WHERE session_id = ?")
 
 /// Inserts a session.
-private enum SessionInsert {
-    /// The insert, with this commit as the last use and row version 1.
-    /// Session ID, peer identity key, sealed state and origin.
-    static let insert: some StoreStatement<Parameters<String, [UInt8], SealedBlob, OlmOrigin>> = E2EEModule.statement(
-        """
-        INSERT INTO olm_session (session_id, peer_curve, state, origin, last_used_seq, row_version)
-        VALUES (?, ?, ?, ?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), 1)
-        """
-    )
-}
+/// The insert, with this commit as the last use and row version 1.
+/// Session ID, peer identity key, sealed state and origin.
+private let sessionInsert: some StoreStatement<Parameters<String, [UInt8], SealedBlob, OlmOrigin>> = E2EEModule.statement(
+    """
+    INSERT INTO olm_session (session_id, peer_curve, state, origin, last_used_seq, row_version)
+    VALUES (?, ?, ?, ?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), 1)
+    """
+)
 
 /// Replaces a session's state.
 private enum SessionUpdate: E2EEStatement {

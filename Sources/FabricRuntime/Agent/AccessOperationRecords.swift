@@ -23,15 +23,15 @@ extension AgentStatusStore {
     package func recordAccessOperation(_ entry: AccessOperationEntry) async throws(StoreFailure) {
         let bindings = Parameters(entry.command.bytes, Array(entry.account.rawValue.utf8), entry.tool.rawValue)
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(AccessOperationStatement.insert, bindings)
-            try txn.execute(AccessOperationTrim.keepNewest, Int64(Self.retainedAccessOperations))
+            try txn.execute(accessOperationStatement, bindings)
+            try txn.execute(accessOperationTrim, Int64(Self.retainedAccessOperations))
         }
     }
 
     /// The row of `command`, absent when none was written or it was trimmed; a row this build cannot read is absent too.
     package func accessOperation(_ command: CommandID) async throws(StoreFailure) -> AccessOperationEntry? {
         let row = try await database.read { txn throws(StoreFailure) in
-            try txn.query(AccessOperationQuery.byID, command.bytes).first
+            try txn.query(accessOperationQuery, command.bytes).first
         }
         guard let row, let account = try? AccountKey(String(decoding: row.account, as: UTF8.self)), let tool = try? CommandTag(row.tool) else {
             return nil
@@ -72,29 +72,23 @@ struct AccessOperationRow: Sendable, SQLRowDecodable {
 }
 
 /// Writes of `access_operation`.
-enum AccessOperationStatement {
-    /// Inserts one row; a repeated command keeps its first row.
-    /// Command ID, account key, tool.
-    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8], String>> = AgentModule.statement(
-        "INSERT INTO access_operation (operation_id, account_key, tool) VALUES (?, ?, ?) ON CONFLICT (operation_id) DO NOTHING"
-    )
-}
+/// Inserts one row; a repeated command keeps its first row.
+/// Command ID, account key, tool.
+private let accessOperationStatement: some StoreStatement<Parameters<[UInt8], [UInt8], String>> = AgentModule.statement(
+    "INSERT INTO access_operation (operation_id, account_key, tool) VALUES (?, ?, ?) ON CONFLICT (operation_id) DO NOTHING"
+)
 
 /// Keeps only the newest `access_operation` rows.
-enum AccessOperationTrim {
-    /// Deletes all but the newest rows.
-    /// How many are kept.
-    /// Newest by rowid, which grows with every insert.
-    static let keepNewest: some StoreStatement<Int64> = AgentModule.statement(
-        "DELETE FROM access_operation WHERE rowid NOT IN (SELECT rowid FROM access_operation ORDER BY rowid DESC LIMIT ?)"
-    )
-}
+/// Deletes all but the newest rows.
+/// How many are kept.
+/// Newest by rowid, which grows with every insert.
+private let accessOperationTrim: some StoreStatement<Int64> = AgentModule.statement(
+    "DELETE FROM access_operation WHERE rowid NOT IN (SELECT rowid FROM access_operation ORDER BY rowid DESC LIMIT ?)"
+)
 
 /// Reads of `access_operation`.
-enum AccessOperationQuery {
-    /// The row of one command.
-    /// Binds the command ID.
-    static let byID: some StoreQuery<[UInt8], AccessOperationRow> = AgentModule.query(
-        "SELECT account_key, tool FROM access_operation WHERE operation_id = ?"
-    )
-}
+/// The row of one command.
+/// Binds the command ID.
+private let accessOperationQuery: some StoreQuery<[UInt8], AccessOperationRow> = AgentModule.query(
+    "SELECT account_key, tool FROM access_operation WHERE operation_id = ?"
+)

@@ -83,7 +83,7 @@ struct ServerHitRead: Sendable {
             }
             listed = change
         } else {
-            guard try snapshot.query(IgnoredSenderOfEventQuery.ofEvent, reference.nid).isEmpty,
+            guard try snapshot.query(SearchRepositorySQL.ignoredSender, reference.nid).isEmpty,
                 case .indexable(let counted, let text, let kind) = try classifier.classify(reference.nid, in: snapshot),
                 try !notices.hides(kind, in: counted.room, store: snapshot)
             else {
@@ -92,7 +92,7 @@ struct ServerHitRead: Sendable {
             listed = ListedText(text: text, kind: .message)
         }
         let key =
-            try snapshot.query(DocumentByEventQuery.byEvent, reference.nid).first?.key
+            try snapshot.query(SearchTableSQL.documentByEvent, reference.nid).first?.key
             ?? SearchDocKey.last(of: ClampedTimestamp(stored.originTimestamp, receivedBy: page.receiveLimit))
         return SearchHit(
             event: result.event, room: room, key: key, text: UserText(listed.text), kind: listed.kind,

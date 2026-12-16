@@ -18,7 +18,7 @@ extension RegisteredKinds {
     /// `ParkedAgentWork` and of agent access's demand rule, agent access 2.4, 4.7).
     package func agentOperations(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [AgentOperation] {
         var operations: [AgentOperation] = []
-        for header in try snapshot.query(IntentHeaderQuery.live, NoBindings()) {
+        for header in try snapshot.query(IntentSQL.liveHeaders, NoBindings()) {
             guard case .found(.command(.agentAccess(let origin))) = try IntentRecords.source(of: header.id, in: snapshot),
                 let command = try? CommandID(bytes: header.id.bytes)
             else {

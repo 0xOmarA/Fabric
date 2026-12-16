@@ -452,7 +452,7 @@ nonisolated package struct RoomActions: Sendable {
     package func source(of event: EventId) async -> EventSourceReading {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> EventSourceReading in
-                guard case .interned(let reference) = try snapshot.lookup(event), let raw = try snapshot.query(EventSourceQuery.byEvent, Parameters(reference.nid)).first
+                guard case .interned(let reference) = try snapshot.lookup(event), let raw = try snapshot.query(eventSourceQuery, Parameters(reference.nid)).first
                 else {
                     return .notStored
                 }
@@ -535,11 +535,9 @@ nonisolated package enum EventSourceReading: Sendable, Equatable {
 }
 
 /// The stored bytes of one event.
-nonisolated enum EventSourceQuery {
-    /// By event integer.
-    /// Binds the event.
-    static let byEvent: some StoreQuery<Parameters<EventNid>, [UInt8]> = SyncModule.query("SELECT raw FROM event WHERE event_nid = ?")
-}
+/// By event integer.
+/// Binds the event.
+nonisolated let eventSourceQuery: some StoreQuery<Parameters<EventNid>, [UInt8]> = SyncModule.query("SELECT raw FROM event WHERE event_nid = ?")
 
 /// A removal the window queued (`RoomActions.redact`): its command's intent, its room and its redaction's transaction,
 /// which a refusal is kept under.

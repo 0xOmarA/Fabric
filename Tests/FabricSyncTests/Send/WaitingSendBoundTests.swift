@@ -436,7 +436,7 @@ struct WaitingSendBoundTests {
 
         let submitted = try await HeldAct.message.submit(to: harness)
         let kept = try await harness.read { snapshot throws(StoreFailure) in
-            try snapshot.query(BoundSinceProbe.byID, submitted.intent.bytes).first
+            try snapshot.query(boundSinceProbe, submitted.intent.bytes).first
         }
 
         #expect(kept == MacClock.reference.advanced(by: .seconds(42)).milliseconds)
@@ -607,10 +607,8 @@ extension IntentLookup<IntentHeader> {
 }
 
 /// The kept instant of one intent's bound.
-enum BoundSinceProbe {
-    /// Binds the intent ID.
-    static let byID: some StoreQuery<[UInt8], Int64> = WorkModule.query("SELECT since_ms FROM intent_bound WHERE intent_id = ?")
-}
+/// Binds the intent ID.
+let boundSinceProbe: some StoreQuery<[UInt8], Int64> = WorkModule.query("SELECT since_ms FROM intent_bound WHERE intent_id = ?")
 
 /// When the connection came back for a message waiting offline, and what the wall clock did then.
 enum ConnectionCase: String, Sendable, RawValueTestArgument {

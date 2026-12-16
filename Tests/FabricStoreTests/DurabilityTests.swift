@@ -87,7 +87,7 @@ struct DurabilityTests {
     /// Inserts one note into `database` in its own transaction.
     private static func insertNote(into database: SharedDatabase?) async throws {
         let database = try #require(database)
-        try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "note") }
+        try await database.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "note") }
     }
 
     /// `<file> <role> <strength>` of a ledger sync.

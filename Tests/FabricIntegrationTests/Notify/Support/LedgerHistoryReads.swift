@@ -56,7 +56,7 @@ extension LedgerHistoryFixture {
     /// The IDs of the live `sync.notificationGapFill` intents.
     func liveGapFillIDs() async throws -> [IntentID] {
         try await read { snapshot throws(StoreFailure) in
-            try snapshot.query(LiveIntentIDsOfKind.live, NotificationGapFillKind.id.rawValue).map { bytes throws(StoreFailure) in
+            try snapshot.query(liveIntentIDsOfKind, NotificationGapFillKind.id.rawValue).map { bytes throws(StoreFailure) in
                 do {
                     return try IntentID(bytes: bytes)
                 } catch {
@@ -78,7 +78,7 @@ extension LedgerHistoryFixture {
 
     /// The gap-work rows of `room`.
     func gapWork(of room: RoomId) async throws -> [LedgerGapWork] {
-        let nid = try await read { snapshot throws(StoreFailure) in try snapshot.query(RoomNidQuery.byId, room.rawValue).first }
+        let nid = try await read { snapshot throws(StoreFailure) in try snapshot.query(roomNidQuery, room.rawValue).first }
         return try await gapWork().filter { $0.room.value == nid }
     }
 
@@ -87,7 +87,7 @@ extension LedgerHistoryFixture {
         try await read { snapshot throws(StoreFailure) in
             var states: [String: [CandidateState]] = [:]
             for candidate in try LedgerInspection.candidates(of: room, in: snapshot) {
-                guard let event = candidate.event, let id = try snapshot.query(EventIdQuery.byNid, event.value).first else {
+                guard let event = candidate.event, let id = try snapshot.query(eventIdQuery, event.value).first else {
                     continue
                 }
                 states[id, default: []].append(candidate.state)
@@ -99,13 +99,13 @@ extension LedgerHistoryFixture {
     /// The event IDs of `room`'s presented rows that present one event, one entry per row.
     func presentedEvents(of room: RoomId) async throws -> [String] {
         try await read { snapshot throws(StoreFailure) in
-            guard let nid = try snapshot.query(RoomNidQuery.byId, room.rawValue).first else {
+            guard let nid = try snapshot.query(roomNidQuery, room.rawValue).first else {
                 return []
             }
             var events: [String] = []
             for row in try LedgerInspection.presented(in: snapshot) {
                 guard case .event(let subjectRoom, let event) = try? row.identifier.parts.subject, subjectRoom.value == nid,
-                    let id = try snapshot.query(EventIdQuery.byNid, event.value).first
+                    let id = try snapshot.query(eventIdQuery, event.value).first
                 else {
                     continue
                 }
@@ -146,22 +146,16 @@ struct RunningIntents: Sendable {
 }
 
 /// The IDs of the live intents of one kind.
-enum LiveIntentIDsOfKind {
-    /// Pending or awaiting observation, as `LiveIntentsOfKind.live` counts them.
-    /// Binds the kind.
-    static let live: some StoreQuery<String, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = ?1 AND state IN (1, 2) ORDER BY created_commit, intent_id"
-    )
-}
+/// Pending or awaiting observation, as `LiveIntentsOfKind.live` counts them.
+/// Binds the kind.
+private let liveIntentIDsOfKind: some StoreQuery<String, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = ?1 AND state IN (1, 2) ORDER BY created_commit, intent_id"
+)
 
 /// Reads a room's numeric ID.
-enum RoomNidQuery {
-    /// Binds the room ID.
-    static let byId: some StoreQuery<String, Int64> = SyncModule.query("SELECT room_nid FROM room_ref WHERE room_id = ?1")
-}
+/// Binds the room ID.
+private let roomNidQuery: some StoreQuery<String, Int64> = SyncModule.query("SELECT room_nid FROM room_ref WHERE room_id = ?1")
 
 /// Reads an event's ID.
-enum EventIdQuery {
-    /// Binds the numeric ID.
-    static let byNid: some StoreQuery<Int64, String> = SyncModule.query("SELECT event_id FROM event_ref WHERE event_nid = ?1")
-}
+/// Binds the numeric ID.
+private let eventIdQuery: some StoreQuery<Int64, String> = SyncModule.query("SELECT event_id FROM event_ref WHERE event_nid = ?1")

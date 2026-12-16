@@ -139,7 +139,7 @@ struct TokenRefresherOutcomeTests {
     func aRejectionWhileTheUpgradeJournalIsUnreadableEndsAGuestSoftly(_ access: AccountAccess) async throws {
         let fixture = try await RefresherFixture.make(access: access)
         _ = try await fixture.writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
-            try txn.execute(UndecodableUpgradeRow.write, NoBindings(), effect: .bookkeeping)
+            try txn.execute(undecodableUpgradeRow, NoBindings(), effect: .bookkeeping)
         }
         fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.hard), status: 401)))
         fixture.sender.script(.getTokenOwner, .failure(.rejected(.unknownToken(.hard), status: 401)))
@@ -332,9 +332,7 @@ struct TokenRefresherOutcomeTests {
 }
 
 /// A `guest_upgrade` row the store cannot decode (a step code no build writes), so every read of the journal fails.
-private enum UndecodableUpgradeRow {
-    /// The one statement.
-    static let write: some StoreStatement<NoBindings> = AccountModule.statement(
-        "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, 9, NULL)"
-    )
-}
+/// The one statement.
+private let undecodableUpgradeRow: some StoreStatement<NoBindings> = AccountModule.statement(
+    "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, 9, NULL)"
+)

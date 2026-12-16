@@ -122,8 +122,8 @@ struct UnreadBenchStore: Sendable {
         let receipts = Set(staged.map { DirtyScope.room($0.room) })
         do {
             try await Self.write(writer) { txn throws(StoreFailure) in
-                try txn.execute(BenchRestage.events, Parameters(range.first, range.last), effect: .changes([.timeline: timeline]))
-                try txn.execute(BenchForeignReceipts.rooms, NoBindings(), effect: .changes([.othersReceipts: receipts]))
+                try txn.execute(benchRestage, Parameters(range.first, range.last), effect: .changes([.timeline: timeline]))
+                try txn.execute(benchForeignReceipts, NoBindings(), effect: .changes([.othersReceipts: receipts]))
                 for event in staged {
                     try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(event.room))
                 }
@@ -252,26 +252,22 @@ struct BenchBatch: Sendable {
 
 /// Marks the staged events as placed by the transaction being built, so the projection pass treats them as
 /// the batch's new events.
-enum BenchRestage {
-    /// By the contiguous range of their integers.
-    /// Binds the first and last integer.
-    /// Served by the partial index `timeline_item_event`.
-    static let events: some StoreStatement<Parameters<EventNid, EventNid>> = SyncModule.statement(
-        """
-        UPDATE timeline_item SET inserted_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
-        WHERE event_nid BETWEEN ?1 AND ?2
-        """
-    )
-}
+/// By the contiguous range of their integers.
+/// Binds the first and last integer.
+/// Served by the partial index `timeline_item_event`.
+private let benchRestage: some StoreStatement<Parameters<EventNid, EventNid>> = SyncModule.statement(
+    """
+    UPDATE timeline_item SET inserted_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+    WHERE event_nid BETWEEN ?1 AND ?2
+    """
+)
 
 /// Stands for the batch's foreign receipts: a write that changes nothing and marks `othersReceipts`, which
 /// no projection reads.
-enum BenchForeignReceipts {
-    /// Every room.
-    static let rooms: some StoreStatement<NoBindings> = SyncModule.statement(
-        "UPDATE receipt SET updated_commit = updated_commit WHERE 0"
-    )
-}
+/// Every room.
+private let benchForeignReceipts: some StoreStatement<NoBindings> = SyncModule.statement(
+    "UPDATE receipt SET updated_commit = updated_commit WHERE 0"
+)
 
 /// The scenario's users and account key.
 struct BenchUsers: Sendable {

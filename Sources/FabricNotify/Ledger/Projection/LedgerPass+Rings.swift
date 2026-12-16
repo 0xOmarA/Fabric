@@ -113,7 +113,7 @@ extension LedgerPass {
         for change in callChanges.values {
             switch change {
             case .updated(let record) where record.call.room == roomId:
-                guard let ring = try txn.query(RingQuery.byCall, Parameters(room, record.call.call.rawValue)).first, ring.state != .ended else {
+                guard let ring = try txn.query(RingAlertSQL.ringByCall, Parameters(room, record.call.call.rawValue)).first, ring.state != .ended else {
                     continue
                 }
                 if membership != .joined {
@@ -125,7 +125,7 @@ extension LedgerPass {
                 guard case .interned(let reference) = try txn.lookup(invite) else {
                     continue
                 }
-                for ring in try txn.query(OpenRingsQuery.all, NoBindings()) where ring.room == room && ring.invite == reference.nid {
+                for ring in try txn.query(RingAlertSQL.openRings, NoBindings()) where ring.room == room && ring.invite == reference.nid {
                     try stopRing(ring, outcome: .callerEnded, record: nil, roomId: roomId, in: &txn)
                 }
             case .updated, .removed:
@@ -133,7 +133,7 @@ extension LedgerPass {
             }
         }
         if membership != .joined {
-            for ring in try txn.query(OpenRingsQuery.all, NoBindings()) where ring.room == room {
+            for ring in try txn.query(RingAlertSQL.openRings, NoBindings()) where ring.room == room {
                 try stopRing(ring, outcome: .membershipEnded, record: nil, roomId: roomId, in: &txn)
             }
         }

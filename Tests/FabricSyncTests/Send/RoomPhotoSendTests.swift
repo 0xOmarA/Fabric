@@ -180,7 +180,7 @@ struct RoomPhotoSendTests {
     /// Whether the photo settled: no `sync.setRoomPhoto` intent is left and no `sync.setState` waits for its `PUT` (the
     /// write was answered and waits for its echo, or none was queued).
     static let photoSettled: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool = { snapshot throws(StoreFailure) in
-        let intents = try snapshot.query(SendIntentsProbe.all, NoBindings())
+        let intents = try snapshot.query(sendIntentsProbe, NoBindings())
         let pendingWrite = "\(SetStateKind.id.rawValue):\(IntentState.pending.rawValue)"
         return !intents.contains { $0.hasPrefix(SetRoomPhotoKind.id.rawValue + ":") } && !intents.contains(pendingWrite)
     }

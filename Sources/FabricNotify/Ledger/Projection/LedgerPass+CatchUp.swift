@@ -48,7 +48,7 @@ extension LedgerPass {
             return
         }
         for row in stranded {
-            try txn.execute(PendingEpisodeWrite.adopt, Parameters(current.id, row.id), effect: .changes([.notificationLedger: [.account]]))
+            try txn.execute(PendingCatchUpSQL.adoptEpisode, Parameters(current.id, row.id), effect: .changes([.notificationLedger: [.account]]))
             var strandedEpisode = EpisodeContext(row: row)
             strandedEpisode.applied()
             try strandedEpisode.store(in: &txn)
@@ -71,7 +71,7 @@ extension LedgerPass {
             policy: configuration.policy, budget: EpisodeBudget(used: Int(episode.individualUsed), perRoom: [:], sound: episode.sound),
             census: configuration.census)
         var rooms: [RoomNid: RoomId] = [:]
-        for room in try txn.query(PendingRoomsQuery.ofEpisode, episodeId) {
+        for room in try txn.query(PendingCatchUpSQL.roomsByEpisode, episodeId) {
             var views: [CatchUpCandidate] = []
             for row in try txn.query(CandidateQuery.pendingOfEpisodeRoom, Parameters(episodeId, room.value)) {
                 guard let ranked = try rankable(row.key, for: .ranking, in: &txn) else {
@@ -84,7 +84,7 @@ extension LedgerPass {
             guard let roomId = rooms[room] else {
                 continue
             }
-            let grants = Int(try txn.query(EpisodeRoomGrantsQuery.count, Parameters(episode.id, room)).first ?? 0)
+            let grants = Int(try txn.query(CandidateSQL.roomGrantCount, Parameters(episode.id, room)).first ?? 0)
             for summarised in ranker.add(views, roomGrants: grants) {
                 summaries.join(CandidateKey(room: summarised.room, subject: summarised.subject), roomId: roomId, highlight: summarised.highlight)
             }
@@ -229,7 +229,7 @@ extension LedgerPass {
     private func budget(of episode: EpisodeContext, rooms: Set<RoomNid>, in txn: borrowing WriteTransaction) throws(StoreFailure) -> EpisodeBudget {
         var perRoom: [RoomNid: Int] = [:]
         for room in rooms {
-            perRoom[room] = Int(try txn.query(EpisodeRoomGrantsQuery.count, Parameters(episode.id, room)).first ?? 0)
+            perRoom[room] = Int(try txn.query(CandidateSQL.roomGrantCount, Parameters(episode.id, room)).first ?? 0)
         }
         return EpisodeBudget(used: Int(episode.individualUsed), perRoom: perRoom, sound: episode.sound)
     }

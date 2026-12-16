@@ -105,7 +105,7 @@ struct AccessStepStoreTests {
             command: try CommandID(bytes: Array(repeating: 4, count: 16)), account: try AccountKey("11111111111111111111111111111111"),
             tool: try CommandTag("send_message"))
         try await old.write { txn throws(StoreFailure) in
-            try txn.execute(VersionTwoIndexRow.insert, Parameters(entry.command.bytes, Array(entry.account.rawValue.utf8), entry.tool.rawValue))
+            try txn.execute(versionTwoIndexRow, Parameters(entry.command.bytes, Array(entry.account.rawValue.utf8), entry.tool.rawValue))
         }
 
         let store = try await AgentStatusStore.open(paths, profile: .host)
@@ -186,13 +186,11 @@ private enum StepWriteFailure: Error {
 }
 
 /// Writes one index row of a version 2 file.
-private enum VersionTwoIndexRow {
-    /// Inserts the row.
-    /// Command, account, tool.
-    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8], String>> = AgentModule.statement(
-        "INSERT INTO access_operation (operation_id, account_key, tool) VALUES (?, ?, ?)"
-    )
-}
+/// Inserts the row.
+/// Command, account, tool.
+private let versionTwoIndexRow: some StoreStatement<Parameters<[UInt8], [UInt8], String>> = AgentModule.statement(
+    "INSERT INTO access_operation (operation_id, account_key, tool) VALUES (?, ?, ?)"
+)
 
 /// The agent module as version 2 created it, before the step table.
 private enum AgentModuleVersionTwo: SchemaModule {

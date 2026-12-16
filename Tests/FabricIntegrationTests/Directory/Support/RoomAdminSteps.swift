@@ -78,7 +78,7 @@ enum RoomAdminSteps {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return nil
         }
-        return try snapshot.query(NewestEventProbe.byKey, Parameters(nid, type, stateKey)).first
+        return try snapshot.query(newestEventProbe, Parameters(nid, type, stateKey)).first
     }
 
     /// The server's state content of `room` at `type` and `stateKey`, as `reader` reads it; nil when the server answers
@@ -190,12 +190,10 @@ struct ServerRead: Sendable, Equatable {
 }
 
 /// The newest stored event of one type and state key in a room.
-private enum NewestEventProbe {
-    /// Binds the room, the type and the state key.
-    static let byKey: some StoreQuery<Parameters<RoomNid, String, String>, Int64> = SyncModule.query(
-        "SELECT event_nid FROM event WHERE room_nid = ? AND type = ? AND state_key = ? ORDER BY event_nid DESC LIMIT 1"
-    )
-}
+/// Binds the room, the type and the state key.
+private let newestEventProbe: some StoreQuery<Parameters<RoomNid, String, String>, Int64> = SyncModule.query(
+    "SELECT event_nid FROM event WHERE room_nid = ? AND type = ? AND state_key = ? ORDER BY event_nid DESC LIMIT 1"
+)
 
 /// Why a room administration step could not be taken.
 enum RoomAdminStepsError: Error {

@@ -48,7 +48,7 @@ struct EncryptionUnit: Sendable {
             core: core, facts: facts, clock: clock, context: context, service: EncryptionService(context: context, creator: creator),
             ingest: CryptoIngest(device: core.own, creator: creator, sources: .detached))
         try await unit.markListsFresh([core.own.user] + members)
-        try await unit.core.write { txn throws(StoreFailure) in try txn.execute(UnitIntentWipe.all, NoBindings(), effect: .bookkeeping) }
+        try await unit.core.write { txn throws(StoreFailure) in try txn.execute(unitIntentWipe, NoBindings(), effect: .bookkeeping) }
         return unit
     }
 
@@ -116,7 +116,7 @@ struct EncryptionUnit: Sendable {
         try await core.write { txn throws(StoreFailure) in
             let nid = try txn.intern(user)
             try txn.execute(
-                UnitDeviceInsert.insert, Parameters(nid, device.rawValue, signing.bytes, identity.bytes), effect: .bookkeeping)
+                unitDeviceInsert, Parameters(nid, device.rawValue, signing.bytes, identity.bytes), effect: .bookkeeping)
             guard case .found(let account) = try OlmAccountStore.account(in: txn),
                 case .established = try OlmSessionManager.establish(with: identity, oneTimeKey: oneTimeKey, account: account, in: &txn)
             else {
@@ -137,14 +137,14 @@ struct EncryptionUnit: Sendable {
     func publishIdentity(of user: UserId) async throws {
         let master = try Ed25519PrivateKey.generate().publicKey
         try await core.write { txn throws(StoreFailure) in
-            try txn.execute(UnitIdentityInsert.insert, Parameters(try txn.intern(user), master.bytes), effect: .bookkeeping)
+            try txn.execute(unitIdentityInsert, Parameters(try txn.intern(user), master.bytes), effect: .bookkeeping)
         }
     }
 
     /// The shares of `session`, by device ID, as state codes.
     func shareStates(of session: OutboundSessionRef) async throws -> [String: Int64] {
         try await core.read { txn throws(StoreFailure) in
-            Dictionary(uniqueKeysWithValues: try txn.query(UnitShareQuery.ofSession, session.sessionId.rawValue).map { ($0.device, $0.state) })
+            Dictionary(uniqueKeysWithValues: try txn.query(unitShareQuery, session.sessionId.rawValue).map { ($0.device, $0.state) })
         }
     }
 
@@ -163,7 +163,7 @@ struct EncryptionUnit: Sendable {
     func toDevicePayloads() async throws -> [SendToDevicePayload] {
         try await core.read { txn throws(StoreFailure) in
             var payloads: [SendToDevicePayload] = []
-            for row in try txn.query(UnitToDeviceIntents.all, NoBindings()) {
+            for row in try txn.query(unitToDeviceIntents, NoBindings()) {
                 if case .found(let payload) = try IntentRecords.payload(of: row.id, as: SendToDeviceKind.self, in: txn) {
                     payloads.append(payload)
                 }
@@ -333,23 +333,19 @@ final class SettableHomeserverClock: HomeserverClock {
 }
 
 /// Inserts a listed device with placeholder signed bytes.
-private enum UnitDeviceInsert {
-    /// User, device ID, Ed25519 and Curve25519 bytes.
-    static let insert: some StoreStatement<Parameters<UserNid, String, [UInt8], [UInt8]>> = E2EEModule.statement(
-        """
-        INSERT INTO device (user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq)
-        VALUES (?, ?, ?, ?, CAST('{}' AS BLOB), 1, 1, 1)
-        """
-    )
-}
+/// User, device ID, Ed25519 and Curve25519 bytes.
+private let unitDeviceInsert: some StoreStatement<Parameters<UserNid, String, [UInt8], [UInt8]>> = E2EEModule.statement(
+    """
+    INSERT INTO device (user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq)
+    VALUES (?, ?, ?, ?, CAST('{}' AS BLOB), 1, 1, 1)
+    """
+)
 
 /// Inserts a valid master key.
-private enum UnitIdentityInsert {
-    /// User and public key.
-    static let insert: some StoreStatement<Parameters<UserNid, [UInt8]>> = E2EEModule.statement(
-        "INSERT INTO cross_signing_key (user_nid, usage, public_key, signed_json, validity) VALUES (?, 1, ?, CAST('{}' AS BLOB), 1)"
-    )
-}
+/// User and public key.
+private let unitIdentityInsert: some StoreStatement<Parameters<UserNid, [UInt8]>> = E2EEModule.statement(
+    "INSERT INTO cross_signing_key (user_nid, usage, public_key, signed_json, validity) VALUES (?, 1, ?, CAST('{}' AS BLOB), 1)"
+)
 
 /// One intent ID.
 struct UnitIntentID: Sendable, SQLRowDecodable {
@@ -367,18 +363,14 @@ struct UnitIntentID: Sendable, SQLRowDecodable {
 }
 
 /// Reads the queued to-device intents.
-private enum UnitToDeviceIntents {
-    /// Every one, oldest first.
-    static let all: some StoreQuery<NoBindings, UnitIntentID> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY rowid"
-    )
-}
+/// Every one, oldest first.
+private let unitToDeviceIntents: some StoreQuery<NoBindings, UnitIntentID> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY rowid"
+)
 
 /// Removes every intent the setup queued.
-private enum UnitIntentWipe {
-    /// Every row.
-    static let all: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")
-}
+/// Every row.
+private let unitIntentWipe: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")
 
 /// One share's device and state.
 struct UnitShareRow: Sendable, SQLRowDecodable {
@@ -395,9 +387,7 @@ struct UnitShareRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one session's shares.
-private enum UnitShareQuery {
-    /// Binds the session ID.
-    static let ofSession: some StoreQuery<String, UnitShareRow> = E2EEModule.query(
-        "SELECT device_id, state FROM key_share WHERE session_id = ?"
-    )
-}
+/// Binds the session ID.
+private let unitShareQuery: some StoreQuery<String, UnitShareRow> = E2EEModule.query(
+    "SELECT device_id, state FROM key_share WHERE session_id = ?"
+)

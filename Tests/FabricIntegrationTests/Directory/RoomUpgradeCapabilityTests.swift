@@ -288,7 +288,7 @@ enum UpgradeSteps {
         _ = try await scenario.surface.commands.submit(try Command(RoomOpenedCommand(room: successor), lane: .independent, origin: .ui))
         let imported = await CommitWait.until(feed: scenario.surface.feed) { () async -> Bool? in
             let opened = try? await readers.read { snapshot throws(StoreFailure) in
-                try snapshot.query(RoomOpenedProbe.ofRoom, successor.rawValue).first
+                try snapshot.query(roomOpenedProbe, successor.rawValue).first
             }.value
             return opened == nil ? nil : true
         }
@@ -298,8 +298,8 @@ enum UpgradeSteps {
         let read: @Sendable () async -> MigrationTrace? = {
             try? await readers.read { snapshot throws(StoreFailure) in
                 MigrationTrace(
-                    migrating: try snapshot.query(IntentKindsProbe.all, NoBindings()).contains(MigrateRoomSettingsKind.id.rawValue),
-                    tagEdits: try snapshot.query(IntentLanesOfKindProbe.byKind, SharedDocumentEditKind<UserDocuments>.id.rawValue).filter { $0 == lane }.count)
+                    migrating: try snapshot.query(intentKindsProbe, NoBindings()).contains(MigrateRoomSettingsKind.id.rawValue),
+                    tagEdits: try snapshot.query(intentLanesOfKindProbe, SharedDocumentEditKind<UserDocuments>.id.rawValue).filter { $0 == lane }.count)
             }.value
         }
         guard outcome == .joined(.successor(successor)), let now = await read(), now.migrating || now.tagEdits > 0 else {
@@ -323,12 +323,12 @@ enum UpgradeSteps {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return false
         }
-        return try !snapshot.query(RoomStateTypeProbe.byKey, Parameters(nid, "m.room.create")).isEmpty
+        return try !snapshot.query(roomStateTypeProbe, Parameters(nid, "m.room.create")).isEmpty
     }
 
     /// Whether the store's `m.tag` of `room` holds `m.favourite`.
     nonisolated static func isFavourite(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        guard case .interned(let nid) = try snapshot.lookup(room), let bytes = try snapshot.query(RoomTagsProbe.content, Parameters(nid, "m.tag")).first,
+        guard case .interned(let nid) = try snapshot.lookup(room), let bytes = try snapshot.query(roomTagsProbe, Parameters(nid, "m.tag")).first,
             let content = try? TagContent(json: JSONDocument.parse(bytes).root)
         else {
             return false
@@ -338,20 +338,16 @@ enum UpgradeSteps {
 }
 
 /// A room's account-data document of one type.
-private enum RoomTagsProbe {
-    /// Binds the room and the type.
-    static let content: some StoreQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.query(
-        "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?"
-    )
-}
+/// Binds the room and the type.
+private let roomTagsProbe: some StoreQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.query(
+    "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?"
+)
 
 /// A room's state key `""` of one type.
-private enum RoomStateTypeProbe {
-    /// Binds the room and the type.
-    static let byKey: some StoreQuery<Parameters<RoomNid, String>, String> = SyncModule.query(
-        "SELECT type FROM room_state WHERE room_nid = ? AND type = ? AND state_key = ''"
-    )
-}
+/// Binds the room and the type.
+private let roomStateTypeProbe: some StoreQuery<Parameters<RoomNid, String>, String> = SyncModule.query(
+    "SELECT type FROM room_state WHERE room_nid = ? AND type = ? AND state_key = ''"
+)
 
 /// What the store holds of a settings migration: whether its intent is still there, and how many shared-document
 /// edits of the successor's tags it holds.
@@ -363,26 +359,20 @@ private struct MigrationTrace: Sendable {
 }
 
 /// The lanes of the store's intents of one kind.
-private enum IntentLanesOfKindProbe {
-    /// Binds the kind.
-    static let byKind: some StoreQuery<String, String> = WorkModule.query(
-        "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit"
-    )
-}
+/// Binds the kind.
+private let intentLanesOfKindProbe: some StoreQuery<String, String> = WorkModule.query(
+    "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit"
+)
 
 /// Whether the store recorded an opening of a room (`room_opened`, DC 16).
-private enum RoomOpenedProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+private let roomOpenedProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1"
+)
 
 /// The kinds of the store's intents.
-private enum IntentKindsProbe {
-    /// Every intent.
-    static let all: some StoreQuery<NoBindings, String> = WorkModule.query("SELECT kind FROM intent ORDER BY created_commit")
-}
+/// Every intent.
+private let intentKindsProbe: some StoreQuery<NoBindings, String> = WorkModule.query("SELECT kind FROM intent ORDER BY created_commit")
 
 /// Why an upgrade step could not be taken.
 enum UpgradeStepsError: Error {

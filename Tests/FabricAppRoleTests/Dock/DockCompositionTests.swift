@@ -441,7 +441,7 @@ enum DockSeeds {
     /// decision (`notify_history`).
     static func record(_ kind: HistoryKind, of event: String, in room: RoomId, at timestamp: Int64, scene: AppScene, account: AccountKey) async throws {
         try await scene.writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
-            try txn.execute(HistoryRecordWrite.insert, Parameters(room.rawValue, event, kind.rawValue, timestamp), effect: .bookkeeping)
+            try txn.execute(historyRecordWrite, Parameters(room.rawValue, event, kind.rawValue, timestamp), effect: .bookkeeping)
         }
     }
 
@@ -510,10 +510,10 @@ enum DockSeeds {
             let sealed = try txn.seal(Array("{}".utf8), column: OutgoingContentSealing.column, rowKey: OutgoingContentSealing.rowKey(transaction))
             switch item {
             case .verification:
-                try txn.execute(LeftOutVerificationWrite.insert, Parameters(transaction.rawValue, room.rawValue, sealed, commit), effect: .bookkeeping)
+                try txn.execute(leftOutVerificationWrite, Parameters(transaction.rawValue, room.rawValue, sealed, commit), effect: .bookkeeping)
             case .refusedRemoval(let target):
                 try txn.execute(
-                    LeftOutRemovalWrite.insert, Parameters(transaction.rawValue, room.rawValue, sealed, commit, target.rawValue), effect: .bookkeeping)
+                    leftOutRemovalWrite, Parameters(transaction.rawValue, room.rawValue, sealed, commit, target.rawValue), effect: .bookkeeping)
             }
         }
     }
@@ -558,41 +558,35 @@ enum LeftOutItem {
 
 /// Writes a failed in-room verification item: the transaction ID, the room ID, the sealed content and the creating
 /// commit.
-private enum LeftOutVerificationWrite {
-    /// Inserts the item.
-    /// Binds the columns.
-    /// Kind 11 (`verification`), phase 7 (`failed`).
-    static let insert: some StoreStatement<Parameters<String, String, SealedBlob, Int64>> = SyncModule.statement(
-        """
-        INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, content, phase, failure, created_commit)
-        SELECT ?1, randomblob(16), r.room_nid, 0, 11, 1, ?3, 7, '{"failure":"noAnswer"}', ?4 FROM room_ref AS r WHERE r.room_id = ?2
-        """
-    )
-}
+/// Inserts the item.
+/// Binds the columns.
+/// Kind 11 (`verification`), phase 7 (`failed`).
+private let leftOutVerificationWrite: some StoreStatement<Parameters<String, String, SealedBlob, Int64>> = SyncModule.statement(
+    """
+    INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, content, phase, failure, created_commit)
+    SELECT ?1, randomblob(16), r.room_nid, 0, 11, 1, ?3, 7, '{"failure":"noAnswer"}', ?4 FROM room_ref AS r WHERE r.room_id = ?2
+    """
+)
 
 /// Writes a refused removal: the transaction ID, the room ID, the sealed content, the creating commit and the removed
 /// event's ID.
-private enum LeftOutRemovalWrite {
-    /// Inserts the item.
-    /// Binds the columns.
-    /// Kind 5 (`redaction`) of a stored event, phase 7 (`failed`).
-    static let insert: some StoreStatement<Parameters<String, String, SealedBlob, Int64, String>> = SyncModule.statement(
-        """
-        INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, content, phase, failure, created_commit)
-        SELECT ?1, randomblob(16), r.room_nid, 0, 5, 2, e.event_nid, ?3, 7, '{"failure":"rejected","code":"M_FORBIDDEN"}', ?4
-        FROM room_ref AS r JOIN event_ref AS e ON e.event_id = ?5 WHERE r.room_id = ?2
-        """
-    )
-}
+/// Inserts the item.
+/// Binds the columns.
+/// Kind 5 (`redaction`) of a stored event, phase 7 (`failed`).
+private let leftOutRemovalWrite: some StoreStatement<Parameters<String, String, SealedBlob, Int64, String>> = SyncModule.statement(
+    """
+    INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, content, phase, failure, created_commit)
+    SELECT ?1, randomblob(16), r.room_nid, 0, 5, 2, e.event_nid, ?3, 7, '{"failure":"rejected","code":"M_FORBIDDEN"}', ?4
+    FROM room_ref AS r JOIN event_ref AS e ON e.event_id = ?5 WHERE r.room_id = ?2
+    """
+)
 
 /// Writes one `notify_history` record of a room's main timeline: the room, the event, the kind and the event's time.
-private enum HistoryRecordWrite {
-    /// Inserts the record.
-    /// Binds the room ID, the event ID, the kind and the time.
-    static let insert: some StoreStatement<Parameters<String, String, Int64, Int64>> = NotifyModule.statement(
-        """
-        INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
-        SELECT r.room_nid, ?2, 1, NULL, ?3, ?4 FROM room_ref AS r WHERE r.room_id = ?1
-        """
-    )
-}
+/// Inserts the record.
+/// Binds the room ID, the event ID, the kind and the time.
+private let historyRecordWrite: some StoreStatement<Parameters<String, String, Int64, Int64>> = NotifyModule.statement(
+    """
+    INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
+    SELECT r.room_nid, ?2, 1, NULL, ?3, ?4 FROM room_ref AS r WHERE r.room_id = ?1
+    """
+)

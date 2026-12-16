@@ -97,7 +97,7 @@ package enum StreamPositionStore {
             nanoseconds = nil
         }
         try txn.execute(
-            PositionAdvance.streaming, Parameters(StreamPhase.streaming, next.rawValue, planned.epoch.value, filterDigest, boot, nanoseconds),
+            positionAdvance, Parameters(StreamPhase.streaming, next.rawValue, planned.epoch.value, filterDigest, boot, nanoseconds),
             effect: .bookkeeping)
         try PartsCoverageStore.clear(in: &txn)
     }
@@ -111,12 +111,12 @@ package enum StreamPositionStore {
         switch try txn.streamPosition() {
         case .notStarted:
             let next = ContinuityEpoch(value: ContinuityEpoch.first.value + 1)
-            try txn.execute(PositionReset.awaitSkeleton, Parameters(StreamPhase.awaitingSkeleton, next.value, [UInt8]()), effect: .bookkeeping)
+            try txn.execute(positionReset, Parameters(StreamPhase.awaitingSkeleton, next.value, [UInt8]()), effect: .bookkeeping)
             return next
         case .stored(let record):
             let next = ContinuityEpoch(value: record.continuityEpoch == Int64.max ? record.continuityEpoch : record.continuityEpoch + 1)
             try txn.execute(
-                PositionReset.awaitSkeleton, Parameters(StreamPhase.awaitingSkeleton, next.value, record.filterDigest), effect: .bookkeeping)
+                positionReset, Parameters(StreamPhase.awaitingSkeleton, next.value, record.filterDigest), effect: .bookkeeping)
             return next
         }
     }
@@ -147,30 +147,26 @@ extension StoredStreamPosition {
 
 /// The final unit's write of `sync_position`.
 /// Once per response.
-private enum PositionAdvance {
-    /// Streaming from a new token.
-    /// Phase, token, epoch, digest and the receipt's boot session and nanoseconds.
-    static let streaming: some HotStatement<Parameters<StreamPhase, String, Int64, [UInt8], [UInt8]?, Int64?>> = SyncModule.hotStatement(
-        """
-        INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns)
-        VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
-        ON CONFLICT (id) DO UPDATE SET stream_phase = excluded.stream_phase, token = excluded.token,
-          continuity_epoch = excluded.continuity_epoch, filter_digest = excluded.filter_digest,
-          received_boot = excluded.received_boot, received_ns = excluded.received_ns
-        """
-    )
-}
+/// Streaming from a new token.
+/// Phase, token, epoch, digest and the receipt's boot session and nanoseconds.
+private let positionAdvance: some HotStatement<Parameters<StreamPhase, String, Int64, [UInt8], [UInt8]?, Int64?>> = SyncModule.hotStatement(
+    """
+    INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns)
+    VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
+    ON CONFLICT (id) DO UPDATE SET stream_phase = excluded.stream_phase, token = excluded.token,
+      continuity_epoch = excluded.continuity_epoch, filter_digest = excluded.filter_digest,
+      received_boot = excluded.received_boot, received_ns = excluded.received_ns
+    """
+)
 
 /// A continuity loss's write of `sync_position`.
-private enum PositionReset {
-    /// Awaiting a skeleton in a new epoch.
-    /// Phase, epoch and digest.
-    static let awaitSkeleton: some StoreStatement<Parameters<StreamPhase, Int64, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, ?1, NULL, ?2, ?3)
-        ON CONFLICT (id) DO UPDATE SET stream_phase = excluded.stream_phase, token = NULL,
-          continuity_epoch = excluded.continuity_epoch, filter_digest = excluded.filter_digest,
-          received_boot = NULL, received_ns = NULL
-        """
-    )
-}
+/// Awaiting a skeleton in a new epoch.
+/// Phase, epoch and digest.
+private let positionReset: some StoreStatement<Parameters<StreamPhase, Int64, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, ?1, NULL, ?2, ?3)
+    ON CONFLICT (id) DO UPDATE SET stream_phase = excluded.stream_phase, token = NULL,
+      continuity_epoch = excluded.continuity_epoch, filter_digest = excluded.filter_digest,
+      received_boot = NULL, received_ns = NULL
+    """
+)

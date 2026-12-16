@@ -41,9 +41,9 @@ extension AgentStatusStore {
         return try await database.write { txn throws(StoreFailure) in
             try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
             try txn.execute(AccessActivityInsert.row, bindings.parameters)
-            let seq = try txn.query(LastInsertQuery.rowid, NoBindings()).first ?? 0
+            let seq = try txn.query(AccessActivitySQL.lastRowID, NoBindings()).first ?? 0
             if let detail {
-                try txn.execute(AccessActivityDetail.set, Parameters(try detail(seq).bytes, seq))
+                try txn.execute(AccessActivitySQL.setDetail, Parameters(try detail(seq).bytes, seq))
             }
             try Self.prune(&txn, after: record)
             return seq
@@ -62,12 +62,12 @@ extension AgentStatusStore {
         try await database.write { txn throws(StoreFailure) in
             try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
             try txn.execute(AccessActivityInsert.counted, bindings.parameters)
-            guard try txn.changes() == 1, try txn.query(AccessActivityAggregateCount.of, aggregate.text).first == 1 else {
+            guard try txn.changes() == 1, try txn.query(accessActivityAggregateCount, aggregate.text).first == 1 else {
                 return
             }
-            let seq = try txn.query(LastInsertQuery.rowid, NoBindings()).first ?? 0
+            let seq = try txn.query(AccessActivitySQL.lastRowID, NoBindings()).first ?? 0
             if let detail {
-                try txn.execute(AccessActivityDetail.set, Parameters(try detail(seq).bytes, seq))
+                try txn.execute(AccessActivitySQL.setDetail, Parameters(try detail(seq).bytes, seq))
             }
             try Self.prune(&txn, after: record)
         }
@@ -85,7 +85,7 @@ extension AgentStatusStore {
                 let aggregate = ActivityAggregate(item.record, conversation: nil)
                 let bindings = ActivityBinding(item.record, aggregate: aggregate.text)
                 try txn.execute(AccessActivityAdd.counts, AccessActivityAdd.bindings(bindings, count: item.count))
-                guard try txn.query(AccessActivityAggregateCount.of, aggregate.text).first == item.count else {
+                guard try txn.query(accessActivityAggregateCount, aggregate.text).first == item.count else {
                     continue
                 }
                 try Self.prune(&txn, after: item.record)
@@ -96,7 +96,7 @@ extension AgentStatusStore {
     /// The rows after `seq`, oldest first, at most `limit` (the app's pane reads them).
     package func activity(after seq: Int64, limit: Int) async throws(StoreFailure) -> [StoredActivity] {
         try await database.read { txn throws(StoreFailure) in
-            try txn.query(AccessActivityQuery.after, Parameters(seq, Int64(limit)))
+            try txn.query(accessActivityQuery, Parameters(seq, Int64(limit)))
         }
     }
 
@@ -115,7 +115,7 @@ extension AgentStatusStore {
     /// › Agents (16). A client whose rows carry no time (refusals before approval) is absent.
     package func lastActivity() async throws(StoreFailure) -> [ClientKey: ServerInstant] {
         let rows = try await database.read { txn throws(StoreFailure) in
-            try txn.query(AccessActivityLastUsed.perClient, NoBindings())
+            try txn.query(accessActivityLastUsed, NoBindings())
         }
         var last: [ClientKey: ServerInstant] = [:]
         for row in rows {
@@ -130,8 +130,8 @@ extension AgentStatusStore {
     package func activityCount(of account: AccountKey?) async throws(StoreFailure) -> Int {
         let count = try await database.read { txn throws(StoreFailure) in
             switch account {
-            case .some(let account): try txn.query(AccessActivityCount.account, Array(account.rawValue.utf8)).first
-            case .none: try txn.query(AccessActivityAccountlessCount.rows, NoBindings()).first
+            case .some(let account): try txn.query(accessActivityCount, Array(account.rawValue.utf8)).first
+            case .none: try txn.query(accessActivityAccountlessCount, NoBindings()).first
             }
         }
         return Int(count ?? 0)
@@ -152,8 +152,8 @@ extension AgentStatusStore {
     /// Inserts the file identity `fresh` when the file has none, and with it, in a file that succeeds a damaged one,
     /// the `history_reset` row (11).
     static func ensureIdentity(_ txn: inout DatabaseTransaction, fresh: [UInt8], lineage: AgentFileLineage) throws(StoreFailure) {
-        try txn.execute(AgentFileStatement.insertIfMissing, fresh)
-        guard try txn.changes() == 1, lineage == .succeedsDamagedFile, try txn.query(AccessActivityResetQuery.exists, NoBindings()).isEmpty else {
+        try txn.execute(AgentSQL.insertFileIfMissing, fresh)
+        guard try txn.changes() == 1, lineage == .succeedsDamagedFile, try txn.query(accessActivityResetQuery, NoBindings()).isEmpty else {
             return
         }
         try txn.execute(AccessActivityInsert.row, ActivityBinding.reset.parameters)
@@ -162,7 +162,7 @@ extension AgentStatusStore {
     /// Whether control request `id` was already applied to this file.
     package func controlApplied(_ id: ControlRequestID) async throws(StoreFailure) -> Bool {
         try await database.read { txn throws(StoreFailure) in
-            try !txn.query(AccessControlAppliedQuery.one, id.bytes).isEmpty
+            try !txn.query(accessControlAppliedQuery, id.bytes).isEmpty
         }
     }
 
@@ -188,13 +188,13 @@ extension AgentStatusStore {
         let lineage = lineage
         return try await database.write { txn throws(StoreFailure) in
             try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
-            guard try txn.query(AgentFileQuery.current, NoBindings()).first == named.bytes else {
+            guard try txn.query(AgentSQL.currentFile, NoBindings()).first == named.bytes else {
                 return .otherFile
             }
-            guard try txn.query(AccessControlAppliedQuery.one, request.id.bytes).isEmpty else {
+            guard try txn.query(accessControlAppliedQuery, request.id.bytes).isEmpty else {
                 return .alreadyApplied
             }
-            try txn.execute(AccessControlAppliedInsert.row, request.id.bytes)
+            try txn.execute(accessControlAppliedInsert, request.id.bytes)
             switch request.action {
             case .stepAnswer:
                 break
@@ -211,12 +211,12 @@ extension AgentStatusStore {
                 try txn.execute(AccessRequestForget.row, client.bytes)
             case .forgetAll:
                 try txn.execute(AccessActivityClear.everything, .everything)
-                try txn.execute(AccessActivityInsertClear.all, NoBindings())
+                try txn.execute(accessActivityInsertClear, NoBindings())
                 try txn.execute(AccessRequestClear.rows, NoBindings())
                 try txn.execute(AccessRequestClear.macs, NoBindings())
-                try txn.execute(AccessQuotaClear.all, NoBindings())
+                try txn.execute(accessQuotaClear, NoBindings())
                 try txn.execute(AccessForget.steps, NoBindings())
-                try txn.execute(AccessStepDisplayTrim.orphans, NoBindings())
+                try txn.execute(accessStepDisplayTrim, NoBindings())
                 try txn.execute(AccessForget.operations, NoBindings())
                 try txn.execute(AccessActivityInsert.row, ActivityBinding.marker(.appsForgotten, at: at).parameters)
             }
@@ -237,10 +237,10 @@ extension AgentStatusStore {
     package func deleteActivity(ofAccountsNotIn registered: Set<AccountKey>) async throws(StoreFailure) -> Int {
         let kept = Set(registered.map { Array($0.rawValue.utf8) })
         return try await database.write { txn throws(StoreFailure) in
-            let present = try txn.query(AccessActivityAccounts.distinct, NoBindings())
+            let present = try txn.query(accessActivityAccounts, NoBindings())
             let departed = present.filter { !kept.contains($0) }
             for account in departed {
-                try txn.execute(AccessActivityAccountDelete.rows, account)
+                try txn.execute(accessActivityAccountDelete, account)
                 try txn.execute(AccessActivityInsertCount.forget, account)
             }
             return departed.count
@@ -257,7 +257,7 @@ extension AgentStatusStore {
         }
         let key = Array(account.rawValue.utf8)
         try txn.execute(AccessActivityInsertCount.bump, key)
-        guard let inserts = try txn.query(AccessActivityInsertQuery.of, key).first, inserts % activityPruneInterval == 0 else {
+        guard let inserts = try txn.query(accessActivityInsertQuery, key).first, inserts % activityPruneInterval == 0 else {
             return
         }
         try txn.execute(AccessActivityPrune.accountRows, .accountRows(key, key, Int64(maximumActivityPerAccount)))
@@ -288,33 +288,25 @@ enum AccessActivityInsertCount: AgentStatement {
 }
 
 /// Forgets every insert count (Forget All Apps).
-enum AccessActivityInsertClear {
-    /// Every count.
-    static let all: some StoreStatement<NoBindings> = AgentModule.statement("DELETE FROM access_activity_inserts")
-}
+/// Every count.
+private let accessActivityInsertClear: some StoreStatement<NoBindings> = AgentModule.statement("DELETE FROM access_activity_inserts")
 
 /// One account's insert count.
-enum AccessActivityInsertQuery {
-    /// The count.
-    /// Binds the account key.
-    static let of: some StoreQuery<[UInt8], Int64> = AgentModule.query(
-        "SELECT inserts FROM access_activity_inserts WHERE account_key = ?"
-    )
-}
+/// The count.
+/// Binds the account key.
+private let accessActivityInsertQuery: some StoreQuery<[UInt8], Int64> = AgentModule.query(
+    "SELECT inserts FROM access_activity_inserts WHERE account_key = ?"
+)
 
 /// The accounts with activity rows.
-enum AccessActivityAccounts {
-    /// Each account once.
-    static let distinct: some StoreQuery<NoBindings, [UInt8]> = AgentModule.query(
-        "SELECT DISTINCT account_key FROM access_activity WHERE account_key IS NOT NULL"
-    )
-}
+/// Each account once.
+private let accessActivityAccounts: some StoreQuery<NoBindings, [UInt8]> = AgentModule.query(
+    "SELECT DISTINCT account_key FROM access_activity WHERE account_key IS NOT NULL"
+)
 
 /// Deletes one account's rows.
-enum AccessActivityAccountDelete {
-    /// Binds the account key.
-    static let rows: some StoreStatement<[UInt8]> = AgentModule.statement("DELETE FROM access_activity WHERE account_key = ?")
-}
+/// Binds the account key.
+private let accessActivityAccountDelete: some StoreStatement<[UInt8]> = AgentModule.statement("DELETE FROM access_activity WHERE account_key = ?")
 
 /// One activity row to write (agent access 11): only Fabric-generated values, never text from a request.
 package struct ActivityRecord: Sendable, Hashable {
@@ -609,21 +601,18 @@ enum AccessActivityAdd: AgentStatement {
 }
 
 /// The count of the row of one aggregation key.
-enum AccessActivityAggregateCount {
-    /// Binds the key.
-    static let of: some StoreQuery<String, Int64> = AgentModule.query("SELECT count FROM access_activity WHERE aggregate = ?")
-}
+/// Binds the key.
+private let accessActivityAggregateCount: some StoreQuery<String, Int64> = AgentModule.query("SELECT count FROM access_activity WHERE aggregate = ?")
 
-/// The rowid of the last insert.
-enum LastInsertQuery {
+/// The identity and detail of an access record.
+enum AccessActivitySQL {
+    /// The rowid of the last insert.
     /// The rowid.
-    static let rowid: some StoreQuery<NoBindings, Int64> = AgentModule.query("SELECT last_insert_rowid()")
-}
+    static let lastRowID: some StoreQuery<NoBindings, Int64> = AgentModule.query("SELECT last_insert_rowid()")
 
-/// Sets a row's sealed detail.
-enum AccessActivityDetail {
+    /// Sets a row's sealed detail.
     /// Detail, seq.
-    static let set: some StoreStatement<Parameters<[UInt8], Int64>> = AgentModule.statement(
+    static let setDetail: some StoreStatement<Parameters<[UInt8], Int64>> = AgentModule.statement(
         "UPDATE access_activity SET detail = ? WHERE seq = ?"
     )
 }
@@ -648,12 +637,10 @@ enum AccessRequestForget: AgentStatement {
 }
 
 /// The rows after a seq.
-enum AccessActivityQuery {
-    /// Seq, limit.
-    static let after: some StoreQuery<Parameters<Int64, Int64>, StoredActivity> = AgentModule.query(
-        "SELECT seq, at, client_key, account_key, tool, outcome, count, detail FROM access_activity WHERE seq > ? ORDER BY seq LIMIT ?"
-    )
-}
+/// Seq, limit.
+private let accessActivityQuery: some StoreQuery<Parameters<Int64, Int64>, StoredActivity> = AgentModule.query(
+    "SELECT seq, at, client_key, account_key, tool, outcome, count, detail FROM access_activity WHERE seq > ? ORDER BY seq LIMIT ?"
+)
 
 /// The rows before a seq, newest first: every client's, or one client's.
 enum AccessActivityNewest: StoreQuery, AgentStatement {
@@ -695,13 +682,11 @@ package enum AccessActivityNewestBindings: SQLBindable {
 }
 
 /// The newest time of each client's timed rows.
-enum AccessActivityLastUsed {
-    /// One row per client.
-    /// A client and its newest time.
-    static let perClient: some StoreQuery<NoBindings, AccessActivityLastUsedRow> = AgentModule.query(
-        "SELECT client_key, MAX(at) FROM access_activity WHERE client_key IS NOT NULL AND at IS NOT NULL GROUP BY client_key"
-    )
-}
+/// One row per client.
+/// A client and its newest time.
+private let accessActivityLastUsed: some StoreQuery<NoBindings, AccessActivityLastUsedRow> = AgentModule.query(
+    "SELECT client_key, MAX(at) FROM access_activity WHERE client_key IS NOT NULL AND at IS NOT NULL GROUP BY client_key"
+)
 
 /// A client's newest activity time.
 struct AccessActivityLastUsedRow: Sendable, SQLRowDecodable {
@@ -718,28 +703,22 @@ struct AccessActivityLastUsedRow: Sendable, SQLRowDecodable {
 }
 
 /// The row count of one account.
-enum AccessActivityCount {
-    /// Binds the account key.
-    static let account: some StoreQuery<[UInt8], Int64> = AgentModule.query(
-        "SELECT count(*) FROM access_activity WHERE account_key = ?"
-    )
-}
+/// Binds the account key.
+private let accessActivityCount: some StoreQuery<[UInt8], Int64> = AgentModule.query(
+    "SELECT count(*) FROM access_activity WHERE account_key = ?"
+)
 
 /// The count of the account-less rows but the reset row.
-enum AccessActivityAccountlessCount {
-    /// The count.
-    static let rows: some StoreQuery<NoBindings, Int64> = AgentModule.query(
-        "SELECT count(*) FROM access_activity WHERE account_key IS NULL AND client_key IS NOT NULL"
-    )
-}
+/// The count.
+private let accessActivityAccountlessCount: some StoreQuery<NoBindings, Int64> = AgentModule.query(
+    "SELECT count(*) FROM access_activity WHERE account_key IS NULL AND client_key IS NOT NULL"
+)
 
 /// Whether the reset row exists.
-enum AccessActivityResetQuery {
-    /// The seq.
-    static let exists: some StoreQuery<NoBindings, Int64> = AgentModule.query(
-        "SELECT seq FROM access_activity WHERE outcome = 'history_reset' LIMIT 1"
-    )
-}
+/// The seq.
+private let accessActivityResetQuery: some StoreQuery<NoBindings, Int64> = AgentModule.query(
+    "SELECT seq FROM access_activity WHERE outcome = 'history_reset' LIMIT 1"
+)
 
 /// The bounds of 11.
 enum AccessActivityPrune: AgentStatement {
@@ -852,18 +831,14 @@ enum AccessForget: AgentStatement {
 }
 
 /// Whether a control request was applied.
-enum AccessControlAppliedQuery {
-    /// Binds the request id.
-    static let one: some StoreQuery<[UInt8], [UInt8]> = AgentModule.query(
-        "SELECT request_id FROM access_control_applied WHERE request_id = ?"
-    )
-}
+/// Binds the request id.
+private let accessControlAppliedQuery: some StoreQuery<[UInt8], [UInt8]> = AgentModule.query(
+    "SELECT request_id FROM access_control_applied WHERE request_id = ?"
+)
 
 /// Records an applied control request.
-enum AccessControlAppliedInsert {
-    /// Binds the request id.
-    static let row: some StoreStatement<[UInt8]> = AgentModule.statement("INSERT INTO access_control_applied (request_id) VALUES (?)")
-}
+/// Binds the request id.
+private let accessControlAppliedInsert: some StoreStatement<[UInt8]> = AgentModule.statement("INSERT INTO access_control_applied (request_id) VALUES (?)")
 
 /// What applying one clear or forget request did (agent access 11).
 package enum ControlApplyOutcome: Sendable, Hashable {

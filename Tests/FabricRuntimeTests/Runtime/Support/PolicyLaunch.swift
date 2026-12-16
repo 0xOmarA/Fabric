@@ -68,7 +68,7 @@ struct PolicyLaunch: Sendable {
                     _ = try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
                 }
             }
-            try txn.execute(PolicyDeviceInsert.insert, Parameters(try txn.intern(peer), device.rawValue, signing.bytes, identity.bytes), effect: .bookkeeping)
+            try txn.execute(policyDeviceInsert, Parameters(try txn.intern(peer), device.rawValue, signing.bytes, identity.bytes), effect: .bookkeeping)
             guard case .found(let account) = try OlmAccountStore.account(in: txn),
                 case .established = try OlmSessionManager.establish(with: identity, oneTimeKey: oneTimeKey, account: account, in: &txn)
             else {
@@ -151,12 +151,10 @@ enum PolicyLaunchError: Error {
 }
 
 /// Inserts a listed device of another user with placeholder signed bytes, as an applied query lists one.
-private enum PolicyDeviceInsert {
-    /// User, device ID, Ed25519 and Curve25519 bytes.
-    static let insert: some StoreStatement<Parameters<UserNid, String, [UInt8], [UInt8]>> = E2EEModule.statement(
-        """
-        INSERT INTO device (user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq)
-        VALUES (?, ?, ?, ?, CAST('{}' AS BLOB), 1, 1, 1)
-        """
-    )
-}
+/// User, device ID, Ed25519 and Curve25519 bytes.
+private let policyDeviceInsert: some StoreStatement<Parameters<UserNid, String, [UInt8], [UInt8]>> = E2EEModule.statement(
+    """
+    INSERT INTO device (user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq)
+    VALUES (?, ?, ?, ?, CAST('{}' AS BLOB), 1, 1, 1)
+    """
+)

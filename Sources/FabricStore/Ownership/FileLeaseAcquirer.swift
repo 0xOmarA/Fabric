@@ -161,7 +161,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
         case .readOnly(let version), .unreadable(let version):
             return .schemaTooNew(version)
         }
-        let meta = try CoreQueries.single(StatementRunner.rows(CoreMetaQuery.meta, NoBindings(), on: connection))
+        let meta = try CoreQueries.single(StatementRunner.rows(StoreMetaSQL.metadata, NoBindings(), on: connection))
         switch (role, meta.lifecycle) {
         case (.agent, .creating), (.agent, .awaitingFirstSync), (.agent, .retired):
             return .notInitialized
@@ -177,7 +177,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
         do {
             let raw = try CoreQueries.single(
                 StatementRunner.rows(
-                    CoreOwnershipQuery.bump,
+                    StoreMetaSQL.bumpOwnership,
                     Parameters(role.rawValue, Int64(process.pid), build), on: connection))
             let generation = try Self.generation(raw)
             try StatementRunner.script("COMMIT", on: connection)

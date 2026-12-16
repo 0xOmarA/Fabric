@@ -228,7 +228,7 @@ struct SendRecording {
         try OutgoingRows.resolvePendingTargets(of: payload.transaction, to: event, room: payload.room, in: &txn)
         let nid = try txn.intern(payload.room)
         let eventNid = try txn.intern(event, receivedIn: nid).nid
-        try txn.execute(EventTransactionInsert.link, Parameters(payload.transaction.rawValue, eventNid, [UInt8]?.none), effect: .bookkeeping)
+        try txn.execute(OutgoingSQL.linkTransaction, Parameters(payload.transaction.rawValue, eventNid, [UInt8]?.none), effect: .bookkeeping)
         if case .verification(.request(let user)) = payload.lane {
             try context.verification.recordInRoomRequest(event, room: payload.room, to: user, in: &txn)
         }

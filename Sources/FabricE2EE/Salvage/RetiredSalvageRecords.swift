@@ -17,7 +17,7 @@ package import FabricStore
 package enum RetiredSalvageRecords {
     /// Where the salvage of `source` stands.
     package static func progress(of source: AccountKey, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SalvageProgress {
-        guard let row = try snapshot.query(SalvageRowQuery.bySource, source.rawValue).first else {
+        guard let row = try snapshot.query(salvageRowQuery, source.rawValue).first else {
             return .notStarted
         }
         return row.progress
@@ -27,7 +27,7 @@ package enum RetiredSalvageRecords {
     static func record(_ source: AccountKey, cursor: Int64, state: SalvageState, merged: Int64, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        try txn.execute(SalvageUpsert.upsert, Parameters(source.rawValue, cursor, state, merged), effect: .bookkeeping)
+        try txn.execute(salvageUpsert, Parameters(source.rawValue, cursor, state, merged), effect: .bookkeeping)
     }
 }
 
@@ -69,21 +69,17 @@ private struct SalvageRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one source's row.
-private enum SalvageRowQuery {
-    /// Binds the source's account key.
-    static let bySource: some StoreQuery<String, SalvageRow> = E2EEModule.query(
-        "SELECT after_session, state, merged FROM retired_salvage WHERE source_key = ?"
-    )
-}
+/// Binds the source's account key.
+private let salvageRowQuery: some StoreQuery<String, SalvageRow> = E2EEModule.query(
+    "SELECT after_session, state, merged FROM retired_salvage WHERE source_key = ?"
+)
 
 /// Writes one source's row.
-private enum SalvageUpsert {
-    /// Insert or advance.
-    /// Source, cursor, state, merged in this chunk.
-    static let upsert: some StoreStatement<Parameters<String, Int64, SalvageState, Int64>> = E2EEModule.statement(
-        """
-        INSERT INTO retired_salvage (source_key, after_session, state, merged) VALUES (?1, ?2, ?3, ?4)
-        ON CONFLICT (source_key) DO UPDATE SET after_session = ?2, state = ?3, merged = merged + ?4
-        """
-    )
-}
+/// Insert or advance.
+/// Source, cursor, state, merged in this chunk.
+private let salvageUpsert: some StoreStatement<Parameters<String, Int64, SalvageState, Int64>> = E2EEModule.statement(
+    """
+    INSERT INTO retired_salvage (source_key, after_session, state, merged) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT (source_key) DO UPDATE SET after_session = ?2, state = ?3, merged = merged + ?4
+    """
+)

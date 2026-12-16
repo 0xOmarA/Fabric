@@ -37,7 +37,7 @@ package enum AnomalyDetectors {
             return nil
         }
         if case .joined = meta.ownMembership, case .full = meta.stateCoverage,
-            try store.query(StateRowQuery.byKey, Parameters(nid, StateTypes.create, "")).isEmpty
+            try store.query(RoomStateSQL.rowByKey, Parameters(nid, StateTypes.create, "")).isEmpty
         {
             return .missingCreate
         }
@@ -53,13 +53,13 @@ package enum AnomalyDetectors {
     /// matching batch clears.
     package static func observeMemberCount(of room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> RoomAnomaly? {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn),
-            case .complete = meta.memberCoverage, let hint = try txn.query(JoinedHintQuery.ofRoom, nid).first?.joinedCount
+            case .complete = meta.memberCoverage, let hint = try txn.query(joinedHintQuery, nid).first?.joinedCount
         else {
             return nil
         }
-        let local = try txn.query(JoinedCountQuery.ofRoom, nid).first ?? 0
+        let local = try txn.query(joinedCountQuery, nid).first ?? 0
         let item = Array(room.rawValue.utf8)
-        let previous = try txn.query(StreakQuery.ofItem, Parameters(memberCountWatch.rawValue, item)).first ?? 0
+        let previous = try txn.query(streakQuery, Parameters(memberCountWatch.rawValue, item)).first ?? 0
         try JobMarks.remove(job: memberCountWatch, item: item, in: &txn)
         guard hint != local else {
             return nil
@@ -91,27 +91,21 @@ private struct JoinedHint: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's joined-count hint.
-private enum JoinedHintQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, JoinedHint> = SyncModule.query(
-        "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let joinedHintQuery: some StoreQuery<RoomNid, JoinedHint> = SyncModule.query(
+    "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
+)
 
 /// Counts a room's joined members.
-private enum JoinedCountQuery {
-    /// Binds the room.
-    /// The `room_member_by_membership` index answers it.
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
-        "SELECT COUNT(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
-    )
-}
+/// Binds the room.
+/// The `room_member_by_membership` index answers it.
+private let joinedCountQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+    "SELECT COUNT(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
+)
 
 /// Reads one room's member-count streak.
-private enum StreakQuery {
-    /// Job name, item.
-    /// A primary-key lookup.
-    static let ofItem: some StoreQuery<Parameters<String, [UInt8]>, Int64> = WorkModule.query(
-        "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2"
-    )
-}
+/// Job name, item.
+/// A primary-key lookup.
+private let streakQuery: some StoreQuery<Parameters<String, [UInt8]>, Int64> = WorkModule.query(
+    "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2"
+)

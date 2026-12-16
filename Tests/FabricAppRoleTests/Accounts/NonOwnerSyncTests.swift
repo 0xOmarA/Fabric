@@ -88,8 +88,8 @@ struct NonOwnerSyncTests {
         try await readers.read { snapshot throws(StoreFailure) in
             NonOwnerProbe(
                 commit: try snapshot.storeMeta().commitSeq.value, position: try snapshot.streamPosition(),
-                generation: try snapshot.query(OwnershipGeneration.row, NoBindings()).first ?? 0,
-                intents: try snapshot.query(IntentKinds.all, NoBindings()), bootstrap: try DeviceBootstrap.rows(in: snapshot),
+                generation: try snapshot.query(ownershipGeneration, NoBindings()).first ?? 0,
+                intents: try snapshot.query(allIntentKindsQuery, NoBindings()), bootstrap: try DeviceBootstrap.rows(in: snapshot),
                 rows: try StoreRowCensus.rows(in: snapshot))
         }.value
     }
@@ -127,7 +127,5 @@ struct NonOwnerProbe: Equatable, Sendable {
 }
 
 /// The lease generation of the store's ownership row.
-enum OwnershipGeneration {
-    /// The generation.
-    static let row: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT generation FROM ownership WHERE id = 1")
-}
+/// The generation.
+private let ownershipGeneration: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT generation FROM ownership WHERE id = 1")

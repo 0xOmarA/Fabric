@@ -61,7 +61,7 @@ package enum MutualRooms {
             return []
         }
         var rooms: [RoomId] = []
-        for row in try snapshot.query(SharedJoinedRoomsQuery.between, Parameters(mine, theirs)) {
+        for row in try snapshot.query(sharedJoinedRoomsQuery, Parameters(mine, theirs)) {
             if case .interned(let room) = try snapshot.identifier(of: row.room) {
                 rooms.append(room)
             }
@@ -73,7 +73,7 @@ package enum MutualRooms {
     /// (DC 9.3), so the other user's membership there is not known. The profile then says it shows the conversations
     /// on this Mac until every member list is complete.
     package static func localCoverage(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MutualLocalCoverage {
-        try snapshot.query(PartialJoinedRoomProbe.any, NoBindings()).isEmpty ? .complete : .partial
+        try snapshot.query(partialJoinedRoomProbe, NoBindings()).isEmpty ? .complete : .partial
     }
 
     /// `shown` extended by the store's rooms `local` and a server page `server`, every row shown keeping its place
@@ -177,29 +177,25 @@ extension DirectoryReader {
 }
 
 /// Whether any joined room's member list is partial.
-private enum PartialJoinedRoomProbe {
-    /// Any one.
-    /// `room_meta` holds one row per room the store knows, a small table.
-    static let any: some StoreQuery<NoBindings, Int64> = SyncModule.query(
-        "SELECT room_nid FROM room_meta WHERE own_membership = 1 AND member_coverage = 1 LIMIT 1"
-    )
-}
+/// Any one.
+/// `room_meta` holds one row per room the store knows, a small table.
+private let partialJoinedRoomProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+    "SELECT room_nid FROM room_meta WHERE own_membership = 1 AND member_coverage = 1 LIMIT 1"
+)
 
 /// The rooms two users are both joined to, by integers.
-enum SharedJoinedRoomsQuery {
-    /// Between two users.
-    /// Binds the account's user and the other user.
-    /// The other user's joined rooms through `room_member_by_user`, each checked against the account's
-    /// row by primary key.
-    static let between: some StoreQuery<Parameters<UserNid, UserNid>, SharedRoomRow> = SyncModule.query(
-        """
-        SELECT theirs.room_nid FROM room_member AS theirs
-        JOIN room_member AS mine ON mine.room_nid = theirs.room_nid AND mine.user_nid = ?1 AND mine.membership = 1
-        WHERE theirs.user_nid = ?2 AND theirs.membership = 1
-        ORDER BY theirs.room_nid
-        """
-    )
-}
+/// Between two users.
+/// Binds the account's user and the other user.
+/// The other user's joined rooms through `room_member_by_user`, each checked against the account's
+/// row by primary key.
+let sharedJoinedRoomsQuery: some StoreQuery<Parameters<UserNid, UserNid>, SharedRoomRow> = SyncModule.query(
+    """
+    SELECT theirs.room_nid FROM room_member AS theirs
+    JOIN room_member AS mine ON mine.room_nid = theirs.room_nid AND mine.user_nid = ?1 AND mine.membership = 1
+    WHERE theirs.user_nid = ?2 AND theirs.membership = 1
+    ORDER BY theirs.room_nid
+    """
+)
 
 /// One shared room's integer.
 struct SharedRoomRow: Sendable, Equatable, SQLRowDecodable {

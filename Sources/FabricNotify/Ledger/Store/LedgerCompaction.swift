@@ -18,7 +18,7 @@ package enum LedgerCompaction {
         _ events: [EventNid], room: RoomId, roomNid: RoomNid, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         for event in events {
-            try txn.execute(ForgottenRingDelete.ofEvent, Parameters(roomNid, event), effect: CandidateStore.effect(room))
+            try txn.execute(forgottenRingDelete, Parameters(roomNid, event), effect: CandidateStore.effect(room))
         }
     }
 
@@ -27,9 +27,9 @@ package enum LedgerCompaction {
         _ room: RoomId, roomNid: RoomNid, limit: Int, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> Int {
         guard limit > 0 else { return 0 }
-        let records = try txn.query(ForgottenRoomHistoryQuery.ofRoom, Parameters(roomNid, Int64(limit)))
+        let records = try txn.query(forgottenRoomHistoryQuery, Parameters(roomNid, Int64(limit)))
         for record in records {
-            try txn.execute(HistoryDelete.row, record, effect: CandidateStore.effect(room))
+            try txn.execute(HistorySQL.delete, record, effect: CandidateStore.effect(room))
         }
         return records.count
     }
@@ -41,16 +41,16 @@ package enum LedgerCompaction {
         let retention = LedgerRetention.under(budget)
         var deleted = 0
         for kind in HistoryKind.allCases where deleted < limit {
-            for record in try txn.query(HistoryPruneQuery.oldest, Parameters(kind, retention.recordsPerKind, Int64(limit &- deleted))) {
-                try txn.execute(HistoryDelete.row, record, effect: .bookkeeping)
+            for record in try txn.query(HistorySQL.pruneOldest, Parameters(kind, retention.recordsPerKind, Int64(limit &- deleted))) {
+                try txn.execute(HistorySQL.delete, record, effect: .bookkeeping)
                 deleted &+= 1
             }
         }
         guard deleted < limit else {
             return deleted
         }
-        for invite in try txn.query(IgnoredRingPruneQuery.oldest, Parameters(retention.ignoredRings, Int64(limit &- deleted))) {
-            try txn.execute(IgnoredRingDelete.row, invite, effect: .bookkeeping)
+        for invite in try txn.query(HistorySQL.pruneOldestIgnoredRings, Parameters(retention.ignoredRings, Int64(limit &- deleted))) {
+            try txn.execute(HistorySQL.deleteIgnoredRing, invite, effect: .bookkeeping)
             deleted &+= 1
         }
         return deleted
@@ -79,20 +79,16 @@ enum CandidateReferenceProbe: StoreQuery, NotifyStatement, CaseIterable {
 }
 
 /// Reads a forgotten room's history records.
-enum ForgottenRoomHistoryQuery {
-    /// At most a count of the room's records, of either kind.
-    /// Binds the room and the count.
-    /// Through `notify_history_room`, one seek per kind.
-    static let ofRoom: some StoreQuery<Parameters<RoomNid, Int64>, Int64> = NotifyModule.query(
-        "SELECT record_id FROM notify_history WHERE kind IN (1, 2) AND room_nid = ?1 LIMIT ?2"
-    )
-}
+/// At most a count of the room's records, of either kind.
+/// Binds the room and the count.
+/// Through `notify_history_room`, one seek per kind.
+private let forgottenRoomHistoryQuery: some StoreQuery<Parameters<RoomNid, Int64>, Int64> = NotifyModule.query(
+    "SELECT record_id FROM notify_history WHERE kind IN (1, 2) AND room_nid = ?1 LIMIT ?2"
+)
 
 /// Deletes the suppressed-ring row of a forgotten room's deleted event.
-enum ForgottenRingDelete {
-    /// Binds the room and the event.
-    /// Through `notify_ring_ignored`'s primary key.
-    static let ofEvent: some StoreStatement<Parameters<RoomNid, EventNid>> = NotifyModule.statement(
-        "DELETE FROM notify_ring_ignored WHERE invite_nid = ?2 AND room_nid = ?1"
-    )
-}
+/// Binds the room and the event.
+/// Through `notify_ring_ignored`'s primary key.
+private let forgottenRingDelete: some StoreStatement<Parameters<RoomNid, EventNid>> = NotifyModule.statement(
+    "DELETE FROM notify_ring_ignored WHERE invite_nid = ?2 AND room_nid = ?1"
+)

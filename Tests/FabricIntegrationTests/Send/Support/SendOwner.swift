@@ -154,10 +154,10 @@ struct SendOwner: Sendable {
         let own = self.own
         let creator = IntentCreator(kinds: kinds)
         try await write { txn throws(StoreFailure) in
-            guard try txn.query(SendBindingProbe.any, NoBindings()).isEmpty else {
+            guard try txn.query(sendBindingProbe, NoBindings()).isEmpty else {
                 return
             }
-            try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping)
+            try txn.execute(TestEncryptionSQL.insertBinding, NoBindings(), effect: .bookkeeping)
             _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
         }
     }
@@ -529,7 +529,5 @@ struct SendSyncRun: Sendable {
 }
 
 /// Whether the identity binding exists.
-private enum SendBindingProbe {
-    /// Any row.
-    static let any: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")
-}
+/// Any row.
+private let sendBindingProbe: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")

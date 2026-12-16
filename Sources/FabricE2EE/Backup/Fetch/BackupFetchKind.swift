@@ -170,7 +170,7 @@ package struct BackupFetches: Sendable {
         guard let version = try unasked(session, in: txn) else {
             return false
         }
-        try txn.execute(AskedInsert.insert, Parameters(session.rawValue, version), effect: .bookkeeping)
+        try txn.execute(askedInsert, Parameters(session.rawValue, version), effect: .bookkeeping)
         return try ensure(session, room: room, in: &txn)
     }
 
@@ -185,7 +185,7 @@ package struct BackupFetches: Sendable {
     private func unasked(_ session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> String? {
         let state = try BackupStateStore.current(in: txn)
         guard creator.registers(BackupFetchKind.self), let version = state.known, state.preference != .disabled,
-            try BackupKeys.openingKey(for: version, in: txn) != nil, try txn.query(AskedProbe.probe, Parameters(session.rawValue, version.version.rawValue)).first == nil
+            try BackupKeys.openingKey(for: version, in: txn) != nil, try txn.query(askedProbe, Parameters(session.rawValue, version.version.rawValue)).first == nil
         else {
             return nil
         }
@@ -200,17 +200,13 @@ package struct BackupFetches: Sendable {
 
 /// Whether a fetch of one session was started against one version.
 /// Runs per undecryptable message.
-private enum AskedProbe {
-    /// Binds the session and the version.
-    static let probe: some HotQuery<Parameters<String, String>, Int64> = E2EEModule.hotQuery(
-        "SELECT 1 FROM backup_fetch_asked WHERE session_id = ? AND version = ?"
-    )
-}
+/// Binds the session and the version.
+private let askedProbe: some HotQuery<Parameters<String, String>, Int64> = E2EEModule.hotQuery(
+    "SELECT 1 FROM backup_fetch_asked WHERE session_id = ? AND version = ?"
+)
 
 /// Records that a fetch of one session was started against one version.
-private enum AskedInsert {
-    /// Binds the session and the version.
-    static let insert: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
-        "INSERT OR IGNORE INTO backup_fetch_asked (session_id, version) VALUES (?, ?)"
-    )
-}
+/// Binds the session and the version.
+private let askedInsert: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
+    "INSERT OR IGNORE INTO backup_fetch_asked (session_id, version) VALUES (?, ?)"
+)

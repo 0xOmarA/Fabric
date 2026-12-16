@@ -239,7 +239,7 @@ struct PageEffect: Sendable, Equatable {
         }
         placed = placedNids.count
         self.visible = visible
-        if try txn.query(GapRowQuery.byID, gap).first != nil {
+        if try txn.query(TimelineReadSQL.gapByID, gap).first != nil {
             self.gap = .open
         } else if let survivor = report.gapsCoalesced.first(where: { $0.deleted == gap })?.survivor {
             self.gap = .mergedInto(survivor)

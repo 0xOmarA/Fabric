@@ -55,7 +55,7 @@ package actor PendingServerLogouts {
     /// The account's row.
     package func lookup(_ account: AccountKey) async throws(StoreFailure) -> PendingServerLogoutLookup {
         try await database.read { txn throws(StoreFailure) in
-            try txn.query(PendingLogoutQuery.byKey, account.rawValue).first.map { .owed($0.logout) } ?? .noneOwed
+            try txn.query(pendingLogoutQuery, account.rawValue).first.map { .owed($0.logout) } ?? .noneOwed
         }
     }
 
@@ -71,7 +71,7 @@ package actor PendingServerLogouts {
             notices.append(SignOutNotice(account: row.key, user: row.userId, kind: .stillTrying))
         }
         let stored = try await database.read { txn throws(StoreFailure) in
-            try txn.query(SignOutNoticeQuery.all, NoBindings()).map(\.notice)
+            try txn.query(signOutNoticeQuery, NoBindings()).map(\.notice)
         }
         return notices + stored
     }
@@ -79,14 +79,14 @@ package actor PendingServerLogouts {
     /// Records that the server sign-out of `user`'s `account` could not be tried, to be said until it is dismissed.
     package func addNotice(_ account: AccountKey, user: UserId, kind: SignOutNoticeKind) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(SignOutNoticeWrite.upsert, Parameters(account.rawValue, user.rawValue, kind.rawValue))
+            try txn.execute(signOutNoticeWrite, Parameters(account.rawValue, user.rawValue, kind.rawValue))
         }
     }
 
     /// Removes `account`'s notice: the person dismissed it.
     package func dismissNotice(_ account: AccountKey) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(SignOutNoticeDelete.byKey, account.rawValue)
+            try txn.execute(signOutNoticeDelete, account.rawValue)
         }
     }
 
@@ -94,14 +94,14 @@ package actor PendingServerLogouts {
     /// with no attempt made yet; a repeat of the step after a kill rewrites the same row.
     package func save(_ account: AccountKey, homeserver: HomeserverURL, api: AuthAPI, begun: ServerInstant) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(PendingLogoutWrite.upsert, Parameters(account.rawValue, homeserver.baseText, api.rawValue, begun.milliseconds))
+            try txn.execute(pendingLogoutWrite, Parameters(account.rawValue, homeserver.baseText, api.rawValue, begun.milliseconds))
         }
     }
 
     /// Removes the account's row: the step that writes it found that no server logout is possible after all.
     package func discard(_ account: AccountKey) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(PendingLogoutDelete.byKey, account.rawValue)
+            try txn.execute(pendingLogoutDelete, account.rawValue)
         }
     }
 
@@ -110,8 +110,8 @@ package actor PendingServerLogouts {
     /// is a constraint failure, and the next pass finds the journal finished.
     package func recordFailure(_ account: AccountKey, _ failure: FailureClass, now: ServerInstant) async throws(StoreFailure) -> RetryAttempt {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(PendingLogoutAttempt.failed, Parameters(failure.name.rawValue, now.milliseconds, account.rawValue))
-            guard let row = try txn.query(PendingLogoutQuery.byKey, account.rawValue).first else {
+            try txn.execute(pendingLogoutAttempt, Parameters(failure.name.rawValue, now.milliseconds, account.rawValue))
+            guard let row = try txn.query(pendingLogoutQuery, account.rawValue).first else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "pending server logout row gone while it was attempted"))
             }
             do {
@@ -129,19 +129,19 @@ package actor PendingServerLogouts {
         -> JournalCompletion
     {
         try await database.write { txn throws(StoreFailure) in
-            guard let current = try txn.query(RegistryRowQuery.byKey, account.rawValue).first?.account else {
+            guard let current = try txn.query(RegistrySQL.accountByKey, account.rawValue).first?.account else {
                 return .alreadyGone
             }
             guard current.sequence == expected, case .loggingOut(.serverLogout) = current.stage else {
                 return .lostRace(current: current)
             }
             if let notice {
-                try txn.execute(SignOutNoticeWrite.upsert, Parameters(account.rawValue, current.userId.rawValue, notice.rawValue))
+                try txn.execute(signOutNoticeWrite, Parameters(account.rawValue, current.userId.rawValue, notice.rawValue))
             }
-            try txn.execute(PendingLogoutDelete.byKey, account.rawValue)
-            try txn.execute(RegistryRemoveStatement.remove, Parameters(account.rawValue, expected.value))
-            try txn.execute(PendingGuestLeaveClear.all, account.rawValue)
-            try txn.execute(AccountLockClear.one, account.rawValue)
+            try txn.execute(pendingLogoutDelete, account.rawValue)
+            try txn.execute(RegistrySQL.removeAccount, Parameters(account.rawValue, expected.value))
+            try txn.execute(RegistrySQL.clearPendingGuestLeaves, account.rawValue)
+            try txn.execute(RegistrySQL.clearLock, account.rawValue)
             return .removed
         }
     }
@@ -222,39 +222,31 @@ struct PendingLogoutRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one row.
-enum PendingLogoutQuery {
-    /// Binds the account key.
-    static let byKey: some StoreQuery<String, PendingLogoutRow> = RegistryModule.query(
-        "SELECT homeserver, auth_api, attempts, last_failure, begun_at FROM pending_server_logout WHERE account_key = ?"
-    )
-}
+/// Binds the account key.
+private let pendingLogoutQuery: some StoreQuery<String, PendingLogoutRow> = RegistryModule.query(
+    "SELECT homeserver, auth_api, attempts, last_failure, begun_at FROM pending_server_logout WHERE account_key = ?"
+)
 
 /// Writes one row with no attempt made.
-enum PendingLogoutWrite {
-    /// Insert or replace.
-    /// Key, homeserver, API code, Mac clock ms of the sign-out.
-    static let upsert: some StoreStatement<Parameters<String, String, Int64, Int64>> = RegistryModule.statement(
-        """
-        INSERT OR REPLACE INTO pending_server_logout (account_key, homeserver, auth_api, attempts, last_failure, begun_at)
-        VALUES (?, ?, ?, 0, NULL, ?)
-        """
-    )
-}
+/// Insert or replace.
+/// Key, homeserver, API code, Mac clock ms of the sign-out.
+private let pendingLogoutWrite: some StoreStatement<Parameters<String, String, Int64, Int64>> = RegistryModule.statement(
+    """
+    INSERT OR REPLACE INTO pending_server_logout (account_key, homeserver, auth_api, attempts, last_failure, begun_at)
+    VALUES (?, ?, ?, 0, NULL, ?)
+    """
+)
 
 /// Counts a failed attempt.
-enum PendingLogoutAttempt {
-    /// `attempts + 1` and the failure class.
-    /// Failure class name, Mac clock ms now, key.
-    static let failed: some StoreStatement<Parameters<String, Int64, String>> = RegistryModule.statement(
-        "UPDATE pending_server_logout SET attempts = attempts + 1, last_failure = ?, begun_at = COALESCE(begun_at, ?) WHERE account_key = ?"
-    )
-}
+/// `attempts + 1` and the failure class.
+/// Failure class name, Mac clock ms now, key.
+private let pendingLogoutAttempt: some StoreStatement<Parameters<String, Int64, String>> = RegistryModule.statement(
+    "UPDATE pending_server_logout SET attempts = attempts + 1, last_failure = ?, begun_at = COALESCE(begun_at, ?) WHERE account_key = ?"
+)
 
 /// Deletes one row.
-enum PendingLogoutDelete {
-    /// Binds the account key.
-    static let byKey: some StoreStatement<String> = RegistryModule.statement("DELETE FROM pending_server_logout WHERE account_key = ?")
-}
+/// Binds the account key.
+private let pendingLogoutDelete: some StoreStatement<String> = RegistryModule.statement("DELETE FROM pending_server_logout WHERE account_key = ?")
 
 /// What Settings says about one account's server sign-out (EI 1.11, H-4).
 package struct SignOutNotice: Sendable, Hashable {
@@ -306,25 +298,19 @@ struct SignOutNoticeRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads every notice.
-enum SignOutNoticeQuery {
-    /// Every row, by user.
-    static let all: some StoreQuery<NoBindings, SignOutNoticeRow> = RegistryModule.query(
-        "SELECT account_key, user_id, kind FROM server_logout_notice ORDER BY user_id"
-    )
-}
+/// Every row, by user.
+private let signOutNoticeQuery: some StoreQuery<NoBindings, SignOutNoticeRow> = RegistryModule.query(
+    "SELECT account_key, user_id, kind FROM server_logout_notice ORDER BY user_id"
+)
 
 /// Writes one notice.
-enum SignOutNoticeWrite {
-    /// Insert or replace.
-    /// Key, user, kind code.
-    static let upsert: some StoreStatement<Parameters<String, String, Int64>> = RegistryModule.statement(
-        "INSERT OR REPLACE INTO server_logout_notice (account_key, user_id, kind) VALUES (?, ?, ?)"
-    )
-}
+/// Insert or replace.
+/// Key, user, kind code.
+private let signOutNoticeWrite: some StoreStatement<Parameters<String, String, Int64>> = RegistryModule.statement(
+    "INSERT OR REPLACE INTO server_logout_notice (account_key, user_id, kind) VALUES (?, ?, ?)"
+)
 
 /// Deletes one notice.
-enum SignOutNoticeDelete {
-    /// The notice of one account.
-    /// Binds the account key.
-    static let byKey: some StoreStatement<String> = RegistryModule.statement("DELETE FROM server_logout_notice WHERE account_key = ?")
-}
+/// The notice of one account.
+/// Binds the account key.
+private let signOutNoticeDelete: some StoreStatement<String> = RegistryModule.statement("DELETE FROM server_logout_notice WHERE account_key = ?")

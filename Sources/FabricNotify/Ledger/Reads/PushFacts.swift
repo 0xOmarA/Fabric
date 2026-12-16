@@ -20,9 +20,9 @@ struct AccountPushFacts: Sendable {
 
     /// Reads the facts for `account`.
     static func read(account: UserId, decoder: StoredPushRules, in txn: borrowing WriteTransaction) throws(StoreFailure) -> AccountPushFacts {
-        let bytes = try txn.query(GlobalAccountDataQuery.ofType, "m.push_rules").first
+        let bytes = try txn.query(globalAccountDataQuery, "m.push_rules").first
         let rules = decoder.rules(for: account, bytes: bytes)
-        let ignored = try txn.query(LedgerIgnoredUsersQuery.all, NoBindings())
+        let ignored = try txn.query(ledgerIgnoredUsersQuery, NoBindings())
         return AccountPushFacts(rules: rules, ignored: IgnoredUsers(users: Set(ignored.map(\.user))), ignoredNids: Set(ignored.map(\.nid)))
     }
 }
@@ -90,7 +90,7 @@ struct RoomPushFacts: Sendable {
     private static func displayName(room: RoomNid, own: UserNid?, coverage: Completeness, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> Knowledge<UserText>
     {
-        let row = try own.flatMap { user throws(StoreFailure) in try txn.query(OwnMemberRowQuery.ofMember, Parameters(room, user)).first }
+        let row = try own.flatMap { user throws(StoreFailure) in try txn.query(ownMemberRowQuery, Parameters(room, user)).first }
         switch (row?.name, row, coverage) {
         case (.some(let name), _, _): return .known(UserText(name))
         case (.none, .some, _), (.none, .none, .complete): return .confirmedAbsent
@@ -106,9 +106,9 @@ struct RoomPushFacts: Sendable {
     {
         switch coverage {
         case .complete:
-            return .known(Int(try txn.query(LedgerJoinedCountQuery.ofRoom, room).first ?? 0))
+            return .known(Int(try txn.query(ledgerJoinedCountQuery, room).first ?? 0))
         case .partial(let reason):
-            guard let hinted = try txn.query(JoinedHintQuery.ofRoom, room).first?.joined else {
+            guard let hinted = try txn.query(joinedHintQuery, room).first?.joined else {
                 return .unknown(reason)
             }
             return .known(Int(clamping: hinted))
@@ -165,12 +165,10 @@ struct LedgerRoomCreation: Sendable {
 /// Reads one global account-data document's content.
 /// Reads DC's table.
 /// Once per ledger transaction.
-enum GlobalAccountDataQuery {
-    /// Binds the type.
-    static let ofType: some HotQuery<String, [UInt8]> = NotifyModule.hotQuery(
-        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
-    )
-}
+/// Binds the type.
+let globalAccountDataQuery: some HotQuery<String, [UInt8]> = NotifyModule.hotQuery(
+    "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+)
 
 /// One ignored user.
 struct LedgerIgnoredUser: Sendable, SQLRowDecodable {
@@ -192,12 +190,10 @@ struct LedgerIgnoredUser: Sendable, SQLRowDecodable {
 
 /// Reads the ignored users.
 /// Reads DC's tables.
-enum LedgerIgnoredUsersQuery {
-    /// Every ignored user.
-    static let all: some StoreQuery<NoBindings, LedgerIgnoredUser> = NotifyModule.query(
-        "SELECT i.user_nid, u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid"
-    )
-}
+/// Every ignored user.
+private let ledgerIgnoredUsersQuery: some StoreQuery<NoBindings, LedgerIgnoredUser> = NotifyModule.query(
+    "SELECT i.user_nid, u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid"
+)
 
 /// A member row's name.
 struct OwnMemberRow: Sendable, SQLRowDecodable {
@@ -213,23 +209,19 @@ struct OwnMemberRow: Sendable, SQLRowDecodable {
 /// Reads a member row's name.
 /// Reads DC's table.
 /// Runs per evaluated room.
-enum OwnMemberRowQuery {
-    /// Room and user.
-    static let ofMember: some HotQuery<Parameters<RoomNid, UserNid>, OwnMemberRow> = NotifyModule.hotQuery(
-        "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
-    )
-}
+/// Room and user.
+private let ownMemberRowQuery: some HotQuery<Parameters<RoomNid, UserNid>, OwnMemberRow> = NotifyModule.hotQuery(
+    "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
+)
 
 /// Counts a room's joined members.
 /// Reads DC's table.
 /// Runs per evaluated room with a complete member list.
-enum LedgerJoinedCountQuery {
-    /// Binds the room.
-    /// Served by `room_member_by_membership`.
-    static let ofRoom: some HotQuery<RoomNid, Int64> = NotifyModule.hotQuery(
-        "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
-    )
-}
+/// Binds the room.
+/// Served by `room_member_by_membership`.
+private let ledgerJoinedCountQuery: some HotQuery<RoomNid, Int64> = NotifyModule.hotQuery(
+    "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
+)
 
 /// The server's joined-count hint.
 struct JoinedHintRow: Sendable, SQLRowDecodable {
@@ -245,9 +237,7 @@ struct JoinedHintRow: Sendable, SQLRowDecodable {
 /// Reads a room's joined-count hint.
 /// Reads DC's table.
 /// Runs per evaluated room with a partial member list.
-enum JoinedHintQuery {
-    /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, JoinedHintRow> = NotifyModule.hotQuery(
-        "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let joinedHintQuery: some HotQuery<RoomNid, JoinedHintRow> = NotifyModule.hotQuery(
+    "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
+)

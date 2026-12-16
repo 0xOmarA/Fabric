@@ -165,7 +165,7 @@ struct PipelineObservation: Sendable {
             }
             var states: [String: [CandidateState]] = [:]
             for body in SyncScript.presented {
-                let nid = try snapshot.query(EventNidQuery.byId, SyncScript.eventId(of: body)).first
+                let nid = try snapshot.query(eventNidQuery, SyncScript.eventId(of: body)).first
                 states[body] = all.filter { $0.event?.value == nid }.map(\.state)
             }
             return states

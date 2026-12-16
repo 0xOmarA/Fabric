@@ -35,7 +35,7 @@ struct IgnoredCallTimelineTests {
         try await store.join(Self.room, name: "Pair", members: [PresentationStore.alice])
         let rules = Array(Self.silentCalls.utf8)
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(TimelineRulesWrite.global, rules, effect: .changes([.pushRules: [.account]]))
+            try txn.execute(timelineRulesWrite, rules, effect: .changes([.pushRules: [.account]]))
         }
 
         try await store.sync([Self.invite("$invite", invitee: nil, media: "video")])
@@ -98,14 +98,12 @@ struct IgnoredCallTimelineTests {
 }
 
 /// Writes the account's global push rules as DC's account-data writer does.
-enum TimelineRulesWrite {
-    /// The `m.push_rules` document.
-    /// Binds the content bytes.
-    /// `updated_commit` is the pending commit.
-    static let global: some StoreStatement<[UInt8]> = SyncModule.statement(
-        """
-        INSERT OR REPLACE INTO account_data (scope, room_nid, type, content, decode, updated_commit)
-        VALUES (1, -1, 'm.push_rules', ?1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// The `m.push_rules` document.
+/// Binds the content bytes.
+/// `updated_commit` is the pending commit.
+private let timelineRulesWrite: some StoreStatement<[UInt8]> = SyncModule.statement(
+    """
+    INSERT OR REPLACE INTO account_data (scope, room_nid, type, content, decode, updated_commit)
+    VALUES (1, -1, 'm.push_rules', ?1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)

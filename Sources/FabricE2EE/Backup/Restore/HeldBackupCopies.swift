@@ -24,12 +24,12 @@ enum HeldBackupCopies {
         _ session: MegolmSessionId, version: BackupVersion, room: RoomNid, data: KeyBackupData, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(
-            HeldCopyWrite.upsert, Parameters(session.rawValue, version.rawValue, room, data.jsonValue().encoded()), effect: .bookkeeping)
+            heldCopyWrite, Parameters(session.rawValue, version.rawValue, room, data.jsonValue().encoded()), effect: .bookkeeping)
     }
 
     /// The copy held for `session`, of any version, if one is.
     static func copy(of session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> HeldBackupCopy? {
-        guard let row = try txn.query(HeldCopyQuery.bySession, session.rawValue).first else {
+        guard let row = try txn.query(heldCopyQuery, session.rawValue).first else {
             return nil
         }
         guard let document = try? JSONDocument.parse(row.data), let data = try? KeyBackupData(json: document.root),
@@ -42,7 +42,7 @@ enum HeldBackupCopies {
 
     /// Drops every copy held for `session`.
     static func drop(_ session: MegolmSessionId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(HeldCopyDelete.bySession, session.rawValue, effect: .bookkeeping)
+        try txn.execute(heldCopyDelete, session.rawValue, effect: .bookkeeping)
     }
 
     /// Drops the copies, and the record of fetches asked, of every version but `version` (all of them when nil): called
@@ -50,13 +50,13 @@ enum HeldBackupCopies {
     /// version and binds only while that version is current, so a copy of another version would never be read again.
     /// The held copies are therefore at most one per session of the current backup version.
     static func keepOnly(_ version: BackupVersion?, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(HeldCopyPrune.otherVersions, Parameters(version?.rawValue), effect: .bookkeeping)
-        try txn.execute(AskedPrune.otherVersions, Parameters(version?.rawValue), effect: .bookkeeping)
+        try txn.execute(heldCopyPrune, Parameters(version?.rawValue), effect: .bookkeeping)
+        try txn.execute(askedPrune, Parameters(version?.rawValue), effect: .bookkeeping)
     }
 
     /// How many copies are held (tests and diagnostics).
     static func count<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
-        try source.query(HeldCopyCount.all, NoBindings()).first ?? 0
+        try source.query(heldCopyCount, NoBindings()).first ?? 0
     }
 }
 
@@ -88,49 +88,37 @@ private struct HeldCopyRow: SQLRowDecodable {
 }
 
 /// Holds one copy.
-private enum HeldCopyWrite {
-    /// Insert or replace.
-    /// Binds the session, version, room and copy.
-    static let upsert: some StoreStatement<Parameters<String, String, RoomNid, [UInt8]>> = E2EEModule.statement(
-        "INSERT INTO backup_held_copy (session_id, version, room_nid, data) VALUES (?, ?, ?, ?) ON CONFLICT (session_id, version) DO UPDATE SET room_nid = excluded.room_nid, data = excluded.data"
-    )
-}
+/// Insert or replace.
+/// Binds the session, version, room and copy.
+private let heldCopyWrite: some StoreStatement<Parameters<String, String, RoomNid, [UInt8]>> = E2EEModule.statement(
+    "INSERT INTO backup_held_copy (session_id, version, room_nid, data) VALUES (?, ?, ?, ?) ON CONFLICT (session_id, version) DO UPDATE SET room_nid = excluded.room_nid, data = excluded.data"
+)
 
 /// Reads the newest copy of one session.
 /// Runs for every message whose session this Mac does not hold.
-private enum HeldCopyQuery {
-    /// Binds the session.
-    static let bySession: some HotQuery<String, HeldCopyRow> = E2EEModule.hotQuery(
-        "SELECT version, room_nid, data FROM backup_held_copy WHERE session_id = ? LIMIT 1"
-    )
-}
+/// Binds the session.
+private let heldCopyQuery: some HotQuery<String, HeldCopyRow> = E2EEModule.hotQuery(
+    "SELECT version, room_nid, data FROM backup_held_copy WHERE session_id = ? LIMIT 1"
+)
 
 /// Drops the copies of one session.
-private enum HeldCopyDelete {
-    /// Binds the session.
-    static let bySession: some StoreStatement<String> = E2EEModule.statement("DELETE FROM backup_held_copy WHERE session_id = ?")
-}
+/// Binds the session.
+private let heldCopyDelete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM backup_held_copy WHERE session_id = ?")
 
 /// Counts the held copies.
-private enum HeldCopyCount {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")
-}
+/// All of them.
+private let heldCopyCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")
 
 /// Drops the copies of every version but one.
-private enum HeldCopyPrune {
-    /// Every version but the bound one, or all when it is NULL.
-    /// Binds the version kept, if any.
-    static let otherVersions: some StoreStatement<Parameters<String?>> = E2EEModule.statement(
-        "DELETE FROM backup_held_copy WHERE ?1 IS NULL OR version <> ?1"
-    )
-}
+/// Every version but the bound one, or all when it is NULL.
+/// Binds the version kept, if any.
+private let heldCopyPrune: some StoreStatement<Parameters<String?>> = E2EEModule.statement(
+    "DELETE FROM backup_held_copy WHERE ?1 IS NULL OR version <> ?1"
+)
 
 /// Drops the fetches asked of every version but one.
-private enum AskedPrune {
-    /// Every version but the bound one, or all when it is NULL.
-    /// Binds the version kept, if any.
-    static let otherVersions: some StoreStatement<Parameters<String?>> = E2EEModule.statement(
-        "DELETE FROM backup_fetch_asked WHERE ?1 IS NULL OR version <> ?1"
-    )
-}
+/// Every version but the bound one, or all when it is NULL.
+/// Binds the version kept, if any.
+private let askedPrune: some StoreStatement<Parameters<String?>> = E2EEModule.statement(
+    "DELETE FROM backup_fetch_asked WHERE ?1 IS NULL OR version <> ?1"
+)

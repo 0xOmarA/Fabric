@@ -166,7 +166,7 @@ struct StateEventRead: Sendable {
 
     /// The event in effect at `type` with state key `""` in `room`, or nil when there is none or it is invalid.
     static func event<T: RoomStateQuerying & ~Copyable>(_ type: String, of room: RoomNid, in txn: borrowing T) throws(StoreFailure) -> StateEventRead? {
-        guard let row = try txn.query(StateContentQuery.byKey, Parameters(room, type, "")).first, let content = try row.validContent() else {
+        guard let row = try txn.query(RoomStateSQL.contentByKey, Parameters(room, type, "")).first, let content = try row.validContent() else {
             return nil
         }
         let root = try StoredEventBytes(bytes: row.raw).root()

@@ -26,12 +26,12 @@ enum EngineSnapshotReader {
             case .found(let header):
                 return (id, .kept(header.state))
             case .noRow:
-                let tombstones = try snapshot.query(TombstonePresenceQuery.count, id.bytes).first ?? 0
+                let tombstones = try snapshot.query(WorkSQL.tombstoneCount, id.bytes).first ?? 0
                 return (id, .noRow(imported: tombstones > 0 ? .tombstoned : .none))
             }
         }
-        let dependencies = try snapshot.query(DependencyAllQuery.all, NoBindings())
-        let watches = try snapshot.query(WatchAllQuery.all, NoBindings())
+        let dependencies = try snapshot.query(IntentSQL.dependencies, NoBindings())
+        let watches = try snapshot.query(WorkSQL.allWatches, NoBindings())
         return EngineSnapshot(
             headers: rows.frozen(), dependencies: dependencies, watches: watches,
             settledWaits: Dictionary(settled, uniquingKeysWith: { first, _ in first }), statementSteps: snapshot.statementSteps,

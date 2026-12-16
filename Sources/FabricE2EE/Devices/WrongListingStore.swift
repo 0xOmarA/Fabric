@@ -18,20 +18,20 @@ package import FabricStore
 package enum WrongListingStore {
     /// Makes `listings` the wrongly listed devices of `user`, as the answer just applied lists them.
     package static func replace(_ listings: [WrongListing], of user: UserId, nid: UserNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let stored = try txn.query(WrongListingQuery.ofUser, nid)
+        let stored = try txn.query(wrongListingQuery, nid)
         guard stored != listings.sorted() else {
             return
         }
-        try txn.execute(WrongListingDelete.ofUser, nid, effect: .changes([.trust: [.user(user)]]))
+        try txn.execute(wrongListingDelete, nid, effect: .changes([.trust: [.user(user)]]))
         for listing in listings {
             try txn.execute(
-                WrongListingWrite.insert, Parameters(nid, listing.device, listing.refusal), effect: .changes([.trust: [.user(user)]]))
+                wrongListingWrite, Parameters(nid, listing.device, listing.refusal), effect: .changes([.trust: [.user(user)]]))
         }
     }
 
     /// Removes `user`'s rows: the user is no longer tracked, so no list of theirs is current.
     package static func forget(_ user: UserId, nid: UserNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(WrongListingDelete.ofUser, nid, effect: .changes([.trust: [.user(user)]]))
+        try txn.execute(wrongListingDelete, nid, effect: .changes([.trust: [.user(user)]]))
     }
 
     /// Every device ID of `user` that gets no room keys because its keys don't check out, in device order: the devices the
@@ -51,7 +51,7 @@ package enum WrongListingStore {
     package static func listings<Source: CryptoStateSource & ~Copyable>(of user: UserNid, in source: borrowing Source) throws(StoreFailure)
         -> [WrongListing]
     {
-        try source.query(WrongListingQuery.ofUser, user)
+        try source.query(wrongListingQuery, user)
     }
 }
 
@@ -115,25 +115,19 @@ package enum ListingRefusal: Int64, PersistedCode, CaseIterable, Sendable {
 }
 
 /// A user's rows.
-private enum WrongListingQuery {
-    /// By user, in device order.
-    /// Binds the user.
-    static let ofUser: some StoreQuery<UserNid, WrongListing> = E2EEModule.query(
-        "SELECT device_id, reason FROM wrong_listing WHERE user_nid = ?1 ORDER BY device_id, reason"
-    )
-}
+/// By user, in device order.
+/// Binds the user.
+private let wrongListingQuery: some StoreQuery<UserNid, WrongListing> = E2EEModule.query(
+    "SELECT device_id, reason FROM wrong_listing WHERE user_nid = ?1 ORDER BY device_id, reason"
+)
 
 /// Removes a user's rows.
-private enum WrongListingDelete {
-    /// Binds the user.
-    static let ofUser: some StoreStatement<UserNid> = E2EEModule.statement("DELETE FROM wrong_listing WHERE user_nid = ?1")
-}
+/// Binds the user.
+private let wrongListingDelete: some StoreStatement<UserNid> = E2EEModule.statement("DELETE FROM wrong_listing WHERE user_nid = ?1")
 
 /// Writes one row.
-private enum WrongListingWrite {
-    /// The insert; a device listed twice keeps its first refusal.
-    /// Binds the user, the device ID and the refusal.
-    static let insert: some StoreStatement<Parameters<UserNid, String, ListingRefusal>> = E2EEModule.statement(
-        "INSERT INTO wrong_listing (user_nid, device_id, reason) VALUES (?1, ?2, ?3) ON CONFLICT (user_nid, device_id) DO NOTHING"
-    )
-}
+/// The insert; a device listed twice keeps its first refusal.
+/// Binds the user, the device ID and the refusal.
+private let wrongListingWrite: some StoreStatement<Parameters<UserNid, String, ListingRefusal>> = E2EEModule.statement(
+    "INSERT INTO wrong_listing (user_nid, device_id, reason) VALUES (?1, ?2, ?3) ON CONFLICT (user_nid, device_id) DO NOTHING"
+)

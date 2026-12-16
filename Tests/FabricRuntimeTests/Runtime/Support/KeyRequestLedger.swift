@@ -14,7 +14,7 @@ enum KeyRequestLedger {
     /// was opened for `room` and ended as nothing but waiting or cancelled for want of a device to ask.
     static func reading(of session: FabricCore.MegolmSessionId, in room: RoomId, through runtime: AccountRuntime) async throws -> KeyRequestLedgerReading {
         try await runtime.readers.read { snapshot throws(StoreFailure) -> KeyRequestLedgerReading in
-            let rows = try snapshot.query(KeyRequestRows.all, NoBindings()).first ?? 0
+            let rows = try snapshot.query(keyRequestRows, NoBindings()).first ?? 0
             guard case .interned(let roomNid) = try snapshot.lookup(room),
                 case .found(let request) = try KeyRequestStore.request(for: session, in: snapshot)
             else {
@@ -56,7 +56,5 @@ enum SessionKeyRequest: Sendable, Equatable {
 }
 
 /// Counts the ledger's rows.
-private enum KeyRequestRows {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM key_request")
-}
+/// Every row.
+private let keyRequestRows: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM key_request")

@@ -93,7 +93,7 @@ struct ThreadStartTests {
         let room = thread.room
         _ = try await thread.fixture.write { txn throws(StoreFailure) in
             guard case .interned(let nid) = try txn.lookup(room) else { return }
-            try txn.execute(LimitedThreadHistorySync.bump, nid, effect: .bookkeeping)
+            try txn.execute(limitedThreadHistorySync, nid, effect: .bookkeeping)
         }
         let pending = try await thread.fixture.readers.read { snapshot throws(StoreFailure) in
             try ThreadHistoryWork.pending(in: snapshot)
@@ -163,11 +163,9 @@ struct ThreadStartTests {
     }
 }
 
-private enum LimitedThreadHistorySync {
-    static let bump: some StoreStatement<RoomNid> = SyncModule.statement(
-        "UPDATE room_meta SET live_gap_seq = live_gap_seq + 1 WHERE room_nid = ?1"
-    )
-}
+private let limitedThreadHistorySync: some StoreStatement<RoomNid> = SyncModule.statement(
+    "UPDATE room_meta SET live_gap_seq = live_gap_seq + 1 WHERE room_nid = ?1"
+)
 
 /// A scripted room whose main holds `e21` to `e30`, with the sync position stored, and the thread of `e21`.
 private struct StartedThread {
@@ -187,7 +185,7 @@ private struct StartedThread {
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: tag, head: 31), projections: projections)
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
-        _ = try await fixture.write { txn throws(StoreFailure) in try txn.execute(SyncPositionSeed.streaming, "s-live", effect: .bookkeeping) }
+        _ = try await fixture.write { txn throws(StoreFailure) in try txn.execute(syncPositionSeed, "s-live", effect: .bookkeeping) }
         return StartedThread(fixture: fixture, root: try fixture.room.eventID(rootIndex))
     }
 
@@ -271,37 +269,37 @@ private struct StartedThread {
     /// The room's `room_meta.live_gap_seq`.
     func liveGapSequence() async throws -> Int64 {
         let room = self.room.rawValue
-        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(LiveGapSequenceProbe.ofRoom, room).first ?? -1 }
+        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(liveGapSequenceProbe, room).first ?? -1 }
     }
 
     /// The thread's items in order: event IDs and `gap:<id>`.
     func order() async throws -> [String] {
         let root = self.root.rawValue
-        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StartedThreadItems.ofRoot, root) }
+        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(startedThreadItems, root) }
     }
 
     /// The number of the thread's gaps.
     func gapCount() async throws -> Int64 {
         let root = self.root.rawValue
-        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StartedThreadGapCount.ofRoot, root).first ?? -1 }
+        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(startedThreadGapCount, root).first ?? -1 }
     }
 
     /// The reaction count on `event`, summed over its keys.
     func reactionCount(on event: EventId) async throws -> Int64 {
         let id = event.rawValue
-        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ReactionCountProbe.ofTarget, id).first ?? 0 }
+        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(reactionCountProbe, id).first ?? 0 }
     }
 
     /// The `event_thread.thread` code of `event`, `-1` when it has none.
     func assignment(of event: EventId) async throws -> Int64 {
         let id = event.rawValue
-        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadAssignmentProbe.ofEvent, id).first ?? -1 }
+        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(threadAssignmentProbe, id).first ?? -1 }
     }
 
     /// The ID of the edit `event_effective` applies to `event`, if any.
     func effectiveEdit(of event: EventId) async throws -> String? {
         let id = event.rawValue
-        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(EffectiveEditProbe.ofEvent, id).first }
+        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(effectiveEditProbe, id).first }
     }
 
     /// The replies a `paged` result placed, `nil` for any other result.
@@ -346,70 +344,56 @@ private struct RelationsAsked: Sendable, Equatable {
 }
 
 /// Stores a streaming sync position with a token, as the first sync leaves it.
-private enum SyncPositionSeed {
-    /// Binds the token.
-    static let streaming: some StoreStatement<String> = SyncModule.statement(
-        """
-        INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest)
-        VALUES (1, 2, ?1, 1, x'ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB')
-        """
-    )
-}
+/// Binds the token.
+private let syncPositionSeed: some StoreStatement<String> = SyncModule.statement(
+    """
+    INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest)
+    VALUES (1, 2, ?1, 1, x'ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB')
+    """
+)
 
 /// A room's live-gap counter.
-private enum LiveGapSequenceProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT m.live_gap_seq FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+private let liveGapSequenceProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT m.live_gap_seq FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+)
 
 /// A thread's items in order.
-private enum StartedThreadItems {
-    /// Binds the root's event ID.
-    /// The event ID, or `gap:<id>`.
-    static let ofRoot: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT COALESCE(er.event_id, 'gap:' || t.gap_id) FROM thread_item AS t
-        LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
-        WHERE t.root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
-        ORDER BY t.order_key
-        """
-    )
-}
+/// Binds the root's event ID.
+/// The event ID, or `gap:<id>`.
+private let startedThreadItems: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT COALESCE(er.event_id, 'gap:' || t.gap_id) FROM thread_item AS t
+    LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
+    WHERE t.root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
+    ORDER BY t.order_key
+    """
+)
 
 /// The number of a thread's gaps.
-private enum StartedThreadGapCount {
-    /// Binds the root's event ID.
-    static let ofRoot: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT count(*) FROM thread_gap WHERE root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)"
-    )
-}
+/// Binds the root's event ID.
+private let startedThreadGapCount: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT count(*) FROM thread_gap WHERE root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)"
+)
 
 /// The reaction count on an event, over its keys.
-private enum ReactionCountProbe {
-    /// Binds the target's event ID.
-    static let ofTarget: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT COALESCE(sum(count), 0) FROM reaction_aggregate WHERE target_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)"
-    )
-}
+/// Binds the target's event ID.
+private let reactionCountProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT COALESCE(sum(count), 0) FROM reaction_aggregate WHERE target_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)"
+)
 
 /// An event's thread assignment code.
-private enum ThreadAssignmentProbe {
-    /// Binds the event ID.
-    /// `event_thread.thread`.
-    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT thread FROM event_thread WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)"
-    )
-}
+/// Binds the event ID.
+/// `event_thread.thread`.
+private let threadAssignmentProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT thread FROM event_thread WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)"
+)
 
 /// The edit applied to an event.
-private enum EffectiveEditProbe {
-    /// Binds the event ID.
-    static let ofEvent: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT er.event_id FROM event_effective AS f JOIN event_ref AS er ON er.event_nid = f.edit_nid
-        WHERE f.event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
-        """
-    )
-}
+/// Binds the event ID.
+private let effectiveEditProbe: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT er.event_id FROM event_effective AS f JOIN event_ref AS er ON er.event_nid = f.edit_nid
+    WHERE f.event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
+    """
+)

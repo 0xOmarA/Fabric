@@ -17,7 +17,7 @@ package enum HistorySyncProgressReading {
     package static func read(live: HistorySyncLive, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> HistorySyncProgress {
         var rows: [JoinedConversationRow] = []
         var rooms: [RoomId] = []
-        for row in try snapshot.query(JoinedConversationsQuery.all, NoBindings()) {
+        for row in try snapshot.query(joinedConversationsQuery, NoBindings()) {
             guard let room = try? RoomId(row.room) else {
                 continue
             }
@@ -25,14 +25,14 @@ package enum HistorySyncProgressReading {
             rooms.append(room)
         }
         var newest: [String: MainGapRow] = [:]
-        for row in try snapshot.query(MainGapsQuery.joined, NoBindings()) {
+        for row in try snapshot.query(mainGapsQuery, NoBindings()) {
             if let known = newest[row.room], known.key.lexicographicallyPrecedes(row.key) == false {
                 continue
             }
             newest[row.room] = row
         }
         var counted: [Int64: Int64] = [:]
-        for row in try snapshot.query(CoverageCountsQuery.all, NoBindings()) {
+        for row in try snapshot.query(coverageCountsQuery, NoBindings()) {
             counted[row.room] = row.messages
         }
         let searched = try SearchedHistoryReading.of(rooms, in: snapshot)
@@ -195,20 +195,18 @@ struct JoinedConversationRow: SQLRowDecodable, Sendable {
 
 /// Every joined conversation (spaces left out) with its latest activity and the origin time of its creation event,
 /// through `room_state`'s primary key.
-enum JoinedConversationsQuery {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, JoinedConversationRow> = SyncModule.query(
-        """
-        SELECT m.room_nid, r.room_id, y.bump_ts, ce.origin_ts
-        FROM room_meta AS m
-        JOIN room_ref AS r ON r.room_nid = m.room_nid
-        LEFT JOIN room_summary AS y ON y.room_nid = m.room_nid
-        LEFT JOIN room_state AS cs ON cs.room_nid = m.room_nid AND cs.type = 'm.room.create' AND cs.state_key = ''
-        LEFT JOIN event AS ce ON ce.event_nid = cs.event_nid
-        WHERE m.own_membership = 1 AND COALESCE(y.kind, 1) != 2
-        """
-    )
-}
+/// All of them.
+private let joinedConversationsQuery: some StoreQuery<NoBindings, JoinedConversationRow> = SyncModule.query(
+    """
+    SELECT m.room_nid, r.room_id, y.bump_ts, ce.origin_ts
+    FROM room_meta AS m
+    JOIN room_ref AS r ON r.room_nid = m.room_nid
+    LEFT JOIN room_summary AS y ON y.room_nid = m.room_nid
+    LEFT JOIN room_state AS cs ON cs.room_nid = m.room_nid AND cs.type = 'm.room.create' AND cs.state_key = ''
+    LEFT JOIN event AS ce ON ce.event_nid = cs.event_nid
+    WHERE m.own_membership = 1 AND COALESCE(y.kind, 1) != 2
+    """
+)
 
 /// One room's counted messages.
 struct CoverageCountsRow: SQLRowDecodable, Sendable {
@@ -225,9 +223,7 @@ struct CoverageCountsRow: SQLRowDecodable, Sendable {
 }
 
 /// Search's counters of every room: every counted message stored has exactly one standing (DC 14.4).
-enum CoverageCountsQuery {
-    /// All rooms.
-    static let all: some StoreQuery<NoBindings, CoverageCountsRow> = SearchModule.query(
-        "SELECT room_nid, indexed + pending + undecryptable + unindexable FROM search_coverage"
-    )
-}
+/// All rooms.
+private let coverageCountsQuery: some StoreQuery<NoBindings, CoverageCountsRow> = SearchModule.query(
+    "SELECT room_nid, indexed + pending + undecryptable + unindexable FROM search_coverage"
+)

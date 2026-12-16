@@ -83,7 +83,7 @@ package struct ResolveSendersKind: IndependentIntentKind, ReplayableIntentKind {
         if next.outcome == .mentionedNonMember {
             return .next(.fetchProfile, payload.at(.localProfile(next.user)))
         }
-        let joined = try txn.query(SenderJoinedHintQuery.ofRoom, nid).first?.joined
+        let joined = try txn.query(senderJoinedHintQuery, nid).first?.joined
         if let joined, joined <= Self.wholeListLimit, let plan = try MemberFetchPlan.planned(nid, in: txn) {
             return .next(.fetchMembers, payload.at(.members(plan)))
         }
@@ -153,7 +153,7 @@ package struct ResolveSendersKind: IndependentIntentKind, ReplayableIntentKind {
             if let name {
                 let content: JSONValue = ["displayname": .string(name)]
                 try txn.execute(
-                    LocalMentionProfileWrite.insert, Parameters(nid, try txn.intern(user), content.encoded()),
+                    localMentionProfileWrite, Parameters(nid, try txn.intern(user), content.encoded()),
                     effect: .changes([.membership: [.room(payload.room), .user(user)]]))
             }
             try SenderLookups.record(.resolved, user: user, room: nid, in: &txn)
@@ -220,7 +220,7 @@ private enum SenderWrites {
             return
         }
         try txn.execute(
-            ContentOnlyProfile.upsert, Parameters(nid, try txn.intern(user), bytes), effect: .changes([.membership: [.room(room), .user(user)]]))
+            contentOnlyProfile, Parameters(nid, try txn.intern(user), bytes), effect: .changes([.membership: [.room(room), .user(user)]]))
     }
 
     /// The write context of a fetched member key: stream keys written after `issuedAt` win.
@@ -251,32 +251,28 @@ private enum MemberStateKey {
 }
 
 /// A content-only member answer as display knowledge (a sender's lookup, a search result's sender asked for).
-enum ContentOnlyProfile {
-    /// The upsert, with no event.
-    /// Room, user, content bytes.
-    static let upsert: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
-        VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        ON CONFLICT (room_nid, user_nid) DO UPDATE SET content = excluded.content, event_nid = NULL, seen_commit = excluded.seen_commit
-        """
-    )
-}
+/// The upsert, with no event.
+/// Room, user, content bytes.
+let contentOnlyProfile: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
+    VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    ON CONFLICT (room_nid, user_nid) DO UPDATE SET content = excluded.content, event_nid = NULL, seen_commit = excluded.seen_commit
+    """
+)
 
 /// A name-only profile can never overwrite a room member's display knowledge.
-private enum LocalMentionProfileWrite {
-    /// Inserts the local profile if there is no member record.
-    /// Room, user and name-only profile content.
-    /// Inserts only when the store has neither membership nor display knowledge for the user.
-    static let insert: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
-        SELECT ?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
-        WHERE NOT EXISTS (SELECT 1 FROM room_member WHERE room_nid = ?1 AND user_nid = ?2)
-        ON CONFLICT (room_nid, user_nid) DO NOTHING
-        """
-    )
-}
+/// Inserts the local profile if there is no member record.
+/// Room, user and name-only profile content.
+/// Inserts only when the store has neither membership nor display knowledge for the user.
+private let localMentionProfileWrite: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
+    SELECT ?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+    WHERE NOT EXISTS (SELECT 1 FROM room_member WHERE room_nid = ?1 AND user_nid = ?2)
+    ON CONFLICT (room_nid, user_nid) DO NOTHING
+    """
+)
 
 /// A room's joined-count hint, when the server sent one.
 private struct SenderJoinedHint: Sendable, SQLRowDecodable {
@@ -290,9 +286,7 @@ private struct SenderJoinedHint: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's joined-count hint.
-private enum SenderJoinedHintQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, SenderJoinedHint> = SyncModule.query(
-        "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let senderJoinedHintQuery: some StoreQuery<RoomNid, SenderJoinedHint> = SyncModule.query(
+    "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
+)

@@ -79,7 +79,7 @@ enum RoomListSeeder {
         let reference = try txn.intern(event, receivedIn: room)
         let raw = EventSeeder.raw(Int(reference.nid.value), event: event, size: 200)
         try txn.execute(
-            SeedEventInsert.event, Parameters(reference.nid, room, sender, timestamp, raw, Int64(raw.count)),
+            seedEventInsert, Parameters(reference.nid, room, sender, timestamp, raw, Int64(raw.count)),
             effect: .bookkeeping)
     }
 }

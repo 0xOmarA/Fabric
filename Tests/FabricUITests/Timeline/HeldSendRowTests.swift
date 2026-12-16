@@ -427,7 +427,7 @@ extension ListsStore {
     func holdReaction(on target: EventId, in room: RoomId, transaction: TransactionId) async throws {
         let intent = IntentID.random()
         _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
-            try txn.execute(HeldReactionIntent.insert, intent.bytes, effect: .bookkeeping)
+            try txn.execute(heldReactionIntent, intent.bytes, effect: .bookkeeping)
             try OutgoingRows.insert(
                 NewOutgoing(
                     transaction: transaction, intent: intent, room: room, laneSequence: 1, kind: .reaction, target: .event(target), thread: .main,
@@ -439,14 +439,12 @@ extension ListsStore {
 
 /// The raw intent row of a held reaction, as only the queue writes it: `sync.sendRoomEvent`, parked (3) `noConnection`
 /// at `prepare`, before its request froze.
-private enum HeldReactionIntent {
-    /// Binds the intent ID, also its idempotency key.
-    static let insert: some StoreStatement<[UInt8]> = WorkModule.statement(
-        """
-        INSERT INTO intent (intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, payload, attempts, last_failure,
-                            park_reason, terminal_reason, created_commit, trace)
-        VALUES (?1, 'sync.sendRoomEvent', ?1, NULL, NULL, 3, 'prepare', 1, x'7B7D', 0, NULL, '["noConnection"]', NULL, 1,
-                x'00000000000000000000000000000001')
-        """
-    )
-}
+/// Binds the intent ID, also its idempotency key.
+private let heldReactionIntent: some StoreStatement<[UInt8]> = WorkModule.statement(
+    """
+    INSERT INTO intent (intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, payload, attempts, last_failure,
+                        park_reason, terminal_reason, created_commit, trace)
+    VALUES (?1, 'sync.sendRoomEvent', ?1, NULL, NULL, 3, 'prepare', 1, x'7B7D', 0, NULL, '["noConnection"]', NULL, 1,
+            x'00000000000000000000000000000001')
+    """
+)

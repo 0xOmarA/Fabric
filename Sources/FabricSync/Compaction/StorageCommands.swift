@@ -90,7 +90,7 @@ struct RoomOpenedHandler: CommandHandler {
             return
         }
         let room = try txn.intern(command.payload.room)
-        try txn.execute(RoomOpenedWrite.upsert, Parameters(room, now.milliseconds), effect: .bookkeeping)
+        try txn.execute(roomOpenedWrite, Parameters(room, now.milliseconds), effect: .bookkeeping)
     }
 }
 
@@ -106,13 +106,11 @@ struct StorageSettingsHandler: CommandHandler {
 }
 
 /// Records a room's newest opening.
-enum RoomOpenedWrite {
-    /// Inserts the row or moves it forward.
-    /// Binds the room and the opening time in homeserver milliseconds.
-    static let upsert: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
-        """
-        INSERT INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)
-        ON CONFLICT (room_nid) DO UPDATE SET opened_ms = max(opened_ms, excluded.opened_ms)
-        """
-    )
-}
+/// Inserts the row or moves it forward.
+/// Binds the room and the opening time in homeserver milliseconds.
+private let roomOpenedWrite: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
+    """
+    INSERT INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)
+    ON CONFLICT (room_nid) DO UPDATE SET opened_ms = max(opened_ms, excluded.opened_ms)
+    """
+)

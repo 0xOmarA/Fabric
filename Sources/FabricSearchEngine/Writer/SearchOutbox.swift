@@ -187,25 +187,26 @@ struct NewestOutboxCommit: SQLRowDecodable, Sendable {
     }
 }
 
-/// Reads the newest commit of the outbox.
-enum OutboxNewestQuery {
+/// Search outbox progress relative to the store commit.
+enum SearchOutboxSQL {
+    /// Reads the newest commit of the outbox.
     /// The newest.
     static let newest: some StoreQuery<NoBindings, NewestOutboxCommit> = SearchModule.query(
         "SELECT written_commit, count(*) FROM search_outbox WHERE written_commit = (SELECT max(written_commit) FROM search_outbox) GROUP BY written_commit"
     )
-}
 
-/// Counts the rows after a commit.
-enum OutboxCountQuery {
+    /// Counts the rows after a commit.
     /// After a commit.
     /// Binds the commit.
-    static let after: some StoreQuery<Int64, Int64> = SearchModule.query("SELECT count(*) FROM search_outbox WHERE written_commit > ?")
-}
+    static let countAfter: some StoreQuery<Int64, Int64> = SearchModule.query("SELECT count(*) FROM search_outbox WHERE written_commit > ?")
 
-/// The store's last commit (`store_meta.commit_seq`).
-enum StoreCommitQuery {
+    /// The store's last commit (`store_meta.commit_seq`).
     /// The counter.
-    static let current: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT commit_seq FROM store_meta WHERE id = 1")
+    static let currentCommit: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT commit_seq FROM store_meta WHERE id = 1")
+
+    /// Reads the store's copy of the applied commit.
+    /// Binds the key.
+    static let seenApplied: some StoreQuery<String, Int64> = SearchModule.query("SELECT value FROM search_state WHERE key = ?")
 }
 
 /// What the search file holds, shared by the stage that deletes applied outbox rows and the drain that applies them.
@@ -329,12 +330,6 @@ enum StoreSeenApplied: SearchStatement {
     static let key = SearchStateKey.appliedCommit.rawValue
 }
 
-/// Reads the store's copy of the applied commit.
-enum StoreSeenAppliedQuery {
-    /// Binds the key.
-    static let value: some StoreQuery<String, Int64> = SearchModule.query("SELECT value FROM search_state WHERE key = ?")
-}
-
 /// The live path's first half, run inside the store's transaction (search engine options 4.4): for every message the
 /// transaction changed, an outbox row saying whether the search file must write or remove it, one row for every
 /// conversation forgotten in it, and the deletion of the rows the search file's database file holds.
@@ -420,7 +415,7 @@ package struct SearchFileStage: Projection {
         for kind in Self.roomKinds {
             for scope in dirty.scopes(of: kind) {
                 guard case .inside(let room) = scope.room, checked.insert(room).inserted,
-                    try !txn.query(ForgottenConversationQuery.mark, Parameters("compaction", Array(room.rawValue.utf8))).isEmpty
+                    try !txn.query(forgottenConversationQuery, Parameters("compaction", Array(room.rawValue.utf8))).isEmpty
                 else {
                     continue
                 }
@@ -453,7 +448,7 @@ package struct SearchFileStage: Projection {
             return
         }
         let commit = try txn.query(PendingCommitQuery.next, NoBindings()).first ?? 0
-        for raw in try txn.query(RoomMessageEventsQuery.ofRoom, room) {
+        for raw in try txn.query(roomMessageEventsQuery, room) {
             guard let nid = try? EventNid(raw), case .interned(let event) = try txn.identifier(of: nid),
                 case .upsert(let version) = try Self.decision(for: nid, in: txn)
             else {
@@ -509,7 +504,7 @@ extension SearchFileStage {
     /// search file holds the edit's text under `SearchKeptRows.editVersion(of:)`, so the original's kept row becomes
     /// `current` (`SearchKeptRows.confirm`, which leaves a row at another version, a newer edit's, as it is).
     static func confirmEdits(through commit: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
-        for row in try txn.query(DurableWritesQuery.events, commit) {
+        for row in try txn.query(durableWritesQuery, commit) {
             guard let target = row.target, let event = try? EventId(row.id), try holdsNoRow(of: target, in: txn)
             else {
                 continue
@@ -555,19 +550,17 @@ struct DurableMessage: SQLRowDecodable, Sendable {
 
 /// The messages of the durable write rows, for the edits' confirmation.
 /// Every transaction that deletes durable rows.
-enum DurableWritesQuery {
-    /// Up to a commit.
-    /// Binds the commit.
-    /// An event still in the store.
-    /// Resolve the durable rows together. An event that has itself been evicted cannot confirm an edit.
-    static let events: some HotQuery<Int64, DurableMessage> = SearchModule.hotQuery(
-        """
-        SELECT o.event_id, e.raw FROM search_outbox AS o
-        JOIN event_ref AS r ON r.event_id = o.event_id JOIN event AS e ON e.event_nid = r.event_nid
-        WHERE o.written_commit <= ? AND o.change = 1
-        """
-    )
-}
+/// Up to a commit.
+/// Binds the commit.
+/// An event still in the store.
+/// Resolve the durable rows together. An event that has itself been evicted cannot confirm an edit.
+private let durableWritesQuery: some HotQuery<Int64, DurableMessage> = SearchModule.hotQuery(
+    """
+    SELECT o.event_id, e.raw FROM search_outbox AS o
+    JOIN event_ref AS r ON r.event_id = o.event_id JOIN event AS e ON e.event_nid = r.event_nid
+    WHERE o.written_commit <= ? AND o.change = 1
+    """
+)
 
 /// One event the transaction touched.
 private struct TouchedEvent {
@@ -595,21 +588,17 @@ enum OutboxDecision: Equatable {
 /// the room ID (`ForgottenRooms.schedule`, written in the transaction that records the forget).
 /// Reads FabricWork's table.
 /// Once per room a transaction's membership or timeline touched.
-enum ForgottenConversationQuery {
-    /// Binds the job's name and the room ID's bytes.
-    static let mark: some HotQuery<Parameters<String, [UInt8]>, Int64> = SearchModule.hotQuery(
-        "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2"
-    )
-}
+/// Binds the job's name and the room ID's bytes.
+private let forgottenConversationQuery: some HotQuery<Parameters<String, [UInt8]>, Int64> = SearchModule.hotQuery(
+    "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2"
+)
 
 /// The message events of one room, for the stage's rebuild.
-enum RoomMessageEventsQuery {
-    /// Binds the room.
-    /// The types `SearchClassifier` indexes, through `event_room_type`.
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
-        """
-        SELECT event_nid FROM event WHERE room_nid = ?1 AND type IN
-          ('m.room.message', 'm.sticker', 'm.poll.start', 'org.matrix.msc3381.poll.start', 'm.room.encrypted')
-        """
-    )
-}
+/// Binds the room.
+/// The types `SearchClassifier` indexes, through `event_room_type`.
+private let roomMessageEventsQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+    """
+    SELECT event_nid FROM event WHERE room_nid = ?1 AND type IN
+      ('m.room.message', 'm.sticker', 'm.poll.start', 'org.matrix.msc3381.poll.start', 'm.room.encrypted')
+    """
+)

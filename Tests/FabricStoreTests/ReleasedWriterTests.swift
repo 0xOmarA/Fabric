@@ -18,7 +18,7 @@ struct ReleasedWriterTests {
         let writer = try await world.writer(checkpoints: .manual)
         try await writer.insertProbe(label: "before the release")
         var readers: ReaderPool? = try world.readers(connections: 2)
-        let readBefore = try await readers?.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }.value
+        let readBefore = try await readers?.read { snapshot throws(StoreFailure) in try snapshot.query(TestProbeSQL.labels, NoBindings()) }.value
         let file = world.store.paths.store
         let whileOwning = try HeldDescriptors.held(on: file)
         let logWhileOwning = try HeldDescriptors.held(onLogOf: file)
@@ -33,7 +33,7 @@ struct ReleasedWriterTests {
         let staleOpen = Self.openFailure { () throws(StoreFailure) in
             _ = try ConnectionOpener(kind: .accountStore, profile: .host).open(file, as: .writer(writer.grant))
         }
-        let readAfter = try await readers?.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }.value
+        let readAfter = try await readers?.read { snapshot throws(StoreFailure) in try snapshot.query(TestProbeSQL.labels, NoBindings()) }.value
         let bytesAfterAttempts = try FileBytes.databaseDigests(file)
         readers = nil
         let afterTheReaders = try HeldDescriptors.held(on: file)
@@ -65,7 +65,7 @@ struct ReleasedWriterTests {
         try await first.insertProbe(label: "first owner")
         await first.release()
         let readers = try world.readers()
-        _ = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }
+        _ = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(TestProbeSQL.labels, NoBindings()) }
         let file = world.store.paths.store
         let lease = try await world.acquirer().acquire(world.store, as: .app, wait: .immediate)
         let bumped = lease.generation
@@ -82,7 +82,7 @@ struct ReleasedWriterTests {
         let bytesAfterTheFailure = try FileBytes.databaseDigests(file)
         let next = try await world.writer(checkpoints: .manual)
         try await next.insertProbe(label: "next owner")
-        let read = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }.value
+        let read = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(TestProbeSQL.labels, NoBindings()) }.value
         await next.release()
 
         #expect(failure == .constraint(ConstraintName(kind: .storeInvariant, detail: "the lease covers another store")))

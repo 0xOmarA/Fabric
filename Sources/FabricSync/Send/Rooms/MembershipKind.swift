@@ -311,7 +311,7 @@ package struct MembershipKind: IntentKind {
             return expected.isHeld(by: ExpectedMembership(own: meta.ownMembership), after: .accepted) ? .observed : .notYet
         }
         guard case .interned(let user) = try snapshot.lookup(expected.user),
-            let stored = try snapshot.query(MemberMembershipQuery.ofMember, Parameters(room, user)).first?.membership,
+            let stored = try snapshot.query(memberMembershipQuery, Parameters(room, user)).first?.membership,
             let membership = ExpectedMembership(stored: stored)
         else {
             return .notYet
@@ -349,12 +349,10 @@ package struct MembershipAnswer: Sendable, Equatable {
 }
 
 /// One member's indexed membership.
-enum MemberMembershipQuery {
-    /// Binds the room and the user.
-    static let ofMember: some StoreQuery<Parameters<RoomNid, UserNid>, MemberMembershipRow> = SyncModule.query(
-        "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
-    )
-}
+/// Binds the room and the user.
+let memberMembershipQuery: some StoreQuery<Parameters<RoomNid, UserNid>, MemberMembershipRow> = SyncModule.query(
+    "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
+)
 
 /// One `room_member.membership` column.
 struct MemberMembershipRow: Sendable, Equatable, SQLRowDecodable {
@@ -408,7 +406,7 @@ struct MembershipHandler: CommandHandler {
     /// after creating the history share an invite depends on.
     func handle(_ command: ImportedCommand<MembershipCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         if command.payload.action.changesOwnMembership {
-            for bytes in try txn.query(FailedMembershipQuery.onLane, LaneKey.room(command.payload.room).encoded) {
+            for bytes in try txn.query(failedMembershipQuery, LaneKey.room(command.payload.room).encoded) {
                 guard let id = try? IntentID(bytes: bytes) else {
                     continue
                 }
@@ -429,7 +427,7 @@ struct MembershipHandler: CommandHandler {
             return
         }
         var attachments: [TransactionId] = []
-        for row in try txn.query(OutgoingRoomQuery.ofRoom, nid) {
+        for row in try txn.query(OutgoingSQL.byRoom, nid) {
             let record = try row.record(in: txn)
             switch (record.kind, record.phase) {
             case (.media, .queued), (.media, .waiting), (.media, .uploading): attachments.append(record.transaction)

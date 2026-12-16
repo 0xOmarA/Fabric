@@ -11,7 +11,7 @@ extension CompactionStore {
     func setMembership(of room: RoomId, to membership: OwnMembership) async throws {
         try await write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
-            try txn.execute(TestMembershipWrite.own, Parameters(membership, roomNid), effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(testMembershipWrite, Parameters(membership, roomNid), effect: .changes([.membership: [.room(room)]]))
         }
     }
 
@@ -19,7 +19,7 @@ extension CompactionStore {
     func cacheHierarchy(of space: String, pages: Int) async throws {
         try await write { txn throws(StoreFailure) in
             for page in 0..<pages {
-                try txn.execute(TestHierarchyWrite.page, Parameters(space, Int64(page)), effect: .bookkeeping)
+                try txn.execute(testHierarchyWrite, Parameters(space, Int64(page)), effect: .bookkeeping)
             }
         }
     }
@@ -62,17 +62,17 @@ extension CompactionStore {
     /// The ID `event`'s `redacted_by` resolves to through `event_ref`; nothing when the event is not redacted or the
     /// redaction's integer no longer has an `event_ref` row.
     func redactor(of event: EventId) async throws -> String? {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(RedactorProbe.ofEvent, event.rawValue).first }
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(redactorProbe, event.rawValue).first }
     }
 
     /// The room's unread rows (scope, counts and certainty), in key order.
     func unread(of room: RoomId) async throws -> [UnreadProbeRow] {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(UnreadProbe.ofRoom, room.rawValue) }
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(unreadProbe, room.rawValue) }
     }
 
     /// The events holding a page boundary in `room`'s main sequence, oldest first.
     func boundaryEvents(of room: RoomId) async throws -> [String] {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(BoundaryEventsProbe.ofRoom, room.rawValue) }
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(boundaryEventsProbe, room.rawValue) }
     }
 
     /// Runs the job until it reports drained; returns, for each chunk, its outcome, the virtual-machine steps of its
@@ -126,21 +126,17 @@ enum ForgottenRoomPresence: Sendable, Equatable {
 }
 
 /// Writes the account's own membership of a room.
-enum TestMembershipWrite {
-    /// `room_meta.own_membership`.
-    /// Binds the membership and the room.
-    static let own: some StoreStatement<Parameters<OwnMembership, RoomNid>> = SyncModule.statement(
-        "UPDATE room_meta SET own_membership = ?1 WHERE room_nid = ?2"
-    )
-}
+/// `room_meta.own_membership`.
+/// Binds the membership and the room.
+private let testMembershipWrite: some StoreStatement<Parameters<OwnMembership, RoomNid>> = SyncModule.statement(
+    "UPDATE room_meta SET own_membership = ?1 WHERE room_nid = ?2"
+)
 
 /// Writes a cached hierarchy page.
-enum TestHierarchyWrite {
-    /// Binds the space's ID and the page number.
-    static let page: some StoreStatement<Parameters<String, Int64>> = SyncModule.statement(
-        "INSERT INTO space_hierarchy_cache (space_room_id, page, body, fetched_commit) VALUES (?1, ?2, x'7b7d', 0)"
-    )
-}
+/// Binds the space's ID and the page number.
+private let testHierarchyWrite: some StoreStatement<Parameters<String, Int64>> = SyncModule.statement(
+    "INSERT INTO space_hierarchy_cache (space_room_id, page, body, fetched_commit) VALUES (?1, ?2, x'7b7d', 0)"
+)
 
 /// Counts and lookups of the rule tests.
 enum RuleProbe: StoreQuery, SyncStatement {
@@ -164,16 +160,14 @@ enum RuleProbe: StoreQuery, SyncStatement {
 }
 
 /// Resolves an event's `redacted_by` through `event_ref`.
-enum RedactorProbe {
-    /// By the redacted event's ID.
-    /// Binds the event ID.
-    static let ofEvent: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT b.event_id FROM event AS e JOIN event_ref AS t ON t.event_nid = e.event_nid JOIN event_ref AS b ON b.event_nid = e.redacted_by
-        WHERE t.event_id = ?1
-        """
-    )
-}
+/// By the redacted event's ID.
+/// Binds the event ID.
+private let redactorProbe: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT b.event_id FROM event AS e JOIN event_ref AS t ON t.event_nid = e.event_nid JOIN event_ref AS b ON b.event_nid = e.redacted_by
+    WHERE t.event_id = ?1
+    """
+)
 
 /// One unread row of a room.
 struct UnreadProbeRow: Sendable, Equatable, SQLRowDecodable {
@@ -199,27 +193,23 @@ struct UnreadProbeRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads a room's unread rows.
-enum UnreadProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, UnreadProbeRow> = SyncModule.query(
-        """
-        SELECT u.thread, u.unread, u.notify, u.highlight, u.certainty FROM room_unread AS u JOIN room_ref AS r ON r.room_nid = u.room_nid
-        WHERE r.room_id = ?1 ORDER BY u.thread, u.root_nid
-        """
-    )
-}
+/// Binds the room ID.
+private let unreadProbe: some StoreQuery<String, UnreadProbeRow> = SyncModule.query(
+    """
+    SELECT u.thread, u.unread, u.notify, u.highlight, u.certainty FROM room_unread AS u JOIN room_ref AS r ON r.room_nid = u.room_nid
+    WHERE r.room_id = ?1 ORDER BY u.thread, u.root_nid
+    """
+)
 
 /// Reads the events holding a page boundary in a room's main sequence.
-enum BoundaryEventsProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT e.event_id FROM timeline_page_boundary AS b
-        JOIN timeline_sequence AS s ON s.sequence_id = b.sequence_id
-        JOIN room_ref AS r ON r.room_nid = s.room_nid
-        JOIN timeline_item AS i ON i.sequence_id = b.sequence_id AND i.order_key = b.order_key
-        JOIN event_ref AS e ON e.event_nid = i.event_nid
-        WHERE r.room_id = ?1 AND s.role = 1 ORDER BY b.order_key
-        """
-    )
-}
+/// Binds the room ID.
+private let boundaryEventsProbe: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT e.event_id FROM timeline_page_boundary AS b
+    JOIN timeline_sequence AS s ON s.sequence_id = b.sequence_id
+    JOIN room_ref AS r ON r.room_nid = s.room_nid
+    JOIN timeline_item AS i ON i.sequence_id = b.sequence_id AND i.order_key = b.order_key
+    JOIN event_ref AS e ON e.event_nid = i.event_nid
+    WHERE r.room_id = ?1 AND s.role = 1 ORDER BY b.order_key
+    """
+)

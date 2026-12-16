@@ -65,7 +65,7 @@ extension LedgerFixture {
     func seeMember(_ room: RoomId, of user: UserId, content: String) async throws {
         try await write(.commandImport(.random())) { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
-            try txn.execute(TestSeenProfileWrite.insert, Parameters(nid, try txn.intern(user), Array(content.utf8)), effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(testSeenProfileWrite, Parameters(nid, try txn.intern(user), Array(content.utf8)), effect: .changes([.membership: [.room(room)]]))
         }
     }
 
@@ -75,28 +75,24 @@ extension LedgerFixture {
         try await write(.commandImport(.random())) { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
             let userNid = try txn.intern(user)
-            try txn.execute(TestMemberName.set, Parameters(nid, userNid, name, DisplayNames.key(name)), effect: .changes([.membership: [.room(room)]]))
-            try txn.execute(TestDisplayWrite.name, Parameters(nid, userNid, name), effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(testMemberName, Parameters(nid, userNid, name, DisplayNames.key(name)), effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(testDisplayWrite, Parameters(nid, userNid, name), effect: .changes([.membership: [.room(room)]]))
         }
     }
 }
 
 /// Writes a member event stored for display, as a page's settlement does.
-private enum TestSeenProfileWrite {
-    /// Room, person, content.
-    static let insert: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT OR REPLACE INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
-        VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// Room, person, content.
+private let testSeenProfileWrite: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT OR REPLACE INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
+    VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// Sets a member's display name and look-alike key.
-private enum TestMemberName {
-    /// The name.
-    /// Room, user, name, key.
-    static let set: some StoreStatement<Parameters<RoomNid, UserNid, String, String>> = SyncModule.statement(
-        "UPDATE room_member SET display_name = ?3, name_fold = ?4 WHERE room_nid = ?1 AND user_nid = ?2"
-    )
-}
+/// The name.
+/// Room, user, name, key.
+private let testMemberName: some StoreStatement<Parameters<RoomNid, UserNid, String, String>> = SyncModule.statement(
+    "UPDATE room_member SET display_name = ?3, name_fold = ?4 WHERE room_nid = ?1 AND user_nid = ?2"
+)

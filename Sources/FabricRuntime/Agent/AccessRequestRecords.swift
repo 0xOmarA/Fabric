@@ -24,15 +24,15 @@ extension AgentStatusStore {
         let row = AccessRequestBinding(fields)
         try await database.write { txn throws(StoreFailure) in
             try Self.write(&txn, row, macs: macs)
-            try txn.execute(AccessRequestTrim.keepNewest, Int64(Self.maximumAccessRequests))
-            try txn.execute(AccessRequestMACTrim.orphans, NoBindings())
+            try txn.execute(accessRequestTrim, Int64(Self.maximumAccessRequests))
+            try txn.execute(accessRequestMACTrim, NoBindings())
         }
     }
 
     /// Marks `client`'s row the most recently seen; answers whether a row exists.
     package func touchAccessRequest(_ client: ClientKey) async throws(StoreFailure) -> Bool {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(AccessRequestTouch.seen, client.bytes)
+            try txn.execute(accessRequestTouch, client.bytes)
             return try txn.changes() == 1
         }
     }
@@ -40,7 +40,7 @@ extension AgentStatusStore {
     /// Every request row with its MACs, the most recently seen first; a row this build cannot decode is left out.
     package func accessRequests() async throws(StoreFailure) -> [StoredAccessRequest] {
         let rows = try await database.read { txn throws(StoreFailure) in
-            try txn.query(AccessRequestQuery.all, NoBindings())
+            try txn.query(accessRequestQuery, NoBindings())
         }
         var order: [[UInt8]] = []
         var fields: [[UInt8]: AccessRequestFields] = [:]
@@ -77,12 +77,12 @@ extension AgentStatusStore {
 
     /// Writes one row and its MACs inside `txn`.
     private static func write(_ txn: inout DatabaseTransaction, _ row: AccessRequestBinding, macs: [AccountKey: AccessMAC]) throws(StoreFailure) {
-        try txn.execute(AccessRequestDelete.row, row.client)
+        try txn.execute(accessRequestDelete, row.client)
         try txn.execute(
-            AccessRequestInsert.row,
+            accessRequestInsert,
             Parameters(row.client, row.code, row.kind, row.displayName, row.teamName, row.iconPath, row.declaredName, row.requestCode, row.activation))
         for (account, mac) in macs {
-            try txn.execute(AccessRequestMACInsert.row, Parameters(row.client, Array(account.rawValue.utf8), mac.bytes))
+            try txn.execute(accessRequestMACInsert, Parameters(row.client, Array(account.rawValue.utf8), mac.bytes))
         }
     }
 }
@@ -161,50 +161,40 @@ struct AccessRequestStoredRow: Sendable, SQLRowDecodable {
 }
 
 /// Every request row with its MACs, the most recently seen first.
-enum AccessRequestQuery {
-    /// One row per MAC.
-    static let all: some StoreQuery<NoBindings, AccessRequestStoredRow> = AgentModule.query(
-        """
-        SELECT r.client_key, r.code, r.host_kind, r.display_name, r.team_name, r.icon_path, r.declared_name, r.request_code, r.activation,
-        m.account_key, m.mac FROM access_request r LEFT JOIN access_request_mac m ON m.client_key = r.client_key ORDER BY r.seen_order DESC
-        """
-    )
-}
+/// One row per MAC.
+private let accessRequestQuery: some StoreQuery<NoBindings, AccessRequestStoredRow> = AgentModule.query(
+    """
+    SELECT r.client_key, r.code, r.host_kind, r.display_name, r.team_name, r.icon_path, r.declared_name, r.request_code, r.activation,
+    m.account_key, m.mac FROM access_request r LEFT JOIN access_request_mac m ON m.client_key = r.client_key ORDER BY r.seen_order DESC
+    """
+)
 
 /// Inserts one request row as the most recently seen.
-enum AccessRequestInsert {
-    /// Client, code, host kind, display name, team name, icon path, declared name, request code, activation hash.
-    static let row: some StoreStatement<
-        Parameters<[UInt8], String, String, String, String?, String?, String?, String, [UInt8]>
-    > = AgentModule.statement(
-        """
-        INSERT INTO access_request (client_key, code, host_kind, display_name, team_name, icon_path, declared_name, request_code, activation,
-        seen_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(seen_order), 0) + 1 FROM access_request))
-        """
-    )
-}
+/// Client, code, host kind, display name, team name, icon path, declared name, request code, activation hash.
+private let accessRequestInsert: some StoreStatement<
+    Parameters<[UInt8], String, String, String, String?, String?, String?, String, [UInt8]>
+> = AgentModule.statement(
+    """
+    INSERT INTO access_request (client_key, code, host_kind, display_name, team_name, icon_path, declared_name, request_code, activation,
+    seen_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(seen_order), 0) + 1 FROM access_request))
+    """
+)
 
 /// Inserts one request MAC.
-enum AccessRequestMACInsert {
-    /// Client, account, MAC.
-    static let row: some StoreStatement<Parameters<[UInt8], [UInt8], [UInt8]>> = AgentModule.statement(
-        "INSERT INTO access_request_mac (client_key, account_key, mac) VALUES (?, ?, ?)"
-    )
-}
+/// Client, account, MAC.
+private let accessRequestMACInsert: some StoreStatement<Parameters<[UInt8], [UInt8], [UInt8]>> = AgentModule.statement(
+    "INSERT INTO access_request_mac (client_key, account_key, mac) VALUES (?, ?, ?)"
+)
 
 /// Marks one request the most recently seen.
-enum AccessRequestTouch {
-    /// Binds the client.
-    static let seen: some StoreStatement<[UInt8]> = AgentModule.statement(
-        "UPDATE access_request SET seen_order = (SELECT max(seen_order) + 1 FROM access_request) WHERE client_key = ?"
-    )
-}
+/// Binds the client.
+private let accessRequestTouch: some StoreStatement<[UInt8]> = AgentModule.statement(
+    "UPDATE access_request SET seen_order = (SELECT max(seen_order) + 1 FROM access_request) WHERE client_key = ?"
+)
 
 /// Deletes one request row.
-enum AccessRequestDelete {
-    /// Binds the client.
-    static let row: some StoreStatement<[UInt8]> = AgentModule.statement("DELETE FROM access_request WHERE client_key = ?")
-}
+/// Binds the client.
+private let accessRequestDelete: some StoreStatement<[UInt8]> = AgentModule.statement("DELETE FROM access_request WHERE client_key = ?")
 
 /// Deletes every request row or MAC.
 enum AccessRequestClear: AgentStatement {
@@ -226,18 +216,14 @@ enum AccessRequestClear: AgentStatement {
 }
 
 /// Keeps the most recently seen request rows.
-enum AccessRequestTrim {
-    /// Deletes all but the newest `?` rows by seen order.
-    /// How many are kept.
-    static let keepNewest: some StoreStatement<Int64> = AgentModule.statement(
-        "DELETE FROM access_request WHERE client_key NOT IN (SELECT client_key FROM access_request ORDER BY seen_order DESC LIMIT ?)"
-    )
-}
+/// Deletes all but the newest `?` rows by seen order.
+/// How many are kept.
+private let accessRequestTrim: some StoreStatement<Int64> = AgentModule.statement(
+    "DELETE FROM access_request WHERE client_key NOT IN (SELECT client_key FROM access_request ORDER BY seen_order DESC LIMIT ?)"
+)
 
 /// Deletes MACs whose request row is gone.
-enum AccessRequestMACTrim {
-    /// The delete.
-    static let orphans: some StoreStatement<NoBindings> = AgentModule.statement(
-        "DELETE FROM access_request_mac WHERE client_key NOT IN (SELECT client_key FROM access_request)"
-    )
-}
+/// The delete.
+private let accessRequestMACTrim: some StoreStatement<NoBindings> = AgentModule.statement(
+    "DELETE FROM access_request_mac WHERE client_key NOT IN (SELECT client_key FROM access_request)"
+)

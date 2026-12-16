@@ -52,9 +52,9 @@ struct FailureClassificationTests {
 
         let failure = await #expect(throws: StoreFailure.self) {
             _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
-                try txn.execute(ProbeInsert.item, Parameters("!r:example.org", "rolled back", Int64(1)), effect: .bookkeeping)
-                try txn.execute(ProbeSecretWrite.put, Parameters([UInt8]([1]), SealedBlob(bytes: [1])), effect: .bookkeeping)
-                try txn.execute(DuplicateSecret.insert, Parameters([UInt8]([1]), [UInt8]([2])), effect: .bookkeeping)
+                try txn.execute(TestProbeSQL.insert, Parameters("!r:example.org", "rolled back", Int64(1)), effect: .bookkeeping)
+                try txn.execute(TestProbeSQL.putSecret, Parameters([UInt8]([1]), SealedBlob(bytes: [1])), effect: .bookkeeping)
+                try txn.execute(duplicateSecret, Parameters([UInt8]([1]), [UInt8]([2])), effect: .bookkeeping)
             }
         }
 
@@ -68,7 +68,7 @@ struct FailureClassificationTests {
         let fixture = try StoreFixture.fresh()
         let writer = try await fixture.writer()
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
-            try txn.execute(LifecycleOverwrite.code, Int64(9), effect: .bookkeeping)
+            try txn.execute(lifecycleOverwrite, Int64(9), effect: .bookkeeping)
         }
 
         let failure = await #expect(throws: StoreFailure.self) {
@@ -80,17 +80,13 @@ struct FailureClassificationTests {
 }
 
 /// Inserts a sealed probe row without upsert, so a second insert of one key violates the primary key.
-private enum DuplicateSecret {
-    /// The plain insert.
-    /// Row key and bytes.
-    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8]>> = ProbeModule.statement(
-        "INSERT INTO probe_secret (row_key, value) VALUES (?, ?)"
-    )
-}
+/// The plain insert.
+/// Row key and bytes.
+private let duplicateSecret: some StoreStatement<Parameters<[UInt8], [UInt8]>> = ProbeModule.statement(
+    "INSERT INTO probe_secret (row_key, value) VALUES (?, ?)"
+)
 
 /// Writes an arbitrary lifecycle code (a test-only fault).
-private enum LifecycleOverwrite {
-    /// The overwrite.
-    /// Binds the code.
-    static let code: some StoreStatement<Int64> = CoreModule.statement("UPDATE store_meta SET lifecycle = ? WHERE id = 1")
-}
+/// The overwrite.
+/// Binds the code.
+private let lifecycleOverwrite: some StoreStatement<Int64> = CoreModule.statement("UPDATE store_meta SET lifecycle = ? WHERE id = 1")

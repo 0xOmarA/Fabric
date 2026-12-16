@@ -43,7 +43,7 @@ package actor DevicePreferences {
     /// The preference; `on` while no row exists.
     package func backgroundDelivery() async throws(StoreFailure) -> PreferenceReading {
         let code = try await database.read { txn throws(StoreFailure) in
-            try txn.query(PreferenceQuery.current, NoBindings()).first
+            try txn.query(DevicePreferenceSQL.current, NoBindings()).first
         }
         guard let code else {
             return .known(.on)
@@ -54,7 +54,7 @@ package actor DevicePreferences {
     /// Writes the preference and posts `agentStatusChanged`.
     package func setBackgroundDelivery(_ preference: BackgroundDeliveryPreference) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(PreferenceStatement.upsert, preference.rawValue)
+            try txn.execute(DevicePreferenceSQL.upsert, preference.rawValue)
         }
         signals.post(.agentStatusChanged)
     }
@@ -62,7 +62,7 @@ package actor DevicePreferences {
     /// The agent access preference (agent access 2.3); `on` while no row exists.
     package func agentAccess() async throws(StoreFailure) -> AgentAccessReading {
         let code = try await database.read { txn throws(StoreFailure) in
-            try txn.query(AccessPreferenceQuery.current, NoBindings()).first
+            try txn.query(DevicePreferenceSQL.currentAccess, NoBindings()).first
         }
         guard let code else {
             return .known(.on)
@@ -73,7 +73,7 @@ package actor DevicePreferences {
     /// Writes the agent access preference and posts `agentStatusChanged`, so a running agent re-reads its standing.
     package func setAgentAccess(_ preference: AgentAccessPreference) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(AccessPreferenceStatement.upsert, preference.rawValue)
+            try txn.execute(DevicePreferenceSQL.upsertAccess, preference.rawValue)
         }
         signals.post(.agentStatusChanged)
     }
@@ -81,7 +81,7 @@ package actor DevicePreferences {
     /// The registration stamp.
     package func stamp() async throws(StoreFailure) -> StampReading {
         let row = try await database.read { txn throws(StoreFailure) in
-            try txn.query(StampQuery.current, NoBindings()).first
+            try txn.query(DevicePreferenceSQL.currentStamp, NoBindings()).first
         }
         guard let row else {
             return .absent
@@ -92,7 +92,7 @@ package actor DevicePreferences {
     /// Writes the stamp; posts nothing.
     package func writeStamp(_ stamp: RegistrationStamp) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(StampStatement.upsert, Parameters(stamp.build.bytes, stamp.path.text))
+            try txn.execute(DevicePreferenceSQL.upsertStamp, Parameters(stamp.build.bytes, stamp.path.text))
         }
     }
 
@@ -100,9 +100,9 @@ package actor DevicePreferences {
     /// Advance its stamp only while the previous registration still owns that path and build.
     package func advanceStamp(from previous: RegistrationStamp, to next: RegistrationStamp) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            guard let row = try txn.query(StampQuery.current, NoBindings()).first,
+            guard let row = try txn.query(DevicePreferenceSQL.currentStamp, NoBindings()).first,
                   row.build == previous.build.bytes, row.path == previous.path.text, next.path == previous.path else { return }
-            try txn.execute(StampStatement.upsert, Parameters(next.build.bytes, next.path.text))
+            try txn.execute(DevicePreferenceSQL.upsertStamp, Parameters(next.build.bytes, next.path.text))
         }
     }
 }

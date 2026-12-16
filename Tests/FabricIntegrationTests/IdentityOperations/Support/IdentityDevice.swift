@@ -104,7 +104,7 @@ final class IdentityDevice: Sendable {
                 if case .engineStopped = outcome {
                     return outcome
                 }
-                let live = try await store.read { txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }
+                let live = try await store.read { txn throws(StoreFailure) in try txn.query(liveIntentProbe, NoBindings()) }
                 return live.allSatisfy { $0.id == id } ? outcome : nil
             }
         }
@@ -139,7 +139,7 @@ final class IdentityDevice: Sendable {
         let store = self.store
         _ = try await run(makeEngine()) {
             try await driver.drive("every live intent settles", mode: .strict(OutcomeDriver.standardPassable)) { () async throws -> Bool? in
-                try await store.read { txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }.isEmpty ? true : nil
+                try await store.read { txn throws(StoreFailure) in try txn.query(liveIntentProbe, NoBindings()) }.isEmpty ? true : nil
             }
         }
     }

@@ -232,7 +232,7 @@ struct IdentityResetUnit {
         let before = server.received
         try await settle()
         let after = server.received
-        let live = try await read { snapshot throws(StoreFailure) in try snapshot.query(LiveIntentCount.all, NoBindings()).first ?? 0 }
+        let live = try await read { snapshot throws(StoreFailure) in try snapshot.query(liveIntentCount, NoBindings()).first ?? 0 }
         return HaltedRun(
             haltedAt: killed, outcome: outcome, status: try await status(id), requestsAfterEnd: after - before, liveIntentsAfterEnd: live)
     }
@@ -433,11 +433,9 @@ enum IdentityResetUnitError: Error {
 }
 
 /// Counts the live intents.
-private enum LiveIntentCount {
-    /// Every kind.
-    /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
-    static let all: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent WHERE state IN (1, 2, 3)")
-}
+/// Every kind.
+/// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
+private let liveIntentCount: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent WHERE state IN (1, 2, 3)")
 
 /// Mirrors account data into DC's table, as sync stores it.
 /// Writes DC's table as the test's stand-in for sync.

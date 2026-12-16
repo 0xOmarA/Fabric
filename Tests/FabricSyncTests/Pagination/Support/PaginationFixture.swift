@@ -139,7 +139,7 @@ struct PaginationFixture {
 
     /// The gap row's fill code and attempts, or `nil` when the gap is gone.
     func fill(of gap: GapID) async throws -> GapFillRow? {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(GapFillProbe.byID, gap.value).first }
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(gapFillProbe, gap.value).first }
     }
 }
 
@@ -160,7 +160,7 @@ final class FakeGapWork: GapFillWorkSource {
 
     /// The row of `intent`, ended when its gap is gone or `unavailable`.
     func assignment(for intent: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GapFillAssignment {
-        guard let row = rows.withLock({ $0[intent] }), let fill = try snapshot.query(GapFillProbe.byID, row.gap.value).first,
+        guard let row = rows.withLock({ $0[intent] }), let fill = try snapshot.query(gapFillProbe, row.gap.value).first,
             fill.fill != .unavailable
         else {
             return .ended
@@ -212,9 +212,7 @@ struct GapFillRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads a gap's fill columns.
-enum GapFillProbe {
-    /// Binds the gap.
-    static let byID: some StoreQuery<Int64, GapFillRow> = SyncModule.query(
-        "SELECT fill, attempts, last_failure FROM timeline_gap WHERE gap_id = ?1"
-    )
-}
+/// Binds the gap.
+private let gapFillProbe: some StoreQuery<Int64, GapFillRow> = SyncModule.query(
+    "SELECT fill, attempts, last_failure FROM timeline_gap WHERE gap_id = ?1"
+)

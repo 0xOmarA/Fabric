@@ -32,7 +32,7 @@ package enum BackupReclassification {
     package static func copyUnusable(_ session: MegolmSessionId, failure: BackupImportFailure, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        for waiting in try txn.query(WaitingBySession.read, session.rawValue) {
+        for waiting in try txn.query(waitingBySession, session.rawValue) {
             try UndecryptableStore.reclassify(waiting.event, as: .backupCopyUnusable(failure), scope: .room(waiting.room), in: &txn)
         }
     }
@@ -78,8 +78,8 @@ package enum BackupReclassification {
         let limit = Int64(Self.eventsPerCall)
         let events: [EventNid] =
             switch scope {
-            case .room(let room): try txn.query(AwaitingInRoom.read, Parameters(room, cursor, limit))
-            case .session(let session): try txn.query(AwaitingForSession.read, Parameters(session.rawValue, cursor, limit))
+            case .room(let room): try txn.query(awaitingInRoom, Parameters(room, cursor, limit))
+            case .session(let session): try txn.query(awaitingForSession, Parameters(session.rawValue, cursor, limit))
             }
         try classifyAgain(events, decryption: decryption, in: &txn)
         if events.count == Self.eventsPerCall, let last = events.last {
@@ -160,32 +160,26 @@ private struct WaitingRow: Sendable, SQLRowDecodable {
 }
 
 /// The events waiting for a session (any reason that waits for a key or the backup).
-private enum WaitingBySession {
-    /// Binds the session.
-    /// Reasons 1 (key not yet received), 2 (sent before this device), 5 (awaiting backup), 6 (backup
-    /// copy unusable) and 12 (unknown) are the ones a backup copy can change.
-    static let read: some StoreQuery<String, WaitingRow> = E2EEModule.query(
-        """
-        SELECT u.event_nid, r.room_id FROM undecryptable AS u JOIN room_ref AS r ON r.room_nid = u.room_nid
-        WHERE u.session_id = ? AND u.reason IN (1, 2, 5, 6, 12)
-        """
-    )
-}
+/// Binds the session.
+/// Reasons 1 (key not yet received), 2 (sent before this device), 5 (awaiting backup), 6 (backup
+/// copy unusable) and 12 (unknown) are the ones a backup copy can change.
+private let waitingBySession: some StoreQuery<String, WaitingRow> = E2EEModule.query(
+    """
+    SELECT u.event_nid, r.room_id FROM undecryptable AS u JOIN room_ref AS r ON r.room_nid = u.room_nid
+    WHERE u.session_id = ? AND u.reason IN (1, 2, 5, 6, 12)
+    """
+)
 
 /// The events of a room recorded as awaiting the backup.
-private enum AwaitingInRoom {
-    /// Binds the room, the last event taken and the limit.
-    /// In event order from the cursor (the key's own order), so a follow-up never takes an event twice.
-    static let read: some StoreQuery<Parameters<RoomNid, Int64, Int64>, EventNid> = E2EEModule.query(
-        "SELECT event_nid FROM undecryptable WHERE room_nid = ?1 AND reason = 5 AND event_nid > ?2 ORDER BY event_nid LIMIT ?3"
-    )
-}
+/// Binds the room, the last event taken and the limit.
+/// In event order from the cursor (the key's own order), so a follow-up never takes an event twice.
+private let awaitingInRoom: some StoreQuery<Parameters<RoomNid, Int64, Int64>, EventNid> = E2EEModule.query(
+    "SELECT event_nid FROM undecryptable WHERE room_nid = ?1 AND reason = 5 AND event_nid > ?2 ORDER BY event_nid LIMIT ?3"
+)
 
 /// The events of a session recorded as awaiting the backup.
-private enum AwaitingForSession {
-    /// Binds the session, the last event taken and the limit.
-    /// In event order from the cursor, so a follow-up never takes an event twice.
-    static let read: some StoreQuery<Parameters<String, Int64, Int64>, EventNid> = E2EEModule.query(
-        "SELECT event_nid FROM undecryptable WHERE session_id = ?1 AND reason = 5 AND event_nid > ?2 ORDER BY event_nid LIMIT ?3"
-    )
-}
+/// Binds the session, the last event taken and the limit.
+/// In event order from the cursor, so a follow-up never takes an event twice.
+private let awaitingForSession: some StoreQuery<Parameters<String, Int64, Int64>, EventNid> = E2EEModule.query(
+    "SELECT event_nid FROM undecryptable WHERE session_id = ?1 AND reason = 5 AND event_nid > ?2 ORDER BY event_nid LIMIT ?3"
+)

@@ -287,7 +287,7 @@ nonisolated struct SentMessagesDefinition: LiveQueryDefinition {
             return SentMessagesPage(rows: [], more: .complete)
         }
         let limit = parameters.rows.value
-        let found = try snapshot.query(SentMessagesQuery.acrossRooms, FabricStore.Parameters(sender, Int64(limit + 1)))
+        let found = try snapshot.query(sentMessagesQuery, FabricStore.Parameters(sender, Int64(limit + 1)))
         var rooms = MessageRooms(own: own)
         var destinations: [RoomId: ConversationDestination] = [:]
         var rows: [SentMessageRead] = []
@@ -330,27 +330,25 @@ nonisolated struct SentMessagesDefinition: LiveQueryDefinition {
 /// room's own events through `event_room_sender`, leaving out state, redacted events, edits and every type but messages,
 /// stickers and encrypted events, with each one's thread root.
 /// Runs at every update of the account's sent messages.
-nonisolated enum SentMessagesQuery {
-    /// Across the account's rooms.
-    /// Binds the account's user and the limit.
-    /// Keep the room list outside the event lookup so SQLite seeks by room and sender even without statistics.
-    static let acrossRooms: some HotQuery<FabricStore.Parameters<UserNid, Int64>, SentMessageRow> = SyncModule.hotQuery(
-        """
-        SELECT er.event_id, rr.room_id, e.origin_ts, ro.event_id
-        FROM room_list_entry AS rl
-        CROSS JOIN event AS e ON e.room_nid = rl.room_nid AND e.sender_nid = ?1
-        JOIN room_ref AS rr ON rr.room_nid = rl.room_nid
-        JOIN event_ref AS er ON er.event_nid = e.event_nid
-        LEFT JOIN event_thread AS et ON et.event_nid = e.event_nid AND et.thread = 2
-        LEFT JOIN event_ref AS ro ON ro.event_nid = et.root_nid
-        WHERE rl.section <> 1 AND e.state_key IS NULL AND e.redaction = 1
-          AND e.type IN ('m.room.message', 'm.room.encrypted', 'm.sticker')
-          AND NOT EXISTS (SELECT 1 FROM event_relation AS r WHERE r.relating_nid = e.event_nid AND r.rel_type = 1)
-        ORDER BY e.origin_ts DESC, e.event_nid DESC
-        LIMIT ?2
-        """
-    )
-}
+/// Across the account's rooms.
+/// Binds the account's user and the limit.
+/// Keep the room list outside the event lookup so SQLite seeks by room and sender even without statistics.
+nonisolated private let sentMessagesQuery: some HotQuery<FabricStore.Parameters<UserNid, Int64>, SentMessageRow> = SyncModule.hotQuery(
+    """
+    SELECT er.event_id, rr.room_id, e.origin_ts, ro.event_id
+    FROM room_list_entry AS rl
+    CROSS JOIN event AS e ON e.room_nid = rl.room_nid AND e.sender_nid = ?1
+    JOIN room_ref AS rr ON rr.room_nid = rl.room_nid
+    JOIN event_ref AS er ON er.event_nid = e.event_nid
+    LEFT JOIN event_thread AS et ON et.event_nid = e.event_nid AND et.thread = 2
+    LEFT JOIN event_ref AS ro ON ro.event_nid = et.root_nid
+    WHERE rl.section <> 1 AND e.state_key IS NULL AND e.redaction = 1
+      AND e.type IN ('m.room.message', 'm.room.encrypted', 'm.sticker')
+      AND NOT EXISTS (SELECT 1 FROM event_relation AS r WHERE r.relating_nid = e.event_nid AND r.rel_type = 1)
+    ORDER BY e.origin_ts DESC, e.event_nid DESC
+    LIMIT ?2
+    """
+)
 
 /// One message of the sent query.
 nonisolated struct SentMessageRow: SQLRowDecodable, Sendable {

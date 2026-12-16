@@ -60,7 +60,7 @@ struct OwnMembershipRuntimeTests {
         let readers = owner.readers
         let found = await PendingWaits.shared.awaiting("the room's own membership is \(membership)") { () async -> Bool? in
             await CommitWait.until(feed: owner.feed) { () async -> Bool? in
-                let code = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(OwnMembershipProbe.ofRoom, room.rawValue) }
+                let code = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ownMembershipProbe, room.rawValue) }
                     .value.first
                 return code == membership.rawValue ? true : nil
             }
@@ -113,9 +113,7 @@ private enum OwnMembershipWaitEnded: Error {
 }
 
 /// The user's own membership code of a room.
-private enum OwnMembershipProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    )
-}
+/// Binds the room ID.
+private let ownMembershipProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+)

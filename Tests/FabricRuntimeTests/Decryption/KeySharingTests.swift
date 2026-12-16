@@ -59,7 +59,7 @@ struct KeySharingTests {
         let planned = RequestKeyPayload(session: request.session, room: unit.room, requestID: request.requestID, stage: .planned)
 
         let unshown = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, planned, in: &txn) }
-        try await unit.write { txn throws(StoreFailure) in try txn.execute(FocusWaiting.update, request.session.rawValue, effect: .bookkeeping) }
+        try await unit.write { txn throws(StoreFailure) in try txn.execute(focusWaiting, request.session.rawValue, effect: .bookkeeping) }
         let shown = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, planned, in: &txn) }
 
         guard case .awaitObservation(.send, _) = unshown else {
@@ -462,7 +462,5 @@ enum KeySharingTestError: Error {
 }
 
 /// Records a session's waiting messages as a shown conversation's (`RedecryptPriority.focused`).
-private enum FocusWaiting {
-    /// Binds the session.
-    static let update: some StoreStatement<String> = E2EEModule.statement("UPDATE undecryptable SET priority = 1 WHERE session_id = ?1")
-}
+/// Binds the session.
+private let focusWaiting: some StoreStatement<String> = E2EEModule.statement("UPDATE undecryptable SET priority = 1 WHERE session_id = ?1")

@@ -95,7 +95,7 @@ struct ServerNoticeTimelineTests {
         try await store.write { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
             try txn.execute(
-                TimelineTagWrite.room, Parameters(nid.value, Array(#"{"tags":{"m.server_notice":{}}}"#.utf8)),
+                timelineTagWrite, Parameters(nid.value, Array(#"{"tags":{"m.server_notice":{}}}"#.utf8)),
                 effect: .changes([.accountData: [.room(room)]]))
         }
     }
@@ -119,13 +119,11 @@ struct ServerNoticeTimelineTests {
 }
 
 /// Writes a room's `m.tag` document (`updated_commit` is the pending commit, as DC's writer stamps it).
-enum TimelineTagWrite {
-    /// The room's document.
-    /// Binds the room and the content bytes.
-    static let room: some StoreStatement<Parameters<Int64, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT OR REPLACE INTO account_data (scope, room_nid, type, content, decode, updated_commit)
-        VALUES (2, ?1, 'm.tag', ?2, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// The room's document.
+/// Binds the room and the content bytes.
+private let timelineTagWrite: some StoreStatement<Parameters<Int64, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT OR REPLACE INTO account_data (scope, room_nid, type, content, decode, updated_commit)
+    VALUES (2, ?1, 'm.tag', ?2, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)

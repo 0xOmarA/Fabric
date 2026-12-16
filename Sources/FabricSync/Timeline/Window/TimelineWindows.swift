@@ -38,7 +38,7 @@ package struct TimelineWindows: Sendable {
 extension ReadTransaction {
     /// Newest first.
     package func latestTimelineRows(in sequence: SequenceID, limit: Int64) throws(StoreFailure) -> [TimelineRow] {
-        try query(LatestWindowQuery.rows, Parameters(sequence, limit))
+        try query(latestWindowQuery, Parameters(sequence, limit))
     }
 
     /// Rows strictly before the cursor, newest first.
@@ -73,7 +73,7 @@ private struct WindowBuilder {
         let rows: [TimelineRow]
         switch request {
         case .latest(let count):
-            guard let main = try snapshot.query(MainSequenceQuery.ofRoom, roomNid).first?.sequence else {
+            guard let main = try snapshot.query(TimelineReadSQL.mainSequence, roomNid).first?.sequence else {
                 return .window(TimelineWindow(items: [], liveEdge: .notAtLiveEnd, version: snapshot.version))
             }
             rows = try snapshot.latestTimelineRows(in: main, limit: Int64(count.count)).reversed()
@@ -95,7 +95,7 @@ private struct WindowBuilder {
             }
             let older = Int64(count.count / 2)
             rows = try snapshot.query(
-                AroundQuery.rows, Parameters(focus.sequence, focus.order, older, Int64(count.count) - older)
+                aroundQuery, Parameters(focus.sequence, focus.order, older, Int64(count.count) - older)
             ).sorted { $0.cursor.order < $1.cursor.order }
         }
         return .window(
@@ -105,7 +105,7 @@ private struct WindowBuilder {
     /// Whether `sequence` is one of `roomNid`'s sequences: an event placed in another room is not placed in this one,
     /// and a cursor of another room's sequence reads none of its rows, so no window of one room shows another's.
     private func holds(_ sequence: SequenceID, _ roomNid: RoomNid, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try !snapshot.query(SequenceRoomQuery.ofRoom, Parameters(sequence, roomNid)).isEmpty
+        try !snapshot.query(sequenceRoomQuery, Parameters(sequence, roomNid)).isEmpty
     }
 
     /// Whether the window's newest row is main's newest shown item (no row a window may show follows it: an
@@ -114,7 +114,7 @@ private struct WindowBuilder {
         -> LiveEdgeState
     {
         guard let newest = rows.last,
-            let main = try snapshot.query(MainSequenceQuery.ofRoom, roomNid).first?.sequence, newest.cursor.sequence == main,
+            let main = try snapshot.query(TimelineReadSQL.mainSequence, roomNid).first?.sequence, newest.cursor.sequence == main,
             try snapshot.timelineRows(after: newest.cursor, limit: 1).isEmpty
         else {
             return .notAtLiveEnd
@@ -122,7 +122,7 @@ private struct WindowBuilder {
         if case .gap(let gap) = newest.content {
             return .gapAtEnd(gap.id)
         }
-        switch try snapshot.query(RoomTimelineMetaQuery.ofRoom, roomNid).first?.liveEnd {
+        switch try snapshot.query(TimelineReadSQL.roomMeta, roomNid).first?.liveEnd {
         case .continuous: return .continuous
         case .sealed, .none: return .sealed
         }
@@ -131,35 +131,31 @@ private struct WindowBuilder {
 
 /// Whether a sequence belongs to a room (primary key lookup).
 /// Runs per window read at a cursor or an event.
-private enum SequenceRoomQuery {
-    /// The sequence, when it is the room's.
-    /// Sequence, room.
-    static let ofRoom: some HotQuery<Parameters<SequenceID, RoomNid>, SequenceRow> = SyncModule.hotQuery(
-        "SELECT sequence_id FROM timeline_sequence WHERE sequence_id = ?1 AND room_nid = ?2"
-    )
-}
+/// The sequence, when it is the room's.
+/// Sequence, room.
+private let sequenceRoomQuery: some HotQuery<Parameters<SequenceID, RoomNid>, SequenceRow> = SyncModule.hotQuery(
+    "SELECT sequence_id FROM timeline_sequence WHERE sequence_id = ?1 AND room_nid = ?2"
+)
 
 /// The newest rows of a sequence with their event, sender and gap columns (DC 7.8 "one query per window"), without
 /// the events of ignored senders (DC 9.9).
 /// Runs per timeline opened.
-private enum LatestWindowQuery {
-    /// Newest first.
-    /// Sequence, limit.
-    static let rows: some HotQuery<Parameters<SequenceID, Int64>, TimelineRow> = SyncModule.hotQuery(
-        """
-        SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
-               er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
-        FROM timeline_item AS ti
-        LEFT JOIN event AS e ON e.event_nid = ti.event_nid
-        LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
-        LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
-        LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-        WHERE ti.sequence_id = ?1
-          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
-        ORDER BY ti.order_key DESC LIMIT ?2
-        """
-    )
-}
+/// Newest first.
+/// Sequence, limit.
+private let latestWindowQuery: some HotQuery<Parameters<SequenceID, Int64>, TimelineRow> = SyncModule.hotQuery(
+    """
+    SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
+           er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
+    FROM timeline_item AS ti
+    LEFT JOIN event AS e ON e.event_nid = ti.event_nid
+    LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
+    LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
+    LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
+    WHERE ti.sequence_id = ?1
+      AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+    ORDER BY ti.order_key DESC LIMIT ?2
+    """
+)
 
 /// The rows next to a cursor with their event, sender and gap columns, without the events of ignored senders.
 /// Runs at every timeline update.
@@ -225,36 +221,34 @@ private enum CursorWindowQuery: StoreQuery, SyncStatement, HotStatement {
 /// The rows around a focus key in one statement: the newest rows before it and the oldest from it on, without the
 /// events of ignored senders.
 /// Runs per permalink or search hit opened.
-private enum AroundQuery {
-    /// Sequence, focus key, rows before, rows from the focus on.
-    static let rows: some HotQuery<Parameters<SequenceID, OrderKey, Int64, Int64>, TimelineRow> = SyncModule.hotQuery(
-        """
-        SELECT * FROM (
-            SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
-                   er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
-            FROM timeline_item AS ti
-            LEFT JOIN event AS e ON e.event_nid = ti.event_nid
-            LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
-            LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
-            LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key < ?2
-              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
-            ORDER BY ti.order_key DESC LIMIT ?3)
-        UNION ALL
-        SELECT * FROM (
-            SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
-                   er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
-            FROM timeline_item AS ti
-            LEFT JOIN event AS e ON e.event_nid = ti.event_nid
-            LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
-            LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
-            LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key >= ?2
-              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
-            ORDER BY ti.order_key LIMIT ?4)
-        """
-    )
-}
+/// Sequence, focus key, rows before, rows from the focus on.
+private let aroundQuery: some HotQuery<Parameters<SequenceID, OrderKey, Int64, Int64>, TimelineRow> = SyncModule.hotQuery(
+    """
+    SELECT * FROM (
+        SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
+               er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
+        FROM timeline_item AS ti
+        LEFT JOIN event AS e ON e.event_nid = ti.event_nid
+        LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
+        LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
+        LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
+        WHERE ti.sequence_id = ?1 AND ti.order_key < ?2
+          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+        ORDER BY ti.order_key DESC LIMIT ?3)
+    UNION ALL
+    SELECT * FROM (
+        SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
+               er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
+        FROM timeline_item AS ti
+        LEFT JOIN event AS e ON e.event_nid = ti.event_nid
+        LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
+        LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
+        LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
+        WHERE ti.sequence_id = ?1 AND ti.order_key >= ?2
+          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+        ORDER BY ti.order_key LIMIT ?4)
+    """
+)
 
 /// Window rows decode from the window queries' columns.
 extension TimelineRow: SQLRowDecodable {

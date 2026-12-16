@@ -51,7 +51,7 @@ struct RefresherFixture {
         _ = try await writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
             try CredentialsRecord.create(NewCredentials(api: api, tokens: tokens), in: &txn)
             if case .inFlight = state {
-                try txn.execute(InFlightMark.mark, NoBindings(), effect: .bookkeeping)
+                try txn.execute(inFlightMark, NoBindings(), effect: .bookkeeping)
             }
         }
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
@@ -132,7 +132,5 @@ struct NextOwner {
 }
 
 /// Marks the row in flight, as a refresh that was cut off after its request left.
-private enum InFlightMark {
-    /// The one statement.
-    static let mark: some StoreStatement<NoBindings> = AccountModule.statement("UPDATE credentials SET refresh_state = 2 WHERE id = 1")
-}
+/// The one statement.
+private let inFlightMark: some StoreStatement<NoBindings> = AccountModule.statement("UPDATE credentials SET refresh_state = 2 WHERE id = 1")

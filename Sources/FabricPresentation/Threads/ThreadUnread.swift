@@ -33,7 +33,7 @@ nonisolated package enum ThreadUnreadMark: Sendable, Hashable {
 nonisolated enum ThreadUnreadRead {
     /// The mark of the thread rooted at `root` (its event integer) in the room `room` (its room integer).
     static func mark(of root: Int64, inRoom room: Int64, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ThreadUnreadMark {
-        guard let row = try snapshot.query(ThreadUnreadQuery.ofThread, Parameters(room, root)).first else {
+        guard let row = try snapshot.query(threadUnreadQuery, Parameters(room, root)).first else {
             return .read
         }
         if row.highlight > 0 {
@@ -45,7 +45,7 @@ nonisolated enum ThreadUnreadRead {
     /// How many of the thread's replies rooted at `root` (its event integer) in the room `room` (its room integer) the
     /// user has not read: the count its card's New line stands above (DESIGN.md C54).
     static func count(of root: Int64, inRoom room: Int64, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64 {
-        try snapshot.query(ThreadUnreadQuery.ofThread, Parameters(room, root)).first?.unread ?? 0
+        try snapshot.query(threadUnreadQuery, Parameters(room, root)).first?.unread ?? 0
     }
 
     /// The mark of the thread rooted at `root` in `room`; read for a room the store has not seen.
@@ -59,17 +59,15 @@ nonisolated enum ThreadUnreadRead {
 
 /// One thread's counts in `room_unread` (`thread = 3`, the thread scope).
 /// Runs per thread root of a timeline update and per thread of the thread list.
-nonisolated enum ThreadUnreadQuery {
-    /// The counts of one thread.
-    /// Binds the room's integer and the root's event integer.
-    static let ofThread: some HotQuery<Parameters<Int64, Int64>, ThreadUnreadRow> = SyncModule.hotQuery(
-        """
-        SELECT u.unread, u.highlight, COALESCE(s.participated, 1)
-        FROM room_unread AS u LEFT JOIN thread_summary AS s ON s.root_nid = u.root_nid
-        WHERE u.room_nid = ?1 AND u.thread = 3 AND u.root_nid = ?2
-        """
-    )
-}
+/// The counts of one thread.
+/// Binds the room's integer and the root's event integer.
+nonisolated private let threadUnreadQuery: some HotQuery<Parameters<Int64, Int64>, ThreadUnreadRow> = SyncModule.hotQuery(
+    """
+    SELECT u.unread, u.highlight, COALESCE(s.participated, 1)
+    FROM room_unread AS u LEFT JOIN thread_summary AS s ON s.root_nid = u.root_nid
+    WHERE u.room_nid = ?1 AND u.thread = 3 AND u.root_nid = ?2
+    """
+)
 
 /// One thread's counts.
 nonisolated struct ThreadUnreadRow: SQLRowDecodable, Sendable {

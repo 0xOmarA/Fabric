@@ -21,9 +21,9 @@ package struct ActivityReplyHandler: CommandHandler {
             case .found(let outgoing) = try OutgoingRows.record(of: send.transaction, in: txn), outgoing.room == send.room
         else { return }
         let wanted = ActivityReply.encoded(payload.ids)
-        let ids = Set(try txn.query(ActivityReplyEligible.forRoom, Parameters(outgoing.roomNid, wanted)))
+        let ids = Set(try txn.query(activityReplyEligible, Parameters(outgoing.roomNid, wanted)))
         guard !ids.isEmpty else { return }
-        try txn.execute(ActivityReplyRecord.insert, Parameters(send.transaction.rawValue, outgoing.roomNid, ActivityReply.encoded(ids)),
+        try txn.execute(activityReplyRecord, Parameters(send.transaction.rawValue, outgoing.roomNid, ActivityReply.encoded(ids)),
                         effect: .changes([.activityInbox: [.room(send.room)]]))
         try ActivityAttentionHandler.apply(ActivityAttentionCommand(.read, ids: ids), in: &txn)
     }
@@ -39,14 +39,14 @@ enum ActivityReply {
         })
         for room in rooms {
             guard case .interned(let nid) = try txn.lookup(room) else { continue }
-            try txn.execute(ActivityReplyUpdate.forRoom, Parameters(nid, OutgoingPhaseCode.sent, OutgoingPhaseCode.blocked),
+            try txn.execute(activityReplyUpdate, Parameters(nid, OutgoingPhaseCode.sent, OutgoingPhaseCode.blocked),
                             effectIfMatched: .changes([.activityInbox: [.room(room)]]))
         }
     }
 
     /// An accepted local response counts while queued. Once a send fails, retry cannot restore the mark until acceptance.
     static func shows(in ids: [String], snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try !snapshot.query(ActivityReplyShown.any, encoded(Set(ids))).isEmpty
+        try !snapshot.query(activityReplyShown, encoded(Set(ids))).isEmpty
     }
 
     /// Supplies a bound array of exact IDs without interpolating them into SQL.
@@ -56,45 +56,37 @@ enum ActivityReply {
 }
 
 /// Links exact events from one accepted send, leaving a replay's current delivery state alone.
-private enum ActivityReplyRecord {
-    static let insert: some StoreStatement<Parameters<String, RoomNid, String>> = NotifyModule.statement(
-        """
-        INSERT OR IGNORE INTO activity_reply (occurrence_id, txn_id, room_nid)
-        SELECT requested.value, ?1, ?2 FROM json_each(?3) AS requested
-        """
-    )
-}
+private let activityReplyRecord: some StoreStatement<Parameters<String, RoomNid, String>> = NotifyModule.statement(
+    """
+    INSERT OR IGNORE INTO activity_reply (occurrence_id, txn_id, room_nid)
+    SELECT requested.value, ?1, ?2 FROM json_each(?3) AS requested
+    """
+)
 
 /// Resolves local response state from the ordinary queue and placement map.
-private enum ActivityReplyUpdate {
-    static let forRoom: some StoreStatement<Parameters<RoomNid, OutgoingPhaseCode, OutgoingPhaseCode>> = NotifyModule.statement(
-        """
-        UPDATE activity_reply AS r SET delivery = CASE
-          WHEN EXISTS (SELECT 1 FROM event_txn AS e WHERE e.txn_id = r.txn_id) THEN 2
-          WHEN (SELECT o.phase FROM outgoing AS o WHERE o.txn_id = r.txn_id) = ?2 THEN 2
-          WHEN coalesce((SELECT o.phase FROM outgoing AS o WHERE o.txn_id = r.txn_id), ?3) >= ?3 THEN 1
-          ELSE delivery END
-        WHERE room_nid = ?1 AND delivery < 2
-        """
-    )
-}
+private let activityReplyUpdate: some StoreStatement<Parameters<RoomNid, OutgoingPhaseCode, OutgoingPhaseCode>> = NotifyModule.statement(
+    """
+    UPDATE activity_reply AS r SET delivery = CASE
+      WHEN EXISTS (SELECT 1 FROM event_txn AS e WHERE e.txn_id = r.txn_id) THEN 2
+      WHEN (SELECT o.phase FROM outgoing AS o WHERE o.txn_id = r.txn_id) = ?2 THEN 2
+      WHEN coalesce((SELECT o.phase FROM outgoing AS o WHERE o.txn_id = r.txn_id), ?3) >= ?3 THEN 1
+      ELSE delivery END
+    WHERE room_nid = ?1 AND delivery < 2
+    """
+)
 
 /// The captured IDs that still belong to an accessible source in this room.
-private enum ActivityReplyEligible {
-    static let forRoom: some StoreQuery<Parameters<RoomNid, String>, String> = NotifyModule.query(
-        """
-        SELECT a.occurrence_id FROM json_each(?2) AS requested
-        JOIN activity_visible AS a ON a.occurrence_id = requested.value WHERE a.room_nid = ?1
-        """
-    )
-}
+private let activityReplyEligible: some StoreQuery<Parameters<RoomNid, String>, String> = NotifyModule.query(
+    """
+    SELECT a.occurrence_id FROM json_each(?2) AS requested
+    JOIN activity_visible AS a ON a.occurrence_id = requested.value WHERE a.room_nid = ?1
+    """
+)
 
 /// Whether a group has a recorded response that is not waiting for recovery after failure.
-private enum ActivityReplyShown {
-    static let any: some StoreQuery<String, Int64> = NotifyModule.query(
-        """
-        SELECT 1 FROM json_each(?1) AS requested
-        JOIN activity_reply AS r ON r.occurrence_id = requested.value WHERE r.delivery <> 1 LIMIT 1
-        """
-    )
-}
+private let activityReplyShown: some StoreQuery<String, Int64> = NotifyModule.query(
+    """
+    SELECT 1 FROM json_each(?1) AS requested
+    JOIN activity_reply AS r ON r.occurrence_id = requested.value WHERE r.delivery <> 1 LIMIT 1
+    """
+)

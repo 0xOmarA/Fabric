@@ -18,7 +18,7 @@ struct SearchStoreFactsTests {
             try await store.setRoom(room, own: .joined)
             try await store.write { txn throws(StoreFailure) in
                 guard case .interned(let nid) = try txn.lookup(room) else { return }
-                try txn.execute(TestOpenedWrite.opened, Parameters(nid, Int64(12_345)), effect: .bookkeeping)
+                try txn.execute(testOpenedWrite, Parameters(nid, Int64(12_345)), effect: .bookkeeping)
             }
         } else {
             try await store.store([TestEvent.text("first", "old message", at: 42)], in: room)

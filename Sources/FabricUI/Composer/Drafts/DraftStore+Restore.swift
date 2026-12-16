@@ -26,7 +26,7 @@ extension DraftStore: DraftRestoring {
         let savedAt = now()
         do {
             let stored = try await database.write { txn throws(StoreFailure) -> Bool in
-                guard try txn.query(DraftQuery.document, DraftBindings(key: row, document: .none)).first == nil else {
+                guard try txn.query(DraftSQL.document, DraftBindings(key: row, document: .none)).first == nil else {
                     return false
                 }
                 try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed, savedAt: savedAt)))

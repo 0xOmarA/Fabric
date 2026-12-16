@@ -342,53 +342,48 @@ package enum AddingBuild: Sendable, Equatable {
     case another
 }
 
-/// Reads every live row a page at a time in identifier order, the primary key's (no sort), binding the running
-/// build's ID so the addition column says whether this build made the last add.
-enum LivePage {
+/// Pages of visible and pending notifications.
+enum LiveSQL {
+    /// Reads every live row a page at a time in identifier order, the primary key's (no sort), binding the running
+    /// build's ID so the addition column says whether this build made the last add.
     /// The first page.
     /// Binds the running build's `FabricBuildID`, and the page size.
     /// The addition codes are those `LiveColumns.addition` decodes.
-    static let first: some StoreQuery<Parameters<[UInt8], Int64>, LiveRowText> = NotifyModule.query(
+    static let firstPage: some StoreQuery<Parameters<[UInt8], Int64>, LiveRowText> = NotifyModule.query(
         """
         SELECT identifier, state, revision, CASE WHEN added_revision IS NULL THEN 0 WHEN added_build = ?1 THEN 1 ELSE 2 END
         FROM notify_presented WHERE state IN (1, 2) ORDER BY identifier LIMIT ?2
         """
     )
-}
 
-/// The page of live rows after an identifier, in identifier order.
-enum LiveNextPage {
+    /// The page of live rows after an identifier, in identifier order.
     /// After an identifier.
     /// Binds the running build's `FabricBuildID`, the previous page's last identifier, and the page size.
     /// The columns of `LivePage`.
-    static let after: some StoreQuery<Parameters<[UInt8], String, Int64>, LiveRowText> = NotifyModule.query(
+    static let nextPage: some StoreQuery<Parameters<[UInt8], String, Int64>, LiveRowText> = NotifyModule.query(
         """
         SELECT identifier, state, revision, CASE WHEN added_revision IS NULL THEN 0 WHEN added_build = ?1 THEN 1 ELSE 2 END
         FROM notify_presented WHERE identifier > ?2 AND state IN (1, 2) ORDER BY identifier LIMIT ?3
         """
     )
-}
 
-/// Reads one lane's pending rows a page at a time in decision order, through `notify_presented_pending` (no sort).
-enum PendingPage {
+    /// Reads one lane's pending rows a page at a time in decision order, through `notify_presented_pending` (no sort).
     /// The lane's first page.
     /// Binds the running build's `FabricBuildID`, the lane, and the page size.
     /// The addition codes are those `LiveColumns.addition` decodes.
-    static let first: some StoreQuery<Parameters<[UInt8], PresentLane, Int64>, PendingRowText> = NotifyModule.query(
+    static let firstPendingPage: some StoreQuery<Parameters<[UInt8], PresentLane, Int64>, PendingRowText> = NotifyModule.query(
         """
         SELECT identifier, revision, CASE WHEN added_revision IS NULL THEN 0 WHEN added_build = ?1 THEN 1 ELSE 2 END, decision_seq
         FROM notify_presented WHERE state = 1 AND lane = ?2 ORDER BY decision_seq, identifier LIMIT ?3
         """
     )
-}
 
-/// The page of one lane's pending rows after a row, in decision order.
-enum PendingNextPage {
+    /// The page of one lane's pending rows after a row, in decision order.
     /// After a row.
     /// Binds the running build's `FabricBuildID`, the lane, the previous page's last decision and identifier, and the page
     /// size.
     /// The columns of `PendingPage`.
-    static let after: some StoreQuery<Parameters<[UInt8], PresentLane, Int64, String, Int64>, PendingRowText> = NotifyModule.query(
+    static let nextPendingPage: some StoreQuery<Parameters<[UInt8], PresentLane, Int64, String, Int64>, PendingRowText> = NotifyModule.query(
         """
         SELECT identifier, revision, CASE WHEN added_revision IS NULL THEN 0 WHEN added_build = ?1 THEN 1 ELSE 2 END, decision_seq
         FROM notify_presented WHERE state = 1 AND lane = ?2 AND (decision_seq, identifier) > (?3, ?4)

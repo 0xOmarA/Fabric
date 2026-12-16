@@ -22,12 +22,12 @@ enum ServerHintWrites {
         let nid = try txn.intern(room)
         if values.hasSummary {
             try txn.execute(
-                ServerHintUpsert.room, Parameters(nid, values.heroes, values.joined, values.invited, nil, nil),
+                serverHintUpsert, Parameters(nid, values.heroes, values.joined, values.invited, nil, nil),
                 effectIfMatched: .changes([.membership: [.room(room)]]))
         }
         if values.hasCounts {
             try txn.execute(
-                ServerHintUpsert.room, Parameters(nid, nil, nil, nil, values.notifications, values.highlights),
+                serverHintUpsert, Parameters(nid, nil, nil, nil, values.notifications, values.highlights),
                 effectIfMatched: .changes([.unreadHints: [.room(room)]]))
         }
     }
@@ -56,24 +56,22 @@ private struct HintValues {
 
 /// Upserts one room's hints, keeping columns the batch did not report.
 /// Once per room of a batch.
-private enum ServerHintUpsert {
-    /// Room, heroes, joined, invited, notifications, highlights.
-    static let room: some HotStatement<Parameters<RoomNid, [UInt8]?, Int64?, Int64?, Int64?, Int64?>> = SyncModule.hotStatement(
-        """
-        INSERT INTO server_hint (room_nid, heroes, joined_count, invited_count, notification_count, highlight_count, updated_commit)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        ON CONFLICT (room_nid) DO UPDATE SET
-          heroes = COALESCE(excluded.heroes, server_hint.heroes),
-          joined_count = COALESCE(excluded.joined_count, server_hint.joined_count),
-          invited_count = COALESCE(excluded.invited_count, server_hint.invited_count),
-          notification_count = COALESCE(excluded.notification_count, server_hint.notification_count),
-          highlight_count = COALESCE(excluded.highlight_count, server_hint.highlight_count),
-          updated_commit = excluded.updated_commit
-        WHERE (excluded.heroes IS NOT NULL AND excluded.heroes IS NOT server_hint.heroes)
-           OR (excluded.joined_count IS NOT NULL AND excluded.joined_count IS NOT server_hint.joined_count)
-           OR (excluded.invited_count IS NOT NULL AND excluded.invited_count IS NOT server_hint.invited_count)
-           OR (excluded.notification_count IS NOT NULL AND excluded.notification_count IS NOT server_hint.notification_count)
-           OR (excluded.highlight_count IS NOT NULL AND excluded.highlight_count IS NOT server_hint.highlight_count)
-        """
-    )
-}
+/// Room, heroes, joined, invited, notifications, highlights.
+private let serverHintUpsert: some HotStatement<Parameters<RoomNid, [UInt8]?, Int64?, Int64?, Int64?, Int64?>> = SyncModule.hotStatement(
+    """
+    INSERT INTO server_hint (room_nid, heroes, joined_count, invited_count, notification_count, highlight_count, updated_commit)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    ON CONFLICT (room_nid) DO UPDATE SET
+      heroes = COALESCE(excluded.heroes, server_hint.heroes),
+      joined_count = COALESCE(excluded.joined_count, server_hint.joined_count),
+      invited_count = COALESCE(excluded.invited_count, server_hint.invited_count),
+      notification_count = COALESCE(excluded.notification_count, server_hint.notification_count),
+      highlight_count = COALESCE(excluded.highlight_count, server_hint.highlight_count),
+      updated_commit = excluded.updated_commit
+    WHERE (excluded.heroes IS NOT NULL AND excluded.heroes IS NOT server_hint.heroes)
+       OR (excluded.joined_count IS NOT NULL AND excluded.joined_count IS NOT server_hint.joined_count)
+       OR (excluded.invited_count IS NOT NULL AND excluded.invited_count IS NOT server_hint.invited_count)
+       OR (excluded.notification_count IS NOT NULL AND excluded.notification_count IS NOT server_hint.notification_count)
+       OR (excluded.highlight_count IS NOT NULL AND excluded.highlight_count IS NOT server_hint.highlight_count)
+    """
+)

@@ -27,7 +27,7 @@ package struct RoomListPages: Sendable {
         -> RepositoryRead<ValuePage<RoomListRow, RoomListCursor>>
     {
         try await reader.read { snapshot throws(StoreFailure) in
-            ValuePage(fetched: try snapshot.query(RoomListFirstPageQuery.page, limit.probe), limit: limit, cursor: \.cursor)
+            ValuePage(fetched: try snapshot.query(roomListFirstPageQuery, limit.probe), limit: limit, cursor: \.cursor)
         }
     }
 
@@ -37,7 +37,7 @@ package struct RoomListPages: Sendable {
     {
         try await reader.read { snapshot throws(StoreFailure) in
             ValuePage(
-                fetched: try snapshot.query(RoomListPageAfterQuery.page, Parameters(cursor.sortKey, limit.probe)),
+                fetched: try snapshot.query(roomListPageAfterQuery, Parameters(cursor.sortKey, limit.probe)),
                 limit: limit, cursor: \.cursor)
         }
     }
@@ -155,44 +155,40 @@ package struct UnreadUncertaintyBits: Sendable, Hashable {
 
 /// The first page of the list.
 /// The first frame waits for it.
-private enum RoomListFirstPageQuery {
-    /// Rows in `sort_key` order.
-    /// Binds the page's probe limit.
-    static let page: some HotQuery<Int64, RoomListRow> = SyncModule.hotQuery(
-        """
-        SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
-        FROM room_list_entry AS e
-        JOIN room_ref AS r ON r.room_nid = e.room_nid
-        JOIN room_summary AS s ON s.room_nid = e.room_nid
-        LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
-        LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
-        ORDER BY e.sort_key
-        LIMIT ?
-        """
-    )
-}
+/// Rows in `sort_key` order.
+/// Binds the page's probe limit.
+private let roomListFirstPageQuery: some HotQuery<Int64, RoomListRow> = SyncModule.hotQuery(
+    """
+    SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+           u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
+    FROM room_list_entry AS e
+    JOIN room_ref AS r ON r.room_nid = e.room_nid
+    JOIN room_summary AS s ON s.room_nid = e.room_nid
+    LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+    LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
+    ORDER BY e.sort_key
+    LIMIT ?
+    """
+)
 
 /// The page after a cursor.
 /// Scrolling waits for it.
-private enum RoomListPageAfterQuery {
-    /// Rows after a sort key, in order.
-    /// Binds the cursor's sort key and the probe limit.
-    static let page: some HotQuery<Parameters<[UInt8], Int64>, RoomListRow> = SyncModule.hotQuery(
-        """
-        SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
-        FROM room_list_entry AS e
-        JOIN room_ref AS r ON r.room_nid = e.room_nid
-        JOIN room_summary AS s ON s.room_nid = e.room_nid
-        LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
-        LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
-        WHERE e.sort_key > ?
-        ORDER BY e.sort_key
-        LIMIT ?
-        """
-    )
-}
+/// Rows after a sort key, in order.
+/// Binds the cursor's sort key and the probe limit.
+private let roomListPageAfterQuery: some HotQuery<Parameters<[UInt8], Int64>, RoomListRow> = SyncModule.hotQuery(
+    """
+    SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+           u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
+    FROM room_list_entry AS e
+    JOIN room_ref AS r ON r.room_nid = e.room_nid
+    JOIN room_summary AS s ON s.room_nid = e.room_nid
+    LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+    LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
+    WHERE e.sort_key > ?
+    ORDER BY e.sort_key
+    LIMIT ?
+    """
+)
 
 extension RoomListRow: SQLRowDecodable {
     /// Decodes one row; a room ID that no longer validates is `corruptRow(.outOfRange)`, and a half-present

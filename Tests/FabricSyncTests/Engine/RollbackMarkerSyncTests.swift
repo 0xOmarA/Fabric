@@ -29,17 +29,15 @@ struct RollbackMarkerSyncTests {
 
     /// The natural keys of the identity-document edits queued so far.
     private static func retirements(_ local: LocalEngine) async throws -> [String] {
-        try await local.read { snapshot throws(StoreFailure) in try snapshot.query(IdentityEditKeyQuery.all, NoBindings()) }.map(\.natural)
+        try await local.read { snapshot throws(StoreFailure) in try snapshot.query(identityEditKeyQuery, NoBindings()) }.map(\.natural)
     }
 }
 
 /// The identity-document edits.
-private enum IdentityEditKeyQuery {
-    /// Every one, oldest first.
-    static let all: some StoreQuery<NoBindings, IdentityEditKey> = WorkModule.query(
-        "SELECT idempotency_key FROM intent WHERE kind = 'sync.identityDocumentEdit' ORDER BY created_commit, rowid"
-    )
-}
+/// Every one, oldest first.
+private let identityEditKeyQuery: some StoreQuery<NoBindings, IdentityEditKey> = WorkModule.query(
+    "SELECT idempotency_key FROM intent WHERE kind = 'sync.identityDocumentEdit' ORDER BY created_commit, rowid"
+)
 
 /// One edit's natural key.
 private struct IdentityEditKey: SQLRowDecodable, Sendable {

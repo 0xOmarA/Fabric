@@ -139,7 +139,7 @@ package enum NotificationRulesReading {
     static func rules(
         of account: UserId, in snapshot: borrowing ReadTransaction, decoder: StoredPushRules = StoredPushRules()
     ) throws(StoreFailure) -> PushRuleset {
-        let bytes = try snapshot.query(GlobalAccountDataQuery.ofType, "m.push_rules").first
+        let bytes = try snapshot.query(globalAccountDataQuery, "m.push_rules").first
         return decoder.rules(for: account, bytes: bytes)
     }
 

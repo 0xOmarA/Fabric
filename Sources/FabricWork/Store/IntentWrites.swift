@@ -25,17 +25,17 @@ enum IntentWrites {
         switch transition {
         case .next(let step, let payload):
             try advance(header, source: loaded.source, step: step, payload: payload, state: .pending, kind: kind, in: &txn)
-            try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+            try txn.execute(WorkSQL.deleteWatch, header.id.bytes, effect: .bookkeeping)
             return .entered(step: step)
         case .nextAfter(let step, let payload, let pause):
             try advance(header, source: loaded.source, step: step, payload: payload, state: .pending, kind: kind, in: &txn)
-            try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+            try txn.execute(WorkSQL.deleteWatch, header.id.bytes, effect: .bookkeeping)
             return .paused(step: step, for: pause)
         case .awaitObservation(let step, let payload, let watch):
             try advance(
                 header, source: loaded.source, step: step, payload: payload, state: .awaitingObservation, kind: kind,
                 in: &txn)
-            try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+            try txn.execute(WorkSQL.deleteWatch, header.id.bytes, effect: .bookkeeping)
             try writeWatch(watch, for: header.id, in: &txn)
             return .awaitingObservation
         case .succeeded:
@@ -102,7 +102,7 @@ enum IntentWrites {
         }
         try IntentTransmission.forget(header.id, in: &txn)
         try IntentBound.forget(header.id, in: &txn)
-        try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try txn.execute(WorkSQL.deleteWatch, header.id.bytes, effect: .bookkeeping)
         try txn.execute(DependencyDeleteStatement.onTarget, header.id.bytes, effect: .bookkeeping)
     }
 
@@ -110,9 +110,9 @@ enum IntentWrites {
     /// request left this Mac: its transmission marker goes (`IntentTransmission`).
     static func park(_ header: IntentHeader, reason: ParkReason, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            IntentParkStatement.park, Parameters(StoredReasonText.text(reason.jsonValue()), header.id.bytes),
+            IntentSQL.park, Parameters(StoredReasonText.text(reason.jsonValue()), header.id.bytes),
             effect: visibleEffect(header.lane))
-        try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try txn.execute(WorkSQL.deleteWatch, header.id.bytes, effect: .bookkeeping)
         try IntentTransmission.forget(header.id, in: &txn)
     }
 
@@ -120,9 +120,9 @@ enum IntentWrites {
     /// it follows no answer, so its transmission marker stays as it is.
     static func hold(_ header: IntentHeader, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            IntentParkStatement.park, Parameters(StoredReasonText.text(ParkReason.noConnection.jsonValue()), header.id.bytes),
+            IntentSQL.park, Parameters(StoredReasonText.text(ParkReason.noConnection.jsonValue()), header.id.bytes),
             effect: visibleEffect(header.lane))
-        try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try txn.execute(WorkSQL.deleteWatch, header.id.bytes, effect: .bookkeeping)
     }
 
     /// Fails an intent for good and parks its `mustSucceedFirst` dependents (DC 5.1).
@@ -138,9 +138,9 @@ enum IntentWrites {
             nil
         }
         try txn.execute(
-            IntentFailStatement.fail, Parameters(StoredReasonText.text(reason.jsonValue(saying: words, limit: limit)), header.id.bytes),
+            IntentSQL.fail, Parameters(StoredReasonText.text(reason.jsonValue(saying: words, limit: limit)), header.id.bytes),
             effect: visibleEffect(header.lane))
-        try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try txn.execute(WorkSQL.deleteWatch, header.id.bytes, effect: .bookkeeping)
         try IntentTransmission.forget(header.id, in: &txn)
         try IntentBound.forget(header.id, in: &txn)
         try parkDependents(of: header.id, kinds: kinds, in: &txn)
@@ -157,7 +157,7 @@ enum IntentWrites {
         try IntentTransmission.forget(header.id, in: &txn)
         try IntentBound.forget(header.id, in: &txn)
         try txn.execute(DependencyDeleteStatement.ofDependent, header.id.bytes, effect: .bookkeeping)
-        try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try txn.execute(WorkSQL.deleteWatch, header.id.bytes, effect: .bookkeeping)
         try parkDependents(of: header.id, kinds: kinds, in: &txn)
     }
 
@@ -170,10 +170,10 @@ enum IntentWrites {
     ) throws(StoreFailure) {
         try IntentTransmission.attemptEnded(header.id, notSent: notSent, in: &txn)
         let rateLimited = FailureClassName.rateLimited.rawValue
-        let previous = try txn.query(IntentLastFailureQuery.byID, header.id.bytes).first
+        let previous = try txn.query(WorkSQL.lastFailure, header.id.bytes).first
         let shown = failure.name.rawValue == rateLimited || previous == rateLimited
         try txn.execute(
-            IntentAttemptStatement.record, Parameters(attempts, failure.name.rawValue, step, header.id.bytes),
+            IntentSQL.recordAttempt, Parameters(attempts, failure.name.rawValue, step, header.id.bytes),
             effect: shown ? visibleEffect(header.lane) : .bookkeeping)
         try releaseAttemptDependents(of: header.id, in: &txn)
     }
@@ -181,7 +181,7 @@ enum IntentWrites {
     /// Lets `mustAttemptFirst` dependents of an intent run.
     static func releaseAttemptDependents(of id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            DependencyDeleteKindStatement.onTarget, Parameters(id.bytes, DependencyKind.mustAttemptFirst),
+            IntentSQL.deleteDependencyKind, Parameters(id.bytes, DependencyKind.mustAttemptFirst),
             effect: .bookkeeping)
     }
 
@@ -191,7 +191,7 @@ enum IntentWrites {
     static func parkDependents(of id: IntentID, kinds: IntentKindRegistry, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        for row in try txn.query(DependentsQuery.of, id.bytes) where row.kind == .mustSucceedFirst {
+        for row in try txn.query(IntentSQL.dependents, id.bytes) where row.kind == .mustSucceedFirst {
             guard case .found(let dependent) = try IntentRecords.header(of: row.dependent, in: txn),
                 case .known = kinds.compatibility(of: dependent)
             else {
@@ -222,7 +222,7 @@ enum IntentWrites {
     ) throws(StoreFailure) {
         let sealed = try seal(source: source, payload: payload.json, for: header.id, in: txn)
         try txn.execute(
-            IntentAdvanceStatement.advance,
+            IntentSQL.advance,
             Parameters(state, step, kind.versions.written(payload.version).value, sealed, header.id.bytes),
             effect: visibleEffect(header.lane))
         try moveTransmission(of: header, to: step, kind: kind, in: &txn)
@@ -254,11 +254,11 @@ enum IntentWrites {
     {
         switch watch {
         case .everyCommit:
-            try txn.execute(WatchStatement.insert, Parameters(id.bytes, "*", "*"), effect: .bookkeeping)
+            try txn.execute(WorkSQL.insertWatch, Parameters(id.bytes, "*", "*"), effect: .bookkeeping)
         case .changes(let changes):
             for change in changes {
                 try txn.execute(
-                    WatchStatement.insert,
+                    WorkSQL.insertWatch,
                     Parameters(id.bytes, change.scope.encoded, String(describing: change.kind)), effect: .bookkeeping)
             }
         }

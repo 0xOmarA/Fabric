@@ -116,7 +116,7 @@ package struct RelationsIndex: Projection {
             return
         }
         var run = RelationsIncrementalRun(ownUser: try ownNid(in: txn), plaintext: plaintext)
-        for root in try txn.query(RoomThreadRootsQuery.all, nid) {
+        for root in try txn.query(UnreadScopeSQL.threadRoots, nid) {
             try run.recomputeSummary(of: root, in: &txn)
         }
     }

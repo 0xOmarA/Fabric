@@ -45,7 +45,7 @@ struct LatestEventReading {
     {
         let effective = basis.readsEffectiveContent ? try effectiveContent(of: event, in: store) : nil
         let people = basis.mentionedPeople(effectiveContent: effective)
-        guard !people.isEmpty, let room = try store.query(LatestEventRoomQuery.ofEvent, event).first else {
+        guard !people.isEmpty, let room = try store.query(latestEventRoomQuery, event).first else {
             return basis.preview(effectiveContent: effective, words: words)
         }
         // The preview's pills read the names the conversation's rows give their people (`RoomSummaryRead.memberName`);
@@ -67,7 +67,7 @@ struct LatestEventReading {
     func newestOutgoing<Store: SummaryReading & ~Copyable>(in room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> LatestOutgoing?
     {
-        guard let row = try store.query(OutgoingLatestQuery.newest, room).first else {
+        guard let row = try store.query(OutgoingSummarySQL.latest, room).first else {
             return nil
         }
         let content = try outgoingContent(row.transaction, sealed: row.content, in: store)
@@ -88,11 +88,11 @@ struct LatestEventReading {
     private func head<Store: SummaryReading & ~Copyable>(of nid: EventNid, in store: borrowing Store) throws(StoreFailure)
         -> LatestEventHead?
     {
-        guard let event = try store.query(RelationEventQuery.byNid, nid).first else {
+        guard let event = try store.query(RelationsSQL.event, nid).first else {
             return nil
         }
         let timeline: LatestTimeline =
-            switch try store.query(StoredAssignmentQuery.ofEvent, nid).first?.assignment {
+            switch try store.query(RelationsSQL.assignment, nid).first?.assignment {
             case .main?, .none: .main
             case .thread?, .unresolved?: .thread
             }
@@ -106,7 +106,7 @@ struct LatestEventReading {
             case .message: .message
             case .state: StateEnvelope(raw: event.raw, account: ownUser)
             }
-        let sender: LatestSender = try store.query(IgnoredSenderQuery.ofUser, event.sender).isEmpty ? .shown : .ignored
+        let sender: LatestSender = try store.query(ignoredSenderQuery, event.sender).isEmpty ? .shown : .ignored
         return LatestEventHead(
             redaction: event.redaction == .none ? .none : .redacted, timeline: timeline, stateKey: envelope.stateKey,
             payload: try payload(of: event, in: store), relation: relation, previousMembership: envelope.previousMembership,
@@ -133,13 +133,13 @@ struct LatestEventReading {
     private func effectiveContent<Store: SummaryReading & ~Copyable>(of event: EventNid, in store: borrowing Store)
         throws(StoreFailure) -> JSONView?
     {
-        guard let effective = try store.query(StoredEffectiveQuery.ofEvent, event).first else {
+        guard let effective = try store.query(RelationsSQL.effectiveEvent, event).first else {
             return nil
         }
-        if let queued = effective.pendingEdit, let row = try store.query(OutgoingContentQuery.byTransaction, queued.rawValue).first {
+        if let queued = effective.pendingEdit, let row = try store.query(OutgoingSummarySQL.contentByTransaction, queued.rawValue).first {
             return try outgoingContent(queued, sealed: row.content, in: store)?["m.new_content"]
         }
-        guard let edit = effective.edit, let stored = try store.query(RelationEventQuery.byNid, edit).first,
+        guard let edit = effective.edit, let stored = try store.query(RelationsSQL.event, edit).first,
             case .readable(_, let content) = try payload(of: stored, in: store)
         else {
             return nil
@@ -171,11 +171,9 @@ struct LatestEventReading {
 /// Whether a user is in the account's ignore list (hot: once per event whose candidacy is decided; a primary-key
 /// lookup of `ignored_user`).
 /// Per candidacy decision.
-enum IgnoredSenderQuery {
-    /// Binds the sender.
-    /// A row exists when the user is ignored.
-    static let ofUser: some HotQuery<UserNid, Int64> = SyncModule.hotQuery("SELECT 1 FROM ignored_user WHERE user_nid = ?1")
-}
+/// Binds the sender.
+/// A row exists when the user is ignored.
+let ignoredSenderQuery: some HotQuery<UserNid, Int64> = SyncModule.hotQuery("SELECT 1 FROM ignored_user WHERE user_nid = ?1")
 
 /// The parts of a stored event's envelope only state events need: its state key and the previous membership
 /// a member event states. A message event has neither, so its stored bytes are not parsed a second time.
@@ -257,8 +255,6 @@ struct MentionedPreviewNames: MentionNameLookup {
 
 /// The room an event was first received in (hot: per preview of a latest message that mentions people).
 /// Per preview that mentions people.
-enum LatestEventRoomQuery {
-    /// Binds the event.
-    /// `event`'s primary key.
-    static let ofEvent: some HotQuery<EventNid, RoomNid> = SyncModule.hotQuery("SELECT room_nid FROM event WHERE event_nid = ?")
-}
+/// Binds the event.
+/// `event`'s primary key.
+private let latestEventRoomQuery: some HotQuery<EventNid, RoomNid> = SyncModule.hotQuery("SELECT room_nid FROM event WHERE event_nid = ?")

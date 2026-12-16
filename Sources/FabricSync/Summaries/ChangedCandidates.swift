@@ -33,12 +33,12 @@ struct ChangedCandidates {
     static func read<Store: SummaryReading & ~Copyable>(
         _ events: [EventNid], of room: RoomNid, reading: LatestEventReading, in store: borrowing Store
     ) throws(StoreFailure) -> ChangedCandidates {
-        guard let main = try store.query(MainSequenceQuery.ofRoom, room).first?.sequence else {
+        guard let main = try store.query(TimelineReadSQL.mainSequence, room).first?.sequence else {
             return ChangedCandidates(main: nil, placed: [], reading: reading)
         }
         var placed: [ChangedPlacement] = []
         for event in events {
-            if let placement = try store.query(ChangedPlacementQuery.ofEvent, event).first, placement.sequence == main {
+            if let placement = try store.query(changedPlacementQuery, event).first, placement.sequence == main {
                 placed.append(ChangedPlacement(event: event, row: placement))
             }
         }
@@ -114,16 +114,14 @@ struct QualifiedCandidate {
 
 /// Where a changed event is placed, with the commit that placed it and its timestamp (hot: per changed event).
 /// Per changed event.
-enum ChangedPlacementQuery {
-    /// Binds the event.
-    static let ofEvent: some HotQuery<EventNid, PlacementRow> = SyncModule.hotQuery(
-        """
-        SELECT ti.sequence_id, ti.order_key, ti.inserted_commit, e.origin_ts
-        FROM timeline_item AS ti JOIN event AS e ON e.event_nid = ti.event_nid
-        WHERE ti.event_nid = ?
-        """
-    )
-}
+/// Binds the event.
+private let changedPlacementQuery: some HotQuery<EventNid, PlacementRow> = SyncModule.hotQuery(
+    """
+    SELECT ti.sequence_id, ti.order_key, ti.inserted_commit, e.origin_ts
+    FROM timeline_item AS ti JOIN event AS e ON e.event_nid = ti.event_nid
+    WHERE ti.event_nid = ?
+    """
+)
 
 /// A placed event's row.
 struct PlacementRow: Sendable, SQLRowDecodable {

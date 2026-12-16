@@ -399,14 +399,14 @@ private struct UnreadWorkStore {
         try await fixture.write { txn throws(StoreFailure) in
             for (index, room) in ids.enumerated() {
                 guard case .interned(let reference) = try txn.lookup(firsts[index]), case .interned(let nid) = try txn.lookup(room),
-                    let major = try txn.query(WorkNewestKeyQuery.ofRoom, nid).first?.major, (0..<(1 << 56)).contains(major)
+                    let major = try txn.query(workNewestKeyQuery, nid).first?.major, (0..<(1 << 56)).contains(major)
                 else {
                     throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "room \(index) does not end at a whole major"))
                 }
-                let base = (try txn.query(WorkLastEventQuery.nid, NoBindings()).first ?? 0) - first + 1
-                try txn.execute(WorkReferenceCopies.rows, Parameters(reference.nid, base, first, last, "$w\(index)-"), effect: .bookkeeping)
-                try txn.execute(WorkEventCopies.rows, Parameters(reference.nid, base, first, last), effect: .bookkeeping)
-                try txn.execute(WorkItemCopies.rows, Parameters(reference.nid, base, first, last, major - first + 1), effect: .bookkeeping)
+                let base = (try txn.query(workLastEventQuery, NoBindings()).first ?? 0) - first + 1
+                try txn.execute(workReferenceCopies, Parameters(reference.nid, base, first, last, "$w\(index)-"), effect: .bookkeeping)
+                try txn.execute(workEventCopies, Parameters(reference.nid, base, first, last), effect: .bookkeeping)
+                try txn.execute(workItemCopies, Parameters(reference.nid, base, first, last, major - first + 1), effect: .bookkeeping)
             }
         }
         let counts = fixture.counts
@@ -416,7 +416,7 @@ private struct UnreadWorkStore {
                 guard case .interned(let template) = try txn.lookup(ids[0]), case .interned(let nid) = try txn.lookup(room) else {
                     throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "room not interned"))
                 }
-                try txn.execute(WorkRowCopies.rows, Parameters(template, nid), effect: .bookkeeping)
+                try txn.execute(workRowCopies, Parameters(template, nid), effect: .bookkeeping)
             }
         }
         lastCopy = Int(last)
@@ -520,7 +520,7 @@ extension UnreadWorkStore {
         let batch = try ServerOrderedBatch(
             room: room, events: (0..<messages).map { UnreadEvent.message("$h\($0)").batchEvent }, arrival: .pagination, edges: .page)
         return try await fixture.write { txn throws(StoreFailure) in
-            guard let gap = try txn.query(OldestGapProbe.ofRoom, room.rawValue).first?.gap else {
+            guard let gap = try txn.query(TestUnreadSQL.oldestGap, room.rawValue).first?.gap else {
                 throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "no gap to fill"))
             }
             try txn.isolated(.room(room)) { txn throws(StoreFailure) in
@@ -554,15 +554,13 @@ extension UnreadFixture {
 }
 
 /// The major of the newest key of a room's main sequence.
-private enum WorkNewestKeyQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, WorkKeyRow> = SyncModule.query(
-        """
-        SELECT ti.order_key FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
-        WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key DESC LIMIT 1
-        """
-    )
-}
+/// Binds the room.
+private let workNewestKeyQuery: some StoreQuery<RoomNid, WorkKeyRow> = SyncModule.query(
+    """
+    SELECT ti.order_key FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
+    WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key DESC LIMIT 1
+    """
+)
 
 /// A key without a fraction, as its major.
 private struct WorkKeyRow: Sendable, SQLRowDecodable {
@@ -580,75 +578,65 @@ private struct WorkKeyRow: Sendable, SQLRowDecodable {
 }
 
 /// The greatest event integer.
-private enum WorkLastEventQuery {
-    /// The integer.
-    static let nid: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT coalesce(max(event_nid), 0) FROM event_ref")
-}
+/// The integer.
+private let workLastEventQuery: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT coalesce(max(event_nid), 0) FROM event_ref")
 
 /// The `event_ref` rows of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i`, named `?5` and `i` in five digits
 /// (`UnreadWorkStore.copy`), in the first message's (`?1`) room.
-private enum WorkReferenceCopies {
-    /// Binds the first message, the integer before copy 1's, the first and the last copy and the ID prefix.
-    static let rows: some StoreStatement<Parameters<EventNid, Int64, Int64, Int64, String>> = SyncModule.statement(
-        """
-        WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
-        INSERT INTO event_ref (event_nid, event_id, room_nid)
-        SELECT ?2 + copy.i, ?5 || printf('%05d', copy.i), r.room_nid FROM copy, event_ref AS r WHERE r.event_nid = ?1
-        """
-    )
-}
+/// Binds the first message, the integer before copy 1's, the first and the last copy and the ID prefix.
+private let workReferenceCopies: some StoreStatement<Parameters<EventNid, Int64, Int64, Int64, String>> = SyncModule.statement(
+    """
+    WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
+    INSERT INTO event_ref (event_nid, event_id, room_nid)
+    SELECT ?2 + copy.i, ?5 || printf('%05d', copy.i), r.room_nid FROM copy, event_ref AS r WHERE r.event_nid = ?1
+    """
+)
 
 /// The `event` rows of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i` with the first message's (`?1`)
 /// columns.
-private enum WorkEventCopies {
-    /// Binds the first message, the integer before copy 1's and the first and the last copy.
-    static let rows: some StoreStatement<Parameters<EventNid, Int64, Int64, Int64>> = SyncModule.statement(
-        """
-        WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
-        INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by, raw,
-                           raw_size, first_arrival, first_commit, timeline_entry)
-        SELECT ?2 + copy.i, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.decode, e.redaction, e.redacted_by,
-               e.raw, e.raw_size, e.first_arrival, e.first_commit, e.timeline_entry
-        FROM copy, event AS e WHERE e.event_nid = ?1
-        """
-    )
-}
+/// Binds the first message, the integer before copy 1's and the first and the last copy.
+private let workEventCopies: some StoreStatement<Parameters<EventNid, Int64, Int64, Int64>> = SyncModule.statement(
+    """
+    WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
+    INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by, raw,
+                       raw_size, first_arrival, first_commit, timeline_entry)
+    SELECT ?2 + copy.i, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.decode, e.redaction, e.redacted_by,
+           e.raw, e.raw_size, e.first_arrival, e.first_commit, e.timeline_entry
+    FROM copy, event AS e WHERE e.event_nid = ?1
+    """
+)
 
 /// The main-sequence items of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i` at major `?5 + i`, in the first
 /// message's (`?1`) sequence.
-private enum WorkItemCopies {
-    /// Binds the first message, the integer before copy 1's, the first and the last copy and the major before copy 1's.
-    /// A major from 0 to 2^56 is stored as `8` and fifteen hex digits once its sign bit is flipped
-    /// (`OrderKey.bytes`).
-    static let rows: some StoreStatement<Parameters<EventNid, Int64, Int64, Int64, Int64>> = SyncModule.statement(
-        """
-        WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
-        INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit)
-        SELECT t.sequence_id, unhex('8' || printf('%015X', ?5 + copy.i)), 1, ?2 + copy.i, NULL, NULL, t.inserted_commit
-        FROM copy, timeline_item AS t WHERE t.event_nid = ?1
-        """
-    )
-}
+/// Binds the first message, the integer before copy 1's, the first and the last copy and the major before copy 1's.
+/// A major from 0 to 2^56 is stored as `8` and fifteen hex digits once its sign bit is flipped
+/// (`OrderKey.bytes`).
+private let workItemCopies: some StoreStatement<Parameters<EventNid, Int64, Int64, Int64, Int64>> = SyncModule.statement(
+    """
+    WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
+    INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit)
+    SELECT t.sequence_id, unhex('8' || printf('%015X', ?5 + copy.i)), 1, ?2 + copy.i, NULL, NULL, t.inserted_commit
+    FROM copy, timeline_item AS t WHERE t.event_nid = ?1
+    """
+)
 
 /// The count rows of the template room (`?1`) copied to an alike room (`?2`), the main row's oldest gap after the
 /// position (`StoredCertainty`, bits 32 to 62) replaced by the room's own one gap.
-private enum WorkRowCopies {
-    /// Binds the template room and the room.
-    static let rows: some StoreStatement<Parameters<RoomNid, RoomNid>> = SyncModule.statement(
-        """
-        INSERT INTO room_unread (room_nid, thread, root_nid, unread, notify, highlight, certainty, marked_unread)
-        SELECT ?2, u.thread, u.root_nid, u.unread, u.notify, u.highlight,
-               CASE WHEN u.certainty >> 32 = 0 THEN u.certainty ELSE (u.certainty & 4294967295) | (g.gap_id << 32) END, u.marked_unread
-        FROM room_unread AS u,
-             (SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id AND s.role = 1
-              WHERE s.room_nid = ?2) AS g
-        WHERE u.room_nid = ?1
-        ON CONFLICT (room_nid, thread, root_nid) DO UPDATE SET
-          unread = excluded.unread, notify = excluded.notify, highlight = excluded.highlight, certainty = excluded.certainty,
-          marked_unread = excluded.marked_unread
-        """
-    )
-}
+/// Binds the template room and the room.
+private let workRowCopies: some StoreStatement<Parameters<RoomNid, RoomNid>> = SyncModule.statement(
+    """
+    INSERT INTO room_unread (room_nid, thread, root_nid, unread, notify, highlight, certainty, marked_unread)
+    SELECT ?2, u.thread, u.root_nid, u.unread, u.notify, u.highlight,
+           CASE WHEN u.certainty >> 32 = 0 THEN u.certainty ELSE (u.certainty & 4294967295) | (g.gap_id << 32) END, u.marked_unread
+    FROM room_unread AS u,
+         (SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id AND s.role = 1
+          WHERE s.room_nid = ?2) AS g
+    WHERE u.room_nid = ?1
+    ON CONFLICT (room_nid, thread, root_nid) DO UPDATE SET
+      unread = excluded.unread, notify = excluded.notify, highlight = excluded.highlight, certainty = excluded.certainty,
+      marked_unread = excluded.marked_unread
+    """
+)
 
 /// What finding where unread starts cost in one snapshot.
 private struct StartCost: Sendable {

@@ -19,7 +19,7 @@ package enum UndecryptableStore {
     static func record(_ row: NewUndecryptable, scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {
         let stored = StoredReason(row.reason)
         try txn.execute(
-            UndecryptableUpsert.upsert,
+            undecryptableUpsert,
             Parameters(row.event, row.room, row.session?.rawValue, row.sender, stored.code, stored.detail, row.priority),
             effect: .changes([.decryption: [scope]]))
     }
@@ -31,7 +31,7 @@ package enum UndecryptableStore {
     package static func reason<Source: CryptoStateSource & ~Copyable>(of event: EventNid, in source: borrowing Source)
         throws(StoreFailure) -> UndecryptableLookup
     {
-        guard let row = try source.query(UndecryptableByEvent.read, event).first else {
+        guard let row = try source.query(undecryptableByEvent, event).first else {
             return .confirmedAbsent
         }
         let recorded = try row.reason()
@@ -45,18 +45,18 @@ package enum UndecryptableStore {
     static func hasRows<Source: CryptoStateSource & ~Copyable>(
         of session: FabricCore.MegolmSessionId, fromOtherThan user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> Bool {
-        try !source.query(OtherSenderQuery.bySession, Parameters(session.rawValue, user)).isEmpty
+        try !source.query(otherSenderQuery, Parameters(session.rawValue, user)).isEmpty
     }
 
     /// Deletes the row of `event`; `effect` states what the deletion changes.
     static func delete(_ event: EventNid, effect: StatementEffect, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(UndecryptableDelete.one, event, effect: effect)
+        try txn.execute(undecryptableDelete, event, effect: effect)
     }
 
     /// Makes every undecryptable event of `session` wait for its key again, whatever its reason: the session's held copy
     /// was replaced by one whose ratchet does not meet it (EI 1.21), so what the old copy made of them says nothing.
     static func awaitKeyAgain(_ session: FabricCore.MegolmSessionId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(AwaitAgain.bySession, session.rawValue, effect: .bookkeeping)
+        try txn.execute(awaitAgain, session.rawValue, effect: .bookkeeping)
     }
 
     /// The events of `session` a copy starting at `heldFrom` can change, most urgent first, at most `limit`:
@@ -66,7 +66,7 @@ package enum UndecryptableStore {
         for session: FabricCore.MegolmSessionId, heldFrom: MessageIndex, limit: Int, in source: borrowing Source
     ) throws(StoreFailure) -> [WaitingEvent] {
         try source.query(
-            WaitingQuery.bySession,
+            waitingQuery,
             Parameters(session.rawValue, StoredReason.indexBytes(heldFrom), StoredReason.ratchetedPastIndexCode, Int64(limit)))
     }
 
@@ -75,7 +75,7 @@ package enum UndecryptableStore {
     static func awaitingKey<Source: CryptoStateSource & ~Copyable>(
         for session: FabricCore.MegolmSessionId, sentBy sender: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> [WaitingEvent] {
-        try source.query(AwaitingKeyQuery.bySessionAndSender, Parameters(session.rawValue, sender))
+        try source.query(awaitingKeyQuery, Parameters(session.rawValue, sender))
     }
 
     /// Replaces the reason of `event`, keeping its session, priority and first commit (EI 1.20).
@@ -84,14 +84,14 @@ package enum UndecryptableStore {
     {
         let stored = StoredReason(reason)
         try txn.execute(
-            ReasonUpdate.update, Parameters(stored.code, stored.detail, event), effect: .changes([.decryption: [scope]]))
+            reasonUpdate, Parameters(stored.code, stored.detail, event), effect: .changes([.decryption: [scope]]))
     }
 
     /// How many rows wait on `session`, whatever their reason.
     package static func count<Source: CryptoStateSource & ~Copyable>(of session: FabricCore.MegolmSessionId, in source: borrowing Source)
         throws(StoreFailure) -> Int64
     {
-        try source.query(CountQuery.bySession, session.rawValue).first ?? 0
+        try source.query(countQuery, session.rawValue).first ?? 0
     }
 }
 
@@ -144,12 +144,10 @@ struct WaitingEvent: SQLRowDecodable, Sendable, Hashable {
 }
 
 /// Replaces one row's reason.
-private enum ReasonUpdate {
-    /// Reason, detail and event.
-    static let update: some StoreStatement<Parameters<Int64, [UInt8]?, EventNid>> = E2EEModule.statement(
-        "UPDATE undecryptable SET reason = ?1, reason_detail = ?2 WHERE event_nid = ?3"
-    )
-}
+/// Reason, detail and event.
+private let reasonUpdate: some StoreStatement<Parameters<Int64, [UInt8]?, EventNid>> = E2EEModule.statement(
+    "UPDATE undecryptable SET reason = ?1, reason_detail = ?2 WHERE event_nid = ?3"
+)
 
 /// One row's reason columns, with the code of its sender's withheld notice about its session.
 private struct ReasonRow: SQLRowDecodable, Sendable {
@@ -174,92 +172,76 @@ private struct ReasonRow: SQLRowDecodable, Sendable {
 }
 
 /// Inserts or updates one row.
-private enum UndecryptableUpsert {
-    /// The upsert at this commit.
-    /// Event, room, session, sender, reason, detail and priority.
-    static let upsert: some StoreStatement<
-        Parameters<EventNid, RoomNid, String?, UserNid, Int64, [UInt8]?, RedecryptPriority>
-    > = E2EEModule.statement(
-        """
-        INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, reason_detail, priority, first_seq)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        ON CONFLICT (event_nid) DO UPDATE SET
-          room_nid = excluded.room_nid, session_id = excluded.session_id, sender_nid = excluded.sender_nid,
-          reason = excluded.reason, reason_detail = excluded.reason_detail, priority = min(priority, excluded.priority)
-        """
-    )
-}
+/// The upsert at this commit.
+/// Event, room, session, sender, reason, detail and priority.
+private let undecryptableUpsert: some StoreStatement<
+    Parameters<EventNid, RoomNid, String?, UserNid, Int64, [UInt8]?, RedecryptPriority>
+> = E2EEModule.statement(
+    """
+    INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, reason_detail, priority, first_seq)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    ON CONFLICT (event_nid) DO UPDATE SET
+      room_nid = excluded.room_nid, session_id = excluded.session_id, sender_nid = excluded.sender_nid,
+      reason = excluded.reason, reason_detail = excluded.reason_detail, priority = min(priority, excluded.priority)
+    """
+)
 
 /// Reads one event's reason.
 /// Read for every rendered undecryptable event.
-private enum UndecryptableByEvent {
-    /// Binds the event.
-    /// The notice is the one `WithheldNoticeStore` reads for the row's session and sender. Both are seeks: the event
-    /// by its row id, the notice by its primary key's first two columns, at most one row per channel.
-    static let read: some HotQuery<EventNid, ReasonRow> = E2EEModule.hotQuery(
-        """
-        SELECT u.reason, u.reason_detail,
-          (SELECT w.code FROM withheld_notice AS w WHERE w.session_id = u.session_id AND w.sender_nid = u.sender_nid
-           ORDER BY w.via DESC LIMIT 1)
-        FROM undecryptable AS u WHERE u.event_nid = ?
-        """
-    )
-}
+/// Binds the event.
+/// The notice is the one `WithheldNoticeStore` reads for the row's session and sender. Both are seeks: the event
+/// by its row id, the notice by its primary key's first two columns, at most one row per channel.
+private let undecryptableByEvent: some HotQuery<EventNid, ReasonRow> = E2EEModule.hotQuery(
+    """
+    SELECT u.reason, u.reason_detail,
+      (SELECT w.code FROM withheld_notice AS w WHERE w.session_id = u.session_id AND w.sender_nid = u.sender_nid
+       ORDER BY w.via DESC LIMIT 1)
+    FROM undecryptable AS u WHERE u.event_nid = ?
+    """
+)
 
 /// Sets every row of one session back to waiting for its key.
-private enum AwaitAgain {
-    /// Binds the session.
-    /// 1 is `keyNotYetReceived`.
-    static let bySession: some StoreStatement<String> = E2EEModule.statement(
-        "UPDATE undecryptable SET reason = 1, reason_detail = NULL WHERE session_id = ?"
-    )
-}
+/// Binds the session.
+/// 1 is `keyNotYetReceived`.
+private let awaitAgain: some StoreStatement<String> = E2EEModule.statement(
+    "UPDATE undecryptable SET reason = 1, reason_detail = NULL WHERE session_id = ?"
+)
 
 /// Deletes one row.
-private enum UndecryptableDelete {
-    /// Binds the event.
-    static let one: some StoreStatement<EventNid> = E2EEModule.statement("DELETE FROM undecryptable WHERE event_nid = ?")
-}
+/// Binds the event.
+private let undecryptableDelete: some StoreStatement<EventNid> = E2EEModule.statement("DELETE FROM undecryptable WHERE event_nid = ?")
 
 /// The waiting events of one session a copy can change.
 /// Runs on every delivery of a session key.
-private enum WaitingQuery {
-    /// Session, the copy's first index as four big-endian bytes, the `ratchetedPastIndex` code and the limit.
-    /// `reason_detail` of `ratchetedPastIndex` is the recorded first index, big-endian, so blob order
-    /// is index order.
-    static let bySession: some HotQuery<Parameters<String, [UInt8], Int64, Int64>, WaitingEvent> = E2EEModule.hotQuery(
-        """
-        SELECT event_nid, room_nid, priority, first_seq FROM undecryptable
-        WHERE session_id = ?1
-          AND (reason IN (1, 2, 3, 4, 5, 6, 8, 12) OR (reason = ?3 AND reason_detail > ?2))
-        ORDER BY priority, first_seq, event_nid LIMIT ?4
-        """
-    )
-}
+/// Session, the copy's first index as four big-endian bytes, the `ratchetedPastIndex` code and the limit.
+/// `reason_detail` of `ratchetedPastIndex` is the recorded first index, big-endian, so blob order
+/// is index order.
+private let waitingQuery: some HotQuery<Parameters<String, [UInt8], Int64, Int64>, WaitingEvent> = E2EEModule.hotQuery(
+    """
+    SELECT event_nid, room_nid, priority, first_seq FROM undecryptable
+    WHERE session_id = ?1
+      AND (reason IN (1, 2, 3, 4, 5, 6, 8, 12) OR (reason = ?3 AND reason_detail > ?2))
+    ORDER BY priority, first_seq, event_nid LIMIT ?4
+    """
+)
 
 /// The events of one session from one sender waiting for its key.
-private enum AwaitingKeyQuery {
-    /// Binds the session and the sender's integer.
-    static let bySessionAndSender: some StoreQuery<Parameters<String, UserNid>, WaitingEvent> = E2EEModule.query(
-        """
-        SELECT event_nid, room_nid, priority, first_seq FROM undecryptable
-        WHERE session_id = ?1 AND sender_nid = ?2 AND reason IN (1, 2, 3, 4, 5, 6, 8, 12)
-        ORDER BY priority, first_seq, event_nid
-        """
-    )
-}
+/// Binds the session and the sender's integer.
+private let awaitingKeyQuery: some StoreQuery<Parameters<String, UserNid>, WaitingEvent> = E2EEModule.query(
+    """
+    SELECT event_nid, room_nid, priority, first_seq FROM undecryptable
+    WHERE session_id = ?1 AND sender_nid = ?2 AND reason IN (1, 2, 3, 4, 5, 6, 8, 12)
+    ORDER BY priority, first_seq, event_nid
+    """
+)
 
 /// Counts one session's rows.
-private enum CountQuery {
-    /// Binds the session.
-    static let bySession: some StoreQuery<String, Int64> = E2EEModule.query("SELECT count(*) FROM undecryptable WHERE session_id = ?")
-}
+/// Binds the session.
+private let countQuery: some StoreQuery<String, Int64> = E2EEModule.query("SELECT count(*) FROM undecryptable WHERE session_id = ?")
 
 /// Whether another sender has a row of one session.
-private enum OtherSenderQuery {
-    /// By session and the sender to leave out.
-    /// Binds the session and the sender.
-    static let bySession: some StoreQuery<Parameters<String, UserNid>, Int64> = E2EEModule.query(
-        "SELECT 1 FROM undecryptable WHERE session_id = ?1 AND sender_nid <> ?2 LIMIT 1"
-    )
-}
+/// By session and the sender to leave out.
+/// Binds the session and the sender.
+private let otherSenderQuery: some StoreQuery<Parameters<String, UserNid>, Int64> = E2EEModule.query(
+    "SELECT 1 FROM undecryptable WHERE session_id = ?1 AND sender_nid <> ?2 LIMIT 1"
+)

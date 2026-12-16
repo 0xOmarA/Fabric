@@ -115,7 +115,7 @@ struct ShareWaitWatchTests {
 
         for _ in 0..<50 {
             try await harness.write { txn throws(StoreFailure) in
-                try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([.accountData: [.account]]))
+                try txn.execute(TestSummarySQL.touchMeta, NoBindings(), effect: .changes([.accountData: [.account]]))
             }
         }
 
@@ -261,7 +261,7 @@ struct ShareWaitWatchTests {
     private static func touchOutgoing(of room: RoomId, times: Int, harness: SendHarness) async throws {
         for _ in 0..<times {
             try await harness.write { txn throws(StoreFailure) in
-                try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([.outgoing: [.room(room)]]))
+                try txn.execute(TestSummarySQL.touchMeta, NoBindings(), effect: .changes([.outgoing: [.room(room)]]))
             }
         }
     }

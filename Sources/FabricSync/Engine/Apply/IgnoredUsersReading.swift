@@ -15,7 +15,7 @@ package import FabricStore
 package enum IgnoredUsersReading {
     /// Every ignored user, sorted by user ID (byte order, which is code-point order).
     package static func list(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UserId] {
-        try snapshot.query(IgnoredUserIDsQuery.sorted, NoBindings()).compactMap { try? UserId($0) }
+        try snapshot.query(ignoredUserIDsQuery, NoBindings()).compactMap { try? UserId($0) }
     }
 
     /// Whether the account ignores `user`.
@@ -23,15 +23,13 @@ package enum IgnoredUsersReading {
         guard case .interned(let nid) = try snapshot.lookup(user) else {
             return false
         }
-        return try !snapshot.query(IgnoredSenderQuery.ofUser, nid).isEmpty
+        return try !snapshot.query(ignoredSenderQuery, nid).isEmpty
     }
 }
 
 /// The ignored users' IDs, sorted.
-private enum IgnoredUserIDsQuery {
-    /// Sorted by user ID.
-    /// The table holds one row per ignored user.
-    static let sorted: some StoreQuery<NoBindings, String> = SyncModule.query(
-        "SELECT u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid ORDER BY u.user_id"
-    )
-}
+/// Sorted by user ID.
+/// The table holds one row per ignored user.
+private let ignoredUserIDsQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
+    "SELECT u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid ORDER BY u.user_id"
+)

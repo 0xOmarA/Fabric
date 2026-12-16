@@ -52,7 +52,7 @@ package struct ExportKeysJob: DeferredJob {
         let cursor = work.cursor(for: entry.ticket)
         var items: [ExportItem] = []
         var last = cursor
-        for row in try snapshot.query(ExportPageQuery.next, Parameters(cursor, Int64(limits.sessionsPerChunk))) {
+        for row in try snapshot.query(exportPageQuery, Parameters(cursor, Int64(limits.sessionsPerChunk))) {
             last = row.nid
             guard let id = CryptoSessionID(row.session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: snapshot) else {
                 continue

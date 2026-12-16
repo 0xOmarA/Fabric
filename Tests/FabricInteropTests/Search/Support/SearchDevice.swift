@@ -58,7 +58,7 @@ struct SearchDevice: Sendable {
             device: own, creator: creator,
             sources: DecryptionSources(events: events, membership: VisibleMembership(), relevance: CandidateRelevance(), backup: NoKeyBackup()))
         let device = SearchDevice(own: own, writer: writer, readers: readers, events: events, ingest: ingest, time: ManualTimeSource())
-        try await device.write { txn throws(StoreFailure) in try txn.execute(CoreBinding.insert, NoBindings(), effect: .bookkeeping) }
+        try await device.write { txn throws(StoreFailure) in try txn.execute(coreBinding, NoBindings(), effect: .bookkeeping) }
         return device
     }
 
@@ -84,7 +84,7 @@ struct SearchDevice: Sendable {
                 let sender = try txn.intern(item.sender)
                 let raw = item.raw
                 try txn.execute(
-                    SearchEventInsert.ifAbsent,
+                    searchEventInsert,
                     Parameters(reference.nid, roomNid, sender, item.type, item.timestamp, item.malformed ? 3 : 1, raw, Int64(raw.count)),
                     effect: .changes([.timeline: [.room(room), .event(room, item.id)]]))
                 if case .encrypted(let content) = item.body {
@@ -244,19 +244,17 @@ struct NoDamage: SearchDamageSink {
 }
 
 /// Inserts one event the way DC's timeline writers store it.
-enum SearchEventInsert {
-    /// event, room, sender, type, timestamp, decode, bytes, size.
-    static let ifAbsent: some StoreStatement<
-        Parameters<EventNid, RoomNid, UserNid, String, Int64, Int64, [UInt8], Int64>
-    > = SyncModule.statement(
-        """
-        INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
-                           raw, raw_size, first_arrival, first_commit, timeline_entry)
-        VALUES (?, ?, ?, ?, NULL, ?, ?, 1, NULL, ?, ?, 1, 1, 2)
-        ON CONFLICT (event_nid) DO NOTHING
-        """
-    )
-}
+/// event, room, sender, type, timestamp, decode, bytes, size.
+private let searchEventInsert: some StoreStatement<
+    Parameters<EventNid, RoomNid, UserNid, String, Int64, Int64, [UInt8], Int64>
+> = SyncModule.statement(
+    """
+    INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
+                       raw, raw_size, first_arrival, first_commit, timeline_entry)
+    VALUES (?, ?, ?, ?, NULL, ?, ?, 1, NULL, ?, ?, 1, 1, 2)
+    ON CONFLICT (event_nid) DO NOTHING
+    """
+)
 
 extension BackupVersion {
     /// A backup version for deliveries in tests.

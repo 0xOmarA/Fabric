@@ -232,7 +232,7 @@ package struct DirectoryValueResolver: SearchValueResolver {
             return directory
         }
         return try await reading { snapshot throws(StoreFailure) -> PersonCandidate? in
-            guard case .interned(let nid) = try snapshot.lookup(user), let name = try snapshot.query(KnownMemberNameQuery.ofUser, nid).first else {
+            guard case .interned(let nid) = try snapshot.lookup(user), let name = try snapshot.query(DirectoryResolverSQL.knownName, nid).first else {
                 return nil
             }
             return PersonCandidate(user: user, names: name.isEmpty ? [] : [name])
@@ -261,7 +261,7 @@ package struct DirectoryValueResolver: SearchValueResolver {
             case .only: Int64(Self.popoverScanLimit)
             }
         let rows = try await reading { snapshot throws(StoreFailure) in
-            try snapshot.query(PeopleAlphabeticalQuery.first, wanted)
+            try snapshot.query(DirectoryResolverSQL.alphabeticalPeople, wanted)
         }
         for person in try await visiblePeople(rows.compactMap(PersonCandidate.init)) where listed.count < limit && seen.insert(person.user).inserted {
             listed.append(person.resolved)
@@ -284,7 +284,7 @@ package struct DirectoryValueResolver: SearchValueResolver {
                 guard case .interned(let nid) = try snapshot.lookup(user) else {
                     continue
                 }
-                for room in try snapshot.query(MemberRoomsOfUserQuery.ofUser, nid) {
+                for room in try snapshot.query(DirectoryResolverSQL.memberRooms, nid) {
                     if case .interned(let id) = try snapshot.identifier(of: room), rooms.contains(id) {
                         shown.insert(user)
                         break
@@ -319,12 +319,12 @@ package struct DirectoryValueResolver: SearchValueResolver {
                 return []
             }
             return try await reading { snapshot throws(StoreFailure) in
-                guard case .interned(let nid) = try snapshot.lookup(room), let code = try snapshot.query(OwnMembershipQuery.ofRoom, nid).first,
+                guard case .interned(let nid) = try snapshot.lookup(room), let code = try snapshot.query(DirectorySQL.ownMembership, nid).first,
                     OwnMembership(rawValue: code) != nil
                 else {
                     return []
                 }
-                let row = try snapshot.query(RoomDirectoryRowQuery.ofRoom, nid).first
+                let row = try snapshot.query(DirectoryResolverSQL.roomEntry, nid).first
                 return [ConversationCandidate(room: room, nid: nid, title: row.map { Self.title(of: $0, account: account) } ?? room.rawValue)]
             }
         case .name(let name):
@@ -356,7 +356,7 @@ package struct DirectoryValueResolver: SearchValueResolver {
                 guard case .interned(let nid) = try snapshot.lookup(user) else {
                     continue
                 }
-                for room in try snapshot.query(DirectRoomsOfUserQuery.ofUser, nid) where seen.insert(room).inserted {
+                for room in try snapshot.query(DirectoryResolverSQL.directRooms, nid) where seen.insert(room).inserted {
                     rooms += try Self.candidate(of: room, account: account, in: snapshot).map { [$0] } ?? []
                 }
             }
@@ -376,11 +376,11 @@ package struct DirectoryValueResolver: SearchValueResolver {
         let only = visible[0]
         let account = self.account
         let children = try await reading { snapshot throws(StoreFailure) -> [ConversationCandidate]? in
-            guard try snapshot.query(RoomKindQuery.ofRoom, only.nid).first == RoomKind.space.rawValue else {
+            guard try snapshot.query(DirectoryResolverSQL.roomKind, only.nid).first == RoomKind.space.rawValue else {
                 return nil
             }
             var rooms: [ConversationCandidate] = []
-            for nid in try snapshot.query(SpaceConversationsQuery.ofSpace, only.nid) {
+            for nid in try snapshot.query(DirectoryResolverSQL.spaceConversations, only.nid) {
                 if let room = try Self.candidate(of: nid, account: account, in: snapshot) {
                     rooms.append(room)
                 }
@@ -398,7 +398,7 @@ package struct DirectoryValueResolver: SearchValueResolver {
     private func popoverConversations(limit: Int) async throws(StoreFailure) -> [ResolvedConversation] {
         let account = self.account
         let all = try await reading { snapshot throws(StoreFailure) in
-            try Self.candidates(try snapshot.query(RoomDirectoryAllQuery.first, Int64(Self.popoverScanLimit)), account: account, in: snapshot)
+            try Self.candidates(try snapshot.query(DirectoryResolverSQL.allRooms, Int64(Self.popoverScanLimit)), account: account, in: snapshot)
         }.filter { visibility.allows($0.room) }
         let byRoom = Dictionary(all.map { ($0.room, $0) }, uniquingKeysWith: { first, _ in first })
         var listed: [ResolvedConversation] = []
@@ -431,7 +431,7 @@ package struct DirectoryValueResolver: SearchValueResolver {
     private static func candidate(of nid: RoomNid, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> ConversationCandidate?
     {
-        guard let row = try snapshot.query(RoomDirectoryRowQuery.ofRoom, nid).first else {
+        guard let row = try snapshot.query(DirectoryResolverSQL.roomEntry, nid).first else {
             return nil
         }
         return try candidates([row], account: account, in: snapshot).first

@@ -70,7 +70,7 @@ package enum OutgoingRedactions {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return []
         }
-        return try snapshot.query(OutgoingRedactionQuery.ofRoom, nid).map { row throws(StoreFailure) in try row.record(in: snapshot) }
+        return try snapshot.query(outgoingRedactionQuery, nid).map { row throws(StoreFailure) in try row.record(in: snapshot) }
     }
 
     /// An unsend when the account sent `target`, a removal otherwise (a target the store lacks counts as another's).
@@ -78,7 +78,7 @@ package enum OutgoingRedactions {
         -> RedactionPurpose
     {
         guard case .interned(let reference) = try snapshot.lookup(target), case .interned(let own) = try snapshot.lookup(account),
-            let sender = try snapshot.query(RedactionTargetSenderQuery.byEvent, reference.nid).first
+            let sender = try snapshot.query(redactionTargetSenderQuery, reference.nid).first
         else {
             return .removal
         }
@@ -155,22 +155,18 @@ package struct RedactionRefusal: Sendable, Hashable {
 /// The redaction rows of one room that target a stored event, in queue order (hot: per timeline read of the room;
 /// `outgoing_room`).
 /// Per timeline read of a room.
-enum OutgoingRedactionQuery {
-    /// One room's redactions.
-    /// Binds the room.
-    /// Kind 5 is `redaction`, target kind 2 a stored event.
-    static let ofRoom: some HotQuery<RoomNid, OutgoingRow> = SyncModule.hotQuery(
-        """
-        SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
-               content, phase, progress, failure, event_nid, created_commit
-        FROM outgoing WHERE room_nid = ?1 AND kind = 5 AND target_kind = 2 ORDER BY lane_seq
-        """
-    )
-}
+/// One room's redactions.
+/// Binds the room.
+/// Kind 5 is `redaction`, target kind 2 a stored event.
+private let outgoingRedactionQuery: some HotQuery<RoomNid, OutgoingRow> = SyncModule.hotQuery(
+    """
+    SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
+           content, phase, progress, failure, event_nid, created_commit
+    FROM outgoing WHERE room_nid = ?1 AND kind = 5 AND target_kind = 2 ORDER BY lane_seq
+    """
+)
 
 /// The sender of a stored event (point read by `event_nid`).
 /// Per pending redaction in a timeline read.
-private enum RedactionTargetSenderQuery {
-    /// Binds the event.
-    static let byEvent: some HotQuery<EventNid, UserNid> = SyncModule.hotQuery("SELECT sender_nid FROM event WHERE event_nid = ?1")
-}
+/// Binds the event.
+private let redactionTargetSenderQuery: some HotQuery<EventNid, UserNid> = SyncModule.hotQuery("SELECT sender_nid FROM event WHERE event_nid = ?1")

@@ -174,7 +174,7 @@ nonisolated private struct StoredLaunchRingSide: LaunchRingSide {
     func position() async -> LaunchSyncMark? {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> LaunchSyncMark? in
-                try snapshot.query(SyncReceiptQuery.current, NoBindings()).first
+                try snapshot.query(syncReceiptQuery, NoBindings()).first
             }.value
         } catch {
             Log.voip.error("the sync position could not be read for the launch rings: \(cases: error)")
@@ -249,9 +249,7 @@ nonisolated package struct LaunchSyncMark: Sendable, Equatable, SQLRowDecodable 
 }
 
 /// The stored sync position.
-nonisolated private enum SyncReceiptQuery {
-    /// The position.
-    static let current: some StoreQuery<NoBindings, LaunchSyncMark> = SyncModule.query(
-        "SELECT token, continuity_epoch, received_boot, received_ns FROM sync_position WHERE id = 1"
-    )
-}
+/// The position.
+nonisolated private let syncReceiptQuery: some StoreQuery<NoBindings, LaunchSyncMark> = SyncModule.query(
+    "SELECT token, continuity_epoch, received_boot, received_ns FROM sync_position WHERE id = 1"
+)

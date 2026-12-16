@@ -11,12 +11,12 @@ extension AlertFixture {
     func createRoom(_ room: RoomId, members: [UserId]) async throws {
         try await write { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
-            try txn.execute(TestMetaInsert.joined, Parameters(nid, OwnMembership.joined.rawValue, Int64(1)), effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(TestRoomSQL.insertMeta, Parameters(nid, OwnMembership.joined.rawValue, Int64(1)), effect: .changes([.membership: [.room(room)]]))
             for user in [Self.me] + members {
                 let userNid = try txn.intern(user)
-                try txn.execute(TestMemberInsert.joined, Parameters(nid, userNid, user.rawValue), effect: .changes([.membership: [.room(room)]]))
+                try txn.execute(TestRoomSQL.insertMember, Parameters(nid, userNid, user.rawValue), effect: .changes([.membership: [.room(room)]]))
             }
-            try txn.execute(TestMemberCountWrite.present, Parameters(nid, Int64(members.count + 1)), effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(TestRoomSQL.setPresentCount, Parameters(nid, Int64(members.count + 1)), effect: .changes([.membership: [.room(room)]]))
         }
     }
 

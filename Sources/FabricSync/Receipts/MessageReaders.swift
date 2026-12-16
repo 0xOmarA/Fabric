@@ -28,25 +28,25 @@ package enum MessageReaders {
             case .main: .main
             case .thread(let root): .thread(root: root)
             }
-        if let main = try snapshot.query(MainSequenceQuery.ofRoom, room).first?.sequence,
-            let key = try snapshot.query(EventMainKeyQuery.inSequence, Parameters(event, main)).first
+        if let main = try snapshot.query(TimelineReadSQL.mainSequence, room).first?.sequence,
+            let key = try snapshot.query(eventMainKeyQuery, Parameters(event, main)).first
         {
             guard case .interned(let own) = try snapshot.lookup(account) else {
                 return .readers([])
             }
             let readers = try snapshot.query(
-                OthersReadReceiptsQuery.atOrAfter, Parameters(room, own, key.bytes, ReceiptScope.unthreaded.code, thread.code, thread.rootValue)
+                othersReadReceiptsQuery, Parameters(room, own, key.bytes, ReceiptScope.unthreaded.code, thread.code, thread.rootValue)
             ).map(\.reader)
             return .readers(readers)
         }
-        guard case .thread(let root) = scope, let key = try snapshot.query(ThreadReplyKeyQuery.inThread, Parameters(event, root)).first else {
+        guard case .thread(let root) = scope, let key = try snapshot.query(threadReplyKeyQuery, Parameters(event, root)).first else {
             return .notPlaced
         }
         guard case .interned(let own) = try snapshot.lookup(account) else {
             return .readers([])
         }
         let readers = try snapshot.query(
-            OthersThreadReadReceiptsQuery.atOrAfter, Parameters(room, own, key.bytes, ReceiptScope.unthreaded.code, thread.code, root.value, event)
+            othersThreadReadReceiptsQuery, Parameters(room, own, key.bytes, ReceiptScope.unthreaded.code, thread.code, root.value, event)
         ).map(\.reader)
         return .readers(readers)
     }
@@ -80,22 +80,18 @@ package struct MessageReader: Sendable, Equatable {
 }
 
 /// An event's key in a sequence: where the room's live sequence places it, which receipts are resolved against.
-enum EventMainKeyQuery {
-    /// Binds the event and the sequence.
-    static let inSequence: some StoreQuery<Parameters<EventNid, SequenceID>, OrderKey> = SyncModule.query(
-        "SELECT order_key FROM timeline_item WHERE event_nid = ?1 AND sequence_id = ?2"
-    )
-}
+/// Binds the event and the sequence.
+private let eventMainKeyQuery: some StoreQuery<Parameters<EventNid, SequenceID>, OrderKey> = SyncModule.query(
+    "SELECT order_key FROM timeline_item WHERE event_nid = ?1 AND sequence_id = ?2"
+)
 
 /// A reply's slot in its thread's order (`thread_item`), which a reply the room's live sequence does not hold is
 /// compared by.
-enum ThreadReplyKeyQuery {
-    /// Binds the event and the thread's root.
-    /// The unique event index answers it.
-    static let inThread: some StoreQuery<Parameters<EventNid, EventNid>, OrderKey> = SyncModule.query(
-        "SELECT order_key FROM thread_item WHERE event_nid = ?1 AND root_nid = ?2"
-    )
-}
+/// Binds the event and the thread's root.
+/// The unique event index answers it.
+private let threadReplyKeyQuery: some StoreQuery<Parameters<EventNid, EventNid>, OrderKey> = SyncModule.query(
+    "SELECT order_key FROM thread_item WHERE event_nid = ?1 AND root_nid = ?2"
+)
 
 /// Other users' `m.read` receipts that cover a thread reply the room's live sequence does not hold, one per user (the
 /// user's greatest slot of the thread, else their newest), newest receipt first, without the account's user or ignored
@@ -104,45 +100,41 @@ enum ThreadReplyKeyQuery {
 /// a server without threaded receipts every receipt is one, usually on the newest main message) has no slot to compare,
 /// so it counts when its event was sent at or after the reply: an unthreaded receipt marks everything before its event
 /// read, in every thread (`receipts.md`).
-enum OthersThreadReadReceiptsQuery {
-    /// At or after the key.
-    /// Room, the account's user, the key, the unthreaded code, the thread's code and root, then the reply.
-    /// `receipt_ts` is the column of the row with the greatest slot (SQLite's bare column with `MAX`; a user
-    /// whose only covering receipts sit outside the thread has no slot, and their one row is taken).
-    static let atOrAfter: some StoreQuery<
-        Parameters<RoomNid, UserNid, [UInt8], ReceiptThread, ReceiptThread, Int64, EventNid>, MessageReaderRow
-    > = SyncModule.query(
-        """
-        SELECT u.user_id, r.receipt_ts, MAX(t.order_key) = ?3 FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
-          LEFT JOIN thread_item AS t ON t.event_nid = r.event_nid AND t.root_nid = ?6
-          LEFT JOIN event AS e ON e.event_nid = r.event_nid
-        WHERE r.room_nid = ?1 AND r.raw_type = 'm.read' AND r.user_nid <> ?2
-          AND ((t.order_key IS NOT NULL AND t.order_key >= ?3 AND (r.thread = ?4 OR (r.thread = ?5 AND r.thread_root_nid = ?6)))
-            OR (t.order_key IS NULL AND r.thread = ?4 AND e.origin_ts >= (SELECT origin_ts FROM event WHERE event_nid = ?7)))
-          AND r.user_nid NOT IN (SELECT user_nid FROM ignored_user)
-        GROUP BY r.user_nid ORDER BY r.receipt_ts DESC, u.user_id
-        """
-    )
-}
+/// At or after the key.
+/// Room, the account's user, the key, the unthreaded code, the thread's code and root, then the reply.
+/// `receipt_ts` is the column of the row with the greatest slot (SQLite's bare column with `MAX`; a user
+/// whose only covering receipts sit outside the thread has no slot, and their one row is taken).
+private let othersThreadReadReceiptsQuery: some StoreQuery<
+    Parameters<RoomNid, UserNid, [UInt8], ReceiptThread, ReceiptThread, Int64, EventNid>, MessageReaderRow
+> = SyncModule.query(
+    """
+    SELECT u.user_id, r.receipt_ts, MAX(t.order_key) = ?3 FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
+      LEFT JOIN thread_item AS t ON t.event_nid = r.event_nid AND t.root_nid = ?6
+      LEFT JOIN event AS e ON e.event_nid = r.event_nid
+    WHERE r.room_nid = ?1 AND r.raw_type = 'm.read' AND r.user_nid <> ?2
+      AND ((t.order_key IS NOT NULL AND t.order_key >= ?3 AND (r.thread = ?4 OR (r.thread = ?5 AND r.thread_root_nid = ?6)))
+        OR (t.order_key IS NULL AND r.thread = ?4 AND e.origin_ts >= (SELECT origin_ts FROM event WHERE event_nid = ?7)))
+      AND r.user_nid NOT IN (SELECT user_nid FROM ignored_user)
+    GROUP BY r.user_nid ORDER BY r.receipt_ts DESC, u.user_id
+    """
+)
 
 /// Other users' `m.read` receipts of a scope that resolve at or after a key, one per user (the user's greatest), newest
 /// receipt first, without the account's user or ignored users.
-enum OthersReadReceiptsQuery {
-    /// At or after the key.
-    /// Room, the account's user, the key, the unthreaded code, then the scope's code and root.
-    /// `receipt_ts` is the column of the row with the greatest key (SQLite's bare column with `MAX`).
-    static let atOrAfter: some StoreQuery<
-        Parameters<RoomNid, UserNid, [UInt8], ReceiptThread, ReceiptThread, Int64>, MessageReaderRow
-    > = SyncModule.query(
-        """
-        SELECT u.user_id, r.receipt_ts, MAX(r.resolved_key) = ?3 FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
-        WHERE r.room_nid = ?1 AND r.raw_type = 'm.read' AND r.user_nid <> ?2 AND r.resolved_key >= ?3
-          AND (r.thread = ?4 OR (r.thread = ?5 AND r.thread_root_nid = ?6))
-          AND r.user_nid NOT IN (SELECT user_nid FROM ignored_user)
-        GROUP BY r.user_nid ORDER BY r.receipt_ts DESC, u.user_id
-        """
-    )
-}
+/// At or after the key.
+/// Room, the account's user, the key, the unthreaded code, then the scope's code and root.
+/// `receipt_ts` is the column of the row with the greatest key (SQLite's bare column with `MAX`).
+private let othersReadReceiptsQuery: some StoreQuery<
+    Parameters<RoomNid, UserNid, [UInt8], ReceiptThread, ReceiptThread, Int64>, MessageReaderRow
+> = SyncModule.query(
+    """
+    SELECT u.user_id, r.receipt_ts, MAX(r.resolved_key) = ?3 FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
+    WHERE r.room_nid = ?1 AND r.raw_type = 'm.read' AND r.user_nid <> ?2 AND r.resolved_key >= ?3
+      AND (r.thread = ?4 OR (r.thread = ?5 AND r.thread_root_nid = ?6))
+      AND r.user_nid NOT IN (SELECT user_nid FROM ignored_user)
+    GROUP BY r.user_nid ORDER BY r.receipt_ts DESC, u.user_id
+    """
+)
 
 /// One reader row.
 struct MessageReaderRow: Sendable, SQLRowDecodable {

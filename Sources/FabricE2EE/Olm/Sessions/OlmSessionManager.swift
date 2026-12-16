@@ -135,7 +135,7 @@ package enum OlmSessionManager {
 
     /// Keeps the eight most recently used sessions with `peer`.
     private static func prune(peer: Curve25519PublicKey, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SessionPrune.prune, Parameters(peer.bytes, sessionsPerPeer), effect: .bookkeeping)
+        try txn.execute(sessionPrune, Parameters(peer.bytes, sessionsPerPeer), effect: .bookkeeping)
     }
 }
 
@@ -207,16 +207,14 @@ package struct OlmOutboundSession: Sendable, Equatable {
 }
 
 /// Removes a peer's sessions beyond the newest eight.
-private enum SessionPrune {
-    /// Binds the peer identity key and the number kept.
-    /// The order matches the selection order of `OlmSessionStore.sessions(with:)`.
-    static let prune: some StoreStatement<Parameters<[UInt8], Int64>> = E2EEModule.statement(
-        """
-        DELETE FROM olm_session WHERE peer_curve = ?1 AND session_id NOT IN (
-          SELECT session_id FROM olm_session WHERE peer_curve = ?1 ORDER BY last_used_seq DESC, session_id LIMIT ?2)
-        """
-    )
-}
+/// Binds the peer identity key and the number kept.
+/// The order matches the selection order of `OlmSessionStore.sessions(with:)`.
+private let sessionPrune: some StoreStatement<Parameters<[UInt8], Int64>> = E2EEModule.statement(
+    """
+    DELETE FROM olm_session WHERE peer_curve = ?1 AND session_id NOT IN (
+      SELECT session_id FROM olm_session WHERE peer_curve = ?1 ORDER BY last_used_seq DESC, session_id LIMIT ?2)
+    """
+)
 
 /// Why an Olm message could not be decrypted.
 package enum OlmInboundFailure: Error, Sendable, Equatable {

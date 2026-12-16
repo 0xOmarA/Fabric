@@ -31,14 +31,14 @@ struct InterningInSavepointTests {
         let fixture = try StoreFixture.fresh(modules: [DataCoreModule.self, ProbeModule.self])
         let writer = try await fixture.writer()
         _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
-            try txn.execute(ProbeFill.items, Parameters(Int64(10_000), "!filler:example.org"), effect: .bookkeeping)
+            try txn.execute(TestProbeSQL.fill, Parameters(Int64(10_000), "!filler:example.org"), effect: .bookkeeping)
         }
         let room = try RoomId("!large:example.org")
         let users = try (0..<2_000).map { try UserId("@member\($0):example.org") }
 
         let interned = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { inner throws(StoreFailure) -> [UserNid] in
-                try inner.execute(ProbeTouchAll.items, NoBindings(), effect: .bookkeeping)
+                try inner.execute(TestProbeSQL.touchAll, NoBindings(), effect: .bookkeeping)
                 var nids: [UserNid] = []
                 for user in users {
                     nids.append(try inner.intern(user))

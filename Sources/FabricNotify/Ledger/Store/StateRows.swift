@@ -38,9 +38,10 @@ struct LedgerStateRow: Sendable, Equatable, SQLRowDecodable {
     }
 }
 
-/// Reads the state and preferences together.
-/// Once per ledger transaction.
-enum LedgerStateQuery {
+/// Ledger preferences, decision order and read horizons.
+enum LedgerStateSQL {
+    /// Reads the state and preferences together.
+    /// Once per ledger transaction.
     /// The one row of each table.
     static let current: some HotQuery<NoBindings, LedgerStateRow> = NotifyModule.hotQuery(
         """
@@ -48,31 +49,44 @@ enum LedgerStateQuery {
         FROM notify_state AS s JOIN notify_prefs AS p ON p.id = 1 WHERE s.id = 1
         """
     )
-}
 
-/// Creates the state row on first use.
-enum LedgerStateCreate {
+    /// Creates the state row on first use.
     /// The state row, with the store's tag.
     /// Binds the store tag.
-    static let state: some StoreStatement<String> = NotifyModule.statement(
+    static let create: some StoreStatement<String> = NotifyModule.statement(
         "INSERT OR IGNORE INTO notify_state (id, next_decision_seq, store_tag) VALUES (1, 1, ?1)"
     )
-}
 
-/// Creates the preference row on first use.
-enum LedgerPrefsCreate {
+    /// Creates the preference row on first use.
     /// The preferences with their defaults.
-    static let defaults: some StoreStatement<NoBindings> = NotifyModule.statement(
+    static let createDefaultPreferences: some StoreStatement<NoBindings> = NotifyModule.statement(
         "INSERT OR IGNORE INTO notify_prefs (id, device_delivery, privacy, receipt_visibility) VALUES (1, 1, 1, 1)"
     )
-}
 
-/// Moves the decision counter.
-/// Once per ledger transaction that decides.
-enum DecisionSeqWrite {
+    /// Moves the decision counter.
+    /// Once per ledger transaction that decides.
     /// Sets the next value.
     /// Binds the next value.
-    static let set: some HotStatement<Int64> = NotifyModule.hotStatement("UPDATE notify_state SET next_decision_seq = ?1 WHERE id = 1")
+    static let setDecisionSequence: some HotStatement<Int64> = NotifyModule.hotStatement("UPDATE notify_state SET next_decision_seq = ?1 WHERE id = 1")
+
+    /// Reads a room's horizon.
+    /// Runs per dirty room.
+    /// Binds the room.
+    static let roomHorizon: some HotQuery<RoomNid, HorizonRow> = NotifyModule.hotQuery(
+        "SELECT horizon_key, cause, membership_epoch FROM notify_horizon WHERE room_nid = ?1"
+    )
+
+    /// Writes a room's horizon.
+    /// Runs when a horizon moves.
+    /// Inserts or replaces the row.
+    /// Room, key, cause, commit, membership epoch.
+    static let upsertHorizon: some HotStatement<Parameters<RoomNid, [UInt8], HorizonCause, Int64, Int64>> = NotifyModule.hotStatement(
+        """
+        INSERT INTO notify_horizon (room_nid, horizon_key, cause, set_commit, membership_epoch) VALUES (?1, ?2, ?3, ?4, ?5)
+        ON CONFLICT (room_nid) DO UPDATE SET horizon_key = excluded.horizon_key, cause = excluded.cause,
+          set_commit = excluded.set_commit, membership_epoch = excluded.membership_epoch
+        """
+    )
 }
 
 /// Changes the preferences (`NotificationSettingsEditor`'s local switches, PN 1.12).
@@ -124,27 +138,4 @@ struct HorizonRow: Sendable, Equatable, SQLRowDecodable {
     func admits(_ order: [UInt8]) -> Bool {
         !order.lexicographicallyPrecedes(key)
     }
-}
-
-/// Reads a room's horizon.
-/// Runs per dirty room.
-enum HorizonQuery {
-    /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, HorizonRow> = NotifyModule.hotQuery(
-        "SELECT horizon_key, cause, membership_epoch FROM notify_horizon WHERE room_nid = ?1"
-    )
-}
-
-/// Writes a room's horizon.
-/// Runs when a horizon moves.
-enum HorizonWrite {
-    /// Inserts or replaces the row.
-    /// Room, key, cause, commit, membership epoch.
-    static let upsert: some HotStatement<Parameters<RoomNid, [UInt8], HorizonCause, Int64, Int64>> = NotifyModule.hotStatement(
-        """
-        INSERT INTO notify_horizon (room_nid, horizon_key, cause, set_commit, membership_epoch) VALUES (?1, ?2, ?3, ?4, ?5)
-        ON CONFLICT (room_nid) DO UPDATE SET horizon_key = excluded.horizon_key, cause = excluded.cause,
-          set_commit = excluded.set_commit, membership_epoch = excluded.membership_epoch
-        """
-    )
 }

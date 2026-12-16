@@ -144,7 +144,7 @@ extension RoomHistoryScenario {
     /// The event IDs of `room`'s main sequence and islands, in stored order, with gaps and boundaries, without the
     /// malformed items the fixture's face spliced in.
     func storedOrder(of room: RoomId) async throws -> StoredOrder {
-        let rows = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }.value
+        let rows = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(storedItemsQuery, room.rawValue) }.value
         return StoredOrder(rows: rows, face: net.face)
     }
 
@@ -361,20 +361,18 @@ struct StoredItemRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's items.
-enum StoredItemsQuery {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, StoredItemRow> = SyncModule.query(
-        """
-        SELECT ts.sequence_id, ts.role, ti.kind, er.event_id, ti.gap_id, g.cause, ti.boundary
-        FROM timeline_sequence AS ts
-        JOIN timeline_item AS ti ON ti.sequence_id = ts.sequence_id
-        LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
-        LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-        WHERE ts.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)
-        ORDER BY ts.role, ts.sequence_id, ti.order_key
-        """
-    )
-}
+/// Binds the room ID.
+let storedItemsQuery: some StoreQuery<String, StoredItemRow> = SyncModule.query(
+    """
+    SELECT ts.sequence_id, ts.role, ti.kind, er.event_id, ti.gap_id, g.cause, ti.boundary
+    FROM timeline_sequence AS ts
+    JOIN timeline_item AS ti ON ti.sequence_id = ts.sequence_id
+    LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
+    LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
+    WHERE ts.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)
+    ORDER BY ts.role, ts.sequence_id, ti.order_key
+    """
+)
 
 /// PN's `notify_gap_work`, faked with PN's rules: a row names a gap until the gap is closed or `unavailable`.
 final class IntegrationGapWork: GapFillWorkSource {
@@ -391,7 +389,7 @@ final class IntegrationGapWork: GapFillWorkSource {
 
     /// The row of `intent`, ended when its gap is gone or `unavailable`.
     func assignment(for intent: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GapFillAssignment {
-        guard let gap = rows.withLock({ $0.first { $0.intent == intent }?.gap }), let fill = try snapshot.query(GapFillCodeQuery.byID, gap.value).first,
+        guard let gap = rows.withLock({ $0.first { $0.intent == intent }?.gap }), let fill = try snapshot.query(gapFillCodeQuery, gap.value).first,
             fill != GapFill.unavailable.rawValue
         else {
             return .ended
@@ -414,10 +412,8 @@ private struct IntegrationWorkRow: Sendable {
 }
 
 /// Reads a gap's fill code.
-enum GapFillCodeQuery {
-    /// Binds the gap.
-    static let byID: some StoreQuery<Int64, Int64> = SyncModule.query("SELECT fill FROM timeline_gap WHERE gap_id = ?1")
-}
+/// Binds the gap.
+private let gapFillCodeQuery: some StoreQuery<Int64, Int64> = SyncModule.query("SELECT fill FROM timeline_gap WHERE gap_id = ?1")
 
 /// Gap IDs from stored-order items.
 enum GapIDs {

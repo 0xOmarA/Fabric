@@ -102,7 +102,7 @@ struct SearchFileOutboxTests {
         try await harness.store.store([TestEvent.text("after", "after the swap", at: 1_700_000_004_000)], in: Self.room)
         try await harness.drain()
 
-        let texts = try await next.read { txn throws(StoreFailure) in try txn.query(SearchFileProbe.records, NoBindings()) }.map(\.text)
+        let texts = try await next.read { txn throws(StoreFailure) in try txn.query(TestSearchSQL.records, NoBindings()) }.map(\.text)
         #expect(texts == ["written before the snapshot", "arrived while copying", "arrived later still", "commit after the copy", "after the swap"])
         #expect(redo.redone >= 3)
         #expect(redo.written == 3)
@@ -136,7 +136,7 @@ struct SearchFileOutboxTests {
     /// The store's `search_state.appliedCommit`, if written.
     static func storeCopy(_ harness: SearchFileHarness) async throws -> Int64? {
         try await harness.store.read { txn throws(StoreFailure) in
-            try txn.query(StoreStateProbe.value, SearchStateKey.appliedCommit.rawValue).first
+            try txn.query(storeStateProbe, SearchStateKey.appliedCommit.rawValue).first
         }
     }
 
@@ -177,7 +177,5 @@ struct SearchFileOutboxTests {
 }
 
 /// One `search_state` value of the account store.
-enum StoreStateProbe {
-    /// Binds the key.
-    static let value: some StoreQuery<String, Int64> = SearchModule.query("SELECT value FROM search_state WHERE key = ?")
-}
+/// Binds the key.
+let storeStateProbe: some StoreQuery<String, Int64> = SearchModule.query("SELECT value FROM search_state WHERE key = ?")

@@ -78,10 +78,10 @@ enum ActivityBump {
         if case .syncBatch = txn.origin, let newest = try changes.newestBump(placedBy: commit, in: txn) {
             return ActivityKey(commit: commit.value, timestamp: newest)
         }
-        let createdOutgoing = (try txn.query(OutgoingCreatedQuery.inCommit, Parameters(room.nid, commit)).first ?? 0) > 0
+        let createdOutgoing = (try txn.query(OutgoingSummarySQL.createdInCommit, Parameters(room.nid, commit)).first ?? 0) > 0
         let deliveredInvite: Bool =
             switch room.meta.ownMembership {
-            case .invited, .knocked: try txn.query(InviteRowQuery.byRoom, room.nid).first?.receivedCommit == commit.value
+            case .invited, .knocked: try txn.query(SummaryInputSQL.invite, room.nid).first?.receivedCommit == commit.value
             case .joined, .left, .banned, .outsider: false
             }
         return createdOutgoing || deliveredInvite ? ActivityKey(commit: commit.value, timestamp: old.timestamp) : old

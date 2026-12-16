@@ -44,7 +44,7 @@ struct E2EEStore: Sendable {
         let writer = try FencedWriter(store: location, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
         let store = E2EEStore(location: location, writer: writer, readers: readers, feed: feed, time: time)
-        try await store.write { txn throws(StoreFailure) in try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping) }
+        try await store.write { txn throws(StoreFailure) in try txn.execute(TestEncryptionSQL.insertBinding, NoBindings(), effect: .bookkeeping) }
         return store
     }
 
@@ -64,7 +64,7 @@ struct E2EEStore: Sendable {
 
     /// The store's commit counter now: what a sync request issued now records as `issuedAtCommit`.
     func commitSeq() async throws -> CommitSeq {
-        try CommitSeq(try await read { txn throws(StoreFailure) in try txn.query(CommitProbe.current, NoBindings()).first ?? 0 })
+        try CommitSeq(try await read { txn throws(StoreFailure) in try txn.query(TestEncryptionSQL.currentCommit, NoBindings()).first ?? 0 })
     }
 }
 
@@ -88,10 +88,11 @@ final class TestSealingKey: SealingKeyProvider {
     }
 }
 
-/// The identity binding login writes.
-enum TestBinding {
+/// The account binding and commit used in encryption tests.
+enum TestEncryptionSQL {
+    /// The identity binding login writes.
     /// Inserts the row at watermark 0 with a confirmed gate.
-    static let insert: some StoreStatement<NoBindings> = AccountModule.statement(
+    static let insertBinding: some StoreStatement<NoBindings> = AccountModule.statement(
         """
         INSERT INTO identity_binding
           (id, store_id, user_nid, device_id, host_uuid, key_check, watermark, watermark_commit, boot_session, gate,
@@ -99,10 +100,8 @@ enum TestBinding {
         VALUES (1, zeroblob(16), 1, 'FIXTUREDEV', zeroblob(16), zeroblob(32), 0, NULL, zeroblob(16), 2, NULL, 1)
         """
     )
-}
 
-/// Reads the commit counter.
-enum CommitProbe {
+    /// Reads the commit counter.
     /// The current value.
-    static let current: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT commit_seq FROM store_meta WHERE id = 1")
+    static let currentCommit: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT commit_seq FROM store_meta WHERE id = 1")
 }

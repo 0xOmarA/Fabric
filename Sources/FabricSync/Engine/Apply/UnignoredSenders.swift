@@ -28,9 +28,9 @@ package enum UnignoredSenders {
         if case .known(let instant) = serverTime {
             before = instant.milliseconds + dateResolutionMilliseconds - 1
         } else {
-            before = try txn.query(NewestStoredEventQuery.timestamp, NoBindings()).first ?? 0
+            before = try txn.query(newestStoredEventQuery, NoBindings()).first ?? 0
         }
-        try txn.execute(UnignoredUserWrite.record, Parameters(user, before), effect: .bookkeeping)
+        try txn.execute(unignoredUserWrite, Parameters(user, before), effect: .bookkeeping)
     }
 
     /// The resolution of an HTTP `Date`: one second.
@@ -38,13 +38,13 @@ package enum UnignoredSenders {
 
     /// Forgets `user`'s record: they are ignored again.
     static func forget(_ user: UserNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(UnignoredUserForget.row, user, effect: .bookkeeping)
+        try txn.execute(unignoredUserForget, user, effect: .bookkeeping)
     }
 
     /// Whether a message `sender` sent at `sentAt` was withheld from the account while it ignored them: the sender is no
     /// longer ignored and the message is no newer than the response that said so.
     package static func withheld(sender: UserNid, sentAt: ServerInstant, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        guard let before = try txn.query(UnignoredBeforeQuery.ofUser, sender).first else {
+        guard let before = try txn.query(unignoredBeforeQuery, sender).first else {
             return false
         }
         return sentAt.milliseconds <= before
@@ -52,31 +52,23 @@ package enum UnignoredSenders {
 }
 
 /// Records or replaces one `unignored_user` row.
-private enum UnignoredUserWrite {
-    /// Binds the user and the server time.
-    static let record: some StoreStatement<Parameters<UserNid, Int64>> = SyncModule.statement(
-        "INSERT OR REPLACE INTO unignored_user (user_nid, before_ts) VALUES (?1, ?2)"
-    )
-}
+/// Binds the user and the server time.
+private let unignoredUserWrite: some StoreStatement<Parameters<UserNid, Int64>> = SyncModule.statement(
+    "INSERT OR REPLACE INTO unignored_user (user_nid, before_ts) VALUES (?1, ?2)"
+)
 
 /// Deletes one `unignored_user` row.
-private enum UnignoredUserForget {
-    /// Binds the user.
-    static let row: some StoreStatement<UserNid> = SyncModule.statement("DELETE FROM unignored_user WHERE user_nid = ?1")
-}
+/// Binds the user.
+private let unignoredUserForget: some StoreStatement<UserNid> = SyncModule.statement("DELETE FROM unignored_user WHERE user_nid = ?1")
 
 /// The server time before which a user's messages were withheld.
 /// Once per candidate a page, snapshot or job places.
-private enum UnignoredBeforeQuery {
-    /// One user's.
-    /// Binds the user.
-    /// A primary-key lookup.
-    static let ofUser: some HotQuery<UserNid, Int64> = SyncModule.hotQuery("SELECT before_ts FROM unignored_user WHERE user_nid = ?1")
-}
+/// One user's.
+/// Binds the user.
+/// A primary-key lookup.
+private let unignoredBeforeQuery: some HotQuery<UserNid, Int64> = SyncModule.hotQuery("SELECT before_ts FROM unignored_user WHERE user_nid = ?1")
 
 /// The newest `origin_server_ts` the store holds.
-private enum NewestStoredEventQuery {
-    /// Its timestamp.
-    /// Only when a sync response carried no `Date`.
-    static let timestamp: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT coalesce(max(origin_ts), 0) FROM event")
-}
+/// Its timestamp.
+/// Only when a sync response carried no `Date`.
+private let newestStoredEventQuery: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT coalesce(max(origin_ts), 0) FROM event")

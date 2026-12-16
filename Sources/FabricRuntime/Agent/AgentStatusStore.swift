@@ -61,7 +61,7 @@ package actor AgentStatusStore {
         let lineage = lineage
         let bytes = try await database.write { txn throws(StoreFailure) in
             try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
-            return try txn.query(AgentFileQuery.current, NoBindings()).first ?? fresh
+            return try txn.query(AgentSQL.currentFile, NoBindings()).first ?? fresh
         }
         return AgentFileID(bytes: bytes)
     }
@@ -70,7 +70,7 @@ package actor AgentStatusStore {
     package func writeStatus(_ status: AgentStatus) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
             try txn.execute(
-                AgentStatusStatement.upsert,
+                AgentSQL.upsertStatus,
                 Parameters(status.build.bytes, status.diskBuild.bytes, Int64(status.pid), status.instance, status.phase.rawValue, status.authorization.rawValue))
         }
     }
@@ -78,7 +78,7 @@ package actor AgentStatusStore {
     /// The status row, absent before the agent's first write.
     package func status() async throws(StoreFailure) -> AgentStatusRead {
         try await database.read { txn throws(StoreFailure) in
-            try txn.query(AgentStatusQuery.current, NoBindings()).first.map(AgentStatusRead.reported) ?? .notReported
+            try txn.query(AgentSQL.status, NoBindings()).first.map(AgentStatusRead.reported) ?? .notReported
         }
     }
 
@@ -88,13 +88,13 @@ package actor AgentStatusStore {
         let key = Array(account.rawValue.utf8)
         return try await database.write { txn throws(StoreFailure) in
             try txn.execute(AgentAccountKeyStatement.ensure, key)
-            let current = try txn.query(AgentCatchUpQuery.byAccount, key).first
+            let current = try txn.query(AgentSQL.catchUp, key).first
             let starts: Int64 =
                 switch current {
                 case .some(let row) where row.position == position.bytes && row.build == build.bytes: min(row.starts, Int64(Int32.max)) + 1
                 case .some, .none: 1
                 }
-            try txn.execute(AgentCatchUpStatement.set, Parameters(position.bytes, build.bytes, starts, key))
+            try txn.execute(AgentSQL.setCatchUp, Parameters(position.bytes, build.bytes, starts, key))
             return Int(starts)
         }
     }
@@ -103,7 +103,7 @@ package actor AgentStatusStore {
     package func catchUpRecord(of account: AccountKey) async throws(StoreFailure) -> CatchUpRecord {
         let key = Array(account.rawValue.utf8)
         return try await database.read { txn throws(StoreFailure) in
-            guard let row = try txn.query(AgentCatchUpQuery.byAccount, key).first, let position = row.position, let build = row.build else {
+            guard let row = try txn.query(AgentSQL.catchUp, key).first, let position = row.position, let build = row.build else {
                 return .none
             }
             return .counting(CatchUpCount(position: position, build: BuildStamp(bytes: build), starts: Int(row.starts)))
@@ -134,7 +134,7 @@ package actor AgentStatusStore {
         }
         try await database.write { txn throws(StoreFailure) in
             try txn.execute(AgentAccountKeyStatement.ensure, key)
-            try txn.execute(AgentStateStatement.set, Parameters(ownership.rawValue, health, code, key))
+            try txn.execute(AgentSQL.setState, Parameters(ownership.rawValue, health, code, key))
         }
     }
 
@@ -151,7 +151,7 @@ package actor AgentStatusStore {
     package func yieldLivenessCounter(of account: AccountKey) async throws(StoreFailure) -> Int64 {
         let key = Array(account.rawValue.utf8)
         return try await database.read { txn throws(StoreFailure) in
-            try txn.query(AgentLivenessQuery.byAccount, key).first ?? 0
+            try txn.query(AgentSQL.liveness, key).first ?? 0
         }
     }
 
@@ -164,8 +164,8 @@ package actor AgentStatusStore {
         let lineage = lineage
         let seq = try await database.write { txn throws(StoreFailure) in
             try Self.ensureIdentity(&txn, fresh: fresh, lineage: lineage)
-            try txn.execute(ActivationAppendStatement.append, text)
-            return try txn.query(ActivationNewestQuery.newest, NoBindings()).first ?? 0
+            try txn.execute(AgentSQL.appendActivation, text)
+            return try txn.query(AgentSQL.newestActivation, NoBindings()).first ?? 0
         }
         return ActivationSequence(value: seq)
     }
@@ -173,21 +173,21 @@ package actor AgentStatusStore {
     /// Deletes one activation request.
     package func deleteActivation(_ seq: ActivationSequence) async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(ActivationDeleteStatement.one, seq.value)
+            try txn.execute(AgentSQL.deleteActivation, seq.value)
         }
     }
 
     /// Deletes every activation request (the agent's start).
     package func deleteAllActivations() async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in
-            try txn.execute(ActivationDeleteAllStatement.all, NoBindings())
+            try txn.execute(AgentSQL.clearActivations, NoBindings())
         }
     }
 
     /// The activation requests newer than `seq`, oldest first.
     package func activations(after seq: ActivationSequence) async throws(StoreFailure) -> [ActivationRow] {
         try await database.read { txn throws(StoreFailure) in
-            try txn.query(ActivationAfterQuery.after, seq.value)
+            try txn.query(AgentSQL.activationsAfter, seq.value)
         }
     }
 }

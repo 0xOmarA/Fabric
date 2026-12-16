@@ -30,7 +30,7 @@ struct SearchMoveTests {
         let first = try await move.step(first: [])
         let rows = try await writer.moveState().conversations
         let newest = try await store.readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(MoveNewestEventQuery.newest, NoBindings()).first?.event
+            try snapshot.query(SearchMoveSQL.newestEvent, NoBindings()).first?.event
         }.value
         await store.close()
 
@@ -238,7 +238,7 @@ struct SearchMoveTests {
             guard case .interned(let nid) = try txn.lookup(room) else {
                 return
             }
-            try txn.execute(TestOpenedWrite.opened, Parameters(nid, Int64(12_345)), effect: .bookkeeping)
+            try txn.execute(testOpenedWrite, Parameters(nid, Int64(12_345)), effect: .bookkeeping)
         }
         let writer = RecordingMoveWriter()
         let move = SearchMove(readers: store.readers, writer: writer, me: SearchStore.alice)
@@ -321,10 +321,8 @@ final class RecordingMoveWriter: SearchMoveWriting {
 }
 
 /// A test's opening of a conversation (`room_opened`, DC 16), as the window's opening command writes it.
-enum TestOpenedWrite {
-    /// One opening.
-    /// Binds the room and the time.
-    static let opened: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
-        "INSERT INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)"
-    )
-}
+/// One opening.
+/// Binds the room and the time.
+let testOpenedWrite: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
+    "INSERT INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)"
+)

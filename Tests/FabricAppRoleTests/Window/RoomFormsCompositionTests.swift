@@ -779,7 +779,7 @@ struct RoomFormsCompositionTests {
         try await open.untilEveryRecordedCommandIsImported()
         let commands = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> [SetStateCommand] in
             var found: [SetStateCommand] = []
-            for id in try snapshot.query(SetStateIntents.all, NoBindings()).compactMap({ try? IntentID(bytes: $0) }) {
+            for id in try snapshot.query(setStateIntents, NoBindings()).compactMap({ try? IntentID(bytes: $0) }) {
                 if case .found(let payload) = try IntentRecords.payload(of: id, as: SetStateKind.self, in: snapshot) {
                     found.append(payload.command)
                 }
@@ -812,9 +812,7 @@ struct RoomFormsCompositionTests {
 }
 
 /// The queued `sync.setState` intents, in creation order.
-private enum SetStateIntents {
-    /// Every one.
-    static let all: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = 'sync.setState' ORDER BY created_commit"
-    )
-}
+/// Every one.
+private let setStateIntents: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = 'sync.setState' ORDER BY created_commit"
+)

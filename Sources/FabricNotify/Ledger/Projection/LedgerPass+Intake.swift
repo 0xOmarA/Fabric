@@ -366,7 +366,7 @@ extension LedgerPass {
     /// `expiredUndecrypted` (they still count as unread, PN 1.7.6). Its arrival is remembered by `intake` only, for a
     /// first placement.
     private mutating func holdForDecryption(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let waiting = try txn.query(AwaitingDecryptionQuery.liveOfRoom, row.room)
+        let waiting = try txn.query(CandidateSQL.awaitingDecryption, row.room)
         for subject in waiting.dropFirst(Self.decryptionWaitCap - 1) {
             guard let waitingRow = try txn.query(CandidateQuery.bySubject, Parameters(row.room.value, subject)).first else {
                 continue

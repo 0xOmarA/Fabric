@@ -183,7 +183,7 @@ struct ListsStore: Sendable {
             guard case .interned(let reference) = try txn.lookup(event) else {
                 return
             }
-            try txn.execute(EventTransactionInsert.link, Parameters(transaction.rawValue, reference.nid, nil), effect: .bookkeeping)
+            try txn.execute(OutgoingSQL.linkTransaction, Parameters(transaction.rawValue, reference.nid, nil), effect: .bookkeeping)
         }
     }
 
@@ -257,7 +257,7 @@ struct ListsStore: Sendable {
                         guard let transaction = sent[event.id.rawValue], case .interned(let reference) = try txn.lookup(event.id) else {
                             continue
                         }
-                        try txn.execute(EventTransactionInsert.link, Parameters(transaction.rawValue, reference.nid, nil), effect: .bookkeeping)
+                        try txn.execute(OutgoingSQL.linkTransaction, Parameters(transaction.rawValue, reference.nid, nil), effect: .bookkeeping)
                     }
                 }
             }

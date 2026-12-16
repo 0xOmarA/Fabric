@@ -134,7 +134,7 @@ enum GuestEncryptionSteps {
         try await launch.owner().readers.read { snapshot throws(StoreFailure) in
             GuestKeyRequestReading(
                 rows: try snapshot.query(GuestCryptoCount.keyRequests, NoBindings()).first ?? 0,
-                intents: try snapshot.query(GuestIntentCount.ofKind, RequestKeyKind.id.rawValue).first ?? 0)
+                intents: try snapshot.query(guestIntentCount, RequestKeyKind.id.rawValue).first ?? 0)
         }.value
     }
 
@@ -171,8 +171,6 @@ private enum GuestCryptoCount: StoreQuery, E2EEStatement {
 }
 
 /// The intents of one kind in a store, in any state.
-private enum GuestIntentCount {
-    /// Binds the kind.
-    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query("SELECT count(*) FROM intent WHERE kind = ?1")
-}
+/// Binds the kind.
+private let guestIntentCount: some StoreQuery<String, Int64> = WorkModule.query("SELECT count(*) FROM intent WHERE kind = ?1")
 

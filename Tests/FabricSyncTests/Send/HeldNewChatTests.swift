@@ -94,7 +94,7 @@ struct HeldNewChatTests {
         try await run.settle()
         try await run.online()
         let instants = try await harness.read { snapshot throws(StoreFailure) -> [Int64?] in
-            [creation, IntentID(message.send)].map { id in try? snapshot.query(BoundSinceProbe.byID, id.bytes).first }
+            [creation, IntentID(message.send)].map { id in try? snapshot.query(boundSinceProbe, id.bytes).first }
         }
         let unsent = try await Self.unsent(harness)
         let sent = harness.server.puts.count

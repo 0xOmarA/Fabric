@@ -44,8 +44,8 @@ struct RedecryptFocusTests {
                 ("summary-session", elsewhere, 2), ("background-session", elsewhere, 4),
             ]
             for (index, (session, room, priority)) in marks.enumerated() {
-                try txn.execute(WaitingRowWrite.insert, Parameters(Int64(index + 1), room, session), effect: .bookkeeping)
-                try txn.execute(MarkRowWrite.insert, Parameters(session, priority, Int64(index + 1)), effect: .bookkeeping)
+                try txn.execute(waitingRowWrite, Parameters(Int64(index + 1), room, session), effect: .bookkeeping)
+                try txn.execute(markRowWrite, Parameters(session, priority, Int64(index + 1)), effect: .bookkeeping)
             }
         }
         let shown = CommitContext(
@@ -64,7 +64,7 @@ struct RedecryptFocusTests {
             try job.commit(0, in: &txn)
         }
         let left = try await writer.write(.commandImport(TraceID.random()), context: seeding) { txn throws(StoreFailure) in
-            try txn.query(FocusMarksLeft.all, NoBindings())
+            try txn.query(focusMarksLeft, NoBindings())
         }.value
         await writer.release()
 
@@ -73,26 +73,20 @@ struct RedecryptFocusTests {
 }
 
 /// Seeds one waiting event of a session in a room (`undecryptable`): event, room, session.
-private enum WaitingRowWrite {
-    /// Binds the event, the room and the session.
-    static let insert: some StoreStatement<Parameters<Int64, RoomNid, String>> = E2EEModule.statement(
-        "INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, priority, first_seq) VALUES (?1, ?2, ?3, 1, 1, 4, ?1)"
-    )
-}
+/// Binds the event, the room and the session.
+private let waitingRowWrite: some StoreStatement<Parameters<Int64, RoomNid, String>> = E2EEModule.statement(
+    "INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, priority, first_seq) VALUES (?1, ?2, ?3, 1, 1, 4, ?1)"
+)
 
 /// Seeds a session's re-decryption mark (`redecrypt_mark`): session, priority, order.
-private enum MarkRowWrite {
-    /// Binds the session, the priority and the order.
-    static let insert: some StoreStatement<Parameters<String, Int64, Int64>> = E2EEModule.statement(
-        "INSERT INTO redecrypt_mark (session_id, priority, marked_seq) VALUES (?1, ?2, ?3)"
-    )
-}
+/// Binds the session, the priority and the order.
+private let markRowWrite: some StoreStatement<Parameters<String, Int64, Int64>> = E2EEModule.statement(
+    "INSERT INTO redecrypt_mark (session_id, priority, marked_seq) VALUES (?1, ?2, ?3)"
+)
 
 /// The sessions still marked, by ID.
-private enum FocusMarksLeft {
-    /// Every mark.
-    static let all: some StoreQuery<NoBindings, String> = E2EEModule.query("SELECT session_id FROM redecrypt_mark ORDER BY session_id")
-}
+/// Every mark.
+private let focusMarksLeft: some StoreQuery<NoBindings, String> = E2EEModule.query("SELECT session_id FROM redecrypt_mark ORDER BY session_id")
 
 /// One fixed sealing key.
 private struct TestKey: SealingKeyProvider {

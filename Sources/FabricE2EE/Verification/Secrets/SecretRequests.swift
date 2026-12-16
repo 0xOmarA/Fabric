@@ -50,20 +50,20 @@ package struct SecretRequests: Sendable {
             messages: [PlaintextToDevice(user: device.user, target: .device(target), content: content.jsonValue())],
             dependencies: dependencies, in: &txn)
         try txn.execute(
-            SecretRequestUpsert.upsert, Parameters(name.wireValue, id, RequestState.sent, [target].jsonValue().encoded(), intents.first?.bytes),
+            secretRequestUpsert, Parameters(name.wireValue, id, RequestState.sent, [target].jsonValue().encoded(), intents.first?.bytes),
             effect: .bookkeeping)
     }
 
     /// Closes the backup attempt. Its request ID will no longer admit a send or reply.
     package static func retireBackupRequest(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SecretRequestRetire.backup, SecretName.megolmBackupV1.wireValue, effect: .bookkeeping)
+        try txn.execute(secretRequestRetire, SecretName.megolmBackupV1.wireValue, effect: .bookkeeping)
     }
 
     /// The outstanding request with `requestID`, if this device sent it and no secret answered it yet.
     package static func outstanding<Source: CryptoStateSource & ~Copyable>(
         _ requestID: String, in source: borrowing Source
     ) throws(StoreFailure) -> OutstandingLookup {
-        guard let row = try source.query(SecretRequestRead.byRequest, requestID).first, row.state == .sent else {
+        guard let row = try source.query(secretRequestRead, requestID).first, row.state == .sent else {
             return .confirmedAbsent
         }
         return .found(row)
@@ -86,7 +86,7 @@ package struct SecretRequests: Sendable {
 
     /// Marks the request fulfilled without sending cancellations, for an attempt with just one recipient.
     static func markFulfilled(_ request: OutstandingSecretRequest, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SecretRequestFulfil.fulfil, request.name.wireValue, effect: .bookkeeping)
+        try txn.execute(secretRequestFulfil, request.name.wireValue, effect: .bookkeeping)
     }
 
     /// The event type `name`.
@@ -132,37 +132,29 @@ package enum OutstandingLookup: Sendable, Equatable {
 }
 
 /// Upserts one request by name.
-private enum SecretRequestUpsert {
-    /// Name, request ID, state, targets and intent.
-    static let upsert: some StoreStatement<Parameters<String, String, RequestState, [UInt8], [UInt8]?>> = E2EEModule.statement(
-        """
-        INSERT INTO secret_request (secret_name, request_id, state, targets, intent_id) VALUES (?1, ?2, ?3, ?4, ?5)
-        ON CONFLICT (secret_name) DO UPDATE SET request_id = ?2, state = ?3, targets = ?4, intent_id = ?5
-        """
-    )
-}
+/// Name, request ID, state, targets and intent.
+private let secretRequestUpsert: some StoreStatement<Parameters<String, String, RequestState, [UInt8], [UInt8]?>> = E2EEModule.statement(
+    """
+    INSERT INTO secret_request (secret_name, request_id, state, targets, intent_id) VALUES (?1, ?2, ?3, ?4, ?5)
+    ON CONFLICT (secret_name) DO UPDATE SET request_id = ?2, state = ?3, targets = ?4, intent_id = ?5
+    """
+)
 
 /// Reads one request by its ID.
-private enum SecretRequestRead {
-    /// Binds the request ID.
-    static let byRequest: some StoreQuery<String, OutstandingSecretRequest> = E2EEModule.query(
-        "SELECT secret_name, request_id, state, targets FROM secret_request WHERE request_id = ?"
-    )
-}
+/// Binds the request ID.
+private let secretRequestRead: some StoreQuery<String, OutstandingSecretRequest> = E2EEModule.query(
+    "SELECT secret_name, request_id, state, targets FROM secret_request WHERE request_id = ?"
+)
 
 /// Marks one request fulfilled.
-private enum SecretRequestFulfil {
-    /// Binds the name.
-    static let fulfil: some StoreStatement<String> = E2EEModule.statement(
-        "UPDATE secret_request SET state = 3, intent_id = NULL WHERE secret_name = ?"
-    )
-}
+/// Binds the name.
+private let secretRequestFulfil: some StoreStatement<String> = E2EEModule.statement(
+    "UPDATE secret_request SET state = 3, intent_id = NULL WHERE secret_name = ?"
+)
 
 
 /// Closes an unanswered backup request.
-private enum SecretRequestRetire {
-    /// Binds the backup secret name.
-    static let backup: some StoreStatement<String> = E2EEModule.statement(
-        "UPDATE secret_request SET state = 4, intent_id = NULL WHERE secret_name = ? AND state = 2"
-    )
-}
+/// Binds the backup secret name.
+private let secretRequestRetire: some StoreStatement<String> = E2EEModule.statement(
+    "UPDATE secret_request SET state = 4, intent_id = NULL WHERE secret_name = ? AND state = 2"
+)

@@ -144,7 +144,7 @@ struct IntentEngineWorkTests {
         await running.stop()
         let statistics = await running.engine.statistics
         let effects = try await harness.owner.readers.read { snapshot throws(StoreFailure) in
-            try (0..<20).map { index throws(StoreFailure) in try snapshot.query(EffectQuery.count, "segment-\(index)").first ?? 0 }
+            try (0..<20).map { index throws(StoreFailure) in try snapshot.query(TestEffectSQL.count, "segment-\(index)").first ?? 0 }
         }.value
         let pending = try await harness.owner.allIntents().filter { $0.state == .pending && $0.attempts == 0 }
         let rooms = await server.rooms
@@ -271,7 +271,7 @@ struct SnapshotCensusEngine {
         let seed = newIntent(CreateRoomKind.self, KeyPayload(key: "seed"))
         _ = try await harness.insert(seed)
         try await harness.owner.write { txn throws(StoreFailure) in
-            try txn.execute(IntentCopies.ofSeed, Parameters(Int64(count - 1), seed.id.bytes), effect: .bookkeeping)
+            try txn.execute(intentCopies, Parameters(Int64(count - 1), seed.id.bytes), effect: .bookkeeping)
         }
         return SnapshotCensusEngine(
             harness: harness, time: time, census: census, engine: harness.engine(census: census), seed: seed.id)
@@ -310,17 +310,15 @@ struct SnapshotCensusReading: Equatable {
 /// Copies of one intent row, each with a random intent ID and idempotency key and a later creation commit: a queue of
 /// thousands of live rows in one statement, for tests whose subject is the engine's reading of the rows rather than
 /// their creation.
-enum IntentCopies {
-    /// The bound number of copies of the row with the bound ID.
-    /// Binds the number of copies and the seed's intent ID.
-    static let ofSeed: some StoreStatement<Parameters<Int64, [UInt8]>> = WorkModule.statement(
-        """
-        WITH RECURSIVE copy(number) AS (SELECT 1 UNION ALL SELECT number + 1 FROM copy WHERE number < ?1)
-        INSERT INTO intent (intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, payload,
-                            attempts, last_failure, park_reason, terminal_reason, created_commit, trace)
-        SELECT randomblob(16), kind, randomblob(32), lane, lane_seq, state, step, payload_version, payload, attempts,
-               last_failure, park_reason, terminal_reason, created_commit + number, trace
-        FROM intent, copy WHERE intent_id = ?2
-        """
-    )
-}
+/// The bound number of copies of the row with the bound ID.
+/// Binds the number of copies and the seed's intent ID.
+private let intentCopies: some StoreStatement<Parameters<Int64, [UInt8]>> = WorkModule.statement(
+    """
+    WITH RECURSIVE copy(number) AS (SELECT 1 UNION ALL SELECT number + 1 FROM copy WHERE number < ?1)
+    INSERT INTO intent (intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, payload,
+                        attempts, last_failure, park_reason, terminal_reason, created_commit, trace)
+    SELECT randomblob(16), kind, randomblob(32), lane, lane_seq, state, step, payload_version, payload, attempts,
+           last_failure, park_reason, terminal_reason, created_commit + number, trace
+    FROM intent, copy WHERE intent_id = ?2
+    """
+)

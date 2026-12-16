@@ -26,8 +26,8 @@ extension RoomFacts {
         let probe = size.count + 1
         let rows: [BannedMemberRow] =
             switch position {
-            case .first: try txn.query(FirstBannedPageQuery.newestFirst, Parameters(nid, probe))
-            case .after(let cursor): try txn.query(NextBannedPageQuery.newestFirst, Parameters(nid, cursor.bannedAt, cursor.user, probe))
+            case .first: try txn.query(firstBannedPageQuery, Parameters(nid, probe))
+            case .after(let cursor): try txn.query(nextBannedPageQuery, Parameters(nid, cursor.bannedAt, cursor.user, probe))
             }
         let shown = rows.prefix(Int(clamping: size.count))
         let continuation: BannedPageContinuation =
@@ -111,42 +111,38 @@ package struct BannedPageSize: Sendable, Equatable {
 }
 
 /// The first page of a room's bans.
-enum FirstBannedPageQuery {
-    /// Newest ban first, then by user ID.
-    /// Binds the room and the probe limit.
-    /// A seek of `room_member_by_membership` to the room's bans, each joined to its member event and sender.
-    static let newestFirst: some StoreQuery<Parameters<RoomNid, Int64>, BannedMemberRow> = SyncModule.query(
-        """
-        SELECT m.user_id, e.origin_ts, u.user_id, e.raw
-        FROM room_member AS m
-        JOIN room_state AS s ON s.room_nid = m.room_nid AND s.type = 'm.room.member' AND s.state_key = m.user_id
-        JOIN event AS e ON e.event_nid = s.event_nid
-        JOIN user_ref AS u ON u.user_nid = e.sender_nid
-        WHERE m.room_nid = ?1 AND m.membership = 5
-        ORDER BY e.origin_ts DESC, m.user_id
-        LIMIT ?2
-        """
-    )
-}
+/// Newest ban first, then by user ID.
+/// Binds the room and the probe limit.
+/// A seek of `room_member_by_membership` to the room's bans, each joined to its member event and sender.
+private let firstBannedPageQuery: some StoreQuery<Parameters<RoomNid, Int64>, BannedMemberRow> = SyncModule.query(
+    """
+    SELECT m.user_id, e.origin_ts, u.user_id, e.raw
+    FROM room_member AS m
+    JOIN room_state AS s ON s.room_nid = m.room_nid AND s.type = 'm.room.member' AND s.state_key = m.user_id
+    JOIN event AS e ON e.event_nid = s.event_nid
+    JOIN user_ref AS u ON u.user_nid = e.sender_nid
+    WHERE m.room_nid = ?1 AND m.membership = 5
+    ORDER BY e.origin_ts DESC, m.user_id
+    LIMIT ?2
+    """
+)
 
 /// A later page of a room's bans.
-enum NextBannedPageQuery {
-    /// Newest ban first, then by user ID, after a cursor.
-    /// Binds the room, the cursor's timestamp and user ID, and the probe limit.
-    /// `FirstBannedPageQuery`'s, after the cursor.
-    static let newestFirst: some StoreQuery<Parameters<RoomNid, Int64, String, Int64>, BannedMemberRow> = SyncModule.query(
-        """
-        SELECT m.user_id, e.origin_ts, u.user_id, e.raw
-        FROM room_member AS m
-        JOIN room_state AS s ON s.room_nid = m.room_nid AND s.type = 'm.room.member' AND s.state_key = m.user_id
-        JOIN event AS e ON e.event_nid = s.event_nid
-        JOIN user_ref AS u ON u.user_nid = e.sender_nid
-        WHERE m.room_nid = ?1 AND m.membership = 5 AND (e.origin_ts < ?2 OR (e.origin_ts = ?2 AND m.user_id > ?3))
-        ORDER BY e.origin_ts DESC, m.user_id
-        LIMIT ?4
-        """
-    )
-}
+/// Newest ban first, then by user ID, after a cursor.
+/// Binds the room, the cursor's timestamp and user ID, and the probe limit.
+/// `FirstBannedPageQuery`'s, after the cursor.
+private let nextBannedPageQuery: some StoreQuery<Parameters<RoomNid, Int64, String, Int64>, BannedMemberRow> = SyncModule.query(
+    """
+    SELECT m.user_id, e.origin_ts, u.user_id, e.raw
+    FROM room_member AS m
+    JOIN room_state AS s ON s.room_nid = m.room_nid AND s.type = 'm.room.member' AND s.state_key = m.user_id
+    JOIN event AS e ON e.event_nid = s.event_nid
+    JOIN user_ref AS u ON u.user_nid = e.sender_nid
+    WHERE m.room_nid = ?1 AND m.membership = 5 AND (e.origin_ts < ?2 OR (e.origin_ts = ?2 AND m.user_id > ?3))
+    ORDER BY e.origin_ts DESC, m.user_id
+    LIMIT ?4
+    """
+)
 
 /// One ban as the page queries read it.
 struct BannedMemberRow: Sendable, SQLRowDecodable {

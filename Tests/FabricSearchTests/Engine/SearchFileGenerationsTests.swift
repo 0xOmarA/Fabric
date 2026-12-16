@@ -12,9 +12,9 @@ struct SearchFileGenerationsTests {
     private static func movedFileWithAKeyChange(_ store: SearchStore) async throws -> (SearchFileIdentity, SearchFileIdentity) {
         try await store.write { txn throws(StoreFailure) in
             let first = try SearchFileGenerations.startNew(in: &txn)
-            try txn.execute(GenerationsBlobWrite.value, Parameters(SearchStateKey.moved.rawValue, first.salt.bytes), effect: .bookkeeping)
-            try txn.execute(GenerationsIntegerWrite.value, Parameters(SearchStateKey.buildCursor.rawValue, Int64(4_242)), effect: .bookkeeping)
-            try txn.execute(GenerationsIntegerWrite.value, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(77)), effect: .bookkeeping)
+            try txn.execute(generationsBlobWrite, Parameters(SearchStateKey.moved.rawValue, first.salt.bytes), effect: .bookkeeping)
+            try txn.execute(generationsIntegerWrite, Parameters(SearchStateKey.buildCursor.rawValue, Int64(4_242)), effect: .bookkeeping)
+            try txn.execute(generationsIntegerWrite, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(77)), effect: .bookkeeping)
             let next = try SearchFileGenerations.beginKeyChange(in: &txn)
             return (first, next)
         }
@@ -32,7 +32,7 @@ struct SearchFileGenerationsTests {
     private static func state(_ store: SearchStore) async throws -> [String: String] {
         try await store.read { snapshot throws(StoreFailure) in
             var values: [String: String] = [:]
-            for row in try snapshot.query(GenerationsStateDump.all, NoBindings()) {
+            for row in try snapshot.query(generationsStateDump, NoBindings()) {
                 values[row.key] = row.value
             }
             return values
@@ -103,7 +103,7 @@ struct SearchFileGenerationsTests {
         let other: [UInt8] = Array(repeating: 9, count: 16)
         _ = try await Self.movedFileWithAKeyChange(store)
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(GenerationsBlobWrite.value, Parameters(SearchStateKey.moved.rawValue, other), effect: .bookkeeping)
+            try txn.execute(generationsBlobWrite, Parameters(SearchStateKey.moved.rawValue, other), effect: .bookkeeping)
         }
 
         try await store.write { txn throws(StoreFailure) in try SearchFileGenerations.promote(in: &txn) }
@@ -115,20 +115,16 @@ struct SearchFileGenerationsTests {
 }
 
 /// One blob value of `search_state`.
-private enum GenerationsBlobWrite {
-    /// Binds the key and the value.
-    static let value: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
-        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
-    )
-}
+/// Binds the key and the value.
+private let generationsBlobWrite: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
+    "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+)
 
 /// One integer value of `search_state`.
-private enum GenerationsIntegerWrite {
-    /// Binds the key and the value.
-    static let value: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
-        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
-    )
-}
+/// Binds the key and the value.
+private let generationsIntegerWrite: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
+    "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+)
 
 /// One `search_state` row, its value as text.
 private struct GenerationsStateRow: SQLRowDecodable, Sendable {
@@ -145,9 +141,7 @@ private struct GenerationsStateRow: SQLRowDecodable, Sendable {
 }
 
 /// Every `search_state` row.
-private enum GenerationsStateDump {
-    /// All rows.
-    static let all: some StoreQuery<NoBindings, GenerationsStateRow> = SearchModule.query(
-        "SELECT key, CASE typeof(value) WHEN 'blob' THEN hex(value) ELSE CAST(value AS TEXT) END FROM search_state ORDER BY key"
-    )
-}
+/// All rows.
+private let generationsStateDump: some StoreQuery<NoBindings, GenerationsStateRow> = SearchModule.query(
+    "SELECT key, CASE typeof(value) WHEN 'blob' THEN hex(value) ELSE CAST(value AS TEXT) END FROM search_state ORDER BY key"
+)

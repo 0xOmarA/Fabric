@@ -18,7 +18,7 @@ package enum ReceiptResolution {
         throws(StoreFailure)
     {
         guard case .applied(let report) = outcome, !report.placedInMain.isEmpty, case .interned(let roomNid) = try txn.lookup(room),
-            let main = try txn.query(MainSequenceQuery.ofRoom, roomNid).first?.sequence
+            let main = try txn.query(TimelineReadSQL.mainSequence, roomNid).first?.sequence
         else {
             return
         }
@@ -27,14 +27,14 @@ package enum ReceiptResolution {
         case .interned(let own):
             try resolveOwn(placed, room: room, roomNid: roomNid, own: own, in: &txn)
             try txn.execute(
-                OthersReceiptsResolve.exceptUser, Parameters(roomNid, main, own), effect: .changes([.othersReceipts: [.room(room)]]))
+                ReceiptSQL.resolveOthers, Parameters(roomNid, main, own), effect: .changes([.othersReceipts: [.room(room)]]))
         case .notInterned:
-            try txn.execute(AllReceiptsResolve.everyone, Parameters(roomNid, main), effect: .changes([.othersReceipts: [.room(room)]]))
+            try txn.execute(ReceiptSQL.resolveAll, Parameters(roomNid, main), effect: .changes([.othersReceipts: [.room(room)]]))
         }
-        if let marker = try txn.query(FullyReadQuery.ofRoom, roomNid).first, let key = placed[marker.event],
+        if let marker = try txn.query(ReceiptSQL.fullyRead, roomNid).first, let key = placed[marker.event],
             marker.resolved.map({ $0 < key }) ?? true
         {
-            try txn.execute(FullyReadResolve.ofRoom, Parameters(key.bytes, roomNid), effect: .changes([.receipts: [.room(room)]]))
+            try txn.execute(ReceiptSQL.resolveFullyRead, Parameters(key.bytes, roomNid), effect: .changes([.receipts: [.room(room)]]))
         }
     }
 
@@ -42,7 +42,7 @@ package enum ReceiptResolution {
     private static func resolveOwn(
         _ placed: [EventNid: OrderKey], room: RoomId, roomNid: RoomNid, own: UserNid, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        for row in try txn.query(UserReceiptsQuery.ofRoom, Parameters(roomNid, own)) {
+        for row in try txn.query(ReceiptSQL.userReceipts, Parameters(roomNid, own)) {
             guard let key = placed[row.event], row.resolved.map({ $0 < key }) ?? true else {
                 continue
             }
@@ -52,7 +52,7 @@ package enum ReceiptResolution {
                 case .positionNeutral: .changes([.othersReceipts: [.room(room)]])
                 }
             try txn.execute(
-                ReceiptResolve.byKey, Parameters(key.bytes, roomNid, own, row.rawType, row.scope.code, row.scope.rootValue), effect: effect)
+                ReceiptSQL.resolve, Parameters(key.bytes, roomNid, own, row.rawType, row.scope.code, row.scope.rootValue), effect: effect)
         }
     }
 }
@@ -91,7 +91,7 @@ enum MarkedUnreadEcho {
     {
         let content = MarkedUnreadDocument.content(flag, from: from)
         try txn.execute(
-            AccountDataUpsert.roomDocument, Parameters(nid.value, AccountDataTypes.markedUnread, content),
+            accountDataUpsert, Parameters(nid.value, AccountDataTypes.markedUnread, content),
             effect: .changes([.accountData: [.room(room)]]))
     }
 }
@@ -115,7 +115,7 @@ enum MarkedUnreadStanding: Sendable, Equatable {
     /// The standing of `room`'s flag.
     static func read(room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MarkedUnreadStanding {
         let flag = try MarkedUnreadFlag.read(room: room, in: txn)
-        guard flag == .no, try txn.query(MarkedUnreadClearQuery.ofRoom, room).first != nil else {
+        guard flag == .no, try txn.query(markedUnreadClearQuery, room).first != nil else {
             return .agreed(flag)
         }
         return .clearedLocally
@@ -144,26 +144,22 @@ enum MarkedUnreadClearStatement: SyncStatement, HotStatement {
 
 /// Reads whether a room's `m.marked_unread` flag was cleared only locally; one row when it was.
 /// Per marked-unread command (each room opening).
-enum MarkedUnreadClearQuery {
-    /// For one room.
-    /// Binds the room.
-    /// The room, echoed.
-    static let ofRoom: some HotQuery<RoomNid, RoomNid> = SyncModule.hotQuery(
-        "SELECT room_nid FROM marked_unread_clear WHERE room_nid = ?1"
-    )
-}
+/// For one room.
+/// Binds the room.
+/// The room, echoed.
+private let markedUnreadClearQuery: some HotQuery<RoomNid, RoomNid> = SyncModule.hotQuery(
+    "SELECT room_nid FROM marked_unread_clear WHERE room_nid = ?1"
+)
 
 /// Writes one room account-data document.
 /// Per flag change.
-enum AccountDataUpsert {
-    /// A room document, decoded as valid (Fabric wrote it).
-    /// Room, type, content bytes.
-    static let roomDocument: some HotStatement<Parameters<Int64, String, [UInt8]>> = SyncModule.hotStatement(
-        """
-        INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit)
-        VALUES (2, ?1, ?2, ?3, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        ON CONFLICT (scope, room_nid, type) DO UPDATE SET
-          content = excluded.content, decode = excluded.decode, updated_commit = excluded.updated_commit
-        """
-    )
-}
+/// A room document, decoded as valid (Fabric wrote it).
+/// Room, type, content bytes.
+let accountDataUpsert: some HotStatement<Parameters<Int64, String, [UInt8]>> = SyncModule.hotStatement(
+    """
+    INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit)
+    VALUES (2, ?1, ?2, ?3, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    ON CONFLICT (scope, room_nid, type) DO UPDATE SET
+      content = excluded.content, decode = excluded.decode, updated_commit = excluded.updated_commit
+    """
+)

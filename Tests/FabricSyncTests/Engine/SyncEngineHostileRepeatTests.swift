@@ -28,7 +28,7 @@ struct SyncEngineHostileRepeatTests {
         let room = Self.room
 
         try await local.apply(through: "s2")
-        let main = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MainEventsQuery.ofRoom, room) }
+        let main = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(mainEventsQuery, room) }
 
         #expect(main.suffix(3) == ["$first", "$inert", "$new"])
     }
@@ -74,15 +74,13 @@ struct SyncEngineHostileRepeatTests {
 }
 
 /// The event IDs of a room's main sequence, oldest first.
-private enum MainEventsQuery {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT er.event_id FROM timeline_sequence AS ts
-        JOIN timeline_item AS ti ON ti.sequence_id = ts.sequence_id
-        JOIN event_ref AS er ON er.event_nid = ti.event_nid
-        WHERE ts.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1) AND ts.role = 1
-        ORDER BY ti.order_key
-        """
-    )
-}
+/// Binds the room ID.
+private let mainEventsQuery: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT er.event_id FROM timeline_sequence AS ts
+    JOIN timeline_item AS ti ON ti.sequence_id = ts.sequence_id
+    JOIN event_ref AS er ON er.event_nid = ti.event_nid
+    WHERE ts.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1) AND ts.role = 1
+    ORDER BY ti.order_key
+    """
+)

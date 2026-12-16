@@ -38,8 +38,8 @@ struct CatchUpDigest: Sendable, Equatable {
 
     /// The digest of `snapshot`.
     static func of(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CatchUpDigest {
-        let counts = try snapshot.query(CatchUpCounts.all, NoBindings()).first ?? CatchUpCountRow.empty
-        let order = try snapshot.query(CatchUpOrder.all, NoBindings()).joined(separator: "\n")
+        let counts = try snapshot.query(catchUpCounts, NoBindings()).first ?? CatchUpCountRow.empty
+        let order = try snapshot.query(catchUpOrder, NoBindings()).joined(separator: "\n")
         return CatchUpDigest(
             events: counts.events, timelineEvents: counts.timeline, stateKeys: counts.state, members: counts.members, trackedUsers: counts.tracked,
             summaries: counts.summaries, order: Array(SHA256.hash(data: Data(order.utf8))), position: try EngineStore.position(snapshot))
@@ -86,47 +86,40 @@ struct CatchUpCountRow: Sendable, SQLRowDecodable {
 }
 
 /// The table counts query.
-enum CatchUpCounts {
-    /// The counts.
-    static let all: some StoreQuery<NoBindings, CatchUpCountRow> = SyncModule.query(
-        """
-        SELECT (SELECT COUNT(*) FROM event), (SELECT COUNT(*) FROM timeline_item WHERE kind = 1), (SELECT COUNT(*) FROM room_state),
-               (SELECT COUNT(*) FROM room_member), (SELECT COUNT(*) FROM tracked_user), (SELECT COUNT(*) FROM room_summary)
-        """
-    )
-}
+/// The counts.
+private let catchUpCounts: some StoreQuery<NoBindings, CatchUpCountRow> = SyncModule.query(
+    """
+    SELECT (SELECT COUNT(*) FROM event), (SELECT COUNT(*) FROM timeline_item WHERE kind = 1), (SELECT COUNT(*) FROM room_state),
+           (SELECT COUNT(*) FROM room_member), (SELECT COUNT(*) FROM tracked_user), (SELECT COUNT(*) FROM room_summary)
+    """
+)
 
 /// Every room's events in order, as `room event` lines.
-enum CatchUpOrder {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
-        """
-        SELECT r.room_id || ' ' || er.event_id FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
-        JOIN room_ref AS r ON r.room_nid = ts.room_nid JOIN event_ref AS er ON er.event_nid = ti.event_nid
-        WHERE ti.kind = 1 ORDER BY r.room_id, ts.role, ti.order_key
-        """
-    )
-}
+/// Every row.
+private let catchUpOrder: some StoreQuery<NoBindings, String> = SyncModule.query(
+    """
+    SELECT r.room_id || ' ' || er.event_id FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
+    JOIN room_ref AS r ON r.room_nid = ts.room_nid JOIN event_ref AS er ON er.event_nid = ti.event_nid
+    WHERE ti.kind = 1 ORDER BY r.room_id, ts.role, ti.order_key
+    """
+)
 
-/// EI's tracked users.
-enum LocalTrackedCount {
+/// Local membership and tracking state in engine tests.
+enum TestEngineSQL {
+    /// EI's tracked users.
     /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM tracked_user")
-}
+    static let trackedCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM tracked_user")
 
-/// A room's joined members.
-enum LocalJoinedCount {
+    /// A room's joined members.
     /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
+    static let joinedCount: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1 AND m.membership = 1"
     )
-}
 
-/// A room's coverage codes, `member|state`.
-enum LocalCoverage {
+    /// A room's coverage codes, `member|state`.
     /// Binds the room ID.
     /// `member|state`.
-    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
+    static let coverage: some StoreQuery<String, String> = SyncModule.query(
         "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     )
 }

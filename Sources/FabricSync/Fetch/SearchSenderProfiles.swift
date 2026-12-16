@@ -19,11 +19,11 @@ enum SearchSenderProfiles {
         let roomNid = try txn.intern(room)
         for profile in profiles {
             let userNid = try txn.intern(profile.user)
-            guard try txn.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).isEmpty else {
+            guard try txn.query(DepartedMemberSQL.membership, Parameters(roomNid, userNid)).isEmpty else {
                 continue
             }
             try txn.execute(
-                MemberProfileUpsert.seen, Parameters(roomNid, userNid, profile.content.encoded(), reference.nid),
+                memberProfileUpsert, Parameters(roomNid, userNid, profile.content.encoded(), reference.nid),
                 effect: .changes([.membership: [.room(room), .user(profile.user)]]))
         }
     }
@@ -42,11 +42,11 @@ enum SearchSenderProfiles {
         let bytes = content.raw.bytes
         let roomNid = try txn.intern(answer.sender.room)
         let userNid = try txn.intern(answer.sender.user)
-        guard try txn.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).isEmpty else {
+        guard try txn.query(DepartedMemberSQL.membership, Parameters(roomNid, userNid)).isEmpty else {
             return
         }
         try txn.execute(
-            ContentOnlyProfile.upsert, Parameters(roomNid, userNid, bytes),
+            contentOnlyProfile, Parameters(roomNid, userNid, bytes),
             effect: .changes([.membership: [.room(answer.sender.room), .user(answer.sender.user)]]))
     }
 
@@ -57,7 +57,7 @@ enum SearchSenderProfiles {
         guard case .interned(let roomNid) = try txn.lookup(sender.room), case .interned(let userNid) = try txn.lookup(sender.user) else {
             return false
         }
-        if try !txn.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).isEmpty {
+        if try !txn.query(DepartedMemberSQL.membership, Parameters(roomNid, userNid)).isEmpty {
             return true
         }
         switch try RoomSummaryRead.memberName(of: sender.user, nid: userNid, in: roomNid, store: txn) {

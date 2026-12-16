@@ -76,7 +76,7 @@ package struct IntentControl: Sendable {
     package func withdraw(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> CancelOutcome {
         guard case .found(let header) = try IntentRecords.header(of: id, in: txn), case .pending = header.state,
             case .serial(let lane, let position) = header.lane,
-            !(try txn.query(IntentLaneAheadQuery.ahead, Parameters(lane, position)).isEmpty)
+            !(try txn.query(IntentSQL.laneAhead, Parameters(lane, position)).isEmpty)
         else {
             return try cancel(id, in: &txn)
         }
@@ -99,7 +99,7 @@ package struct IntentControl: Sendable {
         case .pending, .awaitingObservation, .succeeded, .cancelled:
             return .notWaitingForTheUser
         case .failed:
-            if let holder = try txn.query(IntentLiveKeyQuery.holder, header.key.bytes).first,
+            if let holder = try txn.query(IntentSQL.keyHolder, header.key.bytes).first,
                 holder != header.id.bytes
             {
                 return .supersededBySuccessor(try Self.storedID(holder))
@@ -212,7 +212,7 @@ package struct IntentControl: Sendable {
         }
         let sealed = try IntentWrites.seal(source: loaded.source, payload: edited.jsonValue(), for: id, in: txn)
         try txn.execute(
-            IntentPayloadStatement.rewrite, Parameters(registered.versions.written(edited.writtenPayloadVersion).value, sealed, id.bytes),
+            IntentSQL.rewritePayload, Parameters(registered.versions.written(edited.writtenPayloadVersion).value, sealed, id.bytes),
             effect: IntentWrites.visibleEffect(header.lane))
         return .applied
     }

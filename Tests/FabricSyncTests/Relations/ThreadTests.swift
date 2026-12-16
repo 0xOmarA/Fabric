@@ -156,8 +156,8 @@ struct ThreadTests {
         try await fixture.appendLive(replies(["r3", "r1"]), room: room, nextBatch: "s2", liveGapSequence: 0)
         try await fixture.appendLive(replies(["r4"]), room: room, nextBatch: "s3", liveGapSequence: 1)
         let rows = try await fixture.read { snapshot throws(StoreFailure) in
-            (try snapshot.query(TestThreadItems.ofRoot, EventID.make("root").rawValue),
-             try snapshot.query(TestThreadGaps.ofRoot, EventID.make("root").rawValue))
+            (try snapshot.query(testThreadItems, EventID.make("root").rawValue),
+             try snapshot.query(testThreadGaps, EventID.make("root").rawValue))
         }
 
         let reserve = Int64(1) << 32
@@ -231,27 +231,23 @@ struct TestThreadGap: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// A thread's items in order.
-private enum TestThreadItems {
-    /// The items.
-    /// Binds the root's event ID.
-    static let ofRoot: some StoreQuery<String, TestThreadItem> = SyncModule.query(
-        """
-        SELECT i.order_key, f.event_id FROM thread_item AS i
-        JOIN event_ref AS r ON r.event_nid = i.root_nid
-        LEFT JOIN event_ref AS f ON f.event_nid = i.event_nid
-        WHERE r.event_id = ? ORDER BY i.order_key
-        """
-    )
-}
+/// The items.
+/// Binds the root's event ID.
+private let testThreadItems: some StoreQuery<String, TestThreadItem> = SyncModule.query(
+    """
+    SELECT i.order_key, f.event_id FROM thread_item AS i
+    JOIN event_ref AS r ON r.event_nid = i.root_nid
+    LEFT JOIN event_ref AS f ON f.event_nid = i.event_nid
+    WHERE r.event_id = ? ORDER BY i.order_key
+    """
+)
 
 /// A thread's gaps in creation order.
-private enum TestThreadGaps {
-    /// The gaps.
-    /// Binds the root's event ID.
-    static let ofRoot: some StoreQuery<String, TestThreadGap> = SyncModule.query(
-        """
-        SELECT g.from_token, g.to_token FROM thread_gap AS g JOIN event_ref AS r ON r.event_nid = g.root_nid
-        WHERE r.event_id = ? ORDER BY g.gap_id
-        """
-    )
-}
+/// The gaps.
+/// Binds the root's event ID.
+private let testThreadGaps: some StoreQuery<String, TestThreadGap> = SyncModule.query(
+    """
+    SELECT g.from_token, g.to_token FROM thread_gap AS g JOIN event_ref AS r ON r.event_nid = g.root_nid
+    WHERE r.event_id = ? ORDER BY g.gap_id
+    """
+)

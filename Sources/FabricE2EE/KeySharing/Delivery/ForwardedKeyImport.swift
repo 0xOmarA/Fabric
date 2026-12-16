@@ -62,7 +62,7 @@ enum ForwardedKeyImport {
         if let device = try DeviceStore.devices(withCurve: curve, in: txn).first(where: { $0.ed25519 == claimed }) {
             return device.user
         }
-        return try txn.query(WaitingSenderQuery.bySession, session.rawValue).first
+        return try txn.query(waitingSenderQuery, session.rawValue).first
     }
 }
 
@@ -87,9 +87,7 @@ enum ForwardRefusal: Sendable, Equatable {
 }
 
 /// The sender of an event waiting for one session.
-private enum WaitingSenderQuery {
-    /// Binds the session.
-    static let bySession: some StoreQuery<String, UserNid> = E2EEModule.query(
-        "SELECT sender_nid FROM undecryptable WHERE session_id = ? ORDER BY first_seq LIMIT 1"
-    )
-}
+/// Binds the session.
+private let waitingSenderQuery: some StoreQuery<String, UserNid> = E2EEModule.query(
+    "SELECT sender_nid FROM undecryptable WHERE session_id = ? ORDER BY first_seq LIMIT 1"
+)

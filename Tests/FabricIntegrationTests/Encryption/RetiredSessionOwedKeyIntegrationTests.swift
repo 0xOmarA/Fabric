@@ -369,27 +369,23 @@ struct RetiredSessionOwedKeyIntegrationTests {
     /// Marks `room`'s outbound session retiring, as a restart, a leave or the message limit does; the next send replaces it.
     static func retire(_ room: RoomId, in store: E2EEStore) async throws {
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(RetireRoomOutbound.room, try txn.intern(room), effect: .bookkeeping)
+            try txn.execute(retireRoomOutbound, try txn.intern(room), effect: .bookkeeping)
         }
     }
 
     /// Whether `session` is kept as a retired session.
     static func retired(_ session: OutboundSessionRef, in store: E2EEStore) async throws -> Bool {
         try await store.read { txn throws(StoreFailure) in
-            try !txn.query(RetiredCount.of, session.sessionId.rawValue).isEmpty
+            try !txn.query(retiredCount, session.sessionId.rawValue).isEmpty
         }
     }
 }
 
 /// Marks a room's outbound session retiring.
-private enum RetireRoomOutbound {
-    /// Binds the room.
-    /// `retirement` 2 is `SessionRetirement.retiring`.
-    static let room: some StoreStatement<RoomNid> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?")
-}
+/// Binds the room.
+/// `retirement` 2 is `SessionRetirement.retiring`.
+private let retireRoomOutbound: some StoreStatement<RoomNid> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?")
 
 /// One row when a retired session is kept.
-private enum RetiredCount {
-    /// Binds the session ID.
-    static let of: some StoreQuery<String, String> = E2EEModule.query("SELECT session_id FROM retired_outbound WHERE session_id = ?")
-}
+/// Binds the session ID.
+private let retiredCount: some StoreQuery<String, String> = E2EEModule.query("SELECT session_id FROM retired_outbound WHERE session_id = ?")

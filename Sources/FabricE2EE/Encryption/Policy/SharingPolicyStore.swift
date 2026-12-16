@@ -19,7 +19,7 @@ package enum SharingPolicyStore {
         -> SharingPolicySettings
     {
         let roomOverride: RoomSharingPolicy
-        if case .interned(let nid) = try source.lookup(room), let stored = try source.query(RoomPolicyQuery.byRoom, nid).first {
+        if case .interned(let nid) = try source.lookup(room), let stored = try source.query(roomPolicyQuery, nid).first {
             roomOverride = .overrides(stored)
         } else {
             roomOverride = .inheritsAccount
@@ -29,7 +29,7 @@ package enum SharingPolicyStore {
 
     /// The account's choice, as stored.
     package static func account<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> AccountSharingPolicy {
-        guard let stored = try source.query(AccountPolicyQuery.row, NoBindings()).first else {
+        guard let stored = try source.query(accountPolicyQuery, NoBindings()).first else {
             return .notChosen
         }
         return .chosen(stored)
@@ -38,14 +38,14 @@ package enum SharingPolicyStore {
     /// Records `policy` as the account's choice, and marks every user with a refused device for the catch-up, which gives
     /// a device the wider choice now lets in the sessions it was refused (EI 1.18).
     package static func setAccount(_ policy: SharingPolicy, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(AccountPolicyWrite.upsert, policy, effect: .changes([.trust: [.account]]))
+        try txn.execute(accountPolicyWrite, policy, effect: .changes([.trust: [.account]]))
         try ShareCatchUp.markRefused(in: nil, in: &txn)
     }
 
     /// Records `policy` as `room`'s override, marking the room's refused devices' users for the catch-up.
     package static func setOverride(_ policy: SharingPolicy, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let nid = try txn.intern(room)
-        try txn.execute(RoomPolicyWrite.upsert, Parameters(nid, policy), effect: .changes([.trust: [.room(room)]]))
+        try txn.execute(roomPolicyWrite, Parameters(nid, policy), effect: .changes([.trust: [.room(room)]]))
         try ShareCatchUp.markRefused(in: nid, in: &txn)
     }
 
@@ -54,7 +54,7 @@ package enum SharingPolicyStore {
         guard case .interned(let nid) = try txn.lookup(room) else {
             return
         }
-        try txn.execute(RoomPolicyDelete.byRoom, nid, effect: .changes([.trust: [.room(room)]]))
+        try txn.execute(roomPolicyDelete, nid, effect: .changes([.trust: [.room(room)]]))
         try ShareCatchUp.markRefused(in: nid, in: &txn)
     }
 }
@@ -128,44 +128,34 @@ package struct StoredSharingPolicy: SharingPolicySource {
 }
 
 /// Reads the account's row.
-private enum AccountPolicyQuery {
-    /// The policy.
-    static let row: some StoreQuery<NoBindings, SharingPolicy> = E2EEModule.query(
-        "SELECT policy FROM sharing_policy_account WHERE id = 1"
-    )
-}
+/// The policy.
+private let accountPolicyQuery: some StoreQuery<NoBindings, SharingPolicy> = E2EEModule.query(
+    "SELECT policy FROM sharing_policy_account WHERE id = 1"
+)
 
 /// Reads one room's override.
-private enum RoomPolicyQuery {
-    /// Binds the room.
-    static let byRoom: some StoreQuery<RoomNid, SharingPolicy> = E2EEModule.query(
-        "SELECT policy FROM sharing_policy_room WHERE room_nid = ?"
-    )
-}
+/// Binds the room.
+private let roomPolicyQuery: some StoreQuery<RoomNid, SharingPolicy> = E2EEModule.query(
+    "SELECT policy FROM sharing_policy_room WHERE room_nid = ?"
+)
 
 /// Writes the account's row.
-private enum AccountPolicyWrite {
-    /// Insert or replace.
-    /// Binds the policy.
-    static let upsert: some StoreStatement<SharingPolicy> = E2EEModule.statement(
-        "INSERT INTO sharing_policy_account (id, policy) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET policy = ?1"
-    )
-}
+/// Insert or replace.
+/// Binds the policy.
+private let accountPolicyWrite: some StoreStatement<SharingPolicy> = E2EEModule.statement(
+    "INSERT INTO sharing_policy_account (id, policy) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET policy = ?1"
+)
 
 /// Writes one room's override.
-private enum RoomPolicyWrite {
-    /// Insert or replace.
-    /// Binds the room and the policy.
-    static let upsert: some StoreStatement<Parameters<RoomNid, SharingPolicy>> = E2EEModule.statement(
-        "INSERT INTO sharing_policy_room (room_nid, policy) VALUES (?1, ?2) ON CONFLICT (room_nid) DO UPDATE SET policy = ?2"
-    )
-}
+/// Insert or replace.
+/// Binds the room and the policy.
+private let roomPolicyWrite: some StoreStatement<Parameters<RoomNid, SharingPolicy>> = E2EEModule.statement(
+    "INSERT INTO sharing_policy_room (room_nid, policy) VALUES (?1, ?2) ON CONFLICT (room_nid) DO UPDATE SET policy = ?2"
+)
 
 /// Removes one room's override.
-private enum RoomPolicyDelete {
-    /// Binds the room.
-    static let byRoom: some StoreStatement<RoomNid> = E2EEModule.statement("DELETE FROM sharing_policy_room WHERE room_nid = ?")
-}
+/// Binds the room.
+private let roomPolicyDelete: some StoreStatement<RoomNid> = E2EEModule.statement("DELETE FROM sharing_policy_room WHERE room_nid = ?")
 
 /// A policy code is a row of its own.
 extension SharingPolicy: SQLRowDecodable {

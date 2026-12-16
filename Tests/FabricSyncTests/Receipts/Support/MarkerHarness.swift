@@ -103,12 +103,12 @@ struct MarkerHarness {
 
     /// The room's stored `m.fully_read` marker events (zero or one).
     func fullyReadEvents(_ room: RoomId) async throws -> [String] {
-        try await fixture.read { txn throws(StoreFailure) in try txn.query(FullyReadProbe.ofRoom, room.rawValue).map(\.event) }
+        try await fixture.read { txn throws(StoreFailure) in try txn.query(fullyReadProbe, room.rawValue).map(\.event) }
     }
 
     /// Every live or terminal `sync.publishMarker` intent, with its state.
     func markerIntents() async throws -> [IntentState] {
-        try await fixture.read { txn throws(StoreFailure) in try txn.query(MarkerIntentsProbe.all, NoBindings()).map(\.state) }
+        try await fixture.read { txn throws(StoreFailure) in try txn.query(markerIntentsProbe, NoBindings()).map(\.state) }
     }
 }
 
@@ -232,12 +232,10 @@ struct AlwaysOnline: WorkConditions {
 }
 
 /// The states of every `sync.publishMarker` intent row.
-enum MarkerIntentsProbe {
-    /// All rows by creation.
-    static let all: some StoreQuery<NoBindings, IntentStateRow> = WorkModule.query(
-        "SELECT state FROM intent WHERE kind = 'sync.publishMarker' ORDER BY created_commit, rowid"
-    )
-}
+/// All rows by creation.
+let markerIntentsProbe: some StoreQuery<NoBindings, IntentStateRow> = WorkModule.query(
+    "SELECT state FROM intent WHERE kind = 'sync.publishMarker' ORDER BY created_commit, rowid"
+)
 
 /// One intent state.
 struct IntentStateRow: Sendable, SQLRowDecodable {

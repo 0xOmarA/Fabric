@@ -35,7 +35,7 @@ package struct RestrictedWorkRelease: Sendable {
 
     /// The intents parked `accountRestricted`, oldest first.
     package func parked(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID] {
-        Self.restricted(try snapshot.query(RestrictedParkQuery.parked, NoBindings()))
+        Self.restricted(try snapshot.query(restrictedParkQuery, NoBindings()))
     }
 
     /// Reopens every intent parked `accountRestricted`; returns the reopened intents, oldest first. An intent of a
@@ -43,7 +43,7 @@ package struct RestrictedWorkRelease: Sendable {
     @discardableResult
     package func release(in txn: inout WriteTransaction) throws(StoreFailure) -> [IntentID] {
         var reopened: [IntentID] = []
-        for id in Self.restricted(try txn.query(RestrictedParkQuery.parked, NoBindings())) {
+        for id in Self.restricted(try txn.query(restrictedParkQuery, NoBindings())) {
             if case .reopened = try control.reopen(id, in: &txn) {
                 reopened.append(id)
             }
@@ -57,7 +57,7 @@ package struct RestrictedWorkRelease: Sendable {
     /// Reopens the oldest intent parked `accountRestricted` that this build can reopen, as the probe of a
     /// suspension; nil when none is parked.
     package func reopenOldest(in txn: inout WriteTransaction) throws(StoreFailure) -> IntentID? {
-        for id in Self.restricted(try txn.query(RestrictedParkQuery.parked, NoBindings())) {
+        for id in Self.restricted(try txn.query(restrictedParkQuery, NoBindings())) {
             if case .reopened = try control.reopen(id, in: &txn) {
                 return id
             }
@@ -108,14 +108,12 @@ package enum ProbeVerdict: Sendable, Equatable {
 }
 
 /// The parked intents, oldest first.
-private enum RestrictedParkQuery {
-    /// State 3 (parked).
-    /// Served by `intent_runnable`, whose first column is the state.
-    static let parked: some StoreQuery<NoBindings, IntentHeader> = WorkModule.query(
-        """
-        SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
-               park_reason, terminal_reason, created_commit, trace
-        FROM intent WHERE state = 3 ORDER BY created_commit, intent_id
-        """
-    )
-}
+/// State 3 (parked).
+/// Served by `intent_runnable`, whose first column is the state.
+private let restrictedParkQuery: some StoreQuery<NoBindings, IntentHeader> = WorkModule.query(
+    """
+    SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
+           park_reason, terminal_reason, created_commit, trace
+    FROM intent WHERE state = 3 ORDER BY created_commit, intent_id
+    """
+)

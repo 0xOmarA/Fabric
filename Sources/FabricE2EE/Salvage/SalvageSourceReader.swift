@@ -11,7 +11,7 @@ enum SalvageSourceReader {
     static func sessions(after cursor: Int64, limit: Int, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SalvagePage {
         var sessions: [SalvagedSession] = []
         var last = cursor
-        let rows = try snapshot.query(SalvagePageQuery.next, Parameters(cursor, Int64(limit)))
+        let rows = try snapshot.query(salvagePageQuery, Parameters(cursor, Int64(limit)))
         for row in rows {
             last = row.nid
             guard let id = CryptoSessionID(row.session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: snapshot) else {
@@ -27,7 +27,7 @@ enum SalvageSourceReader {
 
     /// The verified pins of users other than `owner` in `snapshot`.
     static func verifiedPins(except owner: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SalvagedPin] {
-        try snapshot.query(SalvagePinQuery.verified, NoBindings()).filter { $0.user != owner }
+        try snapshot.query(salvagePinQuery, NoBindings()).filter { $0.user != owner }
     }
 }
 
@@ -107,22 +107,18 @@ struct SalvagePageRow: Sendable, SQLRowDecodable {
 }
 
 /// One page of a source's sessions in `session_nid` order after a cursor; the primary key serves the range.
-private enum SalvagePageQuery {
-    /// The next page.
-    /// Binds the cursor and the page size.
-    static let next: some StoreQuery<Parameters<Int64, Int64>, SalvagePageRow> = E2EEModule.query(
-        """
-        SELECT m.session_nid, m.session_id, r.room_id, u.user_id FROM inbound_megolm AS m
-        JOIN room_ref AS r ON r.room_nid = m.room_nid JOIN user_ref AS u ON u.user_nid = m.sender_user_nid
-        WHERE m.session_nid > ?1 ORDER BY m.session_nid LIMIT ?2
-        """
-    )
-}
+/// The next page.
+/// Binds the cursor and the page size.
+private let salvagePageQuery: some StoreQuery<Parameters<Int64, Int64>, SalvagePageRow> = E2EEModule.query(
+    """
+    SELECT m.session_nid, m.session_id, r.room_id, u.user_id FROM inbound_megolm AS m
+    JOIN room_ref AS r ON r.room_nid = m.room_nid JOIN user_ref AS u ON u.user_nid = m.sender_user_nid
+    WHERE m.session_nid > ?1 ORDER BY m.session_nid LIMIT ?2
+    """
+)
 
 /// A source's verified pins.
-private enum SalvagePinQuery {
-    /// Every one (state 2 is `PinState.verified`).
-    static let verified: some StoreQuery<NoBindings, SalvagedPin> = E2EEModule.query(
-        "SELECT u.user_id, p.master_key FROM identity_pin AS p JOIN user_ref AS u ON u.user_nid = p.user_nid WHERE p.state = 2 ORDER BY p.user_nid"
-    )
-}
+/// Every one (state 2 is `PinState.verified`).
+private let salvagePinQuery: some StoreQuery<NoBindings, SalvagedPin> = E2EEModule.query(
+    "SELECT u.user_id, p.master_key FROM identity_pin AS p JOIN user_ref AS u ON u.user_nid = p.user_nid WHERE p.state = 2 ORDER BY p.user_nid"
+)

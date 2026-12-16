@@ -29,7 +29,7 @@ package enum OutgoingReconciliation {
             guard case .interned(let reference) = try txn.lookup(event.eventId) else {
                 continue
             }
-            if let matched = try txn.query(OutgoingMatchQuery.byEvent, reference.nid).first {
+            if let matched = try txn.query(OutgoingSQL.matchByEvent, reference.nid).first {
                 try reconcile(transaction: matched, event: reference.nid, roomNid: roomNid, in: &txn)
                 continue
             }
@@ -43,7 +43,7 @@ package enum OutgoingReconciliation {
 
     /// Whether `event` is stored as an event row (the record step reconciles at once when sync was faster).
     static func isStored(_ event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        try !txn.query(StoredEventProbe.byNid, event).isEmpty
+        try !txn.query(storedEventProbe, event).isEmpty
     }
 
     /// Deletes the row of `transaction` (when it belongs to the room) and links the transaction to `event`.
@@ -58,15 +58,13 @@ package enum OutgoingReconciliation {
             case .found: record.intent.bytes
             case .noRow: nil
             }
-        try txn.execute(EventTransactionInsert.link, Parameters(transaction.rawValue, event, live), effect: .bookkeeping)
+        try txn.execute(OutgoingSQL.linkTransaction, Parameters(transaction.rawValue, event, live), effect: .bookkeeping)
         try OutgoingRows.delete(record, in: &txn)
     }
 }
 
 /// Whether an event row exists.
 /// Per recorded send.
-enum StoredEventProbe {
-    /// By the event's integer.
-    /// Binds the event.
-    static let byNid: some HotQuery<EventNid, EventNid> = SyncModule.hotQuery("SELECT event_nid FROM event WHERE event_nid = ?1")
-}
+/// By the event's integer.
+/// Binds the event.
+let storedEventProbe: some HotQuery<EventNid, EventNid> = SyncModule.hotQuery("SELECT event_nid FROM event WHERE event_nid = ?1")

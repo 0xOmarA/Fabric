@@ -109,7 +109,7 @@ package actor AccountRegistry {
             if let observer = commitObserver {
                 let observed = try await database.write { txn throws(StoreFailure) in
                     let value = try body(&txn)
-                    return ObservedCommit(value: value, rows: try txn.query(RegistryAllQuery.all, NoBindings()).map(\.account))
+                    return ObservedCommit(value: value, rows: try txn.query(RegistrySQL.allAccounts, NoBindings()).map(\.account))
                 }
                 observer.observe(RegistryCommit(rows: observed.rows))
                 return observed.value
@@ -127,7 +127,7 @@ package actor AccountRegistry {
         #endif
         do throws(StoreFailure) {
             return try await database.read { txn throws(StoreFailure) in
-                try txn.query(RegistryAllQuery.all, NoBindings()).map(\.account)
+                try txn.query(RegistrySQL.allAccounts, NoBindings()).map(\.account)
             }
         } catch {
             throw .store(error)
@@ -168,7 +168,7 @@ package actor AccountRegistry {
                     return .exists
                 }
                 try txn.execute(
-                    RegistryInsertStatement.insert,
+                    RegistrySQL.insertAccount,
                     Parameters(
                         registration.key.rawValue, registration.userId.rawValue, registration.deviceId.rawValue,
                         registration.homeserver.baseText, stored.code, stored.detail, registration.access.code, replaces, registration.signIn.code))
@@ -218,7 +218,7 @@ package actor AccountRegistry {
         let recorded: Bool
         do throws(StoreFailure) {
             recorded = try await committing { txn throws(StoreFailure) -> Bool in
-                try txn.execute(RegistrySignInStatement.recordUnrecorded, Parameters(method.code, key.rawValue))
+                try txn.execute(RegistrySQL.recordSignInIfMissing, Parameters(method.code, key.rawValue))
                 return try txn.changes() == 1
             }
         } catch {
@@ -263,16 +263,16 @@ package actor AccountRegistry {
                 let stored = StoredStage(stage, access: current.access)
                 if let signIn {
                     try txn.execute(
-                        RegistrySignedInTransitionStatement.transition, Parameters(stored.code, stored.detail, signIn.code, key.rawValue, expected.value))
+                        RegistrySQL.transitionSignedIn, Parameters(stored.code, stored.detail, signIn.code, key.rawValue, expected.value))
                 } else {
                     try txn.execute(
-                        RegistryTransitionStatement.transition, Parameters(stored.code, stored.detail, key.rawValue, expected.value))
+                        RegistrySQL.transition, Parameters(stored.code, stored.detail, key.rawValue, expected.value))
                 }
                 guard try txn.changes() == 1, let updated = try Self.row(key, in: txn) else {
                     throw .constraint(ConstraintName(kind: .storeInvariant, detail: "registry transition changed no row"))
                 }
                 for room in rooms {
-                    try txn.execute(PendingGuestLeaveInsert.insert, Parameters(key.rawValue, room))
+                    try txn.execute(RegistrySQL.insertPendingGuestLeave, Parameters(key.rawValue, room))
                 }
                 return .applied(updated)
             }
@@ -312,7 +312,7 @@ package actor AccountRegistry {
                 }
                 let stored = StoredStage(stage, access: .member)
                 try txn.execute(
-                    RegistryAccessStatement.transition,
+                    RegistrySQL.transitionAccess,
                     Parameters(AccountAccess.member.code, stored.code, stored.detail, SignInMethod.password.code, key.rawValue, expected.value))
                 guard try txn.changes() == 1, let updated = try Self.row(key, in: txn) else {
                     throw .constraint(ConstraintName(kind: .storeInvariant, detail: "registry access transition changed no row"))
@@ -349,11 +349,11 @@ package actor AccountRegistry {
                     return .lostRace(current)
                 }
                 try txn.execute(
-                    RegistryTransitionStatement.transition, Parameters(active.code, active.detail, row.key.rawValue, row.sequence.value))
+                    RegistrySQL.transition, Parameters(active.code, active.detail, row.key.rawValue, row.sequence.value))
                 guard try txn.changes() == 1, let finished = try Self.row(row.key, in: txn) else {
                     throw .constraint(ConstraintName(kind: .storeInvariant, detail: "registry replacement changed no row"))
                 }
-                try txn.execute(RegistryReplacedGuestStatement.retire, Parameters(retired.code, retired.detail, guest.rawValue))
+                try txn.execute(RegistrySQL.retireReplacedGuest, Parameters(retired.code, retired.detail, guest.rawValue))
                 let guestRetired = try txn.changes() == 1
                 return .applied(finished, guestRetired ? .retired : .leftAsItWas)
             }
@@ -376,7 +376,7 @@ package actor AccountRegistry {
     package func pendingGuestLeaves(_ key: AccountKey) async throws(RegistryFailure) -> [RoomId] {
         do throws(StoreFailure) {
             return try await database.read { txn throws(StoreFailure) in
-                try txn.query(PendingGuestLeaveQuery.of, key.rawValue).map { text throws(StoreFailure) in
+                try txn.query(RegistrySQL.pendingGuestLeave, key.rawValue).map { text throws(StoreFailure) in
                     guard let room = try? RoomId(text) else {
                         throw .corruptRow(RowLocation(module: .accountRegistry, column: "pending_guest_leave.room_id", defect: .outOfRange))
                     }
@@ -395,7 +395,7 @@ package actor AccountRegistry {
         do throws(StoreFailure) {
             try await committing { txn throws(StoreFailure) in
                 for room in texts {
-                    try txn.execute(PendingGuestLeaveInsert.insert, Parameters(key.rawValue, room))
+                    try txn.execute(RegistrySQL.insertPendingGuestLeave, Parameters(key.rawValue, room))
                 }
             }
         } catch {
@@ -408,7 +408,7 @@ package actor AccountRegistry {
         let text = room.rawValue
         do throws(StoreFailure) {
             try await committing { txn throws(StoreFailure) in
-                try txn.execute(PendingGuestLeaveDelete.one, Parameters(key.rawValue, text))
+                try txn.execute(RegistrySQL.deletePendingGuestLeave, Parameters(key.rawValue, text))
             }
         } catch {
             throw .store(error)
@@ -421,7 +421,7 @@ package actor AccountRegistry {
         let rows: [AccountLockRow]
         do throws(StoreFailure) {
             rows = try await database.read { txn throws(StoreFailure) in
-                try txn.query(AccountLockQuery.all, NoBindings())
+                try txn.query(RegistrySQL.allLocks, NoBindings())
             }
         } catch {
             throw .store(error)
@@ -442,7 +442,7 @@ package actor AccountRegistry {
     package func lock(of key: AccountKey) async throws(RegistryFailure) -> StoredLock {
         do throws(StoreFailure) {
             let row = try await database.read { txn throws(StoreFailure) in
-                try txn.query(AccountLockByKeyQuery.byKey, key.rawValue).first
+                try txn.query(RegistrySQL.lockByKey, key.rawValue).first
             }
             return row.map { StoredLock.locked(AccountLock(reason: $0.reason.map(UserText.init))) } ?? .unlocked
         } catch {
@@ -456,7 +456,7 @@ package actor AccountRegistry {
         let reason = lock.reason.flatMap(Self.storedText)
         do throws(StoreFailure) {
             try await committing { txn throws(StoreFailure) in
-                try txn.execute(AccountLockStatement.store, Parameters(key.rawValue, reason, key.rawValue))
+                try txn.execute(RegistrySQL.storeLock, Parameters(key.rawValue, reason, key.rawValue))
             }
         } catch {
             throw .store(error)
@@ -470,10 +470,10 @@ package actor AccountRegistry {
         let removed: Bool
         do throws(StoreFailure) {
             removed = try await committing { txn throws(StoreFailure) -> Bool in
-                guard try txn.query(AccountLockByKeyQuery.byKey, key.rawValue).first != nil else {
+                guard try txn.query(RegistrySQL.lockByKey, key.rawValue).first != nil else {
                     return false
                 }
-                try txn.execute(AccountLockClear.one, key.rawValue)
+                try txn.execute(RegistrySQL.clearLock, key.rawValue)
                 return true
             }
         } catch {
@@ -531,9 +531,9 @@ package actor AccountRegistry {
                 case (.creating, .agent), (.active, _), (.softLoggedOut, _), (.retired, _), (.loggingOut, _), (.unknown, _):
                     return .forbidden(StageChange(from: current.stage, to: current.stage, writer: writer))
                 }
-                try txn.execute(RegistryRemoveStatement.remove, Parameters(key.rawValue, expected.value))
-                try txn.execute(PendingGuestLeaveClear.all, key.rawValue)
-                try txn.execute(AccountLockClear.one, key.rawValue)
+                try txn.execute(RegistrySQL.removeAccount, Parameters(key.rawValue, expected.value))
+                try txn.execute(RegistrySQL.clearPendingGuestLeaves, key.rawValue)
+                try txn.execute(RegistrySQL.clearLock, key.rawValue)
                 return .applied(current)
             }
         } catch {
@@ -556,7 +556,7 @@ package actor AccountRegistry {
     private static func row(_ key: AccountKey, in txn: borrowing DatabaseTransaction) throws(StoreFailure)
         -> RegisteredAccount?
     {
-        try txn.query(RegistryRowQuery.byKey, key.rawValue).first?.account
+        try txn.query(RegistrySQL.accountByKey, key.rawValue).first?.account
     }
 }
 

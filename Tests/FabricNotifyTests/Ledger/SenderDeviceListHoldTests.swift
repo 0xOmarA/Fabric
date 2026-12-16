@@ -43,7 +43,7 @@ struct SenderDeviceListHoldTests {
     static func mentionsOnlyEncrypted(_ fixture: LedgerFixture) async throws {
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try txn.execute(
-                TestRulesWrite.global, LateCatchUpDecryptionTests.mentionsOnlyEncrypted.encoded(), effect: .changes([.pushRules: [.account]]))
+                testRulesWrite, LateCatchUpDecryptionTests.mentionsOnlyEncrypted.encoded(), effect: .changes([.pushRules: [.account]]))
         }
     }
 

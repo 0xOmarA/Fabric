@@ -43,7 +43,7 @@ struct IgnoredRingLedgerTests {
         fixture.homeserver.set(Self.start)
         try await fixture.createRoom(Self.room, members: [Self.caller])
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestRulesWrite.global, Self.silentCalls.encoded(), effect: .changes([.pushRules: [.account]]))
+            try txn.execute(testRulesWrite, Self.silentCalls.encoded(), effect: .changes([.pushRules: [.account]]))
         }
 
         try await fixture.sync(Self.room, [CallEvents.invite("$invite", from: Self.caller, call: "c1")], origin: LedgerOrigins.live())
@@ -153,7 +153,7 @@ extension LedgerFixture {
                     continue
                 }
                 try txn.execute(
-                    TestStateWrite.upsert, Parameters(roomNid, event.type, event.stateKey ?? "", reference.nid),
+                    testStateWrite, Parameters(roomNid, event.type, event.stateKey ?? "", reference.nid),
                     effect: .changes([.roomState: [.room(room)]]))
             }
         }
@@ -163,7 +163,7 @@ extension LedgerFixture {
     func ignoredRings() async throws -> [String: IgnoredRingReason] {
         try await read { snapshot throws(StoreFailure) in
             var rings: [String: IgnoredRingReason] = [:]
-            for row in try snapshot.query(TestIgnoredRingsQuery.all, NoBindings()) {
+            for row in try snapshot.query(testIgnoredRingsQuery, NoBindings()) {
                 rings[row.invite] = row.reason
             }
             return rings
@@ -172,17 +172,15 @@ extension LedgerFixture {
 }
 
 /// Writes one key of `room_state`.
-enum TestStateWrite {
-    /// Inserts or replaces the key.
-    /// Room, type, state key, event.
-    /// A valid key from a stream delta, written by the next commit.
-    static let upsert: some StoreStatement<Parameters<RoomNid, String, String, EventNid>> = SyncModule.statement(
-        """
-        INSERT OR REPLACE INTO room_state (room_nid, type, state_key, event_nid, validity, source, written_commit)
-        VALUES (?1, ?2, ?3, ?4, 1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// Inserts or replaces the key.
+/// Room, type, state key, event.
+/// A valid key from a stream delta, written by the next commit.
+private let testStateWrite: some StoreStatement<Parameters<RoomNid, String, String, EventNid>> = SyncModule.statement(
+    """
+    INSERT OR REPLACE INTO room_state (room_nid, type, state_key, event_nid, validity, source, written_commit)
+    VALUES (?1, ?2, ?3, ?4, 1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// One suppressed ring as a test reads it.
 struct TestIgnoredRing: Sendable, SQLRowDecodable {
@@ -199,9 +197,7 @@ struct TestIgnoredRing: Sendable, SQLRowDecodable {
 }
 
 /// Reads every suppressed ring.
-enum TestIgnoredRingsQuery {
-    /// With the invite's ID.
-    static let all: some StoreQuery<NoBindings, TestIgnoredRing> = NotifyModule.query(
-        "SELECT r.event_id, i.reason FROM notify_ring_ignored AS i JOIN event_ref AS r ON r.event_nid = i.invite_nid"
-    )
-}
+/// With the invite's ID.
+private let testIgnoredRingsQuery: some StoreQuery<NoBindings, TestIgnoredRing> = NotifyModule.query(
+    "SELECT r.event_id, i.reason FROM notify_ring_ignored AS i JOIN event_ref AS r ON r.event_nid = i.invite_nid"
+)

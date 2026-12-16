@@ -16,14 +16,14 @@ package import FabricStore
 package enum RestoreProgressStore {
     /// Creates a pending row for every room the store knows, keeping rows that exist.
     package static func seed(_ version: BackupVersion, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SeedStatement.seed, version.rawValue, effect: Self.effect)
+        try txn.execute(seedStatement, version.rawValue, effect: Self.effect)
     }
 
     /// Starts the restore against `version` afresh (a `resetBackup` restoring first, EI 1.27): every row of an earlier
     /// restore of it is dropped and a pending row is created for every room the store knows, so every room is
     /// fetched again and keys uploaded since that restore are restored too (C73).
     package static func restart(_ version: BackupVersion, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(VersionRowsDelete.delete, version.rawValue, effect: Self.effect)
+        try txn.execute(versionRowsDelete, version.rawValue, effect: Self.effect)
         try seed(version, in: &txn)
     }
 
@@ -31,34 +31,34 @@ package enum RestoreProgressStore {
     package static func isSeeded<Source: CryptoStateSource & ~Copyable>(_ version: BackupVersion, in source: borrowing Source)
         throws(StoreFailure) -> Bool
     {
-        try source.query(SeededProbe.probe, version.rawValue).first ?? 0 > 0
+        try source.query(seededProbe, version.rawValue).first ?? 0 > 0
     }
 
     /// Whether the store knows any room, so that a seed writes at least one row (`seed(_:in:)` creates one per room the
     /// store knows, and a version is seeded once it has a row).
     package static func hasRoomsToSeed<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Bool {
-        try source.query(KnownRoomProbe.probe, NoBindings()).first ?? 0 > 0
+        try source.query(knownRoomProbe, NoBindings()).first ?? 0 > 0
     }
 
     /// The pending room with the newest activity.
     package static func nextPending<Source: CryptoStateSource & ~Copyable>(_ version: BackupVersion, in source: borrowing Source)
         throws(StoreFailure) -> PendingRestoreRoom?
     {
-        try source.query(NextPendingQuery.next, version.rawValue).first
+        try source.query(nextPendingQuery, version.rawValue).first
     }
 
     /// The state of `room`'s restore against `version`, if a row exists.
     package static func state<Source: CryptoStateSource & ~Copyable>(
         of room: RoomNid, version: BackupVersion, in source: borrowing Source
     ) throws(StoreFailure) -> RestoreRoomState? {
-        try source.query(RoomStateQuery.read, Parameters(version.rawValue, room)).first
+        try source.query(roomStateQuery, Parameters(version.rawValue, room)).first
     }
 
     /// The counts `room`'s row holds for `version`, if a row exists.
     package static func counts<Source: CryptoStateSource & ~Copyable>(
         of room: RoomNid, version: BackupVersion, in source: borrowing Source
     ) throws(StoreFailure) -> RestoreRoomCounts? {
-        try source.query(RoomCountsQuery.read, Parameters(version.rawValue, room)).first
+        try source.query(roomCountsQuery, Parameters(version.rawValue, room)).first
     }
 
     /// Adds counts to `room`'s row and, when `finished`, sets its final state.
@@ -66,7 +66,7 @@ package enum RestoreProgressStore {
         _ room: RoomNid, version: BackupVersion, imported: Int64, rejected: Int64, state: RestoreRoomState,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        try txn.execute(ProgressUpdate.update, Parameters(imported, rejected, state, version.rawValue, room), effect: Self.effect)
+        try txn.execute(progressUpdate, Parameters(imported, rejected, state, version.rawValue, room), effect: Self.effect)
     }
 
     /// Records `room` as restored against `version` by a path outside the restore job (a history share restores
@@ -80,14 +80,14 @@ package enum RestoreProgressStore {
         _ room: RoomNid, version: BackupVersion, imported: Int64, rejected: Int64, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try seed(version, in: &txn)
-        try txn.execute(RoomDoneUpsert.upsert, Parameters(version.rawValue, room, imported, rejected), effect: Self.effect)
+        try txn.execute(roomDoneUpsert, Parameters(version.rawValue, room, imported, rejected), effect: Self.effect)
     }
 
     /// The totals of the restore against `version`.
     package static func summary<Source: CryptoStateSource & ~Copyable>(_ version: BackupVersion, in source: borrowing Source)
         throws(StoreFailure) -> RestoreSummary
     {
-        try source.query(SummaryQuery.totals, version.rawValue).first ?? RestoreSummary(pending: 0, done: 0, failed: 0, imported: 0, rejected: 0)
+        try source.query(summaryQuery, version.rawValue).first ?? RestoreSummary(pending: 0, done: 0, failed: 0, imported: 0, rejected: 0)
     }
 
     /// The change every write records.
@@ -168,101 +168,81 @@ package struct RestoreSummary: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Creates the pending rows.
-private enum SeedStatement {
-    /// Binds the version.
-    static let seed: some StoreStatement<String> = E2EEModule.statement(
-        """
-        INSERT OR IGNORE INTO restore_progress (version, room_nid, state, imported, rejected)
-        SELECT ?1, room_nid, 1, 0, 0 FROM room_ref
-        """
-    )
-}
+/// Binds the version.
+private let seedStatement: some StoreStatement<String> = E2EEModule.statement(
+    """
+    INSERT OR IGNORE INTO restore_progress (version, room_nid, state, imported, rejected)
+    SELECT ?1, room_nid, 1, 0, 0 FROM room_ref
+    """
+)
 
 /// Drops every row of a version.
-private enum VersionRowsDelete {
-    /// Binds the version.
-    static let delete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM restore_progress WHERE version = ?1")
-}
+/// Binds the version.
+private let versionRowsDelete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM restore_progress WHERE version = ?1")
 
 /// Whether the store knows any room.
-private enum KnownRoomProbe {
-    /// The probe.
-    static let probe: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT EXISTS (SELECT 1 FROM room_ref)")
-}
+/// The probe.
+private let knownRoomProbe: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT EXISTS (SELECT 1 FROM room_ref)")
 
 /// Whether any row exists for a version.
-private enum SeededProbe {
-    /// Binds the version.
-    static let probe: some StoreQuery<String, Int64> = E2EEModule.query(
-        "SELECT EXISTS (SELECT 1 FROM restore_progress WHERE version = ?)"
-    )
-}
+/// Binds the version.
+private let seededProbe: some StoreQuery<String, Int64> = E2EEModule.query(
+    "SELECT EXISTS (SELECT 1 FROM restore_progress WHERE version = ?)"
+)
 
 /// The pending room with the newest activity.
-private enum NextPendingQuery {
-    /// The next room.
-    /// Binds the version.
-    static let next: some StoreQuery<String, PendingRestoreRoom> = E2EEModule.query(
-        """
-        SELECT p.room_nid, r.room_id, p.imported, p.rejected FROM restore_progress AS p
-        JOIN room_ref AS r ON r.room_nid = p.room_nid
-        LEFT JOIN room_summary AS s ON s.room_nid = p.room_nid
-        WHERE p.version = ?1 AND p.state = 1
-        ORDER BY s.bump_ts IS NULL, s.bump_ts DESC, p.room_nid DESC LIMIT 1
-        """
-    )
-}
+/// The next room.
+/// Binds the version.
+private let nextPendingQuery: some StoreQuery<String, PendingRestoreRoom> = E2EEModule.query(
+    """
+    SELECT p.room_nid, r.room_id, p.imported, p.rejected FROM restore_progress AS p
+    JOIN room_ref AS r ON r.room_nid = p.room_nid
+    LEFT JOIN room_summary AS s ON s.room_nid = p.room_nid
+    WHERE p.version = ?1 AND p.state = 1
+    ORDER BY s.bump_ts IS NULL, s.bump_ts DESC, p.room_nid DESC LIMIT 1
+    """
+)
 
 /// One room's state.
 /// Runs per undecryptable event while a backup is usable.
-private enum RoomStateQuery {
-    /// Binds the version and the room.
-    static let read: some HotQuery<Parameters<String, RoomNid>, RestoreRoomState> = E2EEModule.hotQuery(
-        "SELECT state FROM restore_progress WHERE version = ?1 AND room_nid = ?2"
-    )
-}
+/// Binds the version and the room.
+private let roomStateQuery: some HotQuery<Parameters<String, RoomNid>, RestoreRoomState> = E2EEModule.hotQuery(
+    "SELECT state FROM restore_progress WHERE version = ?1 AND room_nid = ?2"
+)
 
 /// One room's counts.
-private enum RoomCountsQuery {
-    /// Binds the version and the room.
-    static let read: some StoreQuery<Parameters<String, RoomNid>, RestoreRoomCounts> = E2EEModule.query(
-        "SELECT imported, rejected FROM restore_progress WHERE version = ?1 AND room_nid = ?2"
-    )
-}
+/// Binds the version and the room.
+private let roomCountsQuery: some StoreQuery<Parameters<String, RoomNid>, RestoreRoomCounts> = E2EEModule.query(
+    "SELECT imported, rejected FROM restore_progress WHERE version = ?1 AND room_nid = ?2"
+)
 
 /// Adds counts and sets the state.
-private enum ProgressUpdate {
-    /// Imported, rejected, state, version, room.
-    static let update: some StoreStatement<Parameters<Int64, Int64, RestoreRoomState, String, RoomNid>> = E2EEModule.statement(
-        """
-        UPDATE restore_progress SET imported = imported + ?1, rejected = rejected + ?2, state = ?3
-        WHERE version = ?4 AND room_nid = ?5
-        """
-    )
-}
+/// Imported, rejected, state, version, room.
+private let progressUpdate: some StoreStatement<Parameters<Int64, Int64, RestoreRoomState, String, RoomNid>> = E2EEModule.statement(
+    """
+    UPDATE restore_progress SET imported = imported + ?1, rejected = rejected + ?2, state = ?3
+    WHERE version = ?4 AND room_nid = ?5
+    """
+)
 
 /// Marks one room restored, creating its row.
-private enum RoomDoneUpsert {
-    /// Version, room, imported, rejected.
-    static let upsert: some StoreStatement<Parameters<String, RoomNid, Int64, Int64>> = E2EEModule.statement(
-        """
-        INSERT INTO restore_progress (version, room_nid, state, imported, rejected) VALUES (?1, ?2, 2, ?3, ?4)
-        ON CONFLICT (version, room_nid) DO UPDATE SET state = 2, imported = imported + ?3, rejected = rejected + ?4
-        """
-    )
-}
+/// Version, room, imported, rejected.
+private let roomDoneUpsert: some StoreStatement<Parameters<String, RoomNid, Int64, Int64>> = E2EEModule.statement(
+    """
+    INSERT INTO restore_progress (version, room_nid, state, imported, rejected) VALUES (?1, ?2, 2, ?3, ?4)
+    ON CONFLICT (version, room_nid) DO UPDATE SET state = 2, imported = imported + ?3, rejected = rejected + ?4
+    """
+)
 
 /// The totals of a version.
-private enum SummaryQuery {
-    /// Binds the version.
-    static let totals: some StoreQuery<String, RestoreSummary> = E2EEModule.query(
-        """
-        SELECT coalesce(sum(state = 1), 0), coalesce(sum(state = 2), 0), coalesce(sum(state = 3), 0),
-               coalesce(sum(imported), 0), coalesce(sum(rejected), 0)
-        FROM restore_progress WHERE version = ?
-        """
-    )
-}
+/// Binds the version.
+private let summaryQuery: some StoreQuery<String, RestoreSummary> = E2EEModule.query(
+    """
+    SELECT coalesce(sum(state = 1), 0), coalesce(sum(state = 2), 0), coalesce(sum(state = 3), 0),
+           coalesce(sum(imported), 0), coalesce(sum(rejected), 0)
+    FROM restore_progress WHERE version = ?
+    """
+)
 
 /// A restore room state decodes from its one column.
 extension RestoreRoomState: SQLRowDecodable {

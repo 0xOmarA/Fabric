@@ -28,7 +28,7 @@ struct LedgerAuditTests {
         let clean = try await Self.ledgerMismatches(audit)
         let missing = try #require(try await fixture.eventNid(try EventId("$b")))
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try txn.execute(TestCandidateDelete.subject, missing.value, effect: .bookkeeping)
+            try txn.execute(testCandidateDelete, missing.value, effect: .bookkeeping)
         }
 
         let report = try await audit.audit([.room(Self.room)])
@@ -48,7 +48,5 @@ struct LedgerAuditTests {
 }
 
 /// Deletes a candidate by subject (a test's injected damage).
-enum TestCandidateDelete {
-    /// Binds the subject.
-    static let subject: some StoreStatement<Int64> = NotifyModule.statement("DELETE FROM notify_candidate WHERE subject_nid = ?1")
-}
+/// Binds the subject.
+private let testCandidateDelete: some StoreStatement<Int64> = NotifyModule.statement("DELETE FROM notify_candidate WHERE subject_nid = ?1")

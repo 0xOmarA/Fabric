@@ -75,8 +75,8 @@ struct SearchIndexRun {
 
     /// The event's classification and rows, or nil when its document already holds its current content version.
     private func examine(_ reference: EventReference, in txn: borrowing WriteTransaction) throws(StoreFailure) -> ExaminedEvent? {
-        if let document = try txn.query(DocumentByEventQuery.byEvent, reference.nid).first,
-            let current = try txn.query(ContentVersionQuery.byNid, reference.nid).first, current == document.version
+        if let document = try txn.query(SearchTableSQL.documentByEvent, reference.nid).first,
+            let current = try txn.query(EventSQL.contentVersion, reference.nid).first, current == document.version
         {
             return nil
         }

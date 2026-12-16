@@ -18,7 +18,7 @@ nonisolated package enum DockReads {
     package static func read(user: UserId, account: AccountKey, readers: ReaderPool, locale: Locale) async throws(StoreFailure) -> DockAccountRead {
         let limit = try PageRows(clamping: DockMenuFacts.sectionLimit).limit()
         return try await readers.read { snapshot throws(StoreFailure) -> DockAccountRead in
-            let rows = try snapshot.query(DockBadgeQuery.rooms, NoBindings())
+            let rows = try snapshot.query(dockBadgeQuery, NoBindings())
             let hidden = try NotificationRulesReading.roomsWithAlertsHidden(rows.compactMap(\.joinedRoom), account: user, in: snapshot)
             let badge = rows.map { $0.room(alertsHidden: hidden) }
             let failed = try snapshot.query(DockUndeliveredQuery.newest, DockUndeliveredQuery.bindings(limit: limit))
@@ -72,20 +72,18 @@ nonisolated package struct DockAccountRead: Sendable, Equatable {
 /// unread, and its room ID, by which the account's push rules say whether its alerts are hidden. It reads the room
 /// list's own rows, the rows the window's badges come from. The list's invitations section also holds the user's own
 /// knocks (DC 10.5), which are no invite: only pending invites count.
-nonisolated enum DockBadgeQuery {
-    /// Every listed room.
-    static let rooms: some StoreQuery<NoBindings, DockBadgeRow> = SyncModule.query(
-        """
-        SELECT e.section, m.own_membership, u.notify, u.highlight, h.kind, s.directness, u.marked_unread, r.room_id
-        FROM room_list_entry AS e
-        JOIN room_meta AS m ON m.room_nid = e.room_nid
-        JOIN room_ref AS r ON r.room_nid = e.room_nid
-        LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
-        LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
-        LEFT JOIN room_summary AS s ON s.room_nid = e.room_nid
-        """
-    )
-}
+/// Every listed room.
+nonisolated private let dockBadgeQuery: some StoreQuery<NoBindings, DockBadgeRow> = SyncModule.query(
+    """
+    SELECT e.section, m.own_membership, u.notify, u.highlight, h.kind, s.directness, u.marked_unread, r.room_id
+    FROM room_list_entry AS e
+    JOIN room_meta AS m ON m.room_nid = e.room_nid
+    JOIN room_ref AS r ON r.room_nid = e.room_nid
+    LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+    LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
+    LEFT JOIN room_summary AS s ON s.room_nid = e.room_nid
+    """
+)
 
 /// One room of `DockBadgeQuery`.
 nonisolated struct DockBadgeRow: Sendable, SQLRowDecodable {

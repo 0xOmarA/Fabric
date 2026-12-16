@@ -60,7 +60,7 @@ extension AgentStatusStore {
 
     /// What `charge`'s quota has used on `day`.
     private static func used(_ charge: QuotaCharge, day: QuotaDay, in txn: inout DatabaseTransaction) throws(StoreFailure) -> Int64 {
-        let stored = try txn.query(AccessQuotaQuery.one, Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue)).first
+        let stored = try txn.query(accessQuotaQuery, Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue)).first
         return stored.map { $0.day == day.number ? $0.used : 0 } ?? 0
     }
 
@@ -72,11 +72,11 @@ extension AgentStatusStore {
             for charge in charges {
                 let day = QuotaDay(charge.at)
                 let key = Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue)
-                guard let stored = try txn.query(AccessQuotaQuery.one, key).first, stored.day == day.number else {
+                guard let stored = try txn.query(accessQuotaQuery, key).first, stored.day == day.number else {
                     continue
                 }
                 try txn.execute(
-                    AccessQuotaStatement.upsert,
+                    accessQuotaStatement,
                     Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue, day.number, max(0, stored.used - charge.amount)))
             }
         }
@@ -90,7 +90,7 @@ extension AgentStatusStore {
             return .over(resetsAt: day.next)
         }
         try txn.execute(
-            AccessQuotaStatement.upsert,
+            accessQuotaStatement,
             Parameters(charge.client.bytes, Array(charge.account.rawValue.utf8), charge.quota.rawValue, day.number, used + charge.amount))
         return .within(remaining: charge.limit - used - charge.amount)
     }
@@ -99,7 +99,7 @@ extension AgentStatusStore {
     package func accessQuotaUse(client: ClientKey, account: AccountKey, quota: DailyQuota, at: ServerInstant) async throws(StoreFailure) -> Int64 {
         let day = QuotaDay(at)
         let stored = try await database.read { txn throws(StoreFailure) in
-            try txn.query(AccessQuotaQuery.one, Parameters(client.bytes, Array(account.rawValue.utf8), quota.rawValue)).first
+            try txn.query(accessQuotaQuery, Parameters(client.bytes, Array(account.rawValue.utf8), quota.rawValue)).first
         }
         return stored.map { $0.day == day.number ? $0.used : 0 } ?? 0
     }
@@ -199,28 +199,22 @@ struct AccessQuotaRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one quota row.
-enum AccessQuotaQuery {
-    /// The row of one client, account and quota.
-    /// Client, account, quota.
-    static let one: some StoreQuery<Parameters<[UInt8], [UInt8], String>, AccessQuotaRow> = AgentModule.query(
-        "SELECT day, used FROM access_quota WHERE client_key = ? AND account_key = ? AND class = ?"
-    )
-}
+/// The row of one client, account and quota.
+/// Client, account, quota.
+private let accessQuotaQuery: some StoreQuery<Parameters<[UInt8], [UInt8], String>, AccessQuotaRow> = AgentModule.query(
+    "SELECT day, used FROM access_quota WHERE client_key = ? AND account_key = ? AND class = ?"
+)
 
 /// Writes one quota row.
-enum AccessQuotaStatement {
-    /// Inserts or replaces the row.
-    /// Client, account, quota, day, use.
-    static let upsert: some StoreStatement<Parameters<[UInt8], [UInt8], String, Int64, Int64>> = AgentModule.statement(
-        """
-        INSERT INTO access_quota (client_key, account_key, class, day, used) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (client_key, account_key, class) DO UPDATE SET day = excluded.day, used = excluded.used
-        """
-    )
-}
+/// Inserts or replaces the row.
+/// Client, account, quota, day, use.
+private let accessQuotaStatement: some StoreStatement<Parameters<[UInt8], [UInt8], String, Int64, Int64>> = AgentModule.statement(
+    """
+    INSERT INTO access_quota (client_key, account_key, class, day, used) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (client_key, account_key, class) DO UPDATE SET day = excluded.day, used = excluded.used
+    """
+)
 
 /// Deletes every quota row (Forget All Apps).
-enum AccessQuotaClear {
-    /// The delete.
-    static let all: some StoreStatement<NoBindings> = AgentModule.statement("DELETE FROM access_quota")
-}
+/// The delete.
+let accessQuotaClear: some StoreStatement<NoBindings> = AgentModule.statement("DELETE FROM access_quota")

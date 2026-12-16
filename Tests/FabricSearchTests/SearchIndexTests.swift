@@ -49,8 +49,8 @@ struct SearchIndexTests {
         let found = try await store.search("zebra")
         let plain = try await store.read { snapshot throws(StoreFailure) in
             [
-                try snapshot.query(PlainMatchQuery.count, "\"zebra\"").first ?? -1,
-                try snapshot.query(PlainMatchQuery.count, "\"crossing\"").first ?? -1,
+                try snapshot.query(plainMatchQuery, "\"zebra\"").first ?? -1,
+                try snapshot.query(plainMatchQuery, "\"crossing\"").first ?? -1,
             ]
         }
 

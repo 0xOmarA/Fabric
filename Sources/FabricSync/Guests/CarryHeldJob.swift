@@ -50,10 +50,10 @@ package struct CarryHeldJob: DeferredJob {
 
     /// The first source not yet carried, once the store's first sync committed.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<AccountKey> {
-        guard try snapshot.query(StoreLifecycleQuery.current, NoBindings()).first == StoreLifecycle.initialized.rawValue else {
+        guard try snapshot.query(storeLifecycleQuery, NoBindings()).first == StoreLifecycle.initialized.rawValue else {
             return .drained
         }
-        for source in sources.sources where try snapshot.query(CarriedFromQuery.ofKey, source.rawValue).isEmpty {
+        for source in sources.sources where try snapshot.query(carriedFromQuery, source.rawValue).isEmpty {
             return .chunk(source)
         }
         return .drained
@@ -86,7 +86,7 @@ package struct CarryHeldJob: DeferredJob {
 
     /// Applies the values to the rooms the store holds as joined and records the source.
     package func commit(_ values: CarriedValues, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
-        guard try txn.query(CarriedFromQuery.ofKey, values.source.rawValue).isEmpty else {
+        guard try txn.query(carriedFromQuery, values.source.rawValue).isEmpty else {
             return .discardedStale
         }
         var applied = 0
@@ -110,7 +110,7 @@ package struct CarryHeldJob: DeferredJob {
             _ = try documents.enqueue(edit, intent: NewEditIntent(id: IntentID.random(), source: .internalWork, trace: TraceID.random()), in: &txn)
             applied += 1
         }
-        try txn.execute(CarriedFromInsert.record, values.source.rawValue, effect: .bookkeeping)
+        try txn.execute(carriedFromInsert, values.source.rawValue, effect: .bookkeeping)
         Log.sync.notice("a retired guest store's held values are carried over: \(applied, privacy: .public)")
         return .progressed(processed: applied)
     }
@@ -188,7 +188,7 @@ enum HeldValueReader {
     /// Every held value of `source`.
     static func read(_ source: AccountKey, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CarriedValues {
         var receipts: [CarriedMarker] = []
-        for row in try snapshot.query(CarriedOutboxQuery.ahead, NoBindings()) {
+        for row in try snapshot.query(carriedOutboxQuery, NoBindings()) {
             guard let room = try? RoomId(row.room), let event = try? EventId(row.event) else {
                 continue
             }
@@ -210,13 +210,13 @@ enum HeldValueReader {
             }
             receipts.append(CarriedMarker(room: room, event: event, kind: kind))
         }
-        let marked = try snapshot.query(CarriedMarkedUnreadQuery.all, NoBindings()).compactMap { row -> RoomId? in
+        let marked = try snapshot.query(carriedMarkedUnreadQuery, NoBindings()).compactMap { row -> RoomId? in
             guard let root = try? JSONDocument.parse(row.content).root, (try? MarkedUnreadContent(json: root))?.unread == true else {
                 return nil
             }
             return try? RoomId(row.room)
         }
-        let direct = try snapshot.query(CarriedDirectQuery.all, NoBindings()).compactMap { row -> CarriedDirectChat? in
+        let direct = try snapshot.query(carriedDirectQuery, NoBindings()).compactMap { row -> CarriedDirectChat? in
             guard let room = try? RoomId(row.room), let inviter = try? UserId(row.inviter) else {
                 return nil
             }
@@ -250,19 +250,17 @@ private struct CarriedOutboxRow: Sendable, SQLRowDecodable {
 }
 
 /// A source's outbox rows ahead of what was sent, with their IDs.
-private enum CarriedOutboxQuery {
-    /// Every such row.
-    /// A guest's outbox holds a handful of rows.
-    static let ahead: some StoreQuery<NoBindings, CarriedOutboxRow> = SyncModule.query(
-        """
-        SELECT r.room_id, o.kind, o.thread, t.event_id, e.event_id FROM receipt_outbox AS o
-        JOIN room_ref AS r ON r.room_nid = o.room_nid
-        JOIN event_ref AS e ON e.event_nid = o.event_nid
-        LEFT JOIN event_ref AS t ON t.event_nid = o.thread_root_nid
-        WHERE o.sent_key IS NULL OR o.desired_key > o.sent_key
-        """
-    )
-}
+/// Every such row.
+/// A guest's outbox holds a handful of rows.
+private let carriedOutboxQuery: some StoreQuery<NoBindings, CarriedOutboxRow> = SyncModule.query(
+    """
+    SELECT r.room_id, o.kind, o.thread, t.event_id, e.event_id FROM receipt_outbox AS o
+    JOIN room_ref AS r ON r.room_nid = o.room_nid
+    JOIN event_ref AS e ON e.event_nid = o.event_nid
+    LEFT JOIN event_ref AS t ON t.event_nid = o.thread_root_nid
+    WHERE o.sent_key IS NULL OR o.desired_key > o.sent_key
+    """
+)
 
 /// One room's `m.marked_unread` document by room ID.
 private struct CarriedMarkedUnreadRow: Sendable, SQLRowDecodable {
@@ -279,13 +277,11 @@ private struct CarriedMarkedUnreadRow: Sendable, SQLRowDecodable {
 }
 
 /// A source's `m.marked_unread` documents.
-private enum CarriedMarkedUnreadQuery {
-    /// Every room's.
-    /// Scope 2 is a room's account data.
-    static let all: some StoreQuery<NoBindings, CarriedMarkedUnreadRow> = SyncModule.query(
-        "SELECT r.room_id, a.content FROM account_data AS a JOIN room_ref AS r ON r.room_nid = a.room_nid WHERE a.scope = 2 AND a.type = 'm.marked_unread'"
-    )
-}
+/// Every room's.
+/// Scope 2 is a room's account data.
+private let carriedMarkedUnreadQuery: some StoreQuery<NoBindings, CarriedMarkedUnreadRow> = SyncModule.query(
+    "SELECT r.room_id, a.content FROM account_data AS a JOIN room_ref AS r ON r.room_nid = a.room_nid WHERE a.scope = 2 AND a.type = 'm.marked_unread'"
+)
 
 /// One held direct chat by IDs.
 private struct CarriedDirectRow: Sendable, SQLRowDecodable {
@@ -302,33 +298,25 @@ private struct CarriedDirectRow: Sendable, SQLRowDecodable {
 }
 
 /// A source's held direct chats.
-private enum CarriedDirectQuery {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, CarriedDirectRow> = SyncModule.query(
-        """
-        SELECT r.room_id, u.user_id FROM direct_held AS d JOIN room_ref AS r ON r.room_nid = d.room_nid
-        JOIN user_ref AS u ON u.user_nid = d.inviter_nid
-        """
-    )
-}
+/// Every row.
+private let carriedDirectQuery: some StoreQuery<NoBindings, CarriedDirectRow> = SyncModule.query(
+    """
+    SELECT r.room_id, u.user_id FROM direct_held AS d JOIN room_ref AS r ON r.room_nid = d.room_nid
+    JOIN user_ref AS u ON u.user_nid = d.inviter_nid
+    """
+)
 
 /// Whether a source was carried.
-private enum CarriedFromQuery {
-    /// Binds the account key.
-    static let ofKey: some StoreQuery<String, String> = SyncModule.query("SELECT account_key FROM carried_from WHERE account_key = ?")
-}
+/// Binds the account key.
+private let carriedFromQuery: some StoreQuery<String, String> = SyncModule.query("SELECT account_key FROM carried_from WHERE account_key = ?")
 
 /// Records a carried source.
-private enum CarriedFromInsert {
-    /// In the commit that carries it.
-    /// Binds the account key.
-    static let record: some StoreStatement<String> = SyncModule.statement(
-        "INSERT OR IGNORE INTO carried_from (account_key, carried_commit) VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))"
-    )
-}
+/// In the commit that carries it.
+/// Binds the account key.
+private let carriedFromInsert: some StoreStatement<String> = SyncModule.statement(
+    "INSERT OR IGNORE INTO carried_from (account_key, carried_commit) VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))"
+)
 
 /// The store's lifecycle.
-private enum StoreLifecycleQuery {
-    /// The lifecycle code.
-    static let current: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT lifecycle FROM store_meta WHERE id = 1")
-}
+/// The lifecycle code.
+private let storeLifecycleQuery: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT lifecycle FROM store_meta WHERE id = 1")

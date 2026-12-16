@@ -569,7 +569,7 @@ struct SalvageRound: Sendable {
             let owner = try await app.owner(of: account)
             return try await owner.readers.read { snapshot throws(StoreFailure) in
                 let progress = try RetiredSalvageRecords.progress(of: old.account, in: snapshot)
-                let rows = try snapshot.query(InboundSessionsQuery.all, NoBindings())
+                let rows = try snapshot.query(inboundSessionsQuery, NoBindings())
                 let reader = DecryptedPayloadReader()
                 var bodies: [String?] = []
                 for event in old.events {
@@ -684,12 +684,10 @@ private struct InboundSessionRow: SQLRowDecodable, Sendable {
 }
 
 /// Every inbound Megolm session of a store.
-private enum InboundSessionsQuery {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, InboundSessionRow> = E2EEModule.query(
-        "SELECT session_id, provenance_ref FROM inbound_megolm ORDER BY session_id"
-    )
-}
+/// All of them.
+private let inboundSessionsQuery: some StoreQuery<NoBindings, InboundSessionRow> = E2EEModule.query(
+    "SELECT session_id, provenance_ref FROM inbound_megolm ORDER BY session_id"
+)
 
 /// A store folder's files, read for byte comparison and for a plain read of a copy.
 enum StoreFiles {
@@ -786,7 +784,7 @@ struct CarryRound: Sendable {
             }
             let read = { () async throws -> [String] in
                 try await app.owner(of: newDevice.key).readers.read { snapshot throws(StoreFailure) in
-                    try snapshot.query(CarriedSourcesQuery.all, NoBindings())
+                    try snapshot.query(carriedSourcesQuery, NoBindings())
                 }.value
             }
             try await app.settle { try await !read().isEmpty }
@@ -1648,7 +1646,7 @@ struct UpgradeRound: Sendable {
     /// Whether the new store recorded the guest store's salvage `done`, and the sources its `carryHeld` recorded.
     private static func salvage(of guest: AccountKey, into account: AccountKey, in app: LifecycleProcess) async throws -> SalvageReading {
         let read = try await app.owner(of: account).readers.read { snapshot throws(StoreFailure) in
-            (progress: try RetiredSalvageRecords.progress(of: guest, in: snapshot), carried: try snapshot.query(CarriedSourcesQuery.all, NoBindings()))
+            (progress: try RetiredSalvageRecords.progress(of: guest, in: snapshot), carried: try snapshot.query(carriedSourcesQuery, NoBindings()))
         }.value
         let carried = try read.carried.map { try AccountKey($0) }
         if case .finished(.done, _) = read.progress {
@@ -1697,10 +1695,8 @@ private struct SalvageReading: Sendable {
 }
 
 /// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
-private enum CarriedSourcesQuery {
-    /// Every one.
-    static let all: some StoreQuery<NoBindings, String> = SyncModule.query("SELECT account_key FROM carried_from ORDER BY account_key")
-}
+/// Every one.
+private let carriedSourcesQuery: some StoreQuery<NoBindings, String> = SyncModule.query("SELECT account_key FROM carried_from ORDER BY account_key")
 
 /// Whether a folder exists, for the leftovers of an undone creation.
 enum FilePresenceProbe {

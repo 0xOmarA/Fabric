@@ -150,7 +150,7 @@ struct OwnershipRetryTests {
                 try SearchMoveMirror.moved(in: snapshot) == file.identity.salt
             }.value
             let connection = try handed.writerConnection()
-            handedVersion = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchFileVersionQuery.version, NoBindings()).first }
+            handedVersion = try await connection.read { txn throws(StoreFailure) in try txn.query(searchFileVersionQuery, NoBindings()).first }
             await connection.close()
         }
         await rig.quit()
@@ -468,11 +468,9 @@ private struct RetryRig {
 }
 
 /// The search file's version, read through the search side's writing connection.
-enum SearchFileVersionQuery {
-    /// The version.
-    /// `user_version`.
-    static let version: some StoreQuery<NoBindings, Int64> = SearchFileModule.query("PRAGMA search.user_version")
-}
+/// The version.
+/// `user_version`.
+private let searchFileVersionQuery: some StoreQuery<NoBindings, Int64> = SearchFileModule.query("PRAGMA search.user_version")
 
 /// The runtime's half of the search file's running (`docs/research/search-spec-proposal.md#the-search-engine-contract`): with the switch on the
 /// search file and an engine linked, the owner registers the engine's stage with the store's projections and runs the
@@ -496,7 +494,7 @@ struct SearchFileOwnerRuntimeTests {
             .job(JobName("test.searchFileCommit"), TraceID.random()),
             context: CommitContext(attention: .none, now: rig.time.timeSource.continuousNow, receivedAt: rig.time.timeSource.continuousNow)
         ) { txn throws(StoreFailure) in
-            try txn.execute(SearchOwnerTestWrite.mark, NoBindings(), effect: .bookkeeping)
+            try txn.execute(searchOwnerTestWrite, NoBindings(), effect: .bookkeeping)
         }.value
         await rig.rest()
         let wakeupsAfter = engine.owner.wakeups
@@ -622,9 +620,7 @@ struct NoPages: MessageSearchPaging {
 }
 
 /// One bookkeeping write that changes no searchable input.
-enum SearchOwnerTestWrite {
-    /// A `search_state` row nothing reads.
-    static let mark: some StoreStatement<NoBindings> = SearchModule.statement(
-        "INSERT OR REPLACE INTO search_state (key, value) VALUES ('test.searchFileCommit', 1)"
-    )
-}
+/// A `search_state` row nothing reads.
+private let searchOwnerTestWrite: some StoreStatement<NoBindings> = SearchModule.statement(
+    "INSERT OR REPLACE INTO search_state (key, value) VALUES ('test.searchFileCommit', 1)"
+)

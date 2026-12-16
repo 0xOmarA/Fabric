@@ -61,7 +61,7 @@ package enum RoomAccountDataIngest {
         throws(StoreFailure)
     {
         try txn.execute(
-            AccountDataUpsert.roomDocument, Parameters(nid.value, event.type.rawValue, event.content.raw.bytes),
+            accountDataUpsert, Parameters(nid.value, event.type.rawValue, event.content.raw.bytes),
             effect: .changes([.accountData: [.room(room)]]))
     }
 }

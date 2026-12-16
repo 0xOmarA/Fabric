@@ -69,7 +69,7 @@ struct CorpusEventStore: SearchFileStateWriting {
         try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
             for room in joined {
                 let roomNid = try txn.intern(room)
-                try txn.execute(CorpusRoomMeta.joined, roomNid, effect: .bookkeeping)
+                try txn.execute(corpusRoomMeta, roomNid, effect: .bookkeeping)
             }
         }.value
         var start = 0
@@ -250,10 +250,10 @@ struct StoredEvent: Sendable {
         let senderNid = try txn.intern(sender)
         let bytes = raw
         try txn.execute(
-            CorpusEventInsert.ifAbsent, Parameters(reference.nid, roomNid, senderNid, type, time, Int64(1), bytes, Int64(bytes.count)),
+            corpusEventInsert, Parameters(reference.nid, roomNid, senderNid, type, time, Int64(1), bytes, Int64(bytes.count)),
             effect: .changes([.timeline: [.room(room), .event(room, id)]]))
         try txn.execute(
-            CorpusEffectiveVersion.version, Parameters(reference.nid, CorpusEventStore.version(bytes)),
+            corpusEffectiveVersion, Parameters(reference.nid, CorpusEventStore.version(bytes)),
             effect: .changes([.relations: [.event(room, id)]]))
         return reference.nid
     }
@@ -277,7 +277,7 @@ enum CorpusEventWrite: Sendable {
             let target = try original.insert(in: &txn)
             let editNid = try edit.insert(in: &txn)
             try txn.execute(
-                CorpusEffectiveEdit.edit, Parameters(target, editNid, CorpusEventStore.version(original.raw + edit.raw)),
+                corpusEffectiveEdit, Parameters(target, editNid, CorpusEventStore.version(original.raw + edit.raw)),
                 effect: .changes([.relations: [.room(original.room), .event(original.room, original.id)]]))
         case .redacted(let original, let by):
             let target = try original.insert(in: &txn)
@@ -286,10 +286,10 @@ enum CorpusEventWrite: Sendable {
             let redacted = StoredEvent(id: original.id, room: original.room, sender: original.sender, type: original.type, time: original.time, content: [:])
             let bytes = redacted.raw
             try txn.execute(
-                CorpusEventRedaction.apply, Parameters(target, bytes, Int64(bytes.count), redaction),
+                corpusEventRedaction, Parameters(target, bytes, Int64(bytes.count), redaction),
                 effect: .changes([.redactions: [.event(original.room, original.id)]]))
             try txn.execute(
-                CorpusEffectiveVersion.version, Parameters(target, CorpusEventStore.version(bytes)),
+                corpusEffectiveVersion, Parameters(target, CorpusEventStore.version(bytes)),
                 effect: .changes([.relations: [.event(original.room, original.id)]]))
         }
     }
@@ -319,60 +319,50 @@ final class CorpusStoreKeys: SealingKeyProvider {
 }
 
 /// Inserts one event as the timeline writers store it.
-enum CorpusEventInsert {
-    /// event, room, sender, type, timestamp, decode, bytes, size.
-    static let ifAbsent: some StoreStatement<
-        Parameters<EventNid, RoomNid, UserNid, String, Int64, Int64, [UInt8], Int64>
-    > = SyncModule.statement(
-        """
-        INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
-                           raw, raw_size, first_arrival, first_commit, timeline_entry)
-        VALUES (?, ?, ?, ?, NULL, ?, ?, 1, NULL, ?, ?, 1, 1, 2)
-        ON CONFLICT (event_nid) DO NOTHING
-        """
-    )
-}
+/// event, room, sender, type, timestamp, decode, bytes, size.
+private let corpusEventInsert: some StoreStatement<
+    Parameters<EventNid, RoomNid, UserNid, String, Int64, Int64, [UInt8], Int64>
+> = SyncModule.statement(
+    """
+    INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
+                       raw, raw_size, first_arrival, first_commit, timeline_entry)
+    VALUES (?, ?, ?, ?, NULL, ?, ?, 1, NULL, ?, ?, 1, 1, 2)
+    ON CONFLICT (event_nid) DO NOTHING
+    """
+)
 
 /// Writes an unedited event's `event_effective` row as the relations index would.
-enum CorpusEffectiveVersion {
-    /// event, version.
-    static let version: some StoreStatement<Parameters<EventNid, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version) VALUES (?1, NULL, NULL, 0, ?2)
-        ON CONFLICT (event_nid) DO UPDATE SET content_version = ?2
-        """
-    )
-}
+/// event, version.
+private let corpusEffectiveVersion: some StoreStatement<Parameters<EventNid, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version) VALUES (?1, NULL, NULL, 0, ?2)
+    ON CONFLICT (event_nid) DO UPDATE SET content_version = ?2
+    """
+)
 
 /// Writes an edited event's `event_effective` row as the relations index would.
-enum CorpusEffectiveEdit {
-    /// event, edit, version.
-    static let edit: some StoreStatement<Parameters<EventNid, EventNid, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version) VALUES (?1, ?2, NULL, 1, ?3)
-        ON CONFLICT (event_nid) DO UPDATE SET edit_nid = ?2, edit_count = 1, content_version = ?3
-        """
-    )
-}
+/// event, edit, version.
+private let corpusEffectiveEdit: some StoreStatement<Parameters<EventNid, EventNid, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version) VALUES (?1, ?2, NULL, 1, ?3)
+    ON CONFLICT (event_nid) DO UPDATE SET edit_nid = ?2, edit_count = 1, content_version = ?3
+    """
+)
 
 /// Stores an event's redacted form.
-enum CorpusEventRedaction {
-    /// event, redacted bytes, size, redaction event.
-    static let apply: some StoreStatement<Parameters<EventNid, [UInt8], Int64, EventNid>> = SyncModule.statement(
-        "UPDATE event SET raw = ?2, raw_size = ?3, redaction = 2, redacted_by = ?4 WHERE event_nid = ?1"
-    )
-}
+/// event, redacted bytes, size, redaction event.
+private let corpusEventRedaction: some StoreStatement<Parameters<EventNid, [UInt8], Int64, EventNid>> = SyncModule.statement(
+    "UPDATE event SET raw = ?2, raw_size = ?3, redaction = 2, redacted_by = ?4 WHERE event_nid = ?1"
+)
 
 /// Marks the account joined in a room.
-enum CorpusRoomMeta {
-    /// Binds the room.
-    static let joined: some StoreStatement<RoomNid> = SyncModule.statement(
-        """
-        INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
-          state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit, member_partial_reason, bootstrap,
-          last_stream_commit, live_gap_seq)
-        VALUES (?1, 1, 1, 1, 1, NULL, 2, NULL, 1, 2, 1, NULL, 1, 1, 0)
-        ON CONFLICT (room_nid) DO NOTHING
-        """
-    )
-}
+/// Binds the room.
+private let corpusRoomMeta: some StoreStatement<RoomNid> = SyncModule.statement(
+    """
+    INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
+      state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit, member_partial_reason, bootstrap,
+      last_stream_commit, live_gap_seq)
+    VALUES (?1, 1, 1, 1, 1, NULL, 2, NULL, 1, 2, 1, NULL, 1, 1, 0)
+    ON CONFLICT (room_nid) DO NOTHING
+    """
+)

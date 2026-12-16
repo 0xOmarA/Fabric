@@ -39,7 +39,7 @@ struct SyncEngineEncryptionTests {
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(first, snapshot) != nil }
             let body = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(first, snapshot) }
             let members = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.joinedMembers(of: room, snapshot) }
-            let tracked = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(TrackedUserProbe.byId, carol.account.userID.rawValue) }
+            let tracked = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(trackedUserProbe, carol.account.userID.rawValue) }
             await bob.stop()
             await carol.stop()
 
@@ -93,9 +93,7 @@ struct SyncEngineEncryptionTests {
 }
 
 /// Whether EI tracks a user.
-enum TrackedUserProbe {
-    /// Binds the user ID.
-    static let byId: some StoreQuery<String, String> = E2EEModule.query(
-        "SELECT u.user_id FROM tracked_user AS t JOIN user_ref AS u ON u.user_nid = t.user_nid WHERE u.user_id = ?1"
-    )
-}
+/// Binds the user ID.
+private let trackedUserProbe: some StoreQuery<String, String> = E2EEModule.query(
+    "SELECT u.user_id FROM tracked_user AS t JOIN user_ref AS u ON u.user_nid = t.user_nid WHERE u.user_id = ?1"
+)

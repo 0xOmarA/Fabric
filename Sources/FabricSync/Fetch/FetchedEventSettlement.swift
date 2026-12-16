@@ -123,7 +123,7 @@ enum MemberProfiles {
             }
             try slots.store(BatchEvent(event, raw: raw.bytes), as: reference.nid, arrival: arrival, &txn)
             try txn.execute(
-                MemberProfileUpsert.seen, Parameters(roomNid, try txn.intern(user), event.content.raw.bytes, reference.nid),
+                memberProfileUpsert, Parameters(roomNid, try txn.intern(user), event.content.raw.bytes, reference.nid),
                 effect: .changes([.membership: [.room(room), .user(user)]]))
             stored.append(event.eventId)
         }
@@ -133,23 +133,21 @@ enum MemberProfiles {
 
 /// Writes one member's display knowledge (a page's member event, a search result's profile).
 /// Per member of a page.
-enum MemberProfileUpsert {
-    /// Room, user, content bytes, the member event.
-    /// The newest member event wins, by its `origin_server_ts`, never the newest response: a page scrolled
-    /// back to carries each sender's member event as it stood then, which must not replace the newer one a later page
-    /// carried. A sender's lookup (`event_nid` NULL) asked the server for the member's state now, so no page replaces
-    /// it; a later change of theirs comes with the stream and gives them a row in the room's members.
-    static let seen: some HotStatement<Parameters<RoomNid, UserNid, [UInt8], EventNid>> = SyncModule.hotStatement(
-        """
-        INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
-        VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        ON CONFLICT (room_nid, user_nid) DO UPDATE SET
-          content = excluded.content, event_nid = excluded.event_nid, seen_commit = excluded.seen_commit
-        WHERE (member_profile_seen.event_nid IS NOT NULL
-          AND (SELECT origin_ts FROM event WHERE event_nid = excluded.event_nid)
-            >= coalesce((SELECT origin_ts FROM event WHERE event_nid = member_profile_seen.event_nid), 0))
-          OR (member_profile_seen.event_nid IS NULL AND json_type(CAST(member_profile_seen.content AS TEXT), '$.membership') IS NULL)
-        """
-    )
-}
+/// Room, user, content bytes, the member event.
+/// The newest member event wins, by its `origin_server_ts`, never the newest response: a page scrolled
+/// back to carries each sender's member event as it stood then, which must not replace the newer one a later page
+/// carried. A sender's lookup (`event_nid` NULL) asked the server for the member's state now, so no page replaces
+/// it; a later change of theirs comes with the stream and gives them a row in the room's members.
+let memberProfileUpsert: some HotStatement<Parameters<RoomNid, UserNid, [UInt8], EventNid>> = SyncModule.hotStatement(
+    """
+    INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
+    VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    ON CONFLICT (room_nid, user_nid) DO UPDATE SET
+      content = excluded.content, event_nid = excluded.event_nid, seen_commit = excluded.seen_commit
+    WHERE (member_profile_seen.event_nid IS NOT NULL
+      AND (SELECT origin_ts FROM event WHERE event_nid = excluded.event_nid)
+        >= coalesce((SELECT origin_ts FROM event WHERE event_nid = member_profile_seen.event_nid), 0))
+      OR (member_profile_seen.event_nid IS NULL AND json_type(CAST(member_profile_seen.content AS TEXT), '$.membership') IS NULL)
+    """
+)
 

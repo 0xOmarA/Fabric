@@ -157,16 +157,16 @@ enum StoredThreadSpan {
             }
             older = event
         }
-        guard case .interned(let room) = try store.lookup(target.room), let main = try store.query(MainSequenceIDQuery.ofRoom, room).first,
-              let liveState = try store.query(KnownThreadQuery.roomState, Parameters(target.rootNid, room)).first,
-              let olderKey = try store.query(MainKeyOfEventQuery.of, Parameters(main, older)).first,
-              try store.query(ThreadMissingFromMainQuery.any, Parameters(target.rootNid, main)).isEmpty
+        guard case .interned(let room) = try store.lookup(target.room), let main = try store.query(mainSequenceIDQuery, room).first,
+              let liveState = try store.query(knownThreadQuery, Parameters(target.rootNid, room)).first,
+              let olderKey = try store.query(mainKeyOfEventQuery, Parameters(main, older)).first,
+              try store.query(threadMissingFromMainQuery, Parameters(target.rootNid, main)).isEmpty
         else {
             return nil
         }
         let newerKey: OrderKey?
         if let newerItem = try store.query(ThreadNeighbourQuery.newer, Parameters(target.rootNid, target.key)).first {
-            guard let newer = newerItem.event, let key = try store.query(MainKeyOfEventQuery.of, Parameters(main, newer)).first,
+            guard let newer = newerItem.event, let key = try store.query(mainKeyOfEventQuery, Parameters(main, newer)).first,
                   olderKey < key else { return nil }
             newerKey = key
         } else {
@@ -174,20 +174,18 @@ enum StoredThreadSpan {
             guard liveState == 2 else { return nil }
             newerKey = nil
         }
-        guard try store.query(MainGapBetweenQuery.any, Parameters(main, olderKey, newerKey)).isEmpty else { return nil }
-        return try store.query(MainThreadRepliesQuery.between, Parameters(main, olderKey, newerKey, target.rootNid, Int64(pageSize + 1))).reversed()
+        guard try store.query(mainGapBetweenQuery, Parameters(main, olderKey, newerKey)).isEmpty else { return nil }
+        return try store.query(mainThreadRepliesQuery, Parameters(main, olderKey, newerKey, target.rootNid, Int64(pageSize + 1))).reversed()
     }
 }
 
-private enum KnownThreadQuery {
-    static let roomState: some StoreQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.query(
-        """
-        SELECT m.live_state FROM thread_summary AS s
-        JOIN room_meta AS m ON m.room_nid = s.room_nid
-        WHERE s.root_nid = ?1 AND m.room_nid = ?2
-        """
-    )
-}
+private let knownThreadQuery: some StoreQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.query(
+    """
+    SELECT m.live_state FROM thread_summary AS s
+    JOIN room_meta AS m ON m.room_nid = s.room_nid
+    WHERE s.root_nid = ?1 AND m.room_nid = ?2
+    """
+)
 
 /// A thread item next to a gap: an event or another gap.
 private struct ThreadNeighbour: Sendable, SQLRowDecodable {
@@ -228,61 +226,51 @@ private enum ThreadNeighbourQuery: StoreQuery, SyncStatement {
 }
 
 /// A room's main sequence.
-private enum MainSequenceIDQuery {
-    /// Binds the room.
-    /// The partial unique index answers it.
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
-        "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1 AND role = 1"
-    )
-}
+/// Binds the room.
+/// The partial unique index answers it.
+private let mainSequenceIDQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+    "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1 AND role = 1"
+)
 
 /// An event's key in a sequence.
-private enum MainKeyOfEventQuery {
-    /// Sequence, event.
-    /// The unique event index answers it.
-    static let of: some StoreQuery<Parameters<Int64, EventNid>, OrderKey> = SyncModule.query(
-        "SELECT order_key FROM timeline_item WHERE event_nid = ?2 AND sequence_id = ?1"
-    )
-}
+/// Sequence, event.
+/// The unique event index answers it.
+private let mainKeyOfEventQuery: some StoreQuery<Parameters<Int64, EventNid>, OrderKey> = SyncModule.query(
+    "SELECT order_key FROM timeline_item WHERE event_nid = ?2 AND sequence_id = ?1"
+)
 
 /// A gap item of a sequence between two keys.
-private enum MainGapBetweenQuery {
-    /// Sequence, lower key, upper key.
-    static let any: some StoreQuery<Parameters<Int64, OrderKey, OrderKey?>, Int64> = SyncModule.query(
-        """
-        SELECT g.gap_id FROM timeline_gap AS g CROSS JOIN timeline_item AS i ON i.gap_id = g.gap_id
-        WHERE g.sequence_id = ?1 AND i.sequence_id = ?1 AND i.order_key > ?2 AND (?3 IS NULL OR i.order_key < ?3)
-        LIMIT 1
-        """
-    )
-}
+/// Sequence, lower key, upper key.
+private let mainGapBetweenQuery: some StoreQuery<Parameters<Int64, OrderKey, OrderKey?>, Int64> = SyncModule.query(
+    """
+    SELECT g.gap_id FROM timeline_gap AS g CROSS JOIN timeline_item AS i ON i.gap_id = g.gap_id
+    WHERE g.sequence_id = ?1 AND i.sequence_id = ?1 AND i.order_key > ?2 AND (?3 IS NULL OR i.order_key < ?3)
+    LIMIT 1
+    """
+)
 
 /// The thread's replies placed in a sequence between two keys and not yet in the thread, in the sequence's order.
-private enum MainThreadRepliesQuery {
-    /// Between the keys.
-    /// Sequence, lower key, upper key, root.
-    /// A span is a bounded stretch of one room's sequence.
-    static let between: some StoreQuery<Parameters<Int64, OrderKey, OrderKey?, EventNid, Int64>, EventNid> = SyncModule.query(
-        """
-        SELECT i.event_nid FROM event_thread AS et CROSS JOIN timeline_item AS i ON i.event_nid = et.event_nid
-        WHERE et.root_nid = ?4 AND et.thread = 2 AND i.sequence_id = ?1 AND i.order_key > ?2 AND (?3 IS NULL OR i.order_key < ?3)
-          AND NOT EXISTS (SELECT 1 FROM thread_item AS x WHERE x.event_nid = i.event_nid)
-        ORDER BY i.order_key DESC LIMIT ?5
-        """
-    )
-}
+/// Between the keys.
+/// Sequence, lower key, upper key, root.
+/// A span is a bounded stretch of one room's sequence.
+private let mainThreadRepliesQuery: some StoreQuery<Parameters<Int64, OrderKey, OrderKey?, EventNid, Int64>, EventNid> = SyncModule.query(
+    """
+    SELECT i.event_nid FROM event_thread AS et CROSS JOIN timeline_item AS i ON i.event_nid = et.event_nid
+    WHERE et.root_nid = ?4 AND et.thread = 2 AND i.sequence_id = ?1 AND i.order_key > ?2 AND (?3 IS NULL OR i.order_key < ?3)
+      AND NOT EXISTS (SELECT 1 FROM thread_item AS x WHERE x.event_nid = i.event_nid)
+    ORDER BY i.order_key DESC LIMIT ?5
+    """
+)
 
 /// A bundle can advertise replies the room history didn't return. An unplaced local reply also prevents the room
 /// timeline from proving the thread's order. Consult the server in either case.
-private enum ThreadMissingFromMainQuery {
-    static let any: some StoreQuery<Parameters<EventNid, Int64>, Int64> = SyncModule.query(
-        """
-        SELECT 1 FROM thread_summary WHERE root_nid = ?1 AND server_count > reply_count
-        UNION ALL
-        SELECT 1 FROM event_thread AS t WHERE t.root_nid = ?1 AND t.thread = 2
-          AND NOT EXISTS (SELECT 1 FROM thread_item AS x WHERE x.event_nid = t.event_nid)
-          AND NOT EXISTS (SELECT 1 FROM timeline_item AS i WHERE i.event_nid = t.event_nid AND i.sequence_id = ?2)
-        LIMIT 1
-        """
-    )
-}
+private let threadMissingFromMainQuery: some StoreQuery<Parameters<EventNid, Int64>, Int64> = SyncModule.query(
+    """
+    SELECT 1 FROM thread_summary WHERE root_nid = ?1 AND server_count > reply_count
+    UNION ALL
+    SELECT 1 FROM event_thread AS t WHERE t.root_nid = ?1 AND t.thread = 2
+      AND NOT EXISTS (SELECT 1 FROM thread_item AS x WHERE x.event_nid = t.event_nid)
+      AND NOT EXISTS (SELECT 1 FROM timeline_item AS i WHERE i.event_nid = t.event_nid AND i.sequence_id = ?2)
+    LIMIT 1
+    """
+)

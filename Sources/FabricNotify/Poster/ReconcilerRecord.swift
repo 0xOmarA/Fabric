@@ -36,18 +36,18 @@ struct ReconcilerRecord: Sendable {
         }
         var recorded = 0
         for add in adds {
-            guard let row = try txn.query(PresentedQuery.byIdentifier, add.revision.identifier.rawValue).first else {
+            guard let row = try txn.query(PresentedSQL.byIdentifier, add.revision.identifier.rawValue).first else {
                 continue
             }
             let parameters = Parameters(add.revision.identifier.rawValue, add.revision.revision, build.bytes)
             switch (add.record, row.state, Self.standing(of: add.revision.revision, in: row)) {
             case (.pendingRow, .pending, .current):
-                try txn.execute(PresentedAdded.record, parameters, effect: .bookkeeping)
+                try txn.execute(PresentedSQL.recordAdded, parameters, effect: .bookkeeping)
                 recorded += 1
             case (.pendingRow, .pending, .superseded):
-                try txn.execute(PresentedAddedEarlier.record, parameters, effect: .bookkeeping)
+                try txn.execute(presentedAddedEarlier, parameters, effect: .bookkeeping)
             case (.deliveredRow, .delivered, .current):
-                try txn.execute(PresentedRelisted.record, parameters, effect: .bookkeeping)
+                try txn.execute(presentedRelisted, parameters, effect: .bookkeeping)
                 recorded += 1
             case (.pendingRow, _, _), (.deliveredRow, _, _):
                 continue
@@ -91,26 +91,22 @@ struct CompletedAdd: Sendable, Equatable {
 /// Records an add whose row a newer decision changed while the add ran (PN 1.8.3 step 6, CR-W7-12): the row stays
 /// `pending` at its newer revision, and `added_revision` names the revision the OS was given, so the next pass adds
 /// the newer one as an update in place.
-enum PresentedAddedEarlier {
-    /// The add record names the added revision, only while the row is still `pending` at a newer revision and no
-    /// later add was recorded.
-    /// Identifier, added revision, build.
-    static let record: some StoreStatement<Parameters<String, Int64, [UInt8]>> = NotifyModule.statement(
-        """
-        UPDATE notify_presented SET added_revision = ?2, added_build = ?3
-        WHERE identifier = ?1 AND state = 1 AND revision > ?2 AND (added_revision IS NULL OR added_revision < ?2)
-        """
-    )
-}
+/// The add record names the added revision, only while the row is still `pending` at a newer revision and no
+/// later add was recorded.
+/// Identifier, added revision, build.
+private let presentedAddedEarlier: some StoreStatement<Parameters<String, Int64, [UInt8]>> = NotifyModule.statement(
+    """
+    UPDATE notify_presented SET added_revision = ?2, added_build = ?3
+    WHERE identifier = ?1 AND state = 1 AND revision > ?2 AND (added_revision IS NULL OR added_revision < ?2)
+    """
+)
 
 /// Records a delivered row's re-add by this build under `codeIdentityBoundList` (PN 1.8.5).
-enum PresentedRelisted {
-    /// The row's add record names this build, only while it is still `delivered` at the same revision.
-    /// Identifier, revision, build.
-    static let record: some StoreStatement<Parameters<String, Int64, [UInt8]>> = NotifyModule.statement(
-        """
-        UPDATE notify_presented SET added_revision = revision, added_build = ?3
-        WHERE identifier = ?1 AND state = 2 AND revision = ?2
-        """
-    )
-}
+/// The row's add record names this build, only while it is still `delivered` at the same revision.
+/// Identifier, revision, build.
+private let presentedRelisted: some StoreStatement<Parameters<String, Int64, [UInt8]>> = NotifyModule.statement(
+    """
+    UPDATE notify_presented SET added_revision = revision, added_build = ?3
+    WHERE identifier = ?1 AND state = 2 AND revision = ?2
+    """
+)

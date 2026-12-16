@@ -52,72 +52,64 @@ package enum SearchedHistoryReading {
 
     /// The reach of one interned room.
     private static func reach(of room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SearchedHistory {
-        guard let sequence = try snapshot.query(MainSequenceQuery.ofRoom, room).first else {
+        guard let sequence = try snapshot.query(mainSequenceQuery, room).first else {
             return .nothing
         }
-        guard let gap = try snapshot.query(NewestGapQuery.inSequence, sequence).first else {
-            switch try snapshot.query(TopItemQuery.ofRoom, room).first?.reach {
+        guard let gap = try snapshot.query(newestGapQuery, sequence).first else {
+            switch try snapshot.query(EventSQL.topItem, room).first?.reach {
             case .reachesRoomStart?: return .all(.roomStart)
             case .reachesVisibilityLimit?: return .all(.visibilityLimit)
             case .gapsRemain?, nil: return .nothing
             }
         }
-        guard let origin = try snapshot.query(FirstEventAboveQuery.inSequence, Parameters(sequence, gap)).first else {
+        guard let origin = try snapshot.query(firstEventAboveQuery, Parameters(sequence, gap)).first else {
             return .nothing
         }
         let instant = ServerInstant(milliseconds: max(origin, 0))
-        let oldest = try snapshot.query(OldestEventArrivalQuery.inSequence, sequence).first
+        let oldest = try snapshot.query(oldestEventArrivalQuery, sequence).first
         return oldest.map(SyncArrival.isSync) == true ? .notDownloaded(back: instant) : .back(to: instant)
     }
 }
 
 /// The main sequence of a room.
-enum MainSequenceQuery {
-    /// Binds the room.
-    /// Through `timeline_sequence_main`.
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
-        "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1"
-    )
-}
+/// Binds the room.
+/// Through `timeline_sequence_main`.
+private let mainSequenceQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+    "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1"
+)
 
 /// The order key of a sequence's newest gap item, through the gap table's sequence index and the item's gap index:
 /// `CROSS JOIN` keeps SQLite from starting at the items, which would walk every item above the gap (the planner's own
 /// choice, measured as 2,172 steps for 300 events above a gap against 93 for 3).
-enum NewestGapQuery {
-    /// Binds the sequence.
-    static let inSequence: some StoreQuery<Int64, [UInt8]> = SyncModule.query(
-        """
-        SELECT ti.order_key FROM timeline_gap AS g CROSS JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
-        WHERE g.sequence_id = ?1 AND ti.sequence_id = ?1 ORDER BY ti.order_key DESC LIMIT 1
-        """
-    )
-}
+/// Binds the sequence.
+private let newestGapQuery: some StoreQuery<Int64, [UInt8]> = SyncModule.query(
+    """
+    SELECT ti.order_key FROM timeline_gap AS g CROSS JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
+    WHERE g.sequence_id = ?1 AND ti.sequence_id = ?1 ORDER BY ti.order_key DESC LIMIT 1
+    """
+)
 
 /// The origin time of the first event item above an order key, by the item table's primary key, then the event's
 /// (`CROSS JOIN`: the items first).
-enum FirstEventAboveQuery {
-    /// Binds the sequence and the order key.
-    /// `origin_ts`.
-    static let inSequence: some StoreQuery<Parameters<Int64, [UInt8]>, Int64> = SyncModule.query(
-        """
-        SELECT e.origin_ts FROM timeline_item AS ti CROSS JOIN event AS e ON e.event_nid = ti.event_nid
-        WHERE ti.sequence_id = ?1 AND ti.order_key > ?2 AND ti.kind = 1 ORDER BY ti.order_key LIMIT 1
-        """
-    )
-}
+/// Binds the sequence and the order key.
+/// `origin_ts`.
+private let firstEventAboveQuery: some StoreQuery<Parameters<Int64, [UInt8]>, Int64> = SyncModule.query(
+    """
+    SELECT e.origin_ts FROM timeline_item AS ti CROSS JOIN event AS e ON e.event_nid = ti.event_nid
+    WHERE ti.sequence_id = ?1 AND ti.order_key > ?2 AND ti.kind = 1 ORDER BY ti.order_key LIMIT 1
+    """
+)
 
 /// How the oldest event of a sequence arrived (`event.first_arrival`), by the item table's primary key from the bottom,
 /// then the event's.
-enum OldestEventArrivalQuery {
-    /// Binds the sequence.
-    /// `first_arrival`.
-    static let inSequence: some StoreQuery<Int64, Int64> = SyncModule.query(
-        """
-        SELECT e.first_arrival FROM timeline_item AS ti CROSS JOIN event AS e ON e.event_nid = ti.event_nid
-        WHERE ti.sequence_id = ?1 AND ti.kind = 1 ORDER BY ti.order_key LIMIT 1
-        """
-    )
-}
+/// Binds the sequence.
+/// `first_arrival`.
+private let oldestEventArrivalQuery: some StoreQuery<Int64, Int64> = SyncModule.query(
+    """
+    SELECT e.first_arrival FROM timeline_item AS ti CROSS JOIN event AS e ON e.event_nid = ti.event_nid
+    WHERE ti.sequence_id = ?1 AND ti.kind = 1 ORDER BY ti.order_key LIMIT 1
+    """
+)
 
 /// The `event.first_arrival` codes of `/sync` (FabricSync's `Arrival`: 1 live, 2 catch-up, 3 the sign-in snapshot),
 /// which FabricSearch reads without importing FabricSync (DC 1.3).

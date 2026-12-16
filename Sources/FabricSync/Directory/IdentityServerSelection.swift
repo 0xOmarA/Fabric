@@ -37,11 +37,11 @@ package enum IdentityServerSelection: Sendable, Equatable {
 
     /// The selection a snapshot (or the writer's transaction) holds.
     package static func read<Store: SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> IdentityServerSelection {
-        guard try store.query(StreamingPosition.count, NoBindings()).first == 1 else {
+        guard try store.query(streamingPosition, NoBindings()).first == 1 else {
             return .notYetKnown
         }
         let synced: LatestDocument
-        switch try store.query(IdentityServerDocument.content, NoBindings()).first {
+        switch try store.query(identityServerDocument, NoBindings()).first {
         case .none: synced = .absent
         case .some(let bytes): synced = .present(try Self.storedObject(bytes))
         }
@@ -87,20 +87,16 @@ package enum IdentityServerSelection: Sendable, Equatable {
 }
 
 /// Whether the stream has a token: the skeleton sync, which delivers every global account-data event, has finished.
-private enum StreamingPosition {
-    /// The count of streaming rows: 0 or 1.
-    static let count: some StoreQuery<NoBindings, Int64> = SyncModule.query(
-        "SELECT count(*) FROM sync_position WHERE id = 1 AND token IS NOT NULL"
-    )
-}
+/// The count of streaming rows: 0 or 1.
+private let streamingPosition: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+    "SELECT count(*) FROM sync_position WHERE id = 1 AND token IS NOT NULL"
+)
 
 /// The stored content of `m.identity_server`.
-private enum IdentityServerDocument {
-    /// The content bytes.
-    static let content: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query(
-        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.identity_server'"
-    )
-}
+/// The content bytes.
+private let identityServerDocument: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query(
+    "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.identity_server'"
+)
 
 /// The policy URLs the user accepted at identity servers (`m.accepted_terms.accepted`), with the account's own pending
 /// edit of it laid over, which the terms step subtracts from what an identity server asks (EI 1.37).
@@ -109,7 +105,7 @@ package enum AcceptedTermsDocument {
     /// `accepted` is not a list of strings.
     package static func accepted<Store: SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [String] {
         let synced: LatestDocument
-        switch try store.query(AcceptedTermsContentQuery.content, NoBindings()).first {
+        switch try store.query(acceptedTermsContentQuery, NoBindings()).first {
         case .none: synced = .absent
         case .some(let bytes): synced = .present(try IdentityServerSelection.storedObject(bytes))
         }
@@ -129,9 +125,7 @@ package enum AcceptedTermsDocument {
 }
 
 /// The stored content of `m.accepted_terms`.
-private enum AcceptedTermsContentQuery {
-    /// The content bytes.
-    static let content: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query(
-        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.accepted_terms'"
-    )
-}
+/// The content bytes.
+private let acceptedTermsContentQuery: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query(
+    "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.accepted_terms'"
+)

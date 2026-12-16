@@ -427,7 +427,7 @@ struct RoomSettingsFollowCompositionTests {
         let intent = IntentID(probe.id)
         let (stored, tombstones) = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> (Bool, Int64) in
             let header = try IntentRecords.header(of: intent, in: snapshot)
-            let tombstones = try snapshot.query(CommandTombstones.ofCommand, intent.bytes).first ?? 0
+            let tombstones = try snapshot.query(commandTombstones, intent.bytes).first ?? 0
             guard case .found = header else {
                 return (false, tombstones)
             }
@@ -511,7 +511,7 @@ struct RoomSettingsFollowCompositionTests {
     static func importStanding(of intent: IntentID, readers: ReaderPool, inbox: InboxWriter) async -> Bool? {
         let stored = try? await readers.read { snapshot throws(StoreFailure) -> Bool? in
             guard case .found = try IntentRecords.header(of: intent, in: snapshot) else {
-                return try (snapshot.query(CommandTombstones.ofCommand, intent.bytes).first ?? 0) > 0 ? false : nil
+                return try (snapshot.query(commandTombstones, intent.bytes).first ?? 0) > 0 ? false : nil
             }
             return true
         }.value
@@ -548,7 +548,7 @@ struct RoomSettingsFollowCompositionTests {
     static func untilStored(_ event: String, in open: OpenWindow) async throws {
         let readers = try open.scene.readers(of: open.account.key)
         let stored = await open.scene.committed(feed: open.session.surface.feed) { () async -> Bool? in
-            let arrivals = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(EventArrivalQuery.ofEvent, event) }.value
+            let arrivals = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(eventArrivalQuery, event) }.value
             return arrivals?.isEmpty == false ? true : nil
         }
         try #require(stored != nil)
@@ -556,20 +556,20 @@ struct RoomSettingsFollowCompositionTests {
 
     /// The first arrival of the stored event `event`: one element when the store holds it, none otherwise.
     static func arrivals(of event: String, in open: OpenWindow) async throws -> [Int64] {
-        try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in try snapshot.query(EventArrivalQuery.ofEvent, event) }
+        try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in try snapshot.query(eventArrivalQuery, event) }
     }
 
     /// The number of `imported_command` tombstones of the command whose intent is `intent`.
     static func tombstones(of intent: IntentID, in open: OpenWindow) async throws -> Int64 {
         try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
-            try snapshot.query(CommandTombstones.ofCommand, intent.bytes).first ?? 0
+            try snapshot.query(commandTombstones, intent.bytes).first ?? 0
         }
     }
 
     /// The gaps of `room`'s main timeline, in timeline order.
     static func mainGaps(of room: RoomId, in open: OpenWindow) async throws -> [GapID] {
         let rows = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
-            try snapshot.query(MainTimelineGaps.ofRoom, room.rawValue)
+            try snapshot.query(mainTimelineGaps, room.rawValue)
         }
         return try rows.map { try GapID($0) }
     }
@@ -589,22 +589,18 @@ enum WriteStanding: Sendable, Equatable {
 }
 
 /// The `imported_command` tombstones of one command.
-private enum CommandTombstones {
-    /// Binds the command ID.
-    static let ofCommand: some StoreQuery<[UInt8], Int64> = WorkModule.query(
-        "SELECT count(*) FROM imported_command WHERE command_id = ?"
-    )
-}
+/// Binds the command ID.
+private let commandTombstones: some StoreQuery<[UInt8], Int64> = WorkModule.query(
+    "SELECT count(*) FROM imported_command WHERE command_id = ?"
+)
 
 /// The gap IDs of a room's main timeline.
-private enum MainTimelineGaps {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        """
-        SELECT i.gap_id FROM timeline_item AS i
-        JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
-        JOIN room_ref AS r ON r.room_nid = s.room_nid
-        WHERE r.room_id = ?1 AND s.role = 1 AND i.gap_id IS NOT NULL ORDER BY i.order_key
-        """
-    )
-}
+/// Binds the room ID.
+private let mainTimelineGaps: some StoreQuery<String, Int64> = SyncModule.query(
+    """
+    SELECT i.gap_id FROM timeline_item AS i
+    JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
+    JOIN room_ref AS r ON r.room_nid = s.room_nid
+    WHERE r.room_id = ?1 AND s.role = 1 AND i.gap_id IS NOT NULL ORDER BY i.order_key
+    """
+)

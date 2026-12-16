@@ -180,7 +180,7 @@ struct AccountSecurityIntegrationTests {
     /// Whether the server acknowledged the newest presence choice.
     nonisolated static func acknowledged(in readers: ReaderPool) async -> Bool {
         do {
-            return try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(SettingsPresenceProbe.current, NoBindings()).first }.value == 1
+            return try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(settingsPresenceProbe, NoBindings()).first }.value == 1
         } catch {
             return false
         }
@@ -196,12 +196,10 @@ struct RefusingSheet: UIAResponder {
 }
 
 /// Whether the server acknowledged the newest presence choice: 1 when it did.
-private enum SettingsPresenceProbe {
-    /// 1 or 0.
-    static let current: some StoreQuery<NoBindings, Int64> = SyncModule.query(
-        "SELECT sent_revision IS NOT NULL AND sent_revision = revision FROM presence_outbox WHERE id = 1"
-    )
-}
+/// 1 or 0.
+private let settingsPresenceProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+    "SELECT sent_revision IS NOT NULL AND sent_revision = revision FROM presence_outbox WHERE id = 1"
+)
 
 /// A commit wait that found the app idle and nothing due within its minute: what it waited for and the clock's report.
 struct CommitStall: Error, CustomStringConvertible {

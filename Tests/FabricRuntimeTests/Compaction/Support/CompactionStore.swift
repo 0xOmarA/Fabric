@@ -187,7 +187,7 @@ struct CompactionStore: Sendable {
             guard case .interned(let reference) = try txn.lookup(event) else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the read event is not stored"))
             }
-            try txn.execute(TestReceiptWrite.ownRead, Parameters(roomNid, user, reference.nid), effect: .changes([.receipts: [.room(room)]]))
+            try txn.execute(testReceiptWrite, Parameters(roomNid, user, reference.nid), effect: .changes([.receipts: [.room(room)]]))
         }
     }
 
@@ -202,7 +202,7 @@ struct CompactionStore: Sendable {
             }
             for reader in readers {
                 let user = try txn.intern(reader)
-                try txn.execute(TestReceiptWrite.ownRead, Parameters(roomNid, user, reference.nid), effect: .changes([.receipts: [.room(room)]]))
+                try txn.execute(testReceiptWrite, Parameters(roomNid, user, reference.nid), effect: .changes([.receipts: [.room(room)]]))
             }
         }
     }
@@ -210,19 +210,19 @@ struct CompactionStore: Sendable {
     /// Ends every notification gap fill, as a finished fill does (PN 1.7.7): the ledger opened one for the gap the
     /// first sync batch left before the history.
     func endGapWork() async throws {
-        try await write { txn throws(StoreFailure) in try txn.execute(TestGapWorkDelete.all, NoBindings(), effect: .bookkeeping) }
+        try await write { txn throws(StoreFailure) in try txn.execute(testGapWorkDelete, NoBindings(), effect: .bookkeeping) }
     }
 
     /// Prunes every notification candidate, as `notify.prune` does once they are old enough (PN 1.7.1).
     func pruneCandidates() async throws {
-        try await write { txn throws(StoreFailure) in try txn.execute(TestNotifyDelete.candidates, NoBindings(), effect: .bookkeeping) }
+        try await write { txn throws(StoreFailure) in try txn.execute(testNotifyDelete, NoBindings(), effect: .bookkeeping) }
     }
 
     /// Records a fetch-by-ID outcome for `event` in `room` (DC 8.8).
     func recordFetch(of event: EventId, in room: RoomId, outcome: FetchOutcome, atCommit commit: Int64) async throws {
         try await write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
-            try txn.execute(TestFetchWrite.row, Parameters(roomNid, event.rawValue, outcome, commit), effect: .bookkeeping)
+            try txn.execute(testFetchWrite, Parameters(roomNid, event.rawValue, outcome, commit), effect: .bookkeeping)
         }
     }
 
@@ -340,7 +340,7 @@ struct CompactionStore: Sendable {
 
     /// The items of `room`'s main sequence, oldest first.
     func main(of room: RoomId) async throws -> [MainItem] {
-        try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(MainItemsProbe.ofRoom, room.rawValue) }.value
+        try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(mainItemsProbe, room.rawValue) }.value
     }
 
     /// A count of `probe` in a snapshot.
@@ -511,18 +511,16 @@ struct MainItem: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads a room's main items.
-enum MainItemsProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, MainItem> = SyncModule.query(
-        """
-        SELECT i.kind, e.event_id, i.gap_id, i.order_key FROM timeline_item AS i
-        JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
-        JOIN room_ref AS r ON r.room_nid = s.room_nid
-        LEFT JOIN event_ref AS e ON e.event_nid = i.event_nid
-        WHERE r.room_id = ?1 AND s.role = 1 ORDER BY i.order_key
-        """
-    )
-}
+/// Binds the room ID.
+let mainItemsProbe: some StoreQuery<String, MainItem> = SyncModule.query(
+    """
+    SELECT i.kind, e.event_id, i.gap_id, i.order_key FROM timeline_item AS i
+    JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
+    JOIN room_ref AS r ON r.room_nid = s.room_nid
+    LEFT JOIN event_ref AS e ON e.event_nid = i.event_nid
+    WHERE r.room_id = ?1 AND s.role = 1 ORDER BY i.order_key
+    """
+)
 
 /// Whole-store counts the assertions read.
 enum CountProbe: StoreQuery, SyncStatement {
@@ -581,38 +579,30 @@ enum CountProbe: StoreQuery, SyncStatement {
 }
 
 /// Writes the account's own unthreaded `m.read` receipt at a placed event.
-enum TestReceiptWrite {
-    /// The receipt.
-    /// Room, user, event.
-    static let ownRead: some StoreStatement<Parameters<RoomNid, UserNid, EventNid>> = SyncModule.statement(
-        """
-        INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts,
-                                        resolved_key, updated_commit)
-        SELECT ?1, ?2, 1, 'm.read', 1, -1, ?3, NULL, order_key, 0 FROM timeline_item WHERE event_nid = ?3
-        """
-    )
-}
+/// The receipt.
+/// Room, user, event.
+private let testReceiptWrite: some StoreStatement<Parameters<RoomNid, UserNid, EventNid>> = SyncModule.statement(
+    """
+    INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts,
+                                    resolved_key, updated_commit)
+    SELECT ?1, ?2, 1, 'm.read', 1, -1, ?3, NULL, order_key, 0 FROM timeline_item WHERE event_nid = ?3
+    """
+)
 
 /// Deletes every notification gap work row.
-enum TestGapWorkDelete {
-    /// Every row.
-    static let all: some StoreStatement<NoBindings> = NotifyModule.statement("DELETE FROM notify_gap_work")
-}
+/// Every row.
+private let testGapWorkDelete: some StoreStatement<NoBindings> = NotifyModule.statement("DELETE FROM notify_gap_work")
 
 /// Deletes PN's rows directly.
-enum TestNotifyDelete {
-    /// Every candidate.
-    static let candidates: some StoreStatement<NoBindings> = NotifyModule.statement("DELETE FROM notify_candidate")
-}
+/// Every candidate.
+private let testNotifyDelete: some StoreStatement<NoBindings> = NotifyModule.statement("DELETE FROM notify_candidate")
 
 /// Writes a fetch-by-ID record.
-enum TestFetchWrite {
-    /// One record.
-    /// Room, event ID, outcome, commit.
-    static let row: some StoreStatement<Parameters<RoomNid, String, FetchOutcome, Int64>> = SyncModule.statement(
-        "INSERT OR REPLACE INTO event_fetch (room_nid, event_id, outcome, attempts, recorded_commit) VALUES (?1, ?2, ?3, 1, ?4)"
-    )
-}
+/// One record.
+/// Room, event ID, outcome, commit.
+private let testFetchWrite: some StoreStatement<Parameters<RoomNid, String, FetchOutcome, Int64>> = SyncModule.statement(
+    "INSERT OR REPLACE INTO event_fetch (room_nid, event_id, outcome, attempts, recorded_commit) VALUES (?1, ?2, ?3, 1, ?4)"
+)
 
 /// The kept rows of DC 16 "Deleted rows" that name an event's integer, one per column `EventPurge` seeks, so a test can
 /// leave a deleted event named by exactly one of them.

@@ -16,7 +16,7 @@ package enum PrivateKeyStore {
     package static func key<Source: CryptoStateSource & ~Copyable>(
         _ usage: PrivateKeyUsage, in source: borrowing Source
     ) throws(StoreFailure) -> PrivateKeyLookup {
-        guard let row = try source.query(PrivateKeyQuery.read, usage).first else {
+        guard let row = try source.query(privateKeyQuery, usage).first else {
             return .confirmedAbsent
         }
         let material = try CryptoStateCodec.open(
@@ -31,12 +31,12 @@ package enum PrivateKeyStore {
     ) throws(StoreFailure) {
         let sealed = try CryptoStateCodec.seal(material, at: secretLocation(of: usage), in: txn)
         try txn.execute(
-            PrivateKeyUpsert.upsert, Parameters(usage, sealed, publicKey, source), effect: .changes([.trust: [.account]]))
+            privateKeyUpsert, Parameters(usage, sealed, publicKey, source), effect: .changes([.trust: [.account]]))
     }
 
     /// Forgets the key held for `usage` (an identity reset or a key that no longer matches the published one).
     package static func remove(_ usage: PrivateKeyUsage, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(PrivateKeyDelete.delete, usage, effect: .changes([.trust: [.account]]))
+        try txn.execute(privateKeyDelete, usage, effect: .changes([.trust: [.account]]))
     }
 
     /// Where the sealed key for `usage` lives.
@@ -86,26 +86,20 @@ private struct PrivateKeyRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one key.
-private enum PrivateKeyQuery {
-    /// Binds the usage.
-    static let read: some StoreQuery<PrivateKeyUsage, PrivateKeyRow> = E2EEModule.query(
-        "SELECT secret, public_key, source FROM private_key WHERE usage = ?"
-    )
-}
+/// Binds the usage.
+private let privateKeyQuery: some StoreQuery<PrivateKeyUsage, PrivateKeyRow> = E2EEModule.query(
+    "SELECT secret, public_key, source FROM private_key WHERE usage = ?"
+)
 
 /// Stores or replaces one key.
-private enum PrivateKeyUpsert {
-    /// Usage, sealed secret, public key and source.
-    static let upsert: some StoreStatement<Parameters<PrivateKeyUsage, SealedBlob, [UInt8], KeySource>> = E2EEModule.statement(
-        """
-        INSERT INTO private_key (usage, secret, public_key, source) VALUES (?, ?, ?, ?)
-        ON CONFLICT (usage) DO UPDATE SET secret = excluded.secret, public_key = excluded.public_key, source = excluded.source
-        """
-    )
-}
+/// Usage, sealed secret, public key and source.
+private let privateKeyUpsert: some StoreStatement<Parameters<PrivateKeyUsage, SealedBlob, [UInt8], KeySource>> = E2EEModule.statement(
+    """
+    INSERT INTO private_key (usage, secret, public_key, source) VALUES (?, ?, ?, ?)
+    ON CONFLICT (usage) DO UPDATE SET secret = excluded.secret, public_key = excluded.public_key, source = excluded.source
+    """
+)
 
 /// Removes one key.
-private enum PrivateKeyDelete {
-    /// Binds the usage.
-    static let delete: some StoreStatement<PrivateKeyUsage> = E2EEModule.statement("DELETE FROM private_key WHERE usage = ?")
-}
+/// Binds the usage.
+private let privateKeyDelete: some StoreStatement<PrivateKeyUsage> = E2EEModule.statement("DELETE FROM private_key WHERE usage = ?")

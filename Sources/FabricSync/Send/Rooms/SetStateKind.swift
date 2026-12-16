@@ -131,7 +131,7 @@ package struct SetStateKind: IntentKind {
         throws(StoreFailure) -> ObservationState
     {
         guard case .event(let event) = payload.sent, case .interned(let reference) = try snapshot.lookup(event),
-            try !snapshot.query(StoredEventProbe.byNid, reference.nid).isEmpty
+            try !snapshot.query(storedEventProbe, reference.nid).isEmpty
         else {
             return .notYet
         }

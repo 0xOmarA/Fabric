@@ -16,7 +16,7 @@ extension IntentEngine {
         let rows: [IntentHeader]
         do {
             rows = try await readers.read { snapshot throws(StoreFailure) in
-                try snapshot.query(IntentHeaderQuery.live, NoBindings())
+                try snapshot.query(IntentSQL.liveHeaders, NoBindings())
             }.value
         } catch {
             return .proceed

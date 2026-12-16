@@ -51,7 +51,7 @@ package enum OwnEmojiUses {
 
     /// The list, most recently used first; empty when nothing was recorded.
     package static func read<Store: SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [Use] {
-        guard let bytes = try store.query(OwnEmojiQuery.row, NoBindings()).first else {
+        guard let bytes = try store.query(ownEmojiQuery, NoBindings()).first else {
             return []
         }
         let plaintext = try store.unseal(SealedBlob(bytes: bytes), column: column, rowKey: rowKey)
@@ -88,7 +88,7 @@ package enum OwnEmojiUses {
         let kept = Array(uses.prefix(maximumEntries))
         let encoded = JSONValue.array(kept.map(Self.json(of:))).encoded()
         let sealed = try txn.seal(encoded, column: column, rowKey: rowKey)
-        try txn.execute(OwnEmojiWrite.row, sealed, effect: .changes([.accountData: [.account]]))
+        try txn.execute(ownEmojiWrite, sealed, effect: .changes([.accountData: [.account]]))
     }
 
     /// The stored form of a use: emoji, commit, inbox sequence, whether it stayed, and the private total.
@@ -112,15 +112,11 @@ package enum OwnEmojiUses {
 }
 
 /// Reads the one row of the list.
-private enum OwnEmojiQuery {
-    /// The sealed list.
-    static let row: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query("SELECT uses FROM own_emoji_use WHERE slot = 1")
-}
+/// The sealed list.
+private let ownEmojiQuery: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query("SELECT uses FROM own_emoji_use WHERE slot = 1")
 
 /// Writes the one row of the list.
-private enum OwnEmojiWrite {
-    /// Binds the sealed list.
-    static let row: some StoreStatement<SealedBlob> = SyncModule.statement(
-        "INSERT INTO own_emoji_use (slot, uses) VALUES (1, ?1) ON CONFLICT (slot) DO UPDATE SET uses = excluded.uses"
-    )
-}
+/// Binds the sealed list.
+private let ownEmojiWrite: some StoreStatement<SealedBlob> = SyncModule.statement(
+    "INSERT INTO own_emoji_use (slot, uses) VALUES (1, ?1) ON CONFLICT (slot) DO UPDATE SET uses = excluded.uses"
+)

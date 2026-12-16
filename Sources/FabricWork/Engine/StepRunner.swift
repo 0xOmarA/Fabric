@@ -304,7 +304,7 @@ struct StepRunner: Sendable {
             let lane = plan.header.lane
             let reopened = try await writeGuarded(plan) { _, txn throws(StoreFailure) in
                 try txn.execute(IntentStateStatement.pending, id.bytes, effect: IntentWrites.visibleEffect(lane))
-                try txn.execute(WatchDeleteStatement.ofIntent, id.bytes, effect: .bookkeeping)
+                try txn.execute(WorkSQL.deleteWatch, id.bytes, effect: .bookkeeping)
                 return AppliedTransition.entered(step: plan.header.step)
             }
             return reopened.completion(whenApplied: .advanced(.possiblyAttempted))
@@ -319,7 +319,7 @@ struct StepRunner: Sendable {
         let header = plan.header
         let moved = try await writeGuarded(plan) { _, txn throws(StoreFailure) in
             try txn.execute(
-                IntentAttemptStatement.record,
+                IntentSQL.recordAttempt,
                 Parameters(header.attempts, FailureClass.outcomeUnknown.name.rawValue, target, header.id.bytes),
                 effect: .bookkeeping)
             return AppliedTransition.entered(step: target)

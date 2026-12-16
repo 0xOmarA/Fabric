@@ -30,8 +30,8 @@ struct InvitationRefreshTests {
             ])
         _ = try await fixture.writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
-            try txn.execute(OlderInvitationRow.picture, Parameters(nid, Self.picture), effect: .bookkeeping)
-            try txn.execute(OlderInvitationRefold.named, nid, effect: .bookkeeping)
+            try txn.execute(olderInvitationRow, Parameters(nid, Self.picture), effect: .bookkeeping)
+            try txn.execute(olderInvitationRefold, nid, effect: .bookkeeping)
         }
         let before = try await fixture.summary(room)?.avatar?.rawValue
 
@@ -48,17 +48,13 @@ struct InvitationRefreshTests {
 }
 
 /// An older build's stored picture of an invitation's row.
-private enum OlderInvitationRow {
-    /// The stored picture.
-    /// Binds the room and the picture.
-    static let picture: some StoreStatement<Parameters<RoomNid, String>> = SyncModule.statement(
-        "UPDATE room_summary SET avatar_mxc = ?2 WHERE room_nid = ?1"
-    )
-}
+/// The stored picture.
+/// Binds the room and the picture.
+private let olderInvitationRow: some StoreStatement<Parameters<RoomNid, String>> = SyncModule.statement(
+    "UPDATE room_summary SET avatar_mxc = ?2 WHERE room_nid = ?1"
+)
 
 /// The refold's name of a room, as the version-12 upgrade puts it.
-private enum OlderInvitationRefold {
-    /// The room named.
-    /// Binds the room.
-    static let named: some StoreStatement<RoomNid> = SyncModule.statement("INSERT INTO member_name_refold (room_nid) VALUES (?1)")
-}
+/// The room named.
+/// Binds the room.
+private let olderInvitationRefold: some StoreStatement<RoomNid> = SyncModule.statement("INSERT INTO member_name_refold (room_nid) VALUES (?1)")

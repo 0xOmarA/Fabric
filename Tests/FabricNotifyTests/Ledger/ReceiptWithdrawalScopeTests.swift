@@ -69,9 +69,9 @@ struct ReceiptWithdrawalScopeTests {
     static func moveReceipt(_ room: RoomId, to event: EventId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let nid = try txn.intern(room)
         let user = try txn.intern(LedgerFixture.me)
-        guard case .interned(let reference) = try txn.lookup(event), let key = try txn.query(TestItemKeyQuery.ofEvent, reference.nid).first else {
+        guard case .interned(let reference) = try txn.lookup(event), let key = try txn.query(TestRoomSQL.itemKey, reference.nid).first else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "receipt at an unplaced event"))
         }
-        try txn.execute(TestReceiptWrite.unthreaded, Parameters(nid, user, reference.nid, key), effect: .changes([.receipts: [.room(room)]]))
+        try txn.execute(TestRoomSQL.writeReceipt, Parameters(nid, user, reference.nid, key), effect: .changes([.receipts: [.room(room)]]))
     }
 }

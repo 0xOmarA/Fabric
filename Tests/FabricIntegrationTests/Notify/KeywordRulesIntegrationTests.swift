@@ -78,7 +78,7 @@ struct KeywordRulesIntegrationTests {
     /// wait for the server's rules to reach Fabric, so a wrong keyword list is a failed expectation rather than a wait
     /// that never ends.
     static func storedContentRuleIds(of account: UserId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<String> {
-        guard let bytes = try snapshot.query(GlobalDocumentProbe.ofType, "m.push_rules").first,
+        guard let bytes = try snapshot.query(globalDocumentProbe, "m.push_rules").first,
             let root = try? RawJSON(bytes: bytes).document().root, let content = try? EventContentView(root),
             let global = try? PushRulesetDefinition.global(of: content)
         else {

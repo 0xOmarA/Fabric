@@ -18,7 +18,7 @@ package enum IntentRecords {
     package static func header(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> IntentLookup<IntentHeader>
     {
-        IntentLookup(try snapshot.query(IntentRecordQuery.byID, id.bytes).first?.header)
+        IntentLookup(try snapshot.query(IntentSQL.byID, id.bytes).first?.header)
     }
 
     /// The failure class the last failed attempt of an intent's current step recorded, if it has one: what the window says
@@ -27,7 +27,7 @@ package enum IntentRecords {
     package static func lastFailure(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> FailureClassName?
     {
-        try snapshot.query(IntentLastFailureQuery.byID, id.bytes).first.flatMap(FailureClassName.init(rawValue:))
+        try snapshot.query(WorkSQL.lastFailure, id.bytes).first.flatMap(FailureClassName.init(rawValue:))
     }
 
     /// Whether the act of the intent `id` was written by an older or another build (its bound's mark has no act instant,
@@ -40,14 +40,14 @@ package enum IntentRecords {
     /// evidence the engine's own waits read for an intent without a row, since a succeeded row may be deleted in its
     /// recording transaction. The tombstone stays until the next import pass after the one that imported the command.
     package static func wasImported(_ id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try (snapshot.query(TombstonePresenceQuery.count, id.bytes).first ?? 0) > 0
+        try (snapshot.query(WorkSQL.tombstoneCount, id.bytes).first ?? 0) > 0
     }
 
     /// The source of an intent in a snapshot, readable whatever the row's payload version.
     package static func source(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> IntentLookup<IntentSource>
     {
-        guard let record = try snapshot.query(IntentRecordQuery.byID, id.bytes).first else {
+        guard let record = try snapshot.query(IntentSQL.byID, id.bytes).first else {
             return .noRow
         }
         let plaintext = try snapshot.unseal(record.payload, column: WorkModule.payloadColumn, rowKey: id.bytes)
@@ -105,7 +105,7 @@ package enum IntentRecords {
         case .independent:
             return .head
         case .serial(let text, let position):
-            return try snapshot.query(IntentLaneAheadQuery.ahead, Parameters(text, position)).isEmpty ? .head : .queued
+            return try snapshot.query(IntentSQL.laneAhead, Parameters(text, position)).isEmpty ? .head : .queued
         }
     }
 
@@ -114,7 +114,7 @@ package enum IntentRecords {
     /// another's work by its key (EI 1.12: an identity operation's device signature on `e2ee.uploadKeys`) reads here
     /// whether that work can still land.
     package static func liveHolder(of key: IdempotencyKey, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentID? {
-        guard let bytes = try snapshot.query(IntentLiveKeyQuery.holder, key.bytes).first else {
+        guard let bytes = try snapshot.query(IntentSQL.keyHolder, key.bytes).first else {
             return nil
         }
         do {
@@ -128,7 +128,7 @@ package enum IntentRecords {
     package static func header(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> IntentLookup<IntentHeader>
     {
-        IntentLookup(try txn.query(IntentRecordQuery.byID, id.bytes).first?.header)
+        IntentLookup(try txn.query(IntentSQL.byID, id.bytes).first?.header)
     }
 
     /// The source of an intent inside a write transaction.
@@ -145,7 +145,7 @@ package enum IntentRecords {
     /// (the `intent_live_key` index, so at most one), which `IntentCreator.insert` answers `alreadyLive` with; `nil` when
     /// none holds it.
     package static func liveHolder(of key: IdempotencyKey, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
-        guard let bytes = try txn.query(IntentLiveKeyQuery.holder, key.bytes).first else {
+        guard let bytes = try txn.query(IntentSQL.keyHolder, key.bytes).first else {
             return nil
         }
         do {
@@ -157,7 +157,7 @@ package enum IntentRecords {
 
     /// The record of an intent inside a write transaction, unsealed; `nil` when no row exists.
     static func load(_ id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> LoadedIntent? {
-        guard let record = try txn.query(IntentRecordQuery.byID, id.bytes).first else {
+        guard let record = try txn.query(IntentSQL.byID, id.bytes).first else {
             return nil
         }
         let plaintext = try txn.unseal(record.payload, column: WorkModule.payloadColumn, rowKey: id.bytes)
@@ -167,7 +167,7 @@ package enum IntentRecords {
 
     /// The record of an intent in a snapshot, unsealed; `nil` when no row exists.
     static func load(_ id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> LoadedIntent? {
-        guard let record = try snapshot.query(IntentRecordQuery.byID, id.bytes).first else {
+        guard let record = try snapshot.query(IntentSQL.byID, id.bytes).first else {
             return nil
         }
         let plaintext = try snapshot.unseal(record.payload, column: WorkModule.payloadColumn, rowKey: id.bytes)

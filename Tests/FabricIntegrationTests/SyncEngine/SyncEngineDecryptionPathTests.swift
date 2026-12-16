@@ -36,7 +36,7 @@ struct SyncEngineDecryptionPathTests {
             let events = sent
             let newest = try #require(events.last)
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(newest, in: room, snapshot) }
-            let order = StoredOrder(rows: try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) })
+            let order = StoredOrder(rows: try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(storedItemsQuery, room.rawValue) })
             let gap = try #require(order.mainGaps.last.flatMap(GapIDs.parse))
             let placedBeforePage = events.filter { order.mainEvents.contains($0.rawValue) }.count
             let settlement = FetchedEventSettlement(account: fixture.alice, payloads: DecryptionPayloads(decryption: owner.crypto.decryption))

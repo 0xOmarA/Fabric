@@ -18,7 +18,7 @@ package import FabricStore
 package enum UserTagReads {
     /// The distinct user tags of the listed rooms, by display name.
     package static func tags(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UserTag] {
-        let names = try snapshot.query(UserTagNamesQuery.all, NoBindings())
+        let names = try snapshot.query(userTagNamesQuery, NoBindings())
         let tags = names.compactMap { name -> UserTag? in
             guard case .user(let tag) = TagName(wireValue: name).meaning else {
                 return nil
@@ -32,94 +32,86 @@ package enum UserTagReads {
 
     /// The first `probe` rows under `tag`, in the tag's order.
     package static func rooms(tagged tag: TagName, probe: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomListRow] {
-        try snapshot.query(UserTagRoomsQuery.first, Parameters(tag.wireValue, probe))
+        try snapshot.query(userTagRoomsQuery, Parameters(tag.wireValue, probe))
     }
 
     /// The first rooms inside a space under this tag, in the tag's order.
     package static func rooms(tagged tag: TagName, inside space: RoomNid, probe: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> [RoomListRow]
     {
-        try snapshot.query(UserTagSpaceRoomsQuery.first, Parameters(tag.wireValue, space, probe))
+        try snapshot.query(userTagSpaceRoomsQuery, Parameters(tag.wireValue, space, probe))
     }
 
     /// The `probe` rows under `tag` after `cursor`, in the tag's order.
     package static func rooms(tagged tag: TagName, after cursor: RoomListCursor, probe: Int64, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> [RoomListRow]
     {
-        try snapshot.query(UserTagRoomsAfterQuery.page, Parameters(tag.wireValue, cursor.sortKey, probe))
+        try snapshot.query(userTagRoomsAfterQuery, Parameters(tag.wireValue, cursor.sortKey, probe))
     }
 }
 
 /// A tag's position inside one space, restricted before the limit is applied.
-enum UserTagSpaceRoomsQuery {
-    static let first: some HotQuery<Parameters<String, RoomNid, Int64>, RoomListRow> = SyncModule.hotQuery(
-        """
-        SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
-               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
-        FROM room_user_tag AS t
-        JOIN room_list_entry AS e ON e.room_nid = t.room_nid
-        JOIN room_ref AS r ON r.room_nid = t.room_nid
-        JOIN room_summary AS s ON s.room_nid = t.room_nid
-        LEFT JOIN room_unread AS u ON u.room_nid = t.room_nid AND u.thread = 1 AND u.root_nid = -1
-        LEFT JOIN held_room AS h ON h.room_nid = t.room_nid
-        WHERE t.tag_name = ?1 AND EXISTS (
-          SELECT 1 FROM space_closure AS c WHERE c.space_nid = ?2 AND c.room_nid = t.room_nid)
-        ORDER BY t.sort_key
-        LIMIT ?3
-        """
-    )
-}
+private let userTagSpaceRoomsQuery: some HotQuery<Parameters<String, RoomNid, Int64>, RoomListRow> = SyncModule.hotQuery(
+    """
+    SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
+           u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
+    FROM room_user_tag AS t
+    JOIN room_list_entry AS e ON e.room_nid = t.room_nid
+    JOIN room_ref AS r ON r.room_nid = t.room_nid
+    JOIN room_summary AS s ON s.room_nid = t.room_nid
+    LEFT JOIN room_unread AS u ON u.room_nid = t.room_nid AND u.thread = 1 AND u.root_nid = -1
+    LEFT JOIN held_room AS h ON h.room_nid = t.room_nid
+    WHERE t.tag_name = ?1 AND EXISTS (
+      SELECT 1 FROM space_closure AS c WHERE c.space_nid = ?2 AND c.room_nid = t.room_nid)
+    ORDER BY t.sort_key
+    LIMIT ?3
+    """
+)
 
 /// The distinct user-tag names (hot: the Filter menu reads them at frames that concern it).
 /// Per frame of the Filter menu.
-enum UserTagNamesQuery {
-    /// Every name.
-    static let all: some HotQuery<NoBindings, String> = SyncModule.hotQuery(
-        "SELECT DISTINCT tag_name FROM room_user_tag ORDER BY tag_name"
-    )
-}
+/// Every name.
+private let userTagNamesQuery: some HotQuery<NoBindings, String> = SyncModule.hotQuery(
+    "SELECT DISTINCT tag_name FROM room_user_tag ORDER BY tag_name"
+)
 
 /// The first rows under one tag (hot).
 /// The list waits for it at every frame of the Tags filter.
-enum UserTagRoomsQuery {
-    /// The page.
-    /// Binds the tag name and the probe limit.
-    /// One row; its cursor is the room's position under the tag.
-    static let first: some HotQuery<Parameters<String, Int64>, RoomListRow> = SyncModule.hotQuery(
-        """
-        SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
-               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
-        FROM room_user_tag AS t
-        JOIN room_list_entry AS e ON e.room_nid = t.room_nid
-        JOIN room_ref AS r ON r.room_nid = t.room_nid
-        JOIN room_summary AS s ON s.room_nid = t.room_nid
-        LEFT JOIN room_unread AS u ON u.room_nid = t.room_nid AND u.thread = 1 AND u.root_nid = -1
-        LEFT JOIN held_room AS h ON h.room_nid = t.room_nid
-        WHERE t.tag_name = ?1
-        ORDER BY t.sort_key
-        LIMIT ?2
-        """
-    )
-}
+/// The page.
+/// Binds the tag name and the probe limit.
+/// One row; its cursor is the room's position under the tag.
+private let userTagRoomsQuery: some HotQuery<Parameters<String, Int64>, RoomListRow> = SyncModule.hotQuery(
+    """
+    SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
+           u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
+    FROM room_user_tag AS t
+    JOIN room_list_entry AS e ON e.room_nid = t.room_nid
+    JOIN room_ref AS r ON r.room_nid = t.room_nid
+    JOIN room_summary AS s ON s.room_nid = t.room_nid
+    LEFT JOIN room_unread AS u ON u.room_nid = t.room_nid AND u.thread = 1 AND u.root_nid = -1
+    LEFT JOIN held_room AS h ON h.room_nid = t.room_nid
+    WHERE t.tag_name = ?1
+    ORDER BY t.sort_key
+    LIMIT ?2
+    """
+)
 
 /// The rows under one tag after a position (hot).
 /// Scrolling the Tags filter waits for it.
-enum UserTagRoomsAfterQuery {
-    /// Binds the tag name, the cursor's key and the probe limit.
-    /// One row; its cursor is the room's position under the tag.
-    static let page: some HotQuery<Parameters<String, [UInt8], Int64>, RoomListRow> = SyncModule.hotQuery(
-        """
-        SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
-               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
-        FROM room_user_tag AS t
-        JOIN room_list_entry AS e ON e.room_nid = t.room_nid
-        JOIN room_ref AS r ON r.room_nid = t.room_nid
-        JOIN room_summary AS s ON s.room_nid = t.room_nid
-        LEFT JOIN room_unread AS u ON u.room_nid = t.room_nid AND u.thread = 1 AND u.root_nid = -1
-        LEFT JOIN held_room AS h ON h.room_nid = t.room_nid
-        WHERE t.tag_name = ?1 AND t.sort_key > ?2
-        ORDER BY t.sort_key
-        LIMIT ?3
-        """
-    )
-}
+/// Binds the tag name, the cursor's key and the probe limit.
+/// One row; its cursor is the room's position under the tag.
+private let userTagRoomsAfterQuery: some HotQuery<Parameters<String, [UInt8], Int64>, RoomListRow> = SyncModule.hotQuery(
+    """
+    SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
+           u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
+    FROM room_user_tag AS t
+    JOIN room_list_entry AS e ON e.room_nid = t.room_nid
+    JOIN room_ref AS r ON r.room_nid = t.room_nid
+    JOIN room_summary AS s ON s.room_nid = t.room_nid
+    LEFT JOIN room_unread AS u ON u.room_nid = t.room_nid AND u.thread = 1 AND u.root_nid = -1
+    LEFT JOIN held_room AS h ON h.room_nid = t.room_nid
+    WHERE t.tag_name = ?1 AND t.sort_key > ?2
+    ORDER BY t.sort_key
+    LIMIT ?3
+    """
+)

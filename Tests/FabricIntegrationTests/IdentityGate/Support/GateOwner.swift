@@ -149,7 +149,7 @@ final class GateOwner: Sendable {
     func settle() async throws {
         _ = try await withEngine { _ in
             try await self.driver.drive("every live intent settles", mode: .strict(OutcomeDriver.standardPassable)) { () async throws -> Bool? in
-                try await self.read { txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }.isEmpty ? true : nil
+                try await self.read { txn throws(StoreFailure) in try txn.query(liveIntentProbe, NoBindings()) }.isEmpty ? true : nil
             }
         }
     }
@@ -180,7 +180,7 @@ final class GateOwner: Sendable {
     func queueKeyUpload() async throws {
         let keys = self.keys
         let counts = try OneTimeKeyCounts(json: try JSONDocument.parse(Array(#"{"signed_curve25519":3}"#.utf8)).root)
-        let issued = try CommitSeq(try await read { txn throws(StoreFailure) in try txn.query(CommitProbe.current, NoBindings()).first ?? 0 })
+        let issued = try CommitSeq(try await read { txn throws(StoreFailure) in try txn.query(TestEncryptionSQL.currentCommit, NoBindings()).first ?? 0 })
         _ = try await write { txn throws(StoreFailure) in try keys.applyCounts(.known(counts), issuedAt: issued, in: &txn) }
     }
 
@@ -242,7 +242,7 @@ final class GateOwner: Sendable {
 
     /// The live E2EE intents' kinds.
     func liveIntentKinds() async throws -> [String] {
-        try await read { txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }.map(\.kind)
+        try await read { txn throws(StoreFailure) in try txn.query(liveIntentProbe, NoBindings()) }.map(\.kind)
     }
 
     /// The room's outbound session and its retirement mark, if it has one.

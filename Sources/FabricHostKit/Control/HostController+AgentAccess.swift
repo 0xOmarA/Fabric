@@ -414,7 +414,7 @@ extension HostController {
                 environment.paths.registry, kind: .registry, modules: modules, profile: environment.runtime.role.connectionProfile
             ).database
             try await database.write { txn throws(StoreFailure) in
-                try txn.execute(FirstFormBodyUpdate.body, Parameters(sealed.bytes, client.bytes, Array(account.rawValue.utf8), row.generation))
+                try txn.execute(firstFormBodyUpdate, Parameters(sealed.bytes, client.bytes, Array(account.rawValue.utf8), row.generation))
             }
         } catch {
             throw .hostFailure("setAgentGrantOptions could not reseal the grant in the first form: \(error)")
@@ -617,10 +617,8 @@ struct CustodianSealing: AccountSealingSource {
 }
 
 /// Replaces one grant row's body (`setAgentGrantOptions` with `"form": "first"`).
-private enum FirstFormBodyUpdate {
-    /// The body of the row of a client, an account and a generation.
-    /// Binds the body, the client key, the account key, the generation.
-    static let body: some StoreStatement<Parameters<[UInt8], [UInt8], [UInt8], Int64>> = AgentAccessModule.statement(
-        "UPDATE access_grant SET body = ? WHERE client_key = ? AND account_key = ? AND generation = ?"
-    )
-}
+/// The body of the row of a client, an account and a generation.
+/// Binds the body, the client key, the account key, the generation.
+private let firstFormBodyUpdate: some StoreStatement<Parameters<[UInt8], [UInt8], [UInt8], Int64>> = AgentAccessModule.statement(
+    "UPDATE access_grant SET body = ? WHERE client_key = ? AND account_key = ? AND generation = ?"
+)

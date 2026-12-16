@@ -12,7 +12,7 @@ extension UnreadFixture {
     func setPushRules(_ content: String) async throws {
         try await write { txn throws(StoreFailure) in
             try txn.execute(
-                TestGlobalAccountData.upsert, Parameters("m.push_rules", Array(content.utf8)), effect: .changes([.pushRules: [.account]]))
+                TestAccountDataSQL.upsertGlobal, Parameters("m.push_rules", Array(content.utf8)), effect: .changes([.pushRules: [.account]]))
         }
     }
 
@@ -58,23 +58,22 @@ extension UnreadFixture {
     }
 }
 
-/// Writes a global account-data document the way the sync pipeline stores it.
-enum TestGlobalAccountData {
+/// Global and room account data for unread fixtures.
+enum TestAccountDataSQL {
+    /// Writes a global account-data document the way the sync pipeline stores it.
     /// Insert or replace.
     /// Type and content.
-    static let upsert: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
+    static let upsertGlobal: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 1)
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content
         """
     )
-}
 
-/// Writes a room account-data document the way the sync pipeline stores it.
-enum TestRoomAccountData {
+    /// Writes a room account-data document the way the sync pipeline stores it.
     /// Insert or replace.
     /// Room, type and content.
-    static let upsert: some StoreStatement<Parameters<Int64, String, [UInt8]>> = SyncModule.statement(
+    static let upsertRoom: some StoreStatement<Parameters<Int64, String, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit)
         VALUES (2, ?1, ?2, ?3, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))

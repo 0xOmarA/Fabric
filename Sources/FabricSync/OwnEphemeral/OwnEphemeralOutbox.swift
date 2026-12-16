@@ -11,17 +11,17 @@ package import FabricStore
 enum TypingOutbox {
     /// Makes `typing` the room's desired state, one revision newer than the last.
     static func desire(_ typing: OwnTyping, room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(TypingOutboxDesire.overwrite, Parameters(room, typing), effect: .bookkeeping)
+        try txn.execute(typingOutboxDesire, Parameters(room, typing), effect: .bookkeeping)
     }
 
     /// The room's desired state with its revision and the acknowledged revision, when the room has a row.
     static func row(room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> EphemeralOutboxRow<OwnTyping>? {
-        try txn.query(TypingOutboxQuery.byRoom, Parameters(room)).first
+        try txn.query(typingOutboxQuery, Parameters(room)).first
     }
 
     /// Records that the server acknowledged `revision`; an older acknowledgement never lowers the recorded one.
     static func acknowledge(_ revision: OutboxRevision, room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(TypingOutboxSent.acknowledge, Parameters(revision.value, room), effect: .bookkeeping)
+        try txn.execute(typingOutboxSent, Parameters(revision.value, room), effect: .bookkeeping)
     }
 }
 
@@ -34,33 +34,33 @@ package enum PresenceOutbox {
     /// presence the row holds (`online` when there is none), and `.unchanged` keeps the status message the user last
     /// set or cleared, so the next request sends it again.
     static func desire(_ presence: OwnPresence?, status: PresenceStatusChoice, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(PresenceOutboxDesire.overwrite, Parameters(presence, status.sent, OwnPresence.online), effect: .bookkeeping)
+        try txn.execute(presenceOutboxDesire, Parameters(presence, status.sent, OwnPresence.online), effect: .bookkeeping)
     }
 
     /// The desired choice with its revision and the acknowledged revision, when the user ever chose.
     static func row(in txn: borrowing WriteTransaction) throws(StoreFailure) -> PresenceOutboxRow? {
-        try txn.query(PresenceOutboxQuery.current, NoBindings()).first
+        try txn.query(presenceOutboxQuery, NoBindings()).first
     }
 
     /// The presence the user chose, read in a snapshot; `online` until the user chooses.
     package static func chosen(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> OwnPresence {
-        try snapshot.query(PresenceOutboxQuery.current, NoBindings()).first?.row.desired ?? .online
+        try snapshot.query(presenceOutboxQuery, NoBindings()).first?.row.desired ?? .online
     }
 
     /// The revision of the user's choice, read in a snapshot: it grows by one with every imported presence command, and
     /// is 0 until the first.
     package static func revision(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> OutboxRevision {
-        try snapshot.query(PresenceOutboxQuery.current, NoBindings()).first?.row.revision ?? OutboxRevision(0)
+        try snapshot.query(presenceOutboxQuery, NoBindings()).first?.row.revision ?? OutboxRevision(0)
     }
 
     /// The status message the user last set through Fabric, read in a snapshot; empty when none is set.
     package static func statusMessage(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String {
-        try snapshot.query(PresenceOutboxQuery.current, NoBindings()).first?.status.sent ?? ""
+        try snapshot.query(presenceOutboxQuery, NoBindings()).first?.status.sent ?? ""
     }
 
     /// Records that the server acknowledged `revision`; an older acknowledgement never lowers the recorded one.
     static func acknowledge(_ revision: OutboxRevision, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(PresenceOutboxSent.acknowledge, Parameters(revision.value), effect: .bookkeeping)
+        try txn.execute(presenceOutboxSent, Parameters(revision.value), effect: .bookkeeping)
     }
 }
 
@@ -116,70 +116,58 @@ enum OutboxAcknowledgement: Sendable, Equatable {
 
 /// Overwrites a room's desired typing state.
 /// Per typing command.
-enum TypingOutboxDesire {
-    /// Insert, or overwrite the state one revision later.
-    /// Room, state.
-    static let overwrite: some HotStatement<Parameters<RoomNid, OwnTyping>> = SyncModule.hotStatement(
-        """
-        INSERT INTO typing_outbox (room_nid, desired, revision, sent_revision) VALUES (?1, ?2, 1, NULL)
-        ON CONFLICT (room_nid) DO UPDATE SET desired = excluded.desired, revision = typing_outbox.revision + 1
-        """
-    )
-}
+/// Insert, or overwrite the state one revision later.
+/// Room, state.
+private let typingOutboxDesire: some HotStatement<Parameters<RoomNid, OwnTyping>> = SyncModule.hotStatement(
+    """
+    INSERT INTO typing_outbox (room_nid, desired, revision, sent_revision) VALUES (?1, ?2, 1, NULL)
+    ON CONFLICT (room_nid) DO UPDATE SET desired = excluded.desired, revision = typing_outbox.revision + 1
+    """
+)
 
 /// Records an acknowledged typing revision.
 /// Per acknowledged request.
-enum TypingOutboxSent {
-    /// Raise `sent_revision`.
-    /// Revision, room.
-    /// An older acknowledgement (a late retry) never lowers it.
-    static let acknowledge: some HotStatement<Parameters<Int64, RoomNid>> = SyncModule.hotStatement(
-        "UPDATE typing_outbox SET sent_revision = ?1 WHERE room_nid = ?2 AND (sent_revision IS NULL OR sent_revision < ?1)"
-    )
-}
+/// Raise `sent_revision`.
+/// Revision, room.
+/// An older acknowledgement (a late retry) never lowers it.
+private let typingOutboxSent: some HotStatement<Parameters<Int64, RoomNid>> = SyncModule.hotStatement(
+    "UPDATE typing_outbox SET sent_revision = ?1 WHERE room_nid = ?2 AND (sent_revision IS NULL OR sent_revision < ?1)"
+)
 
 /// Reads `typing_outbox`.
 /// Per intent step.
-enum TypingOutboxQuery {
-    /// Binds the room.
-    static let byRoom: some HotQuery<Parameters<RoomNid>, EphemeralOutboxRow<OwnTyping>> = SyncModule.hotQuery(
-        "SELECT desired, revision, sent_revision FROM typing_outbox WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let typingOutboxQuery: some HotQuery<Parameters<RoomNid>, EphemeralOutboxRow<OwnTyping>> = SyncModule.hotQuery(
+    "SELECT desired, revision, sent_revision FROM typing_outbox WHERE room_nid = ?1"
+)
 
 /// Overwrites the desired presence choice.
-enum PresenceOutboxDesire {
-    /// Insert, or overwrite the choice one revision later; a choice without a presence keeps the stored one, and one
-    /// that leaves the status message keeps the stored message.
-    /// Binds the choice, absent when it keeps the presence; the `status_msg` it sends, absent when it leaves the message; and
-    /// the presence a first row takes when the choice keeps the presence (`online`, the user never chose).
-    static let overwrite: some StoreStatement<Parameters<OwnPresence?, String?, OwnPresence>> = SyncModule.statement(
-        """
-        INSERT INTO presence_outbox (id, desired, revision, sent_revision, status) VALUES (1, COALESCE(?1, ?3), 1, NULL, ?2)
-        ON CONFLICT (id) DO UPDATE SET
-          desired = COALESCE(?1, presence_outbox.desired), status = COALESCE(excluded.status, presence_outbox.status),
-          revision = presence_outbox.revision + 1
-        """
-    )
-}
+/// Insert, or overwrite the choice one revision later; a choice without a presence keeps the stored one, and one
+/// that leaves the status message keeps the stored message.
+/// Binds the choice, absent when it keeps the presence; the `status_msg` it sends, absent when it leaves the message; and
+/// the presence a first row takes when the choice keeps the presence (`online`, the user never chose).
+private let presenceOutboxDesire: some StoreStatement<Parameters<OwnPresence?, String?, OwnPresence>> = SyncModule.statement(
+    """
+    INSERT INTO presence_outbox (id, desired, revision, sent_revision, status) VALUES (1, COALESCE(?1, ?3), 1, NULL, ?2)
+    ON CONFLICT (id) DO UPDATE SET
+      desired = COALESCE(?1, presence_outbox.desired), status = COALESCE(excluded.status, presence_outbox.status),
+      revision = presence_outbox.revision + 1
+    """
+)
 
 /// Records an acknowledged presence revision.
-enum PresenceOutboxSent {
-    /// Raise `sent_revision`.
-    /// Binds the revision.
-    /// An older acknowledgement never lowers it.
-    static let acknowledge: some StoreStatement<Parameters<Int64>> = SyncModule.statement(
-        "UPDATE presence_outbox SET sent_revision = ?1 WHERE id = 1 AND (sent_revision IS NULL OR sent_revision < ?1)"
-    )
-}
+/// Raise `sent_revision`.
+/// Binds the revision.
+/// An older acknowledgement never lowers it.
+private let presenceOutboxSent: some StoreStatement<Parameters<Int64>> = SyncModule.statement(
+    "UPDATE presence_outbox SET sent_revision = ?1 WHERE id = 1 AND (sent_revision IS NULL OR sent_revision < ?1)"
+)
 
 /// Reads `presence_outbox`.
-enum PresenceOutboxQuery {
-    /// The one row.
-    static let current: some StoreQuery<NoBindings, PresenceOutboxRow> = SyncModule.query(
-        "SELECT desired, revision, sent_revision, status FROM presence_outbox WHERE id = 1"
-    )
-}
+/// The one row.
+private let presenceOutboxQuery: some StoreQuery<NoBindings, PresenceOutboxRow> = SyncModule.query(
+    "SELECT desired, revision, sent_revision, status FROM presence_outbox WHERE id = 1"
+)
 
 /// The presence row: the choice, its revisions and what it does to the status message.
 struct PresenceOutboxRow: Sendable, SQLRowDecodable {

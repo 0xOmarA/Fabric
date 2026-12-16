@@ -318,12 +318,10 @@ struct DecryptionServiceTests {
 
     /// The rows of the replay guard.
     static func indexUses(in unit: DecryptionUnit) async throws -> Int64 {
-        try await unit.read { txn throws(StoreFailure) in try txn.query(IndexUseCount.all, NoBindings()).first ?? 0 }
+        try await unit.read { txn throws(StoreFailure) in try txn.query(indexUseCount, NoBindings()).first ?? 0 }
     }
 }
 
 /// Counts the replay guard's rows.
-private enum IndexUseCount {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM megolm_index_use")
-}
+/// Every row.
+private let indexUseCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM megolm_index_use")

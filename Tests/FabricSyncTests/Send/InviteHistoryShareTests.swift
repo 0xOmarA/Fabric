@@ -173,7 +173,7 @@ struct InviteHistoryShareTests {
     private static func shares(in harness: SendHarness) async throws -> [CreatedShare] {
         try await harness.read { txn throws(StoreFailure) in
             var shares: [CreatedShare] = []
-            for id in try txn.query(InviteIntentQuery.ofKind, ShareHistoryKind.id.rawValue) {
+            for id in try txn.query(inviteIntentQuery, ShareHistoryKind.id.rawValue) {
                 guard let intent = try? IntentID(bytes: id), case .found(let payload) = try IntentRecords.payload(of: intent, as: ShareHistoryKind.self, in: txn)
                 else {
                     continue
@@ -186,12 +186,12 @@ struct InviteHistoryShareTests {
 
     /// The dependencies of `intent`.
     private static func dependencies(of intent: IntentID, in harness: SendHarness) async throws -> [InviteDependency] {
-        try await harness.read { txn throws(StoreFailure) in try txn.query(InviteDependencyQuery.of, intent.bytes) }
+        try await harness.read { txn throws(StoreFailure) in try txn.query(inviteDependencyQuery, intent.bytes) }
     }
 
     /// How many intents of `kind` exist.
     private static func intentCount(of kind: String, in harness: SendHarness) async throws -> Int {
-        try await harness.read { txn throws(StoreFailure) in try txn.query(InviteIntentQuery.ofKind, kind).count }
+        try await harness.read { txn throws(StoreFailure) in try txn.query(inviteIntentQuery, kind).count }
     }
 }
 
@@ -229,17 +229,13 @@ private struct InviteDependency: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// The intents of one kind, oldest first.
-private enum InviteIntentQuery {
-    /// Binds the kind.
-    static let ofKind: some StoreQuery<String, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, intent_id"
-    )
-}
+/// Binds the kind.
+private let inviteIntentQuery: some StoreQuery<String, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, intent_id"
+)
 
 /// The dependencies of one intent.
-private enum InviteDependencyQuery {
-    /// Binds the dependent's ID bytes.
-    static let of: some StoreQuery<[UInt8], InviteDependency> = WorkModule.query(
-        "SELECT depends_on, kind FROM intent_dependency WHERE intent_id = ? ORDER BY depends_on"
-    )
-}
+/// Binds the dependent's ID bytes.
+private let inviteDependencyQuery: some StoreQuery<[UInt8], InviteDependency> = WorkModule.query(
+    "SELECT depends_on, kind FROM intent_dependency WHERE intent_id = ? ORDER BY depends_on"
+)

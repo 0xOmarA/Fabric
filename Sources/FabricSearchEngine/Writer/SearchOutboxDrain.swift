@@ -45,8 +45,8 @@ package struct SearchOutboxDrain: Sendable {
         after applied: Int64, rowLimit: Int, aheadLimit: Int, aheadDone: Int64, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> DrainPlan {
         let stepsBefore = snapshot.statementSteps
-        let current = try snapshot.query(StoreCommitQuery.current, NoBindings()).first ?? 0
-        let storeSeen = try snapshot.query(StoreSeenAppliedQuery.value, StoreSeenApplied.key).first ?? 0
+        let current = try snapshot.query(SearchOutboxSQL.currentCommit, NoBindings()).first ?? 0
+        let storeSeen = try snapshot.query(SearchOutboxSQL.seenApplied, StoreSeenApplied.key).first ?? 0
         let floor = applied > current ? 0 : applied
         var rows = try snapshot.query(OutboxQuery.after, .after(floor, limit: Int64(rowLimit)))
         if rows.count == rowLimit, let last = rows.last {
@@ -55,7 +55,7 @@ package struct SearchOutboxDrain: Sendable {
         let through = rows.last?.writtenCommit
         var ahead: [OutboxRow] = []
         var aheadCommit: Int64?
-        if let through, let newest = try snapshot.query(OutboxNewestQuery.newest, NoBindings()).first,
+        if let through, let newest = try snapshot.query(SearchOutboxSQL.newest, NoBindings()).first,
             newest.commit > through, newest.commit > aheadDone, newest.rows <= aheadLimit
         {
             ahead = try snapshot.query(OutboxQuery.ofCommit, .commit(newest.commit))
@@ -520,7 +520,7 @@ package actor SearchFileLiveIndex {
     package func backlog() async throws(StoreFailure) -> Int64 {
         let applied = try await appliedCommit()
         return try await readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(OutboxCountQuery.after, applied).first ?? 0
+            try snapshot.query(SearchOutboxSQL.countAfter, applied).first ?? 0
         }.value
     }
 
@@ -664,7 +664,7 @@ package actor SearchFileLiveIndex {
         }
         do {
             let checkpointed = try await file.read { txn throws(StoreFailure) in
-                try txn.query(SearchMetaIntegerQuery.value, SearchMetaKey.checkpointedCommit.rawValue).first
+                try txn.query(SearchFileSQL.metaInteger, SearchMetaKey.checkpointedCommit.rawValue).first
             }
             if let checkpointed {
                 progress.learnDurable(checkpointed)
@@ -789,10 +789,10 @@ package actor SearchFileLiveIndex {
         } + edited
         let revision = drainer.analyzer.revision
         let (held, checkpointed) = try await file.read { txn throws(StoreFailure) in
-            let checkpointed = try txn.query(SearchMetaIntegerQuery.value, SearchMetaKey.checkpointedCommit.rawValue).first
+            let checkpointed = try txn.query(SearchFileSQL.metaInteger, SearchMetaKey.checkpointedCommit.rawValue).first
             var held = Set<EventId>()
             for record in writes {
-                guard let stored = try txn.query(RecordByEventQuery.byEvent, record.event).first else {
+                guard let stored = try txn.query(SearchFileSQL.recordByEvent, record.event).first else {
                     continue
                 }
                 if stored.contentVersion == record.contentVersion && stored.analysis == revision.fabric
@@ -840,7 +840,7 @@ package actor SearchFileLiveIndex {
         try await serially { () async throws(StoreFailure) in
             let file = self.file
             let lastBatch = try await file.read { txn throws(StoreFailure) -> Int64? in
-                let rows = try txn.query(MoveRowsQuery.all, NoBindings())
+                let rows = try txn.query(SearchFileSQL.moveRows, NoBindings())
                 guard rows.allSatisfy({ $0.done > 0 }) else {
                     return nil
                 }
@@ -864,7 +864,7 @@ package actor SearchFileLiveIndex {
     /// The highest batch the checkpointer copied into the database file.
     private static func checkpointedMoveBatch(in file: any SearchFileStorage) async throws(StoreFailure) -> Int64 {
         try await file.read { txn throws(StoreFailure) in
-            try txn.query(SearchMetaIntegerQuery.value, SearchMetaKey.checkpointedMoveBatch.rawValue).first ?? 0
+            try txn.query(SearchFileSQL.metaInteger, SearchMetaKey.checkpointedMoveBatch.rawValue).first ?? 0
         }
     }
 
@@ -872,7 +872,7 @@ package actor SearchFileLiveIndex {
     package func moveRows() async throws(StoreFailure) -> [RoomId: SearchFileMoveRow] {
         try await file.read { txn throws(StoreFailure) in
             var rows: [RoomId: SearchFileMoveRow] = [:]
-            for row in try txn.query(MoveRowsQuery.all, NoBindings()) {
+            for row in try txn.query(SearchFileSQL.moveRows, NoBindings()) {
                 rows[row.room] = SearchFileMoveRow(below: row.below, toMove: row.toMove, moved: row.moved, done: row.done)
             }
             return rows
@@ -925,7 +925,7 @@ package actor SearchFileLiveIndex {
             let writer = self.writer
             let counts = try await self.guardedWrite { txn throws(StoreFailure) in
                 let counts = try writer.apply(set, in: &txn)
-                try txn.execute(MoveBatchCount.raise, NoBindings())
+                try txn.execute(SearchFileSQL.raiseBatchCount, NoBindings())
                 try txn.execute(
                     MoveConversationWrite.batch,
                     .batch(conversation, below: below, walked: Int64(events.count), last: done))

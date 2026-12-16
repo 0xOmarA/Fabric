@@ -49,13 +49,14 @@ nonisolated enum MemberPageQuery: StoreQuery, SyncStatement, HotStatement {
     }
 }
 
-/// One joined member's row, for the members the list leads with whatever page holds them (the room's creators, admins
-/// and moderators). Seeks `room_member_by_membership` on the room, `join` and the user.
-/// Runs at every member-list update, once per member led with.
-nonisolated enum MemberLeadQuery {
+/// Membership facts for the people list.
+nonisolated enum MemberListSQL {
+    /// One joined member's row, for the members the list leads with whatever page holds them (the room's creators, admins
+    /// and moderators). Seeks `room_member_by_membership` on the room, `join` and the user.
+    /// Runs at every member-list update, once per member led with.
     /// The member, while joined.
     /// Binds the room integer and the user ID.
-    static let joined: some HotQuery<Parameters<Int64, String>, MemberPageRow> = SyncModule.hotQuery(
+    static let joinedLeads: some HotQuery<Parameters<Int64, String>, MemberPageRow> = SyncModule.hotQuery(
         """
         SELECT m.user_id, m.membership, d.name, m.avatar_mxc, NULL, NULL
         FROM room_member AS m
@@ -63,24 +64,20 @@ nonisolated enum MemberLeadQuery {
         WHERE m.room_nid = ?1 AND m.membership = 1 AND m.user_id = ?2
         """
     )
-}
 
-/// How many of a room's members hold one membership: the invited and the knocking, which the Members tab counts in full
-/// while it pages through the joined. Seeks `room_member_by_membership`, so it reads only that membership's entries.
-/// Runs at every member-list update.
-nonisolated enum MemberShareQuery {
+    /// How many of a room's members hold one membership: the invited and the knocking, which the Members tab counts in full
+    /// while it pages through the joined. Seeks `room_member_by_membership`, so it reads only that membership's entries.
+    /// Runs at every member-list update.
     /// One room's members of one membership.
     /// Binds the room integer and the membership code.
-    static let ofMembership: some HotQuery<Parameters<Int64, Int64>, Int64> = SyncModule.hotQuery(
+    static let membershipShare: some HotQuery<Parameters<Int64, Int64>, Int64> = SyncModule.hotQuery(
         "SELECT COUNT(*) FROM room_member WHERE room_nid = ?1 AND membership = ?2"
     )
-}
 
-/// A room's member coverage and count.
-/// Runs at every member-list update.
-nonisolated enum MemberCoverageQuery {
+    /// A room's member coverage and count.
+    /// Runs at every member-list update.
     /// Binds the room integer.
-    static let ofRoom: some HotQuery<Int64, MemberCoverageRow> = SyncModule.hotQuery(
+    static let roomCoverage: some HotQuery<Int64, MemberCoverageRow> = SyncModule.hotQuery(
         """
         SELECT m.member_coverage, m.member_coverage_commit, m.member_partial_reason, c.present
         FROM room_meta AS m LEFT JOIN room_member_count AS c ON c.room_nid = m.room_nid

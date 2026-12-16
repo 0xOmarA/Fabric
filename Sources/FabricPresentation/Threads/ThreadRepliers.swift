@@ -49,7 +49,7 @@ extension RoomNames {
     nonisolated func repliers(of root: Int64, snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> ThreadRepliers?
     {
-        let rows = try snapshot.query(ThreadRepliersQuery.ofRoot, Parameters(root, Int64(ThreadRepliers.shownLimit)))
+        let rows = try snapshot.query(threadRepliersQuery, Parameters(root, Int64(ThreadRepliers.shownLimit)))
         guard let first = rows.first else {
             return nil
         }
@@ -66,26 +66,24 @@ extension RoomNames {
 /// in the root's home (a relation row of another room can still say valid until that room is recomputed, as
 /// `ShownThreadReplyQuery` says), from senders the account has not blocked.
 /// Runs per thread root of a timeline update.
-nonisolated enum ThreadRepliersQuery {
-    /// The repliers of one root.
-    /// Binds the root's event integer and how many repliers to read.
-    static let ofRoot: some HotQuery<Parameters<Int64, Int64>, ThreadReplierRow> = SyncModule.hotQuery(
-        """
-        SELECT ur.user_id, MAX(e.origin_ts) AS latest_ts, MAX(e.first_commit) AS latest_commit
-        FROM event_relation AS r
-        JOIN event AS e ON e.event_nid = r.relating_nid
-        JOIN user_ref AS ur ON ur.user_nid = r.sender_nid
-        WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1
-          AND r.room_nid = (
-            SELECT coalesce(he.room_nid, hf.room_nid) FROM event_ref AS hf LEFT JOIN event AS he ON he.event_nid = hf.event_nid
-            WHERE hf.event_nid = ?1)
-          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
-        GROUP BY r.sender_nid
-        ORDER BY latest_commit DESC, latest_ts DESC
-        LIMIT ?2
-        """
-    )
-}
+/// The repliers of one root.
+/// Binds the root's event integer and how many repliers to read.
+nonisolated private let threadRepliersQuery: some HotQuery<Parameters<Int64, Int64>, ThreadReplierRow> = SyncModule.hotQuery(
+    """
+    SELECT ur.user_id, MAX(e.origin_ts) AS latest_ts, MAX(e.first_commit) AS latest_commit
+    FROM event_relation AS r
+    JOIN event AS e ON e.event_nid = r.relating_nid
+    JOIN user_ref AS ur ON ur.user_nid = r.sender_nid
+    WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1
+      AND r.room_nid = (
+        SELECT coalesce(he.room_nid, hf.room_nid) FROM event_ref AS hf LEFT JOIN event AS he ON he.event_nid = hf.event_nid
+        WHERE hf.event_nid = ?1)
+      AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+    GROUP BY r.sender_nid
+    ORDER BY latest_commit DESC, latest_ts DESC
+    LIMIT ?2
+    """
+)
 
 /// One replier's row.
 nonisolated struct ThreadReplierRow: SQLRowDecodable, Sendable {

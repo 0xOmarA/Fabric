@@ -65,7 +65,7 @@ struct HierarchyFixture {
 
     /// The cached pages of `space` as stored: page number, decoded room IDs and `next_batch` of each row.
     func storedPages(of space: RoomId) async throws -> [StoredHierarchyPage] {
-        let rows = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(HierarchyTestPages.ofSpace, space) }.value
+        let rows = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(hierarchyTestPages, space) }.value
         return try rows.map { row in
             let root = try JSONDocument.parse(row.body).root
             return StoredHierarchyPage(
@@ -93,7 +93,7 @@ struct HierarchyFixture {
         let now = net.clocks.timeSource.continuousNow
         _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
             txn throws(StoreFailure) in
-            try txn.execute(HierarchyTestCommitBump.by, commits - 1, effect: .bookkeeping)
+            try txn.execute(hierarchyTestCommitBump, commits - 1, effect: .bookkeeping)
         }
     }
 
@@ -150,12 +150,10 @@ private struct HierarchyStore {
 }
 
 /// Reads the cached rows of one space, first page first.
-private enum HierarchyTestPages {
-    /// Binds the space.
-    static let ofSpace: some StoreQuery<RoomId, HierarchyTestRow> = SyncModule.query(
-        "SELECT page, body FROM space_hierarchy_cache WHERE space_room_id = ? ORDER BY page"
-    )
-}
+/// Binds the space.
+private let hierarchyTestPages: some StoreQuery<RoomId, HierarchyTestRow> = SyncModule.query(
+    "SELECT page, body FROM space_hierarchy_cache WHERE space_room_id = ? ORDER BY page"
+)
 
 /// One cached row's number and bytes.
 private struct HierarchyTestRow: Sendable, SQLRowDecodable {
@@ -173,7 +171,5 @@ private struct HierarchyTestRow: Sendable, SQLRowDecodable {
 
 /// Moves the commit counter forward, standing in for thousands of unrelated commits.
 /// FabricStore's counter.
-private enum HierarchyTestCommitBump {
-    /// Binds the number.
-    static let by: some StoreStatement<Int64> = CoreModule.statement("UPDATE store_meta SET commit_seq = commit_seq + ? WHERE id = 1")
-}
+/// Binds the number.
+private let hierarchyTestCommitBump: some StoreStatement<Int64> = CoreModule.statement("UPDATE store_meta SET commit_seq = commit_seq + ? WHERE id = 1")

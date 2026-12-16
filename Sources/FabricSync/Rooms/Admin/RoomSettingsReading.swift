@@ -10,7 +10,7 @@ internal import FabricStore
 enum RoomSettingsReading {
     /// The content of the global account-data document of `type`, `nil` when the account holds none.
     static func globalContent<Store: RoomStateQuerying & ~Copyable>(_ type: String, in store: borrowing Store) throws(StoreFailure) -> JSONDocument? {
-        guard let bytes = try store.query(AccountDocumentQuery.global, type).first else {
+        guard let bytes = try store.query(accountDocumentQuery, type).first else {
             return nil
         }
         do {
@@ -24,7 +24,7 @@ enum RoomSettingsReading {
     static func stateContent<Store: RoomStateQuerying & ~Copyable>(room: RoomNid, type: String, stateKey: String, in store: borrowing Store)
         throws(StoreFailure) -> JSONView?
     {
-        try store.query(StateContentQuery.byKey, Parameters(room, type, stateKey)).first?.validContent()
+        try store.query(RoomStateSQL.contentByKey, Parameters(room, type, stateKey)).first?.validContent()
     }
 
     /// Whether a state key of `type` without a valid row is confirmed absent from `room` or only unknown, by the room's
@@ -41,23 +41,19 @@ enum RoomSettingsReading {
 
     /// Every state key of `room` that holds an event of `type`, in key order.
     static func stateKeys<Store: RoomStateQuerying & ~Copyable>(room: RoomNid, type: String, in store: borrowing Store) throws(StoreFailure) -> [String] {
-        try store.query(StateKeysOfTypeQuery.keys, Parameters(room, type))
+        try store.query(stateKeysOfTypeQuery, Parameters(room, type))
     }
 }
 
 /// One global account-data document.
-enum AccountDocumentQuery {
-    /// Binds the type.
-    static let global: some StoreQuery<String, [UInt8]> = SyncModule.query(
-        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
-    )
-}
+/// Binds the type.
+let accountDocumentQuery: some StoreQuery<String, [UInt8]> = SyncModule.query(
+    "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+)
 
 /// The state keys of one type in one room.
-enum StateKeysOfTypeQuery {
-    /// Binds the room and the type.
-    /// A prefix seek of the primary key `(room_nid, type, state_key)`.
-    static let keys: some StoreQuery<Parameters<RoomNid, String>, String> = SyncModule.query(
-        "SELECT state_key FROM room_state WHERE room_nid = ?1 AND type = ?2 ORDER BY state_key"
-    )
-}
+/// Binds the room and the type.
+/// A prefix seek of the primary key `(room_nid, type, state_key)`.
+private let stateKeysOfTypeQuery: some StoreQuery<Parameters<RoomNid, String>, String> = SyncModule.query(
+    "SELECT state_key FROM room_state WHERE room_nid = ?1 AND type = ?2 ORDER BY state_key"
+)

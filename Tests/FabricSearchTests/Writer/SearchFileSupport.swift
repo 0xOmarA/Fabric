@@ -202,37 +202,32 @@ struct StoredRecord: SQLRowDecodable, Sendable, Equatable {
     }
 }
 
-/// The tests' reads of the search file.
-enum SearchFileProbe {
+/// Counts of search records and outbox entries.
+enum TestSearchSQL {
+    /// The tests' reads of the search file.
     /// Every record in key order.
     static let records: some StoreQuery<NoBindings, StoredRecord> = SearchFileModule.query(
         "SELECT doc_id, event_id, room_id, sender_id, thread_root_id, kinds, content_version, text, analysis FROM search_record ORDER BY doc_id"
     )
-}
 
-/// The FTS5 rows that hold a token.
-enum SearchFileMatch {
-    /// Rowids whose column matches the query.
-    /// An FTS5 query.
-    static let rowids: some StoreQuery<String, Int64> = SearchFileModule.query(
-        "SELECT rowid FROM search_text WHERE search_text MATCH ? ORDER BY rowid"
-    )
-}
-
-/// One `search_meta` value.
-enum SearchFileMeta {
-    /// Binds the key.
-    static let value: some StoreQuery<String, Int64> = SearchFileModule.query("SELECT value FROM search_meta WHERE key = ?")
-}
-
-/// The outbox rows in the account store.
-enum OutboxProbe {
+    /// The outbox rows in the account store.
     /// The message (or the removed conversation) of every row, in the order written.
     /// The event ID, or the room ID of a conversation's removal.
-    static let rows: some StoreQuery<NoBindings, String> = SearchModule.query(
+    static let outbox: some StoreQuery<NoBindings, String> = SearchModule.query(
         "SELECT coalesce(event_id, room_id) FROM search_outbox ORDER BY seq"
     )
 }
+
+/// The FTS5 rows that hold a token.
+/// Rowids whose column matches the query.
+/// An FTS5 query.
+private let searchFileMatch: some StoreQuery<String, Int64> = SearchFileModule.query(
+    "SELECT rowid FROM search_text WHERE search_text MATCH ? ORDER BY rowid"
+)
+
+/// One `search_meta` value.
+/// Binds the key.
+private let searchFileMeta: some StoreQuery<String, Int64> = SearchFileModule.query("SELECT value FROM search_meta WHERE key = ?")
 
 /// An account store whose registry runs `SearchFileStage`, with a plain search file beside it and the live index over
 /// both, opened and recovered as the account runtime would.
@@ -320,7 +315,7 @@ struct SearchFileHarness {
 
     /// Every record.
     func records() async throws -> [StoredRecord] {
-        try await file.read { txn throws(StoreFailure) in try txn.query(SearchFileProbe.records, NoBindings()) }
+        try await file.read { txn throws(StoreFailure) in try txn.query(TestSearchSQL.records, NoBindings()) }
     }
 
     /// The record of `event`, if any.
@@ -341,7 +336,7 @@ struct SearchFileHarness {
     /// The event IDs of the FTS5 rows `query` matches; a row without a record shows as `orphan:<rowid>`.
     private func events(matching query: String) async throws -> [String] {
         let records = try await self.records()
-        let rowids = try await file.read { txn throws(StoreFailure) in try txn.query(SearchFileMatch.rowids, query) }
+        let rowids = try await file.read { txn throws(StoreFailure) in try txn.query(searchFileMatch, query) }
         return rowids.map { rowid in records.first { $0.key == rowid }?.event ?? "orphan:\(rowid)" }
     }
 
@@ -349,8 +344,8 @@ struct SearchFileHarness {
     /// the hex encoding: what the index really holds, whatever the writer believes.
     func indexDump() async throws -> [Int64: [String: Set<String>]] {
         let instances = try await file.write { txn throws(StoreFailure) in
-            try txn.execute(VocabularyTable.create, NoBindings())
-            return try txn.query(VocabularyInstances.all, NoBindings())
+            try txn.execute(vocabularyTable, NoBindings())
+            return try txn.query(vocabularyInstances, NoBindings())
         }
         var dump: [Int64: [String: Set<String>]] = [:]
         for instance in instances {
@@ -408,18 +403,18 @@ struct SearchFileHarness {
 
     /// One integer of the search file's `search_meta`, if written.
     func metaInteger(_ key: String) async throws -> Int64? {
-        try await file.read { txn throws(StoreFailure) in try txn.query(SearchFileMeta.value, key).first }
+        try await file.read { txn throws(StoreFailure) in try txn.query(searchFileMeta, key).first }
     }
 
     /// The account store's outbox rows (event IDs, or room IDs of conversation removals).
     func outbox() async throws -> [String] {
-        try await store.read { txn throws(StoreFailure) in try txn.query(OutboxProbe.rows, NoBindings()) }
+        try await store.read { txn throws(StoreFailure) in try txn.query(TestSearchSQL.outbox, NoBindings()) }
     }
 
     /// The search file's applied commit.
     func appliedCommit() async throws -> Int64 {
         try await file.read { txn throws(StoreFailure) in
-            try txn.query(SearchFileMeta.value, SearchMetaKey.appliedCommit.rawValue).first
+            try txn.query(searchFileMeta, SearchMetaKey.appliedCommit.rawValue).first
         } ?? 0
     }
 
@@ -450,13 +445,13 @@ struct SearchFileHarness {
             }
             plaintext.set(editRef.nid, type: "m.room.message", content: payload)
             try txn.execute(
-                EffectiveVersionWrite.version, Parameters(editRef.nid, SearchStore.version(edit.raw, decryption: payload.encoded())),
+                TestTimelineSQL.writeEffectiveVersion, Parameters(editRef.nid, SearchStore.version(edit.raw, decryption: payload.encoded())),
                 effect: .changes([.decryption: [.event(room, edit.id)], .relations: [.event(room, edit.id)]]))
-            guard try txn.query(RedactionProbe.state, target.nid).first == 1 else {
+            guard try txn.query(redactionProbe, target.nid).first == 1 else {
                 return
             }
             try txn.execute(
-                EffectiveEditWrite.edit,
+                TestTimelineSQL.writeEffectiveEdit,
                 Parameters(target.nid, editRef.nid, SearchStore.version(original.raw + edit.raw, decryption: payload.encoded())),
                 effect: .changes([.relations: [.event(room, original.id)]]))
         }
@@ -471,17 +466,17 @@ struct SearchFileHarness {
             let sender = try txn.intern(edit.sender)
             plaintext.set(editRef.nid, type: "m.room.message", content: payload)
             try txn.execute(
-                EventInsert.ifAbsent,
+                TestTimelineSQL.insertEventIfAbsent,
                 Parameters(editRef.nid, roomNid, sender, edit.type, edit.timestamp, Int64(1), edit.raw, Int64(edit.raw.count)),
                 effect: .changes([.timeline: [.room(room), .event(room, edit.id)]]))
             try txn.execute(
-                EffectiveVersionWrite.version, Parameters(editRef.nid, SearchStore.version(edit.raw, decryption: payload.encoded())),
+                TestTimelineSQL.writeEffectiveVersion, Parameters(editRef.nid, SearchStore.version(edit.raw, decryption: payload.encoded())),
                 effect: .changes([.relations: [.event(room, edit.id)]]))
             guard case .interned(let target) = try txn.lookup(original.id) else {
                 return
             }
             try txn.execute(
-                EffectiveEditWrite.edit,
+                TestTimelineSQL.writeEffectiveEdit,
                 Parameters(target.nid, editRef.nid, SearchStore.version(original.raw + edit.raw, decryption: payload.encoded())),
                 effect: .changes([.relations: [.room(room), .event(room, original.id)]]))
         }
@@ -497,11 +492,11 @@ struct SearchFileHarness {
                 let reference = try txn.intern(event.id, receivedIn: roomNid)
                 let sender = try txn.intern(event.sender)
                 try txn.execute(
-                    EventInsert.ifAbsent,
+                    TestTimelineSQL.insertEventIfAbsent,
                     Parameters(reference.nid, roomNid, sender, event.type, event.timestamp, Int64(1), event.raw, Int64(event.raw.count)),
                     effect: .changes([.timeline: [.room(room), .event(room, event.id)]]))
                 try txn.execute(
-                    EffectiveVersionWrite.version, Parameters(reference.nid, SearchStore.version(event.raw, decryption: [])),
+                    TestTimelineSQL.writeEffectiveVersion, Parameters(reference.nid, SearchStore.version(event.raw, decryption: [])),
                     effect: .changes([.relations: [.event(room, event.id)]]))
             }
             try txn.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
@@ -514,7 +509,7 @@ struct SearchFileHarness {
     func forget(_ room: RoomId) async throws {
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(
-                JobMarkWrite.insert, Parameters("compaction", Array(room.rawValue.utf8)), effect: .changes([.membership: [.room(room)]]))
+                jobMarkWrite, Parameters("compaction", Array(room.rawValue.utf8)), effect: .changes([.membership: [.room(room)]]))
         }
     }
 
@@ -536,7 +531,7 @@ struct SearchFileHarness {
     /// the sync marks every redaction it applies.
     func redactGone(_ event: TestEvent, in room: RoomId) async throws {
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(MarkOnly.noop, NoBindings(), effect: .changes([.redactions: [.event(room, event.id)]]))
+            try txn.execute(markOnly, NoBindings(), effect: .changes([.redactions: [.event(room, event.id)]]))
         }
     }
 
@@ -553,11 +548,11 @@ struct SearchFileHarness {
             let reference = try txn.intern(edit.id, receivedIn: roomNid)
             let sender = try txn.intern(edit.sender)
             try txn.execute(
-                EventInsert.ifAbsent,
+                TestTimelineSQL.insertEventIfAbsent,
                 Parameters(reference.nid, roomNid, sender, edit.type, edit.timestamp, Int64(1), edit.raw, Int64(edit.raw.count)),
                 effect: .changes([.timeline: [.room(room), .event(room, edit.id)]]))
             try txn.execute(
-                EffectiveVersionWrite.version, Parameters(reference.nid, SearchStore.version(edit.raw, decryption: [])),
+                TestTimelineSQL.writeEffectiveVersion, Parameters(reference.nid, SearchStore.version(edit.raw, decryption: [])),
                 effect: .changes([.relations: [.event(room, edit.id)]]))
             try SearchKeptRows.replace(original.id, byEdit: edit.id, in: &txn)
         }
@@ -603,7 +598,7 @@ struct SearchFileHarness {
                 let reference = try txn.intern(event.id, receivedIn: roomNid)
                 let sender = try txn.intern(event.sender)
                 try txn.execute(
-                    EventInsert.ifAbsent,
+                    TestTimelineSQL.insertEventIfAbsent,
                     Parameters(reference.nid, roomNid, sender, event.type, event.timestamp, Int64(1), event.raw, Int64(event.raw.count)),
                     effect: .changes([.timeline: [.room(room), .event(room, event.id)]]))
             }
@@ -618,7 +613,7 @@ struct SearchFileHarness {
             let reference = try txn.intern(original.id, receivedIn: roomNid)
             let sender = try txn.intern(original.sender)
             try txn.execute(
-                EventInsert.ifAbsent,
+                TestTimelineSQL.insertEventIfAbsent,
                 Parameters(
                     reference.nid, roomNid, sender, original.type, original.timestamp, Int64(1), original.raw, Int64(original.raw.count)),
                 effect: .changes([.timeline: [.room(room), .event(room, original.id)]]))
@@ -626,7 +621,7 @@ struct SearchFileHarness {
                 return
             }
             try txn.execute(
-                EffectiveEditWrite.edit,
+                TestTimelineSQL.writeEffectiveEdit,
                 Parameters(reference.nid, editRef.nid, SearchStore.version(original.raw + edit.raw, decryption: [])),
                 effect: .changes([.relations: [.event(room, original.id)]]))
         }
@@ -651,12 +646,10 @@ func threadReply(_ name: String, to root: TestEvent, body: String, at timestamp:
 
 /// FTS5's vocabulary of `search_text`, one row per token instance (`detail=full`), in the connection's temporary
 /// schema.
-enum VocabularyTable {
-    /// Creates it once per connection.
-    static let create: some StoreStatement<NoBindings> = SearchFileModule.statement(
-        "CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_vocabulary USING fts5vocab(main, search_text, instance)"
-    )
-}
+/// Creates it once per connection.
+private let vocabularyTable: some StoreStatement<NoBindings> = SearchFileModule.statement(
+    "CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_vocabulary USING fts5vocab(main, search_text, instance)"
+)
 
 /// One token instance of the index.
 struct VocabularyInstance: SQLRowDecodable, Sendable {
@@ -676,18 +669,14 @@ struct VocabularyInstance: SQLRowDecodable, Sendable {
 }
 
 /// Every token instance.
-enum VocabularyInstances {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, VocabularyInstance> = SearchFileModule.query(
-        "SELECT doc, col, term FROM temp.search_vocabulary"
-    )
-}
+/// All of them.
+private let vocabularyInstances: some StoreQuery<NoBindings, VocabularyInstance> = SearchFileModule.query(
+    "SELECT doc, col, term FROM temp.search_vocabulary"
+)
 
 /// An event's `redaction` code (1: not redacted).
-enum RedactionProbe {
-    /// Binds the event.
-    static let state: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT redaction FROM event WHERE event_nid = ?")
-}
+/// Binds the event.
+private let redactionProbe: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT redaction FROM event WHERE event_nid = ?")
 
 /// One use row as a test reads it.
 struct UseRow: SQLRowDecodable, Sendable {
@@ -758,17 +747,13 @@ enum TableCount: StoreQuery, SearchFileStatement {
 }
 
 /// A compaction job's mark (FabricWork's `job_mark`).
-enum JobMarkWrite {
-    /// Binds the job and the item.
-    static let insert: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
-        "INSERT OR IGNORE INTO job_mark (job, item, priority) VALUES (?, ?, 0)"
-    )
-}
+/// Binds the job and the item.
+private let jobMarkWrite: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
+    "INSERT OR IGNORE INTO job_mark (job, item, priority) VALUES (?, ?, 0)"
+)
 
 /// A statement that changes nothing, for a write whose only effect is its marks.
-enum MarkOnly {
-    /// The statement.
-    static let noop: some StoreStatement<NoBindings> = CoreModule.statement(
-        "UPDATE store_meta SET commit_seq = commit_seq WHERE id = -1"
-    )
-}
+/// The statement.
+private let markOnly: some StoreStatement<NoBindings> = CoreModule.statement(
+    "UPDATE store_meta SET commit_seq = commit_seq WHERE id = -1"
+)

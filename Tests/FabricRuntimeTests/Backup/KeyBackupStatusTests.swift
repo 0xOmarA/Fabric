@@ -59,7 +59,7 @@ struct KeyBackupStatusTests {
         try await fixture.write { txn throws(StoreFailure) in
             let room = try txn.intern(try StatusFixture.room())
             let event = try txn.intern(waiting, receivedIn: room)
-            try txn.execute(UnusableRow.insert, Parameters(event.nid, room, try StatusFixture.session().rawValue), effect: .bookkeeping)
+            try txn.execute(unusableRow, Parameters(event.nid, room, try StatusFixture.session().rawValue), effect: .bookkeeping)
         }
 
         let status = try await fixture.status()
@@ -127,12 +127,10 @@ private struct StatusFixture {
 }
 
 /// An undecryptable row whose reason is `backupCopyUnusable(decryptionFailed)` (code 6, detail 2).
-private enum UnusableRow {
-    /// Event, room and session.
-    static let insert: some StoreStatement<Parameters<EventNid, RoomNid, String>> = E2EEModule.statement(
-        """
-        INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, reason_detail, priority, first_seq)
-        VALUES (?1, ?2, ?3, 1, 6, X'02', 4, 1)
-        """
-    )
-}
+/// Event, room and session.
+private let unusableRow: some StoreStatement<Parameters<EventNid, RoomNid, String>> = E2EEModule.statement(
+    """
+    INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, reason_detail, priority, first_seq)
+    VALUES (?1, ?2, ?3, 1, 6, X'02', 4, 1)
+    """
+)

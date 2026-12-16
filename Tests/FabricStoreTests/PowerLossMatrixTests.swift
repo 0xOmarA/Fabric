@@ -275,7 +275,7 @@ private struct KindWorkload: PowerCutScenario {
                 database = try await SharedDatabase.open(file, kind: kind, modules: try Self.sharedModules(), profile: .host).database
             case .commit(let label):
                 guard let database else { throw WorkloadError.notOpened }
-                try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, label) }
+                try await database.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, label) }
             case .passiveCheckpoint:
                 try await Self.passivePass(file, kind: kind, grant: .sharedFile)
             case .truncatingCheckpoint:
@@ -313,7 +313,7 @@ private struct KindWorkload: PowerCutScenario {
             case .inbox, .registry, .agentStatus, .uiState:
                 let file = Self.file(of: kind, in: image)
                 let opening = try await SharedDatabase.open(file, kind: kind, modules: try Self.sharedModules(), profile: .host)
-                let labels = try await opening.database.read { txn throws(StoreFailure) in try txn.query(NoteBodies.all, NoBindings()) }
+                let labels = try await opening.database.read { txn throws(StoreFailure) in try txn.query(TestNoteSQL.bodies, NoBindings()) }
                 let integrity = try Self.integrity(of: file)
                 switch opening {
                 case .opened: return .opened(labels: labels, integrity: integrity)
@@ -531,7 +531,7 @@ private struct DriftingWorkload: PowerCutScenario {
                 FabricPaths(root: root).agentStore, kind: .agentStatus, modules: try KindWorkload.sharedModules(), profile: .host
             ).database
             for index in 0..<commits {
-                try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "drift \(index)") }
+                try await database.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "drift \(index)") }
             }
         }
     }

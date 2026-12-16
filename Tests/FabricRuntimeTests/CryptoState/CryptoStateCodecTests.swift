@@ -70,7 +70,7 @@ struct CryptoStateCodecTests {
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try OlmSessionStore.insertInbound(source.session, peer: source.peer, in: &txn)
             try OlmSessionStore.insertInbound(target.session, peer: target.peer, in: &txn)
-            try txn.execute(RawSessionCopy.copy, Parameters(sourceID.value, targetID.value), effect: .bookkeeping)
+            try txn.execute(rawSessionCopy, Parameters(sourceID.value, targetID.value), effect: .bookkeeping)
         }
         let readers = try bound.fixture.readers()
 
@@ -103,12 +103,10 @@ struct SessionMaterial: Sendable {
 }
 
 /// Copies one session row's sealed state into another row, which no repository offers.
-enum RawSessionCopy {
-    /// Source and target session IDs.
-    static let copy: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
-        "UPDATE olm_session SET state = (SELECT state FROM olm_session WHERE session_id = ?1) WHERE session_id = ?2"
-    )
-}
+/// Source and target session IDs.
+private let rawSessionCopy: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
+    "UPDATE olm_session SET state = (SELECT state FROM olm_session WHERE session_id = ?1) WHERE session_id = ?2"
+)
 
 /// Replaces a session row's sealed state, which no repository offers.
 enum RawSessionState: E2EEStatement {
@@ -127,7 +125,7 @@ enum RawSessionState: E2EEStatement {
         of id: OlmSessionId, to version: UInt8, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> UInt8 {
         let location = OlmSessionStore.stateLocation(of: id)
-        guard let blob = try txn.query(RawStateQuery.read, id.value).first?.blob else {
+        guard let blob = try txn.query(rawStateQuery, id.value).first?.blob else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "no session to rewrite"))
         }
         var plaintext = try txn.unseal(blob, column: location.column, rowKey: location.rowKey)
@@ -140,10 +138,8 @@ enum RawSessionState: E2EEStatement {
 }
 
 /// Reads a session row's sealed state as stored.
-enum RawStateQuery {
-    /// Binds the session ID.
-    static let read: some StoreQuery<String, SealedCell> = E2EEModule.query("SELECT state FROM olm_session WHERE session_id = ?")
-}
+/// Binds the session ID.
+private let rawStateQuery: some StoreQuery<String, SealedCell> = E2EEModule.query("SELECT state FROM olm_session WHERE session_id = ?")
 
 /// A one-column row holding a sealed blob.
 struct SealedCell: SQLRowDecodable, Sendable {

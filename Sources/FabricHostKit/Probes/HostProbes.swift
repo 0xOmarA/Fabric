@@ -41,7 +41,7 @@ enum HostProbes {
         case .megolmSessions: try megolmSessions(snapshot)
         case .keyShares: ["states": .array(try snapshot.query(KeyShareProbe.states, NoBindings()).map { .number(JSONNumber($0)) })]
         case .room(let room): try roomState(of: room, snapshot)
-        case .bootstrapPlan: ["states": .array(try snapshot.query(PlanProbe.all, NoBindings()).map { .number(JSONNumber($0)) })]
+        case .bootstrapPlan: ["states": .array(try snapshot.query(ProbeSQL.allPlans, NoBindings()).map { .number(JSONNumber($0)) })]
         case .deviceBootstrap: try deviceBootstrap(snapshot)
         case .events(let events): try eventStates(events, snapshot)
         case .retiredSalvage: try retiredSalvage(snapshot)
@@ -88,7 +88,7 @@ enum HostProbes {
             "journal": .string(journal),
             "access": .number(JSONNumber(try snapshot.query(GuestProbe.access, NoBindings()).first ?? 0)),
             "gateBasis": .number(JSONNumber(try snapshot.query(GuestProbe.gateBasis, NoBindings()).first ?? 0)),
-            "carriedFrom": .array(try snapshot.query(CarriedProbe.keys, NoBindings()).map { .string($0) }),
+            "carriedFrom": .array(try snapshot.query(ProbeSQL.carriedKeys, NoBindings()).map { .string($0) }),
             "directHeld": .number(JSONNumber(try snapshot.query(GuestProbe.directHeld, NoBindings()).first ?? 0)),
             "heldMarkers": .number(JSONNumber(try snapshot.query(GuestProbe.heldMarkers, NoBindings()).first ?? 0)),
         ]
@@ -192,7 +192,7 @@ enum HostProbes {
 
     /// The ownership row.
     private static func ownership(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
-        guard let row = try snapshot.query(OwnershipProbe.row, NoBindings()).first else {
+        guard let row = try snapshot.query(ProbeSQL.ownership, NoBindings()).first else {
             return .null
         }
         return ["generation": .number(JSONNumber(row.generation)), "holderRole": .string(row.role), "holderPid": .number(JSONNumber(row.pid))]
@@ -202,7 +202,7 @@ enum HostProbes {
     private static func timeline(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         let reader = DecryptedPayloadReader()
         var events: [JSONValue] = []
-        for row in try snapshot.query(TimelineProbe.main, room.rawValue) {
+        for row in try snapshot.query(ProbeSQL.mainTimeline, room.rawValue) {
             var body = JSONValue.null
             if let nid = try? EventNid(row.nid), case .decrypted(let decrypted) = try reader.read(nid, in: snapshot),
                 let contents = try? decrypted.payload.contents(),
@@ -251,7 +251,7 @@ enum HostProbes {
             var body = JSONValue.null
             var undecryptable = JSONValue.null
             if case .interned(let reference) = try snapshot.lookup(event) {
-                placements = try snapshot.query(PlacementProbe.count, reference.nid.value).first ?? 0
+                placements = try snapshot.query(ProbeSQL.placementCount, reference.nid.value).first ?? 0
                 switch try reader.read(reference.nid, in: snapshot) {
                 case .decrypted(let decrypted):
                     if let contents = try? decrypted.payload.contents(), let text = try? contents.content.document().root.decode(String.self, at: "body") {
@@ -274,7 +274,7 @@ enum HostProbes {
     private static func roomState(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         let members = try snapshot.query(RoomCountProbe.members, room.rawValue).first ?? 0
         let joined = try snapshot.query(RoomCountProbe.joined, room.rawValue).first ?? 0
-        let coverage: JSONValue = try snapshot.query(RoomTextProbe.coverage, room.rawValue).first.map { .string($0) } ?? .null
+        let coverage: JSONValue = try snapshot.query(ProbeSQL.textCoverage, room.rawValue).first.map { .string($0) } ?? .null
         let health: JSONValue = try snapshot.query(RoomCountProbe.health, room.rawValue).first.map { .number(JSONNumber($0)) } ?? .null
         let own: JSONValue = try snapshot.query(RoomCountProbe.own, room.rawValue).first.map { .number(JSONNumber($0)) } ?? .null
         let serverJoined: JSONValue = try snapshot.query(RoomCountProbe.serverJoined, room.rawValue).first.map { .number(JSONNumber($0)) } ?? .null
@@ -312,7 +312,7 @@ enum HostProbes {
 
     /// The room's send queue.
     private static func outgoing(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
-        let rows = try snapshot.query(OutgoingProbe.ofRoom, room.rawValue)
+        let rows = try snapshot.query(ProbeSQL.outgoingByRoom, room.rawValue)
         return ["items": .array(rows.map { row in ["transaction": .string(row.transaction), "phase": .number(JSONNumber(row.phase))] })]
     }
 }

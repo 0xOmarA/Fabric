@@ -24,7 +24,7 @@ package enum KnownFetch: Sendable, Equatable {
         {
             return .stored(loaded)
         }
-        switch try snapshot.query(EventFetchQuery.byKey, Parameters(roomNid, event.rawValue)).first {
+        switch try snapshot.query(eventFetchQuery, Parameters(roomNid, event.rawValue)).first {
         case .none, .some(.stored): return .unknown
         case .some(.notFound): return .remembered(.notFound)
         case .some(.forbidden): return .remembered(.forbidden)
@@ -80,28 +80,28 @@ enum FetchedOutcome: Sendable {
         case .found(let event):
             let sorted = ReceivedRoomEvents([event], room: key.room, wireOrder: .oldestFirst, arrival: .fetchedById)
             guard sorted.ids == [key.event] else {
-                try txn.execute(EventFetchUpsert.row, bindings(.notFound, 0), effect: effect)
+                try txn.execute(eventFetchUpsert, bindings(.notFound, 0), effect: effect)
                 return .load(.notFound)
             }
             try settlement.storeUnplaced(sorted, members: [], in: &txn)
             guard case .interned(let reference) = try txn.lookup(key.event), reference.container == roomNid,
                 let loaded = try LoadedEvent.read(key.event, reference: reference, in: txn)
             else {
-                try txn.execute(EventFetchUpsert.row, bindings(.notFound, 0), effect: effect)
+                try txn.execute(eventFetchUpsert, bindings(.notFound, 0), effect: effect)
                 return .load(.notFound)
             }
-            try txn.execute(EventFetchUpsert.row, bindings(.stored, 0), effect: effect)
+            try txn.execute(eventFetchUpsert, bindings(.stored, 0), effect: effect)
             return .load(.stored(loaded))
         case .notFound:
-            try txn.execute(EventFetchUpsert.row, bindings(.notFound, 0), effect: effect)
+            try txn.execute(eventFetchUpsert, bindings(.notFound, 0), effect: effect)
             return .load(.notFound)
         case .forbidden:
-            try txn.execute(EventFetchUpsert.row, bindings(.forbidden, 0), effect: effect)
+            try txn.execute(eventFetchUpsert, bindings(.forbidden, 0), effect: effect)
             return .load(.forbidden)
         case .failing(let failure):
-            let previous = try txn.query(EventFetchAttemptsQuery.byKey, Parameters(roomNid, key.event.rawValue)).first ?? 0
+            let previous = try txn.query(eventFetchAttemptsQuery, Parameters(roomNid, key.event.rawValue)).first ?? 0
             let attempts = min(previous, Int64(Int32.max)) + 1
-            try txn.execute(EventFetchUpsert.row, bindings(.failing, attempts), effect: effect)
+            try txn.execute(eventFetchUpsert, bindings(.failing, attempts), effect: effect)
             let attempt = (try? RetryAttempt(Int(attempts))) ?? .first
             return .unavailable(failure, attempt)
         }
@@ -130,7 +130,7 @@ extension LoadedEvent {
     static func read<T: RoomStateQuerying & ~Copyable>(_ event: EventId, reference: EventReference, in store: borrowing T)
         throws(StoreFailure) -> LoadedEvent?
     {
-        guard try store.query(EventRowQuery.byNid, reference.nid).first != nil else {
+        guard try store.query(eventRowQuery, reference.nid).first != nil else {
             return nil
         }
         let placement: LoadedPlacement =
@@ -208,42 +208,34 @@ private struct SlotWaiter {
 
 /// Whether an event row exists.
 /// Once per load.
-private enum EventRowQuery {
-    /// By integer.
-    /// Binds the event.
-    /// The integer, when stored.
-    static let byNid: some HotQuery<EventNid, Int64> = SyncModule.hotQuery("SELECT event_nid FROM event WHERE event_nid = ?1")
-}
+/// By integer.
+/// Binds the event.
+/// The integer, when stored.
+private let eventRowQuery: some HotQuery<EventNid, Int64> = SyncModule.hotQuery("SELECT event_nid FROM event WHERE event_nid = ?1")
 
 /// Reads an ID's remembered outcome.
 /// Once per load.
-private enum EventFetchQuery {
-    /// Room, event ID.
-    static let byKey: some HotQuery<Parameters<RoomNid, String>, FetchOutcome> = SyncModule.hotQuery(
-        "SELECT outcome FROM event_fetch WHERE room_nid = ?1 AND event_id = ?2"
-    )
-}
+/// Room, event ID.
+private let eventFetchQuery: some HotQuery<Parameters<RoomNid, String>, FetchOutcome> = SyncModule.hotQuery(
+    "SELECT outcome FROM event_fetch WHERE room_nid = ?1 AND event_id = ?2"
+)
 
 /// Reads an ID's counted attempts.
-private enum EventFetchAttemptsQuery {
-    /// Room, event ID.
-    static let byKey: some StoreQuery<Parameters<RoomNid, String>, Int64> = SyncModule.query(
-        "SELECT attempts FROM event_fetch WHERE room_nid = ?1 AND event_id = ?2"
-    )
-}
+/// Room, event ID.
+private let eventFetchAttemptsQuery: some StoreQuery<Parameters<RoomNid, String>, Int64> = SyncModule.query(
+    "SELECT attempts FROM event_fetch WHERE room_nid = ?1 AND event_id = ?2"
+)
 
 /// Writes an ID's outcome.
-private enum EventFetchUpsert {
-    /// Room, event ID, outcome, attempts.
-    static let row: some StoreStatement<Parameters<RoomNid, String, FetchOutcome, Int64>> = SyncModule.statement(
-        """
-        INSERT INTO event_fetch (room_nid, event_id, outcome, attempts, recorded_commit)
-        VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        ON CONFLICT (room_nid, event_id) DO UPDATE SET outcome = excluded.outcome, attempts = excluded.attempts,
-          recorded_commit = excluded.recorded_commit
-        """
-    )
-}
+/// Room, event ID, outcome, attempts.
+private let eventFetchUpsert: some StoreStatement<Parameters<RoomNid, String, FetchOutcome, Int64>> = SyncModule.statement(
+    """
+    INSERT INTO event_fetch (room_nid, event_id, outcome, attempts, recorded_commit)
+    VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    ON CONFLICT (room_nid, event_id) DO UPDATE SET outcome = excluded.outcome, attempts = excluded.attempts,
+      recorded_commit = excluded.recorded_commit
+    """
+)
 
 /// Outcomes decode from their code.
 extension FetchOutcome: SQLRowDecodable {

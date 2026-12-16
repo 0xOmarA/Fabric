@@ -57,7 +57,7 @@ struct RelationsRebuildRun {
         throws(StoreFailure) -> RoomRebuildChunk<RelationsRebuildCursor>
     {
         if case .rows(after: .none) = phase {
-            try txn.execute(RelationsRebuildWrite.strayRelations, room, effect: .changes([.relations: marks]))
+            try txn.execute(relationsRebuildWrite, room, effect: .changes([.relations: marks]))
         }
         var walked = 0
         return try resume(from: phase, within: budget, walked: &walked, in: &txn)
@@ -121,7 +121,7 @@ struct RelationsRebuildRun {
         for event in events {
             let input = event.asInput
             let row = try input.flatMap { input throws(StoreFailure) in try formulas.row(for: input, in: txn) }
-            switch (try txn.query(StoredRelationQuery.byRelating, event.nid).first, row) {
+            switch (try txn.query(RelationsSQL.storedRelation, event.nid).first, row) {
             case (let old, .some(let new)) where old != new: try RelationsWrite.put(new, marking: marks, in: &txn)
             case (.some, .none): try RelationsWrite.deleteRow(of: event.nid, marking: marks, in: &txn)
             case (_, .some), (.none, .none): break
@@ -129,7 +129,7 @@ struct RelationsRebuildRun {
             let assignment = try input.map { input throws(StoreFailure) in
                 StoredAssignment(event: input.nid, assignment: try formulas.assignment(of: input, in: txn))
             }
-            switch (try txn.query(StoredAssignmentQuery.ofEvent, event.nid).first, assignment) {
+            switch (try txn.query(RelationsSQL.assignment, event.nid).first, assignment) {
             case (let old, .some(let new)) where old != new: try RelationsWrite.put(new, marking: marks, in: &txn)
             case (.some, .none): try RelationsWrite.deleteAssignment(of: event.nid, marking: marks, in: &txn)
             case (_, .some), (.none, .none): break
@@ -146,9 +146,9 @@ struct RelationsRebuildRun {
             let effective = try event.asInput.map { input throws(StoreFailure) in
                 let outgoing = try OutgoingContribution.read(txn.query(OutgoingRelationQuery.ofTarget, input.nid.value), in: txn)
                 return try formulas.effective(
-                    of: input, replacements: try txn.query(ReplacementInputQuery.ofTarget, Parameters(input.nid, input.room)), outgoing: outgoing, in: txn)
+                    of: input, replacements: try txn.query(RelationsSQL.replacements, Parameters(input.nid, input.room)), outgoing: outgoing, in: txn)
             }
-            switch (try txn.query(StoredEffectiveQuery.ofEvent, event.nid).first, effective) {
+            switch (try txn.query(RelationsSQL.effectiveEvent, event.nid).first, effective) {
             case (let old, .some(let new)) where old != new: try RelationsWrite.put(new, marking: marks, in: &txn)
             case (.some, .none): try RelationsWrite.deleteEffective(of: event.nid, marking: marks, in: &txn)
             case (_, .some), (.none, .none): break
@@ -159,7 +159,7 @@ struct RelationsRebuildRun {
     /// Phase 3: the aggregates of the targets whose home is the room, and the summaries of its threads.
     private func rewriteTail(in txn: inout WriteTransaction) throws(StoreFailure) {
         var formulas = RelationFormulas(plaintextSource: plaintext)
-        let outgoing = try OutgoingContribution.read(txn.query(AllOutgoingRelationsQuery.all, NoBindings()), in: txn)
+        let outgoing = try OutgoingContribution.read(txn.query(RoomRelationsSQL.allOutgoing, NoBindings()), in: txn)
         var targets = Set(try txn.query(RelationsRebuildQuery.annotatedTargets, room))
             .union(try txn.query(RelationsRebuildQuery.aggregatedTargets, room))
         for target in Set(outgoing.compactMap(\.reactionTarget)) where try txn.query(EventHomeQuery.of, target).first == room {
@@ -168,23 +168,23 @@ struct RelationsRebuildRun {
         for target in targets.sorted() {
             let home = try EventHomeQuery.home(of: target, in: txn)
             let new = ReactionAggregateFormula.aggregates(
-                of: target, annotations: try txn.query(AnnotationInputQuery.ofTarget, Parameters(target, home)), outgoing: outgoing,
+                of: target, annotations: try txn.query(RelationsSQL.annotations, Parameters(target, home)), outgoing: outgoing,
                 ownUser: ownUser)
             if try RelationsWrite.aggregatesDiffer(of: target, home: home, from: new, in: txn) {
                 try RelationsWrite.replaceAggregates(of: target, home: home, with: new, marking: marks, in: &txn)
             }
         }
         let roots = Set(try txn.query(RelationsRebuildQuery.threadRoots, room))
-            .union(try txn.query(RoomStoredSummariesQuery.ofRoom, room).map(\.root))
+            .union(try txn.query(RoomRelationsSQL.summariesByRoom, room).map(\.root))
         for root in roots.sorted() {
             let home = try EventHomeQuery.home(of: root, in: txn)
-            let replies = try txn.query(ThreadReplyInputQuery.ofRoot, Parameters(root, home)).map { reply throws(StoreFailure) in
+            let replies = try txn.query(RelationsSQL.threadReplies, Parameters(root, home)).map { reply throws(StoreFailure) in
                 ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: txn))
             }
             let mentioned = try formulas.mentioned(inThreadOf: root, replies: replies, own: ownUser, in: txn)
             let new = ThreadSummaryFormula.summary(
                 of: root, replies: replies, rootEvent: try formulas.event(root, in: txn), ownUser: ownUser, mentioned: mentioned)
-            switch (try txn.query(StoredSummaryQuery.ofRoot, root).first, new) {
+            switch (try txn.query(RelationsSQL.summary, root).first, new) {
             case (let old, .some(let new)) where old != new: try RelationsWrite.put(new, marking: marks, in: &txn)
             case (.some, .none): try RelationsWrite.deleteSummary(of: root, marking: marks, in: &txn)
             case (_, .some), (.none, .none): break
@@ -379,14 +379,12 @@ private enum RelationsRebuildQuery: StoreQuery, SyncStatement {
 }
 
 /// The delete the rebuild's first chunk runs before any phase reads a relation row.
-private enum RelationsRebuildWrite {
-    /// Relation rows of the room whose relating event is not stored in the room (`event_relation_room`, then a
-    /// primary-key probe of `event` per row).
-    /// Binds the room.
-    static let strayRelations: some StoreStatement<RoomNid> = SyncModule.statement(
-        """
-        DELETE FROM event_relation WHERE room_nid = ?1
-          AND NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = event_relation.relating_nid AND e.room_nid = ?1)
-        """
-    )
-}
+/// Relation rows of the room whose relating event is not stored in the room (`event_relation_room`, then a
+/// primary-key probe of `event` per row).
+/// Binds the room.
+private let relationsRebuildWrite: some StoreStatement<RoomNid> = SyncModule.statement(
+    """
+    DELETE FROM event_relation WHERE room_nid = ?1
+      AND NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = event_relation.relating_nid AND e.room_nid = ?1)
+    """
+)

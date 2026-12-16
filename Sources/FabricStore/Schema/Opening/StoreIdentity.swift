@@ -52,11 +52,11 @@ extension StoreIdentityState {
     /// An identity row naming a user integer `user_ref` does not hold is `corruptRow`, never `notWritten`.
     static func read(on connection: SQLiteConnection, records: [SchemaModuleRecord]) throws(StoreFailure) -> Self {
         guard records.contains(where: { $0.module == .dataCore }),
-            let binding = try StatementRunner.rows(StoreBindingQuery.binding, NoBindings(), on: connection).first
+            let binding = try StatementRunner.rows(storeBindingQuery, NoBindings(), on: connection).first
         else {
             return .notWritten
         }
-        let meta = try CoreQueries.single(StatementRunner.rows(CoreMetaQuery.meta, NoBindings(), on: connection))
+        let meta = try CoreQueries.single(StatementRunner.rows(StoreMetaSQL.metadata, NoBindings(), on: connection))
         return .written(
             StoreIdentity(storeID: meta.storeID, userId: binding.userId, deviceId: binding.deviceId, commitSeq: meta.commitSeq))
     }
@@ -85,14 +85,12 @@ struct StoreBinding: Sendable, SQLRowDecodable {
 }
 
 /// Reads the `store_identity` row (DC 3.1).
-enum StoreBindingQuery {
-    /// The one row, if written.
-    /// The left join keeps a dangling `user_nid` visible as a `NULL` user ID.
-    static let binding: some StoreQuery<NoBindings, StoreBinding> = DataCoreModule.query(
-        """
-        SELECT u.user_id, i.device_id FROM store_identity AS i
-        LEFT JOIN user_ref AS u ON u.user_nid = i.user_nid
-        WHERE i.id = 1
-        """
-    )
-}
+/// The one row, if written.
+/// The left join keeps a dangling `user_nid` visible as a `NULL` user ID.
+private let storeBindingQuery: some StoreQuery<NoBindings, StoreBinding> = DataCoreModule.query(
+    """
+    SELECT u.user_id, i.device_id FROM store_identity AS i
+    LEFT JOIN user_ref AS u ON u.user_nid = i.user_nid
+    WHERE i.id = 1
+    """
+)

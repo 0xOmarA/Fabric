@@ -211,8 +211,8 @@ private final class RetryWorld: Sendable {
         let room = unit.room
         try await unit.write { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
-            try txn.execute(UndecryptableRow.insert, Parameters(event, nid, session.rawValue, reason), effect: .bookkeeping)
-            try txn.execute(RequestRow.insert, Parameters(session.rawValue, "req-\(event)", nid, request.state), effect: .bookkeeping)
+            try txn.execute(undecryptableRow, Parameters(event, nid, session.rawValue, reason), effect: .bookkeeping)
+            try txn.execute(requestRow, Parameters(session.rawValue, "req-\(event)", nid, request.state), effect: .bookkeeping)
         }
         return session
     }
@@ -237,18 +237,18 @@ private final class RetryWorld: Sendable {
 
     /// Makes `session`'s request, opened again by the timer with its intent live, read as the session's first request.
     func asFirstRequest(_ session: FabricCore.MegolmSessionId) async throws {
-        try await unit.write { txn throws(StoreFailure) in try txn.execute(FirstAsk.update, session.rawValue, effect: .bookkeeping) }
+        try await unit.write { txn throws(StoreFailure) in try txn.execute(firstAsk, session.rawValue, effect: .bookkeeping) }
     }
 
     /// Marks the request of `session` sent when the timer opened it again, as its intent does after its wait.
     func markSent(_ session: FabricCore.MegolmSessionId) async throws {
-        try await unit.write { txn throws(StoreFailure) in try txn.execute(MarkSent.update, session.rawValue, effect: .bookkeeping) }
+        try await unit.write { txn throws(StoreFailure) in try txn.execute(markSentStatement, session.rawValue, effect: .bookkeeping) }
     }
 
     /// The stored request of `session`.
     func request(_ session: FabricCore.MegolmSessionId) async throws -> StoredAsks {
         try await unit.read { snapshot throws(StoreFailure) in
-            guard let row = try snapshot.query(AsksQuery.bySession, session.rawValue).first else {
+            guard let row = try snapshot.query(asksQuery, session.rawValue).first else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "no request row"))
             }
             return row
@@ -327,43 +327,33 @@ private struct StoredAsks: SQLRowDecodable, Sendable {
 }
 
 /// An undecryptable message: event, room, session, reason.
-private enum UndecryptableRow {
-    /// Event, room, session and reason.
-    /// Background priority, as the decryption service records a message of a room not shown.
-    static let insert: some StoreStatement<Parameters<Int64, RoomNid, String, Int64>> = E2EEModule.statement(
-        """
-        INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, reason_detail, priority, first_seq)
-        VALUES (?1, ?2, ?3, 1, ?4, NULL, 4, 1)
-        """
-    )
-}
+/// Event, room, session and reason.
+/// Background priority, as the decryption service records a message of a room not shown.
+private let undecryptableRow: some StoreStatement<Parameters<Int64, RoomNid, String, Int64>> = E2EEModule.statement(
+    """
+    INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, reason_detail, priority, first_seq)
+    VALUES (?1, ?2, ?3, 1, ?4, NULL, 4, 1)
+    """
+)
 
 /// A key request, with no intent and no ask recorded.
-private enum RequestRow {
-    /// Session, request ID, room and state.
-    static let insert: some StoreStatement<Parameters<String, String, RoomNid, Int64>> = E2EEModule.statement(
-        "INSERT INTO key_request (session_id, request_id, room_nid, state, intent_id) VALUES (?1, ?2, ?3, ?4, NULL)"
-    )
-}
+/// Session, request ID, room and state.
+private let requestRow: some StoreStatement<Parameters<String, String, RoomNid, Int64>> = E2EEModule.statement(
+    "INSERT INTO key_request (session_id, request_id, room_nid, state, intent_id) VALUES (?1, ?2, ?3, ?4, NULL)"
+)
 
 /// A request the timer opened again, marked sent, as its intent leaves it.
-private enum MarkSent {
-    /// Binds the session.
-    static let update: some StoreStatement<String> = E2EEModule.statement(
-        "UPDATE key_request SET state = 2, intent_id = NULL WHERE session_id = ?1 AND state = 1"
-    )
-}
+/// Binds the session.
+private let markSentStatement: some StoreStatement<String> = E2EEModule.statement(
+    "UPDATE key_request SET state = 2, intent_id = NULL WHERE session_id = ?1 AND state = 1"
+)
 
 /// The pace columns of one request.
-private enum AsksQuery {
-    /// Binds the session.
-    static let bySession: some StoreQuery<String, StoredAsks> = E2EEModule.query(
-        "SELECT asks, asked_at FROM key_request WHERE session_id = ?"
-    )
-}
+/// Binds the session.
+private let asksQuery: some StoreQuery<String, StoredAsks> = E2EEModule.query(
+    "SELECT asks, asked_at FROM key_request WHERE session_id = ?"
+)
 
 /// A request read as the session's first: no ask again counted.
-private enum FirstAsk {
-    /// Binds the session.
-    static let update: some StoreStatement<String> = E2EEModule.statement("UPDATE key_request SET asks = 0 WHERE session_id = ?1")
-}
+/// Binds the session.
+private let firstAsk: some StoreStatement<String> = E2EEModule.statement("UPDATE key_request SET asks = 0 WHERE session_id = ?1")

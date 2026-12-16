@@ -110,7 +110,7 @@ final class VerificationDevice: Sendable {
         guard case .remote = server else {
             return
         }
-        while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
+        while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(liveIntentProbe, NoBindings()) }).first {
             if case .engineStopped = await engine.handle(for: next.id).outcome() {
                 throw VerificationDeviceError.intentUnfinished(next.kind)
             }

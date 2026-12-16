@@ -46,7 +46,7 @@ struct RemovedRelationRowTests {
     /// The relation row of the relating event, as stored.
     static func row(_ fixture: RelationsFixture) async throws -> KeptRelationRow? {
         try await fixture.read { snapshot throws(StoreFailure) in
-            try snapshot.query(KeptRelationProbe.ofRelating, EventID.make("relating").rawValue).first
+            try snapshot.query(keptRelationProbe, EventID.make("relating").rawValue).first
         }
     }
 
@@ -138,13 +138,11 @@ struct KeptRelationRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the relation row of an event by ID.
-private enum KeptRelationProbe {
-    /// By the relating event's ID.
-    /// Binds the event ID.
-    static let ofRelating: some StoreQuery<String, KeptRelationRow> = SyncModule.query(
-        """
-        SELECT r.rel_type, r.raw_rel_type, r.key, r.key_norm, r.validity, t.event_id, r.order_ts FROM event_relation AS r
-        JOIN event_ref AS f ON f.event_nid = r.relating_nid JOIN event_ref AS t ON t.event_nid = r.target_nid WHERE f.event_id = ?
-        """
-    )
-}
+/// By the relating event's ID.
+/// Binds the event ID.
+private let keptRelationProbe: some StoreQuery<String, KeptRelationRow> = SyncModule.query(
+    """
+    SELECT r.rel_type, r.raw_rel_type, r.key, r.key_norm, r.validity, t.event_id, r.order_ts FROM event_relation AS r
+    JOIN event_ref AS f ON f.event_nid = r.relating_nid JOIN event_ref AS t ON t.event_nid = r.target_nid WHERE f.event_id = ?
+    """
+)

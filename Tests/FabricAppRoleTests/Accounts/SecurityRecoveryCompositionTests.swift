@@ -366,7 +366,7 @@ struct SecurityRecoveryCompositionTests {
         let written = documents
         try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
             for (type, content) in written {
-                try txn.execute(GlobalDocumentWrite.insert, Parameters(type, Array(content.utf8)), effect: .changes([.accountData: [.account]]))
+                try txn.execute(globalDocumentWrite, Parameters(type, Array(content.utf8)), effect: .changes([.accountData: [.account]]))
             }
         }
     }
@@ -381,9 +381,7 @@ struct HeldBackup: Sendable, Equatable {
 }
 
 /// One global account-data document, as a sync batch stores it.
-private enum GlobalDocumentWrite {
-    /// Binds the type and the content.
-    static let insert: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
-        "INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 1)"
-    )
-}
+/// Binds the type and the content.
+private let globalDocumentWrite: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
+    "INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 1)"
+)

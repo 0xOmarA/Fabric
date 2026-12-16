@@ -63,10 +63,10 @@ struct TestVFSTests {
         let modules = try SchemaModuleSet([NoteModule.self])
         let database = try await SharedDatabase.open(paths.agentStore, kind: .agentStatus, modules: modules, profile: .host)
             .database
-        try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "first") }
+        try await database.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "first") }
         let before = world.ledger
 
-        try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "second") }
+        try await database.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "second") }
         let commit = world.ledger.since(before)
 
         #expect(commit.syncs.isEmpty)

@@ -13,21 +13,21 @@ package enum JobMarks {
     package static func add(job: JobName, item: [UInt8], priority: MarkPriority, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        try txn.execute(JobMarkStatement.upsert, Parameters(job.rawValue, item, priority.value), effect: .bookkeeping)
+        try txn.execute(WorkSQL.upsertJobMark, Parameters(job.rawValue, item, priority.value), effect: .bookkeeping)
     }
 
     /// The most urgent marks of a job, at most `limit`.
     package static func next(job: JobName, limit: Int, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> [JobMark]
     {
-        try snapshot.query(JobMarkQuery.next, Parameters(job.rawValue, Int64(limit)))
+        try snapshot.query(WorkSQL.nextJobMark, Parameters(job.rawValue, Int64(limit)))
     }
 
     /// The most urgent marks of a job inside a write transaction (a commit re-reading its marks).
     package static func next(job: JobName, limit: Int, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> [JobMark]
     {
-        try txn.query(JobMarkQuery.next, Parameters(job.rawValue, Int64(limit)))
+        try txn.query(WorkSQL.nextJobMark, Parameters(job.rawValue, Int64(limit)))
     }
 
     /// Removes a drained mark, recording `effect` (bookkeeping unless the job's work is marking a scope changed, so
@@ -35,7 +35,7 @@ package enum JobMarks {
     package static func remove(job: JobName, item: [UInt8], effect: StatementEffect = .bookkeeping, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        try txn.execute(JobMarkDeleteStatement.delete, Parameters(job.rawValue, item), effect: effect)
+        try txn.execute(WorkSQL.deleteJobMark, Parameters(job.rawValue, item), effect: effect)
     }
 }
 

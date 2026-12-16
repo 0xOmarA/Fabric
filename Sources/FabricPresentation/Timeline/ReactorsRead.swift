@@ -12,7 +12,7 @@ extension RoomNames {
     nonisolated func reactors(of target: Int64, snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> [String: [SenderLabel]]
     {
-        let rows = try snapshot.query(ReactorsQuery.ofTarget, Parameters(target, account.rawValue, Int64(ReactorNames.shownLimit)))
+        let rows = try snapshot.query(reactorsQuery, Parameters(target, account.rawValue, Int64(ReactorNames.shownLimit)))
         var reactors: [String: [SenderLabel]] = [:]
         for row in rows {
             let label: SenderLabel =
@@ -30,29 +30,27 @@ extension RoomNames {
 /// target's home, the subquery `ThreadRepliersQuery` uses), without the account and without ignored senders, each
 /// sender once at its earliest annotation, at most `?3` per key, the earliest first.
 /// Runs per event with reactions of a timeline read.
-nonisolated enum ReactorsQuery {
-    /// The reactors of one target.
-    /// Binds the target's event integer, the account's user ID, how many reactors to read per key.
-    /// Seeks `event_relation_target`.
-    static let ofTarget: some HotQuery<Parameters<Int64, String, Int64>, ReactorRow> = SyncModule.hotQuery(
-        """
-        SELECT key_norm, user_id FROM (
-          SELECT r.key_norm AS key_norm, ur.user_id AS user_id,
-            ROW_NUMBER() OVER (PARTITION BY r.key_norm ORDER BY MIN(r.relating_nid)) AS place
-          FROM event_relation AS r
-          JOIN user_ref AS ur ON ur.user_nid = r.sender_nid
-          WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1
-            AND r.room_nid = (
-              SELECT coalesce(he.room_nid, hf.room_nid) FROM event_ref AS hf LEFT JOIN event AS he ON he.event_nid = hf.event_nid
-              WHERE hf.event_nid = ?1)
-            AND ur.user_id <> ?2
-            AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
-          GROUP BY r.key_norm, r.sender_nid)
-        WHERE place <= ?3
-        ORDER BY key_norm, place
-        """
-    )
-}
+/// The reactors of one target.
+/// Binds the target's event integer, the account's user ID, how many reactors to read per key.
+/// Seeks `event_relation_target`.
+nonisolated private let reactorsQuery: some HotQuery<Parameters<Int64, String, Int64>, ReactorRow> = SyncModule.hotQuery(
+    """
+    SELECT key_norm, user_id FROM (
+      SELECT r.key_norm AS key_norm, ur.user_id AS user_id,
+        ROW_NUMBER() OVER (PARTITION BY r.key_norm ORDER BY MIN(r.relating_nid)) AS place
+      FROM event_relation AS r
+      JOIN user_ref AS ur ON ur.user_nid = r.sender_nid
+      WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1
+        AND r.room_nid = (
+          SELECT coalesce(he.room_nid, hf.room_nid) FROM event_ref AS hf LEFT JOIN event AS he ON he.event_nid = hf.event_nid
+          WHERE hf.event_nid = ?1)
+        AND ur.user_id <> ?2
+        AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+      GROUP BY r.key_norm, r.sender_nid)
+    WHERE place <= ?3
+    ORDER BY key_norm, place
+    """
+)
 
 /// One reactor of one key.
 nonisolated struct ReactorRow: SQLRowDecodable, Sendable {

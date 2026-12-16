@@ -25,17 +25,17 @@ package enum PendingBundleStore {
         room: RoomNid, inviter: UserNid, file: [UInt8], receivedAt: ServerInstant, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let sealed = try CryptoStateCodec.seal(BundleFileSecret(file), at: fileLocation(room: room, inviter: inviter), in: txn)
-        try txn.execute(BundleUpsert.upsert, Parameters(room, inviter, sealed, receivedAt.milliseconds), effect: .bookkeeping)
+        try txn.execute(bundleUpsert, Parameters(room, inviter, sealed, receivedAt.milliseconds), effect: .bookkeeping)
     }
 
     /// Seals the files a store written before version 15 holds clear (`file_form` 1), each bound to its row; runs in the
     /// owner's first transaction, so no clear key outlives the first ownership after the upgrade. Returns how many.
     @discardableResult
     package static func sealClearFiles(in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
-        let clear = try txn.query(ClearFileQuery.all, NoBindings())
+        let clear = try txn.query(clearFileQuery, NoBindings())
         for row in clear {
             let sealed = try CryptoStateCodec.seal(BundleFileSecret(row.file), at: fileLocation(room: row.room, inviter: row.inviter), in: txn)
-            try txn.execute(FileSeal.seal, Parameters(sealed, row.room, row.inviter), effect: .bookkeeping)
+            try txn.execute(fileSeal, Parameters(sealed, row.room, row.inviter), effect: .bookkeeping)
         }
         return clear.count
     }
@@ -69,7 +69,7 @@ package enum PendingBundleStore {
     package static func bundle<Source: CryptoStateSource & ~Copyable>(room: RoomNid, inviter: UserNid, in source: borrowing Source)
         throws(StoreFailure) -> PendingBundle?
     {
-        guard let row = try source.query(BundleQuery.one, Parameters(room, inviter)).first else {
+        guard let row = try source.query(bundleQuery, Parameters(room, inviter)).first else {
             return nil
         }
         return try opened(row, in: source)
@@ -81,7 +81,7 @@ package enum PendingBundleStore {
         -> [PendingBundle]
     {
         var bundles: [PendingBundle] = []
-        for row in try source.query(ImportingQuery.all, NoBindings()) {
+        for row in try source.query(importingQuery, NoBindings()) {
             bundles.append(try opened(row, in: source))
         }
         return bundles
@@ -206,55 +206,45 @@ private struct ClearFileRow: Sendable, SQLRowDecodable {
 }
 
 /// The rows a store before version 15 left clear.
-private enum ClearFileQuery {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, ClearFileRow> = E2EEModule.query(
-        "SELECT room_nid, inviter_nid, file FROM pending_bundle WHERE file_form = 1"
-    )
-}
+/// All of them.
+private let clearFileQuery: some StoreQuery<NoBindings, ClearFileRow> = E2EEModule.query(
+    "SELECT room_nid, inviter_nid, file FROM pending_bundle WHERE file_form = 1"
+)
 
 /// Seals one clear file.
-private enum FileSeal {
-    /// Binds the sealed file, room and inviter.
-    static let seal: some StoreStatement<Parameters<SealedBlob, RoomNid, UserNid>> = E2EEModule.statement(
-        "UPDATE pending_bundle SET file = ?1, file_form = 2 WHERE room_nid = ?2 AND inviter_nid = ?3 AND file_form = 1"
-    )
-}
+/// Binds the sealed file, room and inviter.
+private let fileSeal: some StoreStatement<Parameters<SealedBlob, RoomNid, UserNid>> = E2EEModule.statement(
+    "UPDATE pending_bundle SET file = ?1, file_form = 2 WHERE room_nid = ?2 AND inviter_nid = ?3 AND file_form = 1"
+)
 
 /// Stores or replaces a bundle.
-private enum BundleUpsert {
-    /// Room, inviter, sealed file, received at.
-    static let upsert: some StoreStatement<Parameters<RoomNid, UserNid, SealedBlob, Int64>> = E2EEModule.statement(
-        """
-        INSERT INTO pending_bundle (room_nid, inviter_nid, file, received_at, state, file_form) VALUES (?1, ?2, ?3, ?4, 1, 2)
-        ON CONFLICT (room_nid, inviter_nid) DO UPDATE SET file = excluded.file, received_at = excluded.received_at, state = 1, file_form = 2
-        """
-    )
-}
+/// Room, inviter, sealed file, received at.
+private let bundleUpsert: some StoreStatement<Parameters<RoomNid, UserNid, SealedBlob, Int64>> = E2EEModule.statement(
+    """
+    INSERT INTO pending_bundle (room_nid, inviter_nid, file, received_at, state, file_form) VALUES (?1, ?2, ?3, ?4, 1, 2)
+    ON CONFLICT (room_nid, inviter_nid) DO UPDATE SET file = excluded.file, received_at = excluded.received_at, state = 1, file_form = 2
+    """
+)
 
 /// Reads one bundle.
-private enum BundleQuery {
-    /// Room and inviter.
-    static let one: some StoreQuery<Parameters<RoomNid, UserNid>, StoredBundleRow> = E2EEModule.query(
-        """
-        SELECT b.room_nid, r.room_id, b.inviter_nid, u.user_id, b.file, b.received_at, b.state, b.file_form FROM pending_bundle AS b
-        JOIN room_ref AS r ON r.room_nid = b.room_nid JOIN user_ref AS u ON u.user_nid = b.inviter_nid
-        WHERE b.room_nid = ?1 AND b.inviter_nid = ?2
-        """
-    )
-}
+/// Room and inviter.
+private let bundleQuery: some StoreQuery<Parameters<RoomNid, UserNid>, StoredBundleRow> = E2EEModule.query(
+    """
+    SELECT b.room_nid, r.room_id, b.inviter_nid, u.user_id, b.file, b.received_at, b.state, b.file_form FROM pending_bundle AS b
+    JOIN room_ref AS r ON r.room_nid = b.room_nid JOIN user_ref AS u ON u.user_nid = b.inviter_nid
+    WHERE b.room_nid = ?1 AND b.inviter_nid = ?2
+    """
+)
 
 /// The importing bundles, oldest first.
-private enum ImportingQuery {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, StoredBundleRow> = E2EEModule.query(
-        """
-        SELECT b.room_nid, r.room_id, b.inviter_nid, u.user_id, b.file, b.received_at, b.state, b.file_form FROM pending_bundle AS b
-        JOIN room_ref AS r ON r.room_nid = b.room_nid JOIN user_ref AS u ON u.user_nid = b.inviter_nid
-        WHERE b.state = 2 ORDER BY b.received_at
-        """
-    )
-}
+/// All of them.
+private let importingQuery: some StoreQuery<NoBindings, StoredBundleRow> = E2EEModule.query(
+    """
+    SELECT b.room_nid, r.room_id, b.inviter_nid, u.user_id, b.file, b.received_at, b.state, b.file_form FROM pending_bundle AS b
+    JOIN room_ref AS r ON r.room_nid = b.room_nid JOIN user_ref AS u ON u.user_nid = b.inviter_nid
+    WHERE b.state = 2 ORDER BY b.received_at
+    """
+)
 
 /// Sets a bundle's state.
 private enum StateUpdate: E2EEStatement {

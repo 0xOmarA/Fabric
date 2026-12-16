@@ -50,7 +50,7 @@ package struct LedgerRelevance: NotificationRelevance {
         guard case .interned(let roomNid) = try txn.lookup(room) else {
             return .known(.muted)
         }
-        let waiting = try txn.query(WaitingCandidateQuery.byEvent, Parameters(roomNid.value, event.nid.value))
+        let waiting = try txn.query(waitingCandidateQuery, Parameters(roomNid.value, event.nid.value))
         return .known(waiting.isEmpty ? .muted : .candidate)
     }
 }
@@ -94,10 +94,8 @@ package struct LedgerHomeserverClock: FabricNotify.HomeserverClock {
 }
 
 /// The ledger's candidates waiting for decryption of one event.
-enum WaitingCandidateQuery {
-    /// Binds the room nid and the event nid.
-    /// State 1 is `awaitingDecryption`, source 1 a timeline event.
-    static let byEvent: some StoreQuery<Parameters<Int64, Int64>, Int64> = NotifyModule.query(
-        "SELECT state FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2 AND source = 1 AND state = 1"
-    )
-}
+/// Binds the room nid and the event nid.
+/// State 1 is `awaitingDecryption`, source 1 a timeline event.
+private let waitingCandidateQuery: some StoreQuery<Parameters<Int64, Int64>, Int64> = NotifyModule.query(
+    "SELECT state FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2 AND source = 1 AND state = 1"
+)

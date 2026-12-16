@@ -40,15 +40,15 @@ package struct CallStateProjection: Projection {
             guard case .interned(let reference) = try txn.lookup(event) else {
                 continue
             }
-            let stored = try txn.query(CallEventByEvent.row, reference.nid).first
+            let stored = try txn.query(CallSQL.eventByID, reference.nid).first
             let computed = try formula.events.signal(of: reference.nid, in: txn)?.indexRow
             switch (stored, computed) {
             case (.some(let old), .some(let new)) where old == new:
                 break
             case (_, .some(let new)):
-                try txn.execute(CallEventUpsert.row, new, effect: .bookkeeping)
+                try txn.execute(CallSQL.upsertEvent, new, effect: .bookkeeping)
             case (.some, .none):
-                try txn.execute(CallEventDelete.row, reference.nid, effect: .bookkeeping)
+                try txn.execute(CallSQL.deleteEvent, reference.nid, effect: .bookkeeping)
             case (.none, .none):
                 break
             }
@@ -58,7 +58,7 @@ package struct CallStateProjection: Projection {
             guard case .interned(let nid) = try txn.lookup(room) else {
                 continue
             }
-            affected.formUnion(try txn.query(CallsOpenInRoom.rows, nid).map(\.slot))
+            affected.formUnion(try txn.query(CallSQL.openByRoom, nid).map(\.slot))
         }
         for slot in affected.sorted() {
             try recompute(slot, in: &txn)
@@ -70,15 +70,15 @@ package struct CallStateProjection: Projection {
         guard case .inside(let roomId) = scope.room, case .interned(let room) = try txn.lookup(roomId) else {
             return
         }
-        let state = try roomState(of: room, stored: try txn.query(CallsOfRoom.rows, room), in: txn)
+        let state = try roomState(of: room, stored: try txn.query(CallSQL.byRoom, room), in: txn)
         let roomMark = StatementEffect.changes([.callState: [.room(roomId)]])
         try txn.execute(CallRoomDelete.events, room, effect: .bookkeeping)
         try txn.execute(CallRoomDelete.calls, room, effect: roomMark)
         for row in state.index {
-            try txn.execute(CallEventUpsert.row, row, effect: .bookkeeping)
+            try txn.execute(CallSQL.upsertEvent, row, effect: .bookkeeping)
         }
         for row in state.calls {
-            try txn.execute(CallUpsert.row, row, effect: try marks(room: roomId, invites: [row.invite], in: txn))
+            try txn.execute(CallSQL.upsert, row, effect: try marks(room: roomId, invites: [row.invite], in: txn))
         }
     }
 
@@ -89,7 +89,7 @@ package struct CallStateProjection: Projection {
         guard case .inside(let roomId) = scope.room, case .interned(let room) = try snapshot.lookup(roomId) else {
             return RoomCallState(index: [], calls: []).digest
         }
-        return try roomState(of: room, stored: try snapshot.query(CallsOfRoom.rows, room), in: snapshot).digest
+        return try roomState(of: room, stored: try snapshot.query(CallSQL.byRoom, room), in: snapshot).digest
     }
 
     /// The digest of the scope's room's stored rows.
@@ -100,15 +100,15 @@ package struct CallStateProjection: Projection {
             return RoomCallState(index: [], calls: []).digest
         }
         return RoomCallState(
-            index: try snapshot.query(CallEventsOfRoom.rows, room), calls: try snapshot.query(CallsOfRoom.rows, room)
+            index: try snapshot.query(CallSQL.roomEvents, room), calls: try snapshot.query(CallSQL.byRoom, room)
         ).digest
     }
 
     /// Recomputes one call and writes its row when it changed.
     private func recompute(_ slot: CallSlot, in txn: inout WriteTransaction) throws(StoreFailure) {
         let key = Parameters(slot.room, slot.call.rawValue)
-        let index = try txn.query(CallEventsOfCall.rows, key)
-        let stored = try txn.query(CallByKey.row, key).first
+        let index = try txn.query(CallSQL.callEvents, key)
+        let stored = try txn.query(CallSQL.byKey, key).first
         let computed = try formula.row(
             for: slot, index: index, ages: AgeEvidence(stored: stored.map { [$0] } ?? [], origin: txn.origin), in: txn)
         guard computed != stored, case .interned(let roomId) = try txn.identifier(of: slot.room) else {
@@ -116,9 +116,9 @@ package struct CallStateProjection: Projection {
         }
         let effect = try marks(room: roomId, invites: [stored?.invite, computed?.invite].compactMap(\.self), in: txn)
         if let computed {
-            try txn.execute(CallUpsert.row, computed, effect: effect)
+            try txn.execute(CallSQL.upsert, computed, effect: effect)
         } else {
-            try txn.execute(CallDelete.row, key, effect: effect)
+            try txn.execute(CallSQL.delete, key, effect: effect)
         }
     }
 
@@ -127,7 +127,7 @@ package struct CallStateProjection: Projection {
         of room: RoomNid, stored: [CallRow], in store: borrowing Store
     ) throws(StoreFailure) -> RoomCallState {
         var index: [CallEventRow] = []
-        for event in try store.query(RoomCallEventScan.candidates, room) {
+        for event in try store.query(CallSQL.roomCandidates, room) {
             if let row = try formula.events.signal(of: event, in: store)?.indexRow, row.room == room {
                 index.append(row)
             }

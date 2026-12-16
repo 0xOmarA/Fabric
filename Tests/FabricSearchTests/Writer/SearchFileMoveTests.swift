@@ -211,12 +211,10 @@ struct SearchFileMoveTests {
 
     /// The store's `SearchStateKey.moved`.
     static func storeMoved(_ harness: SearchFileHarness) async throws -> [UInt8]? {
-        try await harness.store.read { txn throws(StoreFailure) in try txn.query(StoreMovedProbe.value, NoBindings()).first }
+        try await harness.store.read { txn throws(StoreFailure) in try txn.query(storeMovedProbe, NoBindings()).first }
     }
 }
 
 /// The store's `SearchStateKey.moved`, as bytes.
-enum StoreMovedProbe {
-    /// The salt.
-    static let value: some StoreQuery<NoBindings, [UInt8]> = SearchModule.query("SELECT value FROM search_state WHERE key = 'moved'")
-}
+/// The salt.
+private let storeMovedProbe: some StoreQuery<NoBindings, [UInt8]> = SearchModule.query("SELECT value FROM search_state WHERE key = 'moved'")

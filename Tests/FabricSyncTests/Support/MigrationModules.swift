@@ -125,10 +125,10 @@ struct EventDigestBackfill: DataMigration {
             case .after(let key): key
             case .beforeFirst, .notAKey: 0
             }
-        let events = try txn.query(DigestEventsQuery.after, Parameters(after, chunkSize))
+        let events = try txn.query(digestEventsQuery, Parameters(after, chunkSize))
         for event in events {
             try txn.execute(
-                DigestInsert.digest, Parameters(event.nid, Array(SHA256.hash(data: Data(event.raw)))),
+                digestInsert, Parameters(event.nid, Array(SHA256.hash(data: Data(event.raw)))),
                 effect: .bookkeeping)
         }
         guard let last = events.last, Int64(events.count) == chunkSize else {
@@ -172,12 +172,22 @@ enum DigestQuery: StoreQuery {
     var module: SchemaModuleID { DigestV2Module.id }
 }
 
-/// Every digest in event order.
-enum DigestRowsQuery {
+/// Digests and ledger entries across schema versions.
+enum TestMigrationSQL {
+    /// Every digest in event order.
     /// The rows.
-    static let all: some StoreQuery<NoBindings, DigestRow> = DigestV2Module.query(
+    static let digests: some StoreQuery<NoBindings, DigestRow> = DigestV2Module.query(
         "SELECT event_nid, digest FROM event_digest ORDER BY event_nid"
     )
+
+    /// Ledger reads and writes.
+    /// Inserts an entry.
+    /// Binds the amount.
+    static let insertLedger: some StoreStatement<Int64> = LedgerV1Module.statement("INSERT INTO ledger_entry (amount) VALUES (?)")
+
+    /// The ledger's total, as the version-3 step computed it.
+    /// The total.
+    static let ledgerTotal: some StoreQuery<NoBindings, Int64> = LedgerV4Module.query("SELECT total FROM ledger_total WHERE id = 1")
 }
 
 /// One digest row.
@@ -195,13 +205,11 @@ struct DigestRow: SQLRowDecodable, Sendable, Hashable {
 }
 
 /// The events after a key.
-enum DigestEventsQuery {
-    /// Up to a limit of events after a key.
-    /// Binds the key and the limit.
-    static let after: some StoreQuery<Parameters<Int64, Int64>, RawEventRow> = SyncModule.query(
-        "SELECT event_nid, raw FROM event WHERE event_nid > ? ORDER BY event_nid LIMIT ?"
-    )
-}
+/// Up to a limit of events after a key.
+/// Binds the key and the limit.
+private let digestEventsQuery: some StoreQuery<Parameters<Int64, Int64>, RawEventRow> = SyncModule.query(
+    "SELECT event_nid, raw FROM event WHERE event_nid > ? ORDER BY event_nid LIMIT ?"
+)
 
 /// One event's integer and raw bytes.
 struct RawEventRow: SQLRowDecodable, Sendable {
@@ -218,25 +226,10 @@ struct RawEventRow: SQLRowDecodable, Sendable {
 }
 
 /// Inserts one digest.
-enum DigestInsert {
-    /// Binds the event and its digest.
-    static let digest: some StoreStatement<Parameters<Int64, [UInt8]>> = DigestV2Module.statement(
-        "INSERT INTO event_digest (event_nid, digest) VALUES (?, ?)"
-    )
-}
-
-/// Ledger reads and writes.
-enum LedgerStatement {
-    /// Inserts an entry.
-    /// Binds the amount.
-    static let insert: some StoreStatement<Int64> = LedgerV1Module.statement("INSERT INTO ledger_entry (amount) VALUES (?)")
-}
-
-/// The ledger's total, as the version-3 step computed it.
-enum LedgerTotalQuery {
-    /// The total.
-    static let total: some StoreQuery<NoBindings, Int64> = LedgerV4Module.query("SELECT total FROM ledger_total WHERE id = 1")
-}
+/// Binds the event and its digest.
+private let digestInsert: some StoreStatement<Parameters<Int64, [UInt8]>> = DigestV2Module.statement(
+    "INSERT INTO event_digest (event_nid, digest) VALUES (?, ?)"
+)
 
 /// The module versions a store's catalog records.
 enum CatalogVersionQuery: StoreQuery {

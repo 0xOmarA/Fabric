@@ -34,18 +34,17 @@ struct AlertExpiryRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// The open rings' ends.
-enum RingEndsQuery {
+/// Deadline inputs for open rings and visible alerts.
+enum LedgerDeadlineSQL {
+    /// The open rings' ends.
     /// Every ringing or waiting call.
-    static let open: some StoreQuery<NoBindings, RingEndRow> = NotifyModule.query(
+    static let openRingEnds: some StoreQuery<NoBindings, RingEndRow> = NotifyModule.query(
         "SELECT room_nid, call_id, ends_at FROM notify_ring WHERE state IN (1, 2)"
     )
-}
 
-/// The shown verification alerts' expiries.
-enum AlertExpiriesQuery {
+    /// The shown verification alerts' expiries.
     /// Every shown alert with an expiry.
-    static let shown: some StoreQuery<NoBindings, AlertExpiryRow> = NotifyModule.query(
+    static let shownAlertExpiries: some StoreQuery<NoBindings, AlertExpiryRow> = NotifyModule.query(
         "SELECT alert_key, expires_at FROM notify_alert WHERE state = 1 AND expires_at IS NOT NULL"
     )
 }

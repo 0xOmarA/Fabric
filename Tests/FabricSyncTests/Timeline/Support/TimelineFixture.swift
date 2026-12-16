@@ -23,7 +23,7 @@ struct TimelineFixture {
     /// Creates the `room_meta` row of a room whose live end is sealed (a room seen for the first time).
     static func createRoom(_ room: RoomId, _ txn: inout WriteTransaction) throws(StoreFailure) {
         let roomNid = try txn.intern(room)
-        try txn.execute(RoomMetaInsert.sealed, roomNid, effect: .bookkeeping)
+        try txn.execute(roomMetaInsert, roomNid, effect: .bookkeeping)
     }
 
     /// Applies a merge and returns its report; a `siteGone` outcome is a test setup failure.
@@ -57,15 +57,13 @@ struct TimelineFixture {
 }
 
 /// Inserts a `room_meta` row.
-enum RoomMetaInsert {
-    /// A joined room, sealed, with partial members and summary-type state.
-    /// Binds the room.
-    static let sealed: some StoreStatement<RoomNid> = SyncModule.statement(
-        """
-        INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
-                               state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit,
-                               member_partial_reason, bootstrap, last_stream_commit, live_gap_seq)
-        VALUES (?1, 1, 1, 1, 1, NULL, 1, NULL, 0, 1, 0, 1, 1, 0, 0)
-        """
-    )
-}
+/// A joined room, sealed, with partial members and summary-type state.
+/// Binds the room.
+private let roomMetaInsert: some StoreStatement<RoomNid> = SyncModule.statement(
+    """
+    INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
+                           state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit,
+                           member_partial_reason, bootstrap, last_stream_commit, live_gap_seq)
+    VALUES (?1, 1, 1, 1, 1, NULL, 1, NULL, 0, 1, 0, 1, 1, 0, 0)
+    """
+)

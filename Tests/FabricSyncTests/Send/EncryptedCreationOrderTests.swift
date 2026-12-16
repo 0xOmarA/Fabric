@@ -234,7 +234,7 @@ struct EncryptedCreationOrderTests {
 
     /// The steps of the harness's room sends, oldest first.
     static func sendSteps(_ harness: SendHarness) async throws -> [String] {
-        try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(RoomSendStepsProbe.all, NoBindings()) }
+        try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(roomSendStepsProbe, NoBindings()) }
     }
 
     /// Whether every room send of the harness is planned encrypted: past its prerequisites, on the steps only an
@@ -290,9 +290,7 @@ struct EncryptedCreationOrderTests {
 }
 
 /// The steps of the room sends, oldest first.
-private enum RoomSendStepsProbe {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, String> = WorkModule.query(
-        "SELECT step FROM intent WHERE kind = 'sync.sendRoomEvent' ORDER BY created_commit, rowid"
-    )
-}
+/// All of them.
+private let roomSendStepsProbe: some StoreQuery<NoBindings, String> = WorkModule.query(
+    "SELECT step FROM intent WHERE kind = 'sync.sendRoomEvent' ORDER BY created_commit, rowid"
+)

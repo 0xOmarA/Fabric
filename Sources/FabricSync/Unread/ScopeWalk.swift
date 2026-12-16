@@ -30,13 +30,13 @@ struct ScopeWalk: Sendable {
     static func prepare<Store: UnreadReading & ~Copyable>(
         room: RoomNid, account: UserId, markedUnread: MarkedUnreadReading = .ignored, in store: borrowing Store
     ) throws(StoreFailure) -> ScopeWalk {
-        let main = try store.query(MainSequenceQuery.ofRoom, room).first?.sequence
+        let main = try store.query(TimelineReadSQL.mainSequence, room).first?.sequence
         let own: UserNid? =
             switch try store.lookup(account) {
             case .interned(let nid): nid
             case .notInterned: nil
             }
-        let receipts = try own.map { user throws(StoreFailure) in try store.query(OwnReadReceiptsQuery.ofRoom, Parameters(room, user)) } ?? []
+        let receipts = try own.map { user throws(StoreFailure) in try store.query(UnreadScopeSQL.ownReceipts, Parameters(room, user)) } ?? []
         let join = try main.map { sequence throws(StoreFailure) in
             try JoinTerm.resolve(room: room, account: account, main: sequence, in: store)
         } ?? .absent
@@ -53,11 +53,11 @@ struct ScopeWalk: Sendable {
         throws(StoreFailure) -> EffectiveReadPosition?
     {
         guard let boundary = try MarkedUnreadFlag.boundary(room: room, in: store), case .interned(let reference) = try store.lookup(boundary),
-            let slot = try store.query(UnreadEventSlotQuery.ofEvent, reference.nid).first, slot.sequence == main
+            let slot = try store.query(UnreadScopeSQL.eventSlot, reference.nid).first, slot.sequence == main
         else {
             return nil
         }
-        let before = try store.query(MainItemsBeforeQuery.page, Parameters(main, slot.key)).first?.key
+        let before = try store.query(UnreadScopeSQL.mainItemsBefore, Parameters(main, slot.key)).first?.key
         return EffectiveReadPosition(key: before ?? OrderKey(major: .min), term: .markedUnread(reference.nid))
     }
 
@@ -116,10 +116,10 @@ struct ScopeWalk: Sendable {
                 guard let last = page.last, page.count == MainItemsNewestQuery.pageSize else {
                     return .positioned(fallback)
                 }
-                page = try store.query(MainItemsBeforeQuery.page, Parameters(main, last.key))
+                page = try store.query(UnreadScopeSQL.mainItemsBefore, Parameters(main, last.key))
             }
         case .thread(let root):
-            for item in try store.query(ThreadEventsNewestQuery.all, Parameters(root, main)) {
+            for item in try store.query(UnreadScopeSQL.newestThreadEvents, Parameters(root, main)) {
                 guard case .event(let event) = item.content else {
                     continue
                 }

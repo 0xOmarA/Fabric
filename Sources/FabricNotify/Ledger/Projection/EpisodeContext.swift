@@ -22,11 +22,11 @@ struct EpisodeContext {
         guard case .stream(let window, _, let position, _) = origin, ArrivalClassifier.opensEpisode(window, liveBound: ArrivalClassifier.liveBound) else {
             return nil
         }
-        if let row = try txn.query(EpisodeQuery.byDigest, position.bytes).first {
+        if let row = try txn.query(EpisodeSQL.byDigest, position.bytes).first {
             return EpisodeContext(id: row.id, response: row.response, individualUsed: row.individualUsed, sound: row.sound)
         }
-        try txn.execute(EpisodeWrite.insert, position.bytes, effect: .changes([.notificationLedger: [.account]]))
-        guard let row = try txn.query(EpisodeQuery.byDigest, position.bytes).first else {
+        try txn.execute(EpisodeSQL.insert, position.bytes, effect: .changes([.notificationLedger: [.account]]))
+        guard let row = try txn.query(EpisodeSQL.byDigest, position.bytes).first else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "notify_episode missing after insert"))
         }
         return EpisodeContext(id: row.id, response: row.response, individualUsed: row.individualUsed, sound: row.sound)
@@ -73,8 +73,8 @@ struct EpisodeContext {
     func store(in txn: inout WriteTransaction) throws(StoreFailure) {
         if changed {
             try txn.execute(
-                EpisodeUpdate.progress, Parameters(response, individualUsed, sound, id), effect: .changes([.notificationLedger: [.account]]))
+                EpisodeSQL.updateProgress, Parameters(response, individualUsed, sound, id), effect: .changes([.notificationLedger: [.account]]))
         }
-        try txn.execute(EpisodeDelete.ifEnded, id, effect: .changes([.notificationLedger: [.account]]))
+        try txn.execute(EpisodeSQL.deleteEnded, id, effect: .changes([.notificationLedger: [.account]]))
     }
 }

@@ -25,7 +25,7 @@ enum PreviewActivityLines {
         -> ActivityLineVisibility
     {
         let global = try store.query(PreviewActivityLinesQuery.global, ActivityLinesDocument.type).first
-        let local = try store.query(RoomAccountDataQuery.content, Parameters(room, ActivityLinesDocument.type)).first
+        let local = try store.query(SummaryInputSQL.accountData, Parameters(room, ActivityLinesDocument.type)).first
         return ActivityLineVisibility(settings: try settings(global), conversation: try conversation(local))
     }
 
@@ -37,7 +37,7 @@ enum PreviewActivityLines {
         guard before.hidden.intersection(candidateKinds) != after.hidden.intersection(candidateKinds) else {
             return [.account]
         }
-        let rooms = try txn.query(SummarisedRoomsQuery.all, NoBindings()).compactMap { try? RoomId($0) }
+        let rooms = try txn.query(summarisedRoomsQuery, NoBindings()).compactMap { try? RoomId($0) }
         return Set([DirtyScope.account] + rooms.map(DirtyScope.room))
     }
 
@@ -46,7 +46,7 @@ enum PreviewActivityLines {
         guard try txn.query(PreviewActivityLinesQuery.writtenGlobal, ActivityLinesDocument.type).isEmpty else {
             return true
         }
-        return try !txn.query(RoomActivityLinesWrittenQuery.inPendingCommit, Parameters(room, ActivityLinesDocument.type)).isEmpty
+        return try !txn.query(roomActivityLinesWrittenQuery, Parameters(room, ActivityLinesDocument.type)).isEmpty
     }
 
     /// Settings' choices in stored `bytes`.
@@ -92,22 +92,18 @@ private enum PreviewActivityLinesQuery: StoreQuery, SyncStatement, HotStatement 
 
 /// Whether the running transaction stored a room's activity line document (hot: once per summarised room).
 /// Per summarised room.
-private enum RoomActivityLinesWrittenQuery {
-    /// Against the pending commit.
-    /// Binds the room and the type.
-    /// A row exists when the document was written in the pending commit.
-    static let inPendingCommit: some HotQuery<Parameters<RoomNid, String>, Int64> = SyncModule.hotQuery(
-        """
-        SELECT 1 FROM account_data
-        WHERE scope = 2 AND room_nid = ?1 AND type = ?2 AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
-        """
-    )
-}
+/// Against the pending commit.
+/// Binds the room and the type.
+/// A row exists when the document was written in the pending commit.
+private let roomActivityLinesWrittenQuery: some HotQuery<Parameters<RoomNid, String>, Int64> = SyncModule.hotQuery(
+    """
+    SELECT 1 FROM account_data
+    WHERE scope = 2 AND room_nid = ?1 AND type = ?2 AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+    """
+)
 
 /// Every room with a summary.
-private enum SummarisedRoomsQuery {
-    /// All of them.
-    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
-        "SELECT r.room_id FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid"
-    )
-}
+/// All of them.
+private let summarisedRoomsQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
+    "SELECT r.room_id FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid"
+)

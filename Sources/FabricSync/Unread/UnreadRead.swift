@@ -21,7 +21,7 @@ package enum UnreadRead {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return .notCounted
         }
-        let rows = try snapshot.query(UnreadRowsQuery.ofRoom, nid).map(\.row)
+        let rows = try snapshot.query(UnreadRowSQL.byRoom, nid).map(\.row)
         guard let total = rows.first(where: { $0.scope == .roomTotal }),
             let main = rows.first(where: { $0.scope == .timeline(.main) })
         else {
@@ -67,7 +67,7 @@ private struct GapResolver {
             return
         }
         let walk = try ScopeWalk.prepare(room: room, account: account, markedUnread: .honoured, in: snapshot)
-        let gaps = try walk.main.map { sequence throws(StoreFailure) in try snapshot.query(SequenceGapsQuery.all, sequence) } ?? []
+        let gaps = try walk.main.map { sequence throws(StoreFailure) in try snapshot.query(UnreadScopeSQL.gaps, sequence) } ?? []
         counter = GapContext(walk: walk, gaps: gaps)
     }
 

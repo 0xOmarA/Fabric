@@ -151,6 +151,6 @@ struct MarkerCommandsOverEngine {
 
     /// Every `sync.publishMarker` intent, with its state.
     func markerIntents() async throws -> [IntentState] {
-        try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MarkerIntentsProbe.all, NoBindings()).map(\.state) }
+        try await local.read { snapshot throws(StoreFailure) in try snapshot.query(markerIntentsProbe, NoBindings()).map(\.state) }
     }
 }

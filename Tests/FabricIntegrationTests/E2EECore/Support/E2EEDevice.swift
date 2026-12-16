@@ -72,7 +72,7 @@ final class E2EEDevice: Sendable {
         let engine = makeEngine()
         let task = Task { try await engine.run() }
         defer { task.cancel() }
-        while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
+        while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(liveIntentProbe, NoBindings()) }).first {
             let outcome = await NamedWait.until("intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
             if case .engineStopped = outcome {
                 throw E2EEDeviceError.engineStopped(next.kind)
@@ -192,12 +192,10 @@ struct AlwaysOnline: WorkConditions {
 }
 
 /// The live E2EE intents, oldest first.
-enum LiveIntentProbe {
-    /// Pending or awaiting observation.
-    static let live: some StoreQuery<NoBindings, LiveIntent> = WorkModule.query(
-        "SELECT intent_id, kind FROM intent WHERE kind LIKE 'e2ee.%' AND state IN (1, 2) ORDER BY rowid"
-    )
-}
+/// Pending or awaiting observation.
+let liveIntentProbe: some StoreQuery<NoBindings, LiveIntent> = WorkModule.query(
+    "SELECT intent_id, kind FROM intent WHERE kind LIKE 'e2ee.%' AND state IN (1, 2) ORDER BY rowid"
+)
 
 /// One live intent.
 struct LiveIntent: Sendable, SQLRowDecodable {

@@ -48,8 +48,8 @@ extension RoomFacts {
     /// Who invited the account to `room`, as the invitation names them; nil for a room that is no pending invitation
     /// or whose invitation names no inviter.
     package func invitingPerson<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> InvitingPerson? {
-        guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(InviteRowQuery.byRoom, nid).first, invite.kind == .invite,
-            let inviter = try txn.query(InviterQuery.byRoom, Parameters(nid)).first?.inviter
+        guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(SummaryInputSQL.invite, nid).first, invite.kind == .invite,
+            let inviter = try txn.query(RoomMetaSQL.inviter, Parameters(nid)).first?.inviter
         else {
             return nil
         }
@@ -71,7 +71,7 @@ extension RoomFacts {
             }
         var shares = false
         if let them {
-            shares = try !snapshot.query(SharedJoinedRoomsQuery.between, Parameters(me, them)).isEmpty
+            shares = try !snapshot.query(sharedJoinedRoomsQuery, Parameters(me, them)).isEmpty
         }
         let other = them?.value ?? -1
         var resembles: KnownPerson?

@@ -84,7 +84,7 @@ struct ThreadRepliersTests {
             guard case .interned(let reference) = try txn.lookup(stale) else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the stale reply is not interned"))
             }
-            try txn.execute(StaleRelationWrite.revalidate, reference.nid, effect: .bookkeeping)
+            try txn.execute(staleRelationWrite, reference.nid, effect: .bookkeeping)
         }
         let frames = TestFrames()
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
@@ -116,9 +116,7 @@ struct ThreadRepliersTests {
 }
 
 /// Marks a relation row valid, as a room whose recomputation has not run yet still holds it.
-private enum StaleRelationWrite {
-    /// Binds the relating event.
-    static let revalidate: some StoreStatement<EventNid> = SyncModule.statement(
-        "UPDATE event_relation SET validity = 1, validity_reason = NULL WHERE relating_nid = ?"
-    )
-}
+/// Binds the relating event.
+private let staleRelationWrite: some StoreStatement<EventNid> = SyncModule.statement(
+    "UPDATE event_relation SET validity = 1, validity_reason = NULL WHERE relating_nid = ?"
+)

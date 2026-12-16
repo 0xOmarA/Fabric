@@ -15,7 +15,7 @@ package enum SearchFileWords {
     package static func read(minLength: Int, maxLength: Int, limit: Int, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> [SearchFileWord]
     {
-        try snapshot.query(SearchVocabularyQuery.words, Parameters(Int64(minLength), Int64(maxLength), Int64(limit))).map {
+        try snapshot.query(searchVocabularyQuery, Parameters(Int64(minLength), Int64(maxLength), Int64(limit))).map {
             SearchFileWord(word: $0.term, messages: Int(clamping: $0.documents))
         }
     }
@@ -23,7 +23,7 @@ package enum SearchFileWords {
     /// The file's `appliedCommit` (`search_meta`), which moves with every commit the writer drains into the file; nil in
     /// a file nothing was written to yet.
     package static func appliedCommit(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64? {
-        try snapshot.query(SearchAppliedCommitQuery.value, NoBindings()).first
+        try snapshot.query(searchAppliedCommitQuery, NoBindings()).first
     }
 }
 
@@ -56,24 +56,20 @@ struct SearchVocabularyRow: SQLRowDecodable, Sendable {
 }
 
 /// The vocabulary's word list.
-enum SearchVocabularyQuery {
-    /// The words of column `t` by length, the most held first.
-    /// Binds the shortest and longest length in characters, and the most words.
-    /// The term list of `fts5vocab`, which reads the index and stores nothing.
-    static let words: some StoreQuery<Parameters<Int64, Int64, Int64>, SearchVocabularyRow> = SearchFileModule.query(
-        """
-        SELECT term, doc FROM temp.search_vocab
-        WHERE col = 't' AND term >= ' ' AND length(term) BETWEEN ?1 AND ?2
-        ORDER BY doc DESC, term LIMIT ?3
-        """
-    )
-}
+/// The words of column `t` by length, the most held first.
+/// Binds the shortest and longest length in characters, and the most words.
+/// The term list of `fts5vocab`, which reads the index and stores nothing.
+private let searchVocabularyQuery: some StoreQuery<Parameters<Int64, Int64, Int64>, SearchVocabularyRow> = SearchFileModule.query(
+    """
+    SELECT term, doc FROM temp.search_vocab
+    WHERE col = 't' AND term >= ' ' AND length(term) BETWEEN ?1 AND ?2
+    ORDER BY doc DESC, term LIMIT ?3
+    """
+)
 
 /// The search file's `appliedCommit`.
-enum SearchAppliedCommitQuery {
-    /// The commit.
-    /// A seek on the key.
-    static let value: some StoreQuery<NoBindings, Int64> = SearchFileModule.query(
-        "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'"
-    )
-}
+/// The commit.
+/// A seek on the key.
+private let searchAppliedCommitQuery: some StoreQuery<NoBindings, Int64> = SearchFileModule.query(
+    "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'"
+)

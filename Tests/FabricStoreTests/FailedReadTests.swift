@@ -19,7 +19,7 @@ struct FailedReadTests {
         let failed = await Self.failure(of: readers)
         try await writer.insertProbe(label: "three")
 
-        let labels = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }.value
+        let labels = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(TestProbeSQL.labels, NoBindings()) }.value
 
         #expect(failed == RefusedLabels.failure)
         #expect(labels == ["one", RefusedLabels.refused, "three"])

@@ -5,45 +5,50 @@ internal import FabricStore
 // through a primary key or an index prefix of one room; the member-list reads that sort by user ID run only
 // for rooms without a name or alias and are ordinary.
 
-/// The stripped state of a room's invite or knock (hot).
-/// Per summarised room.
-enum InviteRowQuery {
+/// Inputs to the room summary.
+enum SummaryInputSQL {
+    /// The stripped state of a room's invite or knock (hot).
+    /// Per summarised room.
     /// Binds the room.
-    static let byRoom: some HotQuery<RoomNid, InviteRecord> = SyncModule.hotQuery(
+    static let invite: some HotQuery<RoomNid, InviteRecord> = SyncModule.hotQuery(
         "SELECT kind, stripped, inviter_nid, received_commit FROM room_invite WHERE room_nid = ?"
     )
-}
 
-/// The validity of every `m.direct` entry naming a room (the table is small: one row per DM entry).
-enum DirectEntryQuery {
+    /// The validity of every `m.direct` entry naming a room (the table is small: one row per DM entry).
     /// Binds the room ID text.
-    static let forRoom: some StoreQuery<String, DirectEntryValidityRow> = SyncModule.query(
+    static let directEntry: some StoreQuery<String, DirectEntryValidityRow> = SyncModule.query(
         "SELECT validity FROM direct_entry WHERE room_key = ?"
     )
-}
 
-/// One room account-data document (hot).
-/// Per summarised room.
-enum RoomAccountDataQuery {
+    /// One room account-data document (hot).
+    /// Per summarised room.
     /// Binds the room and the type.
-    static let content: some HotQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.hotQuery(
+    static let accountData: some HotQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.hotQuery(
         "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?"
     )
-}
 
-/// Whether a room has a health record (hot).
-/// Per summarised room.
-enum RoomHealthQuery {
+    /// Whether a room has a health record (hot).
+    /// Per summarised room.
     /// Binds the room.
-    static let state: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT state FROM room_health WHERE room_nid = ?")
-}
+    static let health: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT state FROM room_health WHERE room_nid = ?")
 
-/// The server's room hints (hot).
-/// Per summarised room.
-enum ServerHintQuery {
+    /// The server's room hints (hot).
+    /// Per summarised room.
     /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, ServerHintRow> = SyncModule.hotQuery(
+    static let serverHint: some HotQuery<RoomNid, ServerHintRow> = SyncModule.hotQuery(
         "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?"
+    )
+
+    /// How many members other than the user are joined or invited: the maintained `room_member_count` less the
+    /// user's own row when it counts (two primary-key reads, never a count over the room; DC 10.2, Law 11).
+    /// Per summarised room without a name or alias.
+    /// Binds the room and the user's integer, when interned.
+    static let otherMembers: some HotQuery<Parameters<RoomNid, UserNid?>, Int64> = SyncModule.hotQuery(
+        """
+        SELECT c.present - EXISTS (
+          SELECT 1 FROM room_member AS m WHERE m.room_nid = ?1 AND m.user_nid = ?2 AND m.membership IN (1, 2))
+        FROM room_member_count AS c WHERE c.room_nid = ?1
+        """
     )
 }
 
@@ -92,20 +97,6 @@ enum HeroQuery: StoreQuery, SyncStatement, HotStatement {
             """
         }
     }
-}
-
-/// How many members other than the user are joined or invited: the maintained `room_member_count` less the
-/// user's own row when it counts (two primary-key reads, never a count over the room; DC 10.2, Law 11).
-/// Per summarised room without a name or alias.
-enum PresentCountQuery {
-    /// Binds the room and the user's integer, when interned.
-    static let others: some HotQuery<Parameters<RoomNid, UserNid?>, Int64> = SyncModule.hotQuery(
-        """
-        SELECT c.present - EXISTS (
-          SELECT 1 FROM room_member AS m WHERE m.room_nid = ?1 AND m.user_nid = ?2 AND m.membership IN (1, 2))
-        FROM room_member_count AS c WHERE c.room_nid = ?1
-        """
-    )
 }
 
 /// One invite or knock row.

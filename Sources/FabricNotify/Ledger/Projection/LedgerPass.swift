@@ -65,15 +65,15 @@ struct LedgerPass {
     init(
         configuration: LedgerConfiguration, memory: LedgerMemory, origin: CommitOrigin, context: CommitContext, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        try txn.execute(LedgerStateCreate.state, StoreTag(storeID: try txn.storeMeta().storeID.bytes).rawValue, effect: .bookkeeping)
-        try txn.execute(LedgerPrefsCreate.defaults, NoBindings(), effect: .bookkeeping)
-        guard let state = try txn.query(LedgerStateQuery.current, NoBindings()).first else {
+        try txn.execute(LedgerStateSQL.create, StoreTag(storeID: try txn.storeMeta().storeID.bytes).rawValue, effect: .bookkeeping)
+        try txn.execute(LedgerStateSQL.createDefaultPreferences, NoBindings(), effect: .bookkeeping)
+        guard let state = try txn.query(LedgerStateSQL.current, NoBindings()).first else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "notify_state missing after creation"))
         }
         self.configuration = configuration
         self.memory = memory
         self.origin = LedgerOrigin(origin)
-        commit = try txn.query(LedgerPendingCommitQuery.next, NoBindings()).first ?? 1
+        commit = try txn.query(ledgerPendingCommitQuery, NoBindings()).first ?? 1
         now = context.now
         receivedAt = context.receivedAt
         attention = context.attention
@@ -121,7 +121,7 @@ struct LedgerPass {
         try flushDrafts(in: &txn)
         try episode?.store(in: &txn)
         for ended in episodesToEnd.sorted() {
-            try txn.execute(EpisodeDelete.ifEnded, ended, effect: .changes([.notificationLedger: [.account]]))
+            try txn.execute(EpisodeSQL.deleteEnded, ended, effect: .changes([.notificationLedger: [.account]]))
         }
         try decisions.finish(in: &txn)
     }
@@ -219,7 +219,7 @@ struct LedgerPass {
     /// of this transaction withdrew, finds no such row.
     private func earlierLiveSound(in txn: borrowing WriteTransaction) throws(StoreFailure) -> LiveSoundRecord? {
         guard let recorded = memory.liveSound(in: commit),
-            let row = try txn.query(PresentedQuery.byIdentifier, recorded.identifier.rawValue).first, row.decisionSeq == recorded.decisionSeq
+            let row = try txn.query(PresentedSQL.byIdentifier, recorded.identifier.rawValue).first, row.decisionSeq == recorded.decisionSeq
         else {
             return nil
         }
@@ -357,8 +357,6 @@ extension NotificationSound {
 /// Reads the commit being built.
 /// Reads FabricStore's counter.
 /// Once per ledger transaction.
-enum LedgerPendingCommitQuery {
-    /// `commit_seq + 1`.
-    /// The writer advances `commit_seq` by one when this transaction commits.
-    static let next: some HotQuery<NoBindings, Int64> = NotifyModule.hotQuery("SELECT commit_seq + 1 FROM store_meta WHERE id = 1")
-}
+/// `commit_seq + 1`.
+/// The writer advances `commit_seq` by one when this transaction commits.
+private let ledgerPendingCommitQuery: some HotQuery<NoBindings, Int64> = NotifyModule.hotQuery("SELECT commit_seq + 1 FROM store_meta WHERE id = 1")

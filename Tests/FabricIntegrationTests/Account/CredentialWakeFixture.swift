@@ -76,7 +76,7 @@ struct CredentialWakeFixture: Sendable {
         _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context(time)) { txn throws(StoreFailure) in
             let sealed = try txn.seal(
                 Array(token.utf8), column: AccountSealedColumns.accessToken, rowKey: AccountSealedColumns.credentialsRowKey)
-            try txn.execute(CredentialsUpsert.upsert, Parameters(generation, sealed), effect: .bookkeeping)
+            try txn.execute(credentialsUpsert, Parameters(generation, sealed), effect: .bookkeeping)
         }
         let credentials = CredentialStore(registry: try await Self.activeRegistry(paths, account: account))
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: sealing)
@@ -300,17 +300,15 @@ private struct FixedHost: HostIdentitySource {
 }
 
 /// Writes the one `credentials` row (legacy API, idle refresh, no schedule).
-private enum CredentialsUpsert {
-    /// Insert or replace the row.
-    /// Generation and sealed access token.
-    static let upsert: some StoreStatement<Parameters<Int64, SealedBlob>> = AccountModule.statement(
-        """
-        INSERT OR REPLACE INTO credentials
-          (id, generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at)
-        VALUES (1, ?, 1, ?, NULL, NULL, 1, NULL, NULL)
-        """
-    )
-}
+/// Insert or replace the row.
+/// Generation and sealed access token.
+private let credentialsUpsert: some StoreStatement<Parameters<Int64, SealedBlob>> = AccountModule.statement(
+    """
+    INSERT OR REPLACE INTO credentials
+      (id, generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at)
+    VALUES (1, ?, 1, ?, NULL, NULL, 1, NULL, NULL)
+    """
+)
 
 /// A fixture step that did not reach the state the test starts from.
 enum CredentialWakeSetupError: Error {

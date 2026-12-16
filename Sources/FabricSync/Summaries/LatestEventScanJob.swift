@@ -69,8 +69,8 @@ package struct LatestEventScanJob: DeferredJob {
 
     /// Scans one chunk of `mark`'s room: writes a found candidate, or leaves a mark at the next position.
     private func advance(_ mark: LatestScanMark, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard let stored = try txn.query(StoredRoomSummaryQuery.ofRoom, mark.room).first?.value(in: txn), stored.latest == .none,
-            let main = try txn.query(MainSequenceQuery.ofRoom, mark.room).first?.sequence,
+        guard let stored = try txn.query(RoomSummarySQL.byRoom, mark.room).first?.value(in: txn), stored.latest == .none,
+            let main = try txn.query(TimelineReadSQL.mainSequence, mark.room).first?.sequence,
             case .interned(let roomId) = try txn.identifier(of: mark.room)
         else {
             return

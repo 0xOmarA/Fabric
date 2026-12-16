@@ -250,7 +250,7 @@ package actor CommandImporter {
         let urgent = writer.urgency.begin()
         defer { urgent.end() }
         return try await writer.write(.commandImport(trace), context: context.context(on: time)) { txn throws(StoreFailure) in
-            var tombstoned = Set(try txn.query(TombstoneQuery.all, NoBindings()))
+            var tombstoned = Set(try txn.query(WorkSQL.tombstones, NoBindings()))
             for target in withdrawing where !tombstoned.contains(target.bytes) {
                 if case .found = try IntentRecords.header(of: IntentID(target), in: txn) {
                     continue

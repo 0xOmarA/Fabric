@@ -50,7 +50,7 @@ nonisolated package enum RoomDepartures {
 
     /// The member event of `user` in the room's state: its sender, reason and display name.
     private static func memberEvent(of user: UserId, in room: RoomNid, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredMemberEvent? {
-        guard let raw = try snapshot.query(MemberEventQuery.byUser, Parameters(room, user.rawValue)).first,
+        guard let raw = try snapshot.query(memberEventQuery, Parameters(room, user.rawValue)).first,
             let document = try? JSONDocument.parse(raw), let sender = try? document.root.decode(UserId.self, at: "sender"),
             let view = try? document.root.member("content"), let content = try? MemberContent(json: view)
         else {
@@ -64,7 +64,7 @@ nonisolated package enum RoomDepartures {
 
     /// Whether a leave of this device still waits in the room's lane.
     private static func leaveWaits(in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        for bytes in try snapshot.query(LiveMembershipQuery.onLane, LaneKey.room(room).encoded) {
+        for bytes in try snapshot.query(liveMembershipQuery, LaneKey.room(room).encoded) {
             guard let id = try? IntentID(bytes: bytes), case .found(let payload) = try IntentRecords.payload(of: id, as: MembershipKind.self, in: snapshot)
             else {
                 continue
@@ -115,25 +115,21 @@ nonisolated private struct StoredMemberEvent {
 }
 
 /// A member's state event in a room.
-nonisolated private enum MemberEventQuery {
-    /// Binds the room and the user ID.
-    /// Through `room_state`'s primary key.
-    static let byUser: some StoreQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.query(
-        """
-        SELECT e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
-        WHERE s.room_nid = ?1 AND s.type = 'm.room.member' AND s.state_key = ?2
-        """
-    )
-}
+/// Binds the room and the user ID.
+/// Through `room_state`'s primary key.
+nonisolated private let memberEventQuery: some StoreQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.query(
+    """
+    SELECT e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
+    WHERE s.room_nid = ?1 AND s.type = 'm.room.member' AND s.state_key = ?2
+    """
+)
 
 /// The membership intents of one lane that have not ended.
-nonisolated private enum LiveMembershipQuery {
-    /// Binds the lane's key text.
-    /// States 1, 2 and 3 are pending, awaiting observation and parked.
-    static let onLane: some StoreQuery<String, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE state IN (1, 2, 3) AND lane = ?1 AND kind = 'sync.membership'"
-    )
-}
+/// Binds the lane's key text.
+/// States 1, 2 and 3 are pending, awaiting observation and parked.
+nonisolated private let liveMembershipQuery: some StoreQuery<String, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE state IN (1, 2, 3) AND lane = ?1 AND kind = 'sync.membership'"
+)
 
 /// The name a user's member events give, read when a profile lookup cannot name them: a server may refuse a guest's
 /// token-less profile read (`M_MISSING_TOKEN`, 401 or 403), and the profile card then shows what the room's member
@@ -145,7 +141,7 @@ nonisolated private enum LiveMembershipQuery {
 nonisolated package enum StoredMemberNames {
     /// The display name one of `user`'s current member events states, preferring a joined membership.
     package static func displayName(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredMemberName {
-        guard case .interned(let nid) = try snapshot.lookup(user), let name = try snapshot.query(MemberNameQuery.byUser, nid).first else {
+        guard case .interned(let nid) = try snapshot.lookup(user), let name = try snapshot.query(memberNameQuery, nid).first else {
             return .unnamed
         }
         return .named(UserText(name))
@@ -157,7 +153,7 @@ nonisolated package enum StoredMemberNames {
         guard case .interned(let nid) = try snapshot.lookup(user) else {
             return false
         }
-        return try snapshot.query(AnyMemberEventQuery.byUser, nid).first != nil
+        return try snapshot.query(anyMemberEventQuery, nid).first != nil
     }
 
     /// The name and picture `room`'s conversation shows for `user`, which the profile card and the person page opened from
@@ -190,11 +186,11 @@ nonisolated package enum StoredMemberNames {
             return StoredMemberProfile(name: .unnamed, photo: .noPhoto)
         }
         if let room, case .interned(let roomNid) = try snapshot.lookup(room),
-            let row = try snapshot.query(MemberProfileInRoomQuery.inRoom, Parameters(roomNid, userNid)).first
+            let row = try snapshot.query(memberProfileInRoomQuery, Parameters(roomNid, userNid)).first
         {
             return StoredMemberProfile(row)
         }
-        guard let row = try snapshot.query(MemberProfileQuery.byUser, userNid).first else {
+        guard let row = try snapshot.query(memberProfileQuery, userNid).first else {
             return StoredMemberProfile(name: .unnamed, photo: .noPhoto)
         }
         return StoredMemberProfile(row)
@@ -246,33 +242,27 @@ nonisolated package enum StoredMemberName: Sendable, Equatable {
 }
 
 /// A user's member event in one room, through the primary key (room_nid, user_nid).
-nonisolated private enum MemberProfileInRoomQuery {
-    /// The room's member event of the user.
-    /// Binds the room and the user.
-    static let inRoom: some StoreQuery<Parameters<RoomNid, UserNid>, MemberProfileRow> = SyncModule.query(
-        "SELECT display_name, avatar_mxc FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
-    )
-}
+/// The room's member event of the user.
+/// Binds the room and the user.
+nonisolated private let memberProfileInRoomQuery: some StoreQuery<Parameters<RoomNid, UserNid>, MemberProfileRow> = SyncModule.query(
+    "SELECT display_name, avatar_mxc FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
+)
 
 /// Any one of a user's member events, in the rooms' member index.
-nonisolated private enum AnyMemberEventQuery {
-    /// Binds the user.
-    /// The name and the photo, unread.
-    /// Through `room_member_by_user` (user_nid, membership).
-    static let byUser: some StoreQuery<UserNid, MemberProfileRow> = SyncModule.query(
-        "SELECT display_name, avatar_mxc FROM room_member WHERE user_nid = ?1 LIMIT 1"
-    )
-}
+/// Binds the user.
+/// The name and the photo, unread.
+/// Through `room_member_by_user` (user_nid, membership).
+nonisolated private let anyMemberEventQuery: some StoreQuery<UserNid, MemberProfileRow> = SyncModule.query(
+    "SELECT display_name, avatar_mxc FROM room_member WHERE user_nid = ?1 LIMIT 1"
+)
 
 /// One of a user's member events that names or pictures them, in the rooms' member index.
-nonisolated private enum MemberProfileQuery {
-    /// By user, joined memberships first.
-    /// Binds the user.
-    /// Through `room_member_by_user` (user_nid, membership); membership 1 is `join`.
-    static let byUser: some StoreQuery<UserNid, MemberProfileRow> = SyncModule.query(
-        "SELECT display_name, avatar_mxc FROM room_member WHERE user_nid = ?1 AND (display_name IS NOT NULL OR avatar_mxc IS NOT NULL) ORDER BY membership LIMIT 1"
-    )
-}
+/// By user, joined memberships first.
+/// Binds the user.
+/// Through `room_member_by_user` (user_nid, membership); membership 1 is `join`.
+nonisolated private let memberProfileQuery: some StoreQuery<UserNid, MemberProfileRow> = SyncModule.query(
+    "SELECT display_name, avatar_mxc FROM room_member WHERE user_nid = ?1 AND (display_name IS NOT NULL OR avatar_mxc IS NOT NULL) ORDER BY membership LIMIT 1"
+)
 
 /// One member event's `display_name` and `avatar_mxc`.
 nonisolated struct MemberProfileRow: SQLRowDecodable, Sendable {
@@ -289,11 +279,9 @@ nonisolated struct MemberProfileRow: SQLRowDecodable, Sendable {
 }
 
 /// A user's display names in the rooms' member index.
-nonisolated private enum MemberNameQuery {
-    /// By user, joined memberships first.
-    /// Binds the user.
-    /// Through `room_member_by_user` (user_nid, membership); membership 1 is `join`.
-    static let byUser: some StoreQuery<UserNid, String> = SyncModule.query(
-        "SELECT display_name FROM room_member WHERE user_nid = ?1 AND display_name IS NOT NULL ORDER BY membership LIMIT 1"
-    )
-}
+/// By user, joined memberships first.
+/// Binds the user.
+/// Through `room_member_by_user` (user_nid, membership); membership 1 is `join`.
+nonisolated private let memberNameQuery: some StoreQuery<UserNid, String> = SyncModule.query(
+    "SELECT display_name FROM room_member WHERE user_nid = ?1 AND display_name IS NOT NULL ORDER BY membership LIMIT 1"
+)

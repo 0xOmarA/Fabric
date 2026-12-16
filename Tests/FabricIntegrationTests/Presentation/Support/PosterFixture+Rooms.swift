@@ -67,10 +67,10 @@ extension PosterFixture {
         try await write(.commandImport(.random())) { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
             let user = try txn.intern(Self.me)
-            guard case .interned(let reference) = try txn.lookup(event), let key = try txn.query(PosterItemKeyQuery.ofEvent, reference.nid).first else {
+            guard case .interned(let reference) = try txn.lookup(event), let key = try txn.query(posterItemKeyQuery, reference.nid).first else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "receipt at an unplaced event"))
             }
-            try txn.execute(PosterReceiptWrite.unthreaded, Parameters(nid, user, reference.nid, key), effect: .changes([.receipts: [.room(room)]]))
+            try txn.execute(posterReceiptWrite, Parameters(nid, user, reference.nid, key), effect: .changes([.receipts: [.room(room)]]))
         }
     }
 
@@ -251,21 +251,17 @@ struct PosterState: Sendable {
 }
 
 /// Writes the user's unthreaded `m.read` receipt.
-enum PosterReceiptWrite {
-    /// Room, user, event, resolved key.
-    static let unthreaded: some StoreStatement<Parameters<RoomNid, UserNid, EventNid, [UInt8]>> = SyncModule.statement(
-        """
-        INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts, resolved_key,
-                                        updated_commit)
-        VALUES (?1, ?2, 1, 'm.read', 1, -1, ?3, NULL, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        """
-    )
-}
+/// Room, user, event, resolved key.
+private let posterReceiptWrite: some StoreStatement<Parameters<RoomNid, UserNid, EventNid, [UInt8]>> = SyncModule.statement(
+    """
+    INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts, resolved_key,
+                                    updated_commit)
+    VALUES (?1, ?2, 1, 'm.read', 1, -1, ?3, NULL, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    """
+)
 
 /// Reads an event's item key.
-enum PosterItemKeyQuery {
-    /// Binds the event.
-    static let ofEvent: some StoreQuery<EventNid, [UInt8]> = SyncModule.query(
-        "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
-    )
-}
+/// Binds the event.
+private let posterItemKeyQuery: some StoreQuery<EventNid, [UInt8]> = SyncModule.query(
+    "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
+)

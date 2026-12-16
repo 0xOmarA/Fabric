@@ -35,14 +35,14 @@ struct ThreadFillIntegrationTests {
             let last = try #require(replies.last)
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
             let before = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadOrder(of: root, snapshot) }
-            let gaps = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapsProbe.ofRoot, root.rawValue) }
+            let gaps = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(threadGapsProbe, root.rawValue) }
             let gap = try ThreadGapID(try #require(gaps.first))
             let pages = ThreadPages(fixture: fixture, owner: owner)
             try await fixture.net.proxy.resetCounters()
 
             let result = await pages.controller.paginate(.threadGap(gap, targetReplies: try VisibleItemTarget(500)))
             let order = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadOrder(of: root, snapshot) }
-            let remaining = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapsProbe.ofRoot, root.rawValue) }
+            let remaining = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(threadGapsProbe, root.rawValue) }
             let relationRequests = try await fixture.net.proxy.counters().requests
                 .filter { ($0.key.removingPercentEncoding ?? $0.key).contains("/relations/\(root.rawValue)") }.values.reduce(0, +)
             await bob.stop()
@@ -87,9 +87,7 @@ private struct ThreadPages: Sendable {
 }
 
 /// A thread's gaps.
-private enum ThreadGapsProbe {
-    /// Binds the root's event ID.
-    static let ofRoot: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT g.gap_id FROM thread_gap AS g JOIN event_ref AS er ON er.event_nid = g.root_nid WHERE er.event_id = ?1 ORDER BY g.gap_id"
-    )
-}
+/// Binds the root's event ID.
+private let threadGapsProbe: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT g.gap_id FROM thread_gap AS g JOIN event_ref AS er ON er.event_nid = g.root_nid WHERE er.event_id = ?1 ORDER BY g.gap_id"
+)

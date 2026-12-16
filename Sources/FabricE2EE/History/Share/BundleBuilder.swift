@@ -18,7 +18,7 @@ enum BundleBuilder {
     static func build(room: RoomId, nid: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> BuiltBundle? {
         var shared: [BundledSession] = []
         var withheld: [RoomKeyWithheldContent] = []
-        for text in try txn.query(RoomSessionsQuery.byRoom, nid) {
+        for text in try txn.query(roomSessionsQuery, nid) {
             guard let session = try? MegolmSessionId(text), let id = CryptoSessionID(session),
                 case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: txn)
             else {
@@ -52,10 +52,8 @@ enum BundleBuilder {
 }
 
 /// The session IDs of one room.
-private enum RoomSessionsQuery {
-    /// Binds the room.
-    /// The index `inbound_megolm_by_room` serves it.
-    static let byRoom: some StoreQuery<RoomNid, String> = E2EEModule.query(
-        "SELECT session_id FROM inbound_megolm WHERE room_nid = ? ORDER BY session_nid"
-    )
-}
+/// Binds the room.
+/// The index `inbound_megolm_by_room` serves it.
+private let roomSessionsQuery: some StoreQuery<RoomNid, String> = E2EEModule.query(
+    "SELECT session_id FROM inbound_megolm WHERE room_nid = ? ORDER BY session_nid"
+)

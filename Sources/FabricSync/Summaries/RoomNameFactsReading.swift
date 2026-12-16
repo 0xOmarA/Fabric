@@ -59,9 +59,9 @@ extension RoomNameFacts {
     private static func members<Store: SummaryReading & ~Copyable>(
         room: SummaryRoom, names: MemberNameSource, in store: borrowing Store
     ) throws(StoreFailure) -> NamingMembers {
-        let hint = try store.query(ServerHintQuery.ofRoom, room.nid).first
+        let hint = try store.query(SummaryInputSQL.serverHint, room.nid).first
         let hinted = (hint?.heroes).map { heroIDs(in: $0, excluding: room.account) } ?? []
-        let local = Int(try store.query(PresentCountQuery.others, Parameters(room.nid, room.accountNid)).first ?? 0)
+        let local = Int(try store.query(SummaryInputSQL.otherMembers, Parameters(room.nid, room.accountNid)).first ?? 0)
         guard let othersPresent = othersPresent(coverage: room.meta.memberCoverage, hint: hint, local: local, hinted: hinted.count) else {
             return .unknown
         }
@@ -164,7 +164,7 @@ enum MemberNameSource: Sendable {
         throws(StoreFailure) -> String
     {
         switch self {
-        case .stored: try store.query(MemberDisplayQuery.name, Parameters(room, user)).first ?? id.rawValue
+        case .stored: try store.query(MemberDisplaySQL.name, Parameters(room, user)).first ?? id.rawValue
         case .computed(let names): names[user] ?? id.rawValue
         }
     }

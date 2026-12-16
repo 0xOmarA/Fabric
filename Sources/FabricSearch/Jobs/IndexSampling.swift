@@ -13,12 +13,12 @@ struct IndexSampling {
 
     /// Whether `count` sampled documents all match; true for an empty index.
     func verify(count: Int, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        guard count > 0, let range = try snapshot.query(KeyRangeQuery.all, NoBindings()).first?.range else {
+        guard count > 0, let range = try snapshot.query(keyRangeQuery, NoBindings()).first?.range else {
             return true
         }
         let blind = BlindTokenizer(key: try snapshot.derivedKey(.searchIndex))
         for _ in 0..<count {
-            guard let document = try snapshot.query(DocumentAtOrAboveQuery.position, sampler.position(in: range)).first else {
+            guard let document = try snapshot.query(documentAtOrAboveQuery, sampler.position(in: range)).first else {
                 continue
             }
             guard try verify(document, blind: blind, in: snapshot) else {
@@ -44,7 +44,7 @@ struct IndexSampling {
             return true
         }
         let match = "\(token.quoted) AND \(blind.roomToken(room).quoted)"
-        return try !snapshot.query(SampleMatchQuery.byKey, Parameters(match, document.key.rawValue)).isEmpty
+        return try !snapshot.query(sampleMatchQuery, Parameters(match, document.key.rawValue)).isEmpty
     }
 }
 
@@ -64,26 +64,20 @@ struct KeyRange: SQLRowDecodable, Sendable {
 }
 
 /// Reads the key range of `search_doc`.
-enum KeyRangeQuery {
-    /// Every document.
-    /// Both ends come from the primary key.
-    static let all: some StoreQuery<NoBindings, KeyRange> = SearchModule.query("SELECT min(doc_id), max(doc_id) FROM search_doc")
-}
+/// Every document.
+/// Both ends come from the primary key.
+private let keyRangeQuery: some StoreQuery<NoBindings, KeyRange> = SearchModule.query("SELECT min(doc_id), max(doc_id) FROM search_doc")
 
 /// Reads the first document at or above a key.
-enum DocumentAtOrAboveQuery {
-    /// From a position.
-    /// Binds the position.
-    static let position: some StoreQuery<Int64, StoredDocument> = SearchModule.query(
-        "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE doc_id >= ? ORDER BY doc_id LIMIT 1"
-    )
-}
+/// From a position.
+/// Binds the position.
+private let documentAtOrAboveQuery: some StoreQuery<Int64, StoredDocument> = SearchModule.query(
+    "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE doc_id >= ? ORDER BY doc_id LIMIT 1"
+)
 
 /// Checks that a MATCH returns one document.
-enum SampleMatchQuery {
-    /// Binds the MATCH expression and the key.
-    /// The rowid, when found.
-    static let byKey: some StoreQuery<Parameters<String, Int64>, Int64> = SearchModule.query(
-        "SELECT rowid FROM search_fts WHERE search_fts MATCH ? AND rowid = ?"
-    )
-}
+/// Binds the MATCH expression and the key.
+/// The rowid, when found.
+private let sampleMatchQuery: some StoreQuery<Parameters<String, Int64>, Int64> = SearchModule.query(
+    "SELECT rowid FROM search_fts WHERE search_fts MATCH ? AND rowid = ?"
+)

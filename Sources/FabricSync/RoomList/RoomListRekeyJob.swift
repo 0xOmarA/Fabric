@@ -35,7 +35,7 @@ package struct RoomListRekeyJob: DeferredJob {
 
     /// The next rooms to rewrite.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<[RoomNid]> {
-        let rooms = try snapshot.query(RekeyRoomsQuery.next, Int64(Self.roomsPerChunk))
+        let rooms = try snapshot.query(rekeyRoomsQuery, Int64(Self.roomsPerChunk))
         return rooms.isEmpty ? .drained : .chunk(rooms)
     }
 
@@ -47,9 +47,9 @@ package struct RoomListRekeyJob: DeferredJob {
     /// Rewrites each room still named and removes its name.
     package func commit(_ output: [RoomNid], in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         var processed = 0
-        for room in output where try txn.query(RekeyRoomQuery.named, room).first != nil {
+        for room in output where try txn.query(rekeyRoomQuery, room).first != nil {
             try RoomListOrder.rewrite(room, in: &txn)
-            try txn.execute(RekeyRoomDelete.named, room, effect: .bookkeeping)
+            try txn.execute(rekeyRoomDelete, room, effect: .bookkeeping)
             processed += 1
         }
         return processed == 0 ? .discardedStale : .progressed(processed: processed)
@@ -57,22 +57,16 @@ package struct RoomListRekeyJob: DeferredJob {
 }
 
 /// The next rooms to rewrite, in room order.
-enum RekeyRoomsQuery {
-    /// The first rooms.
-    /// Binds the limit.
-    static let next: some StoreQuery<Int64, RoomNid> = SyncModule.query(
-        "SELECT room_nid FROM room_list_rekey ORDER BY room_nid LIMIT ?"
-    )
-}
+/// The first rooms.
+/// Binds the limit.
+private let rekeyRoomsQuery: some StoreQuery<Int64, RoomNid> = SyncModule.query(
+    "SELECT room_nid FROM room_list_rekey ORDER BY room_nid LIMIT ?"
+)
 
 /// Whether a room is still named.
-enum RekeyRoomQuery {
-    /// Binds the room.
-    static let named: some StoreQuery<RoomNid, RoomNid> = SyncModule.query("SELECT room_nid FROM room_list_rekey WHERE room_nid = ?")
-}
+/// Binds the room.
+private let rekeyRoomQuery: some StoreQuery<RoomNid, RoomNid> = SyncModule.query("SELECT room_nid FROM room_list_rekey WHERE room_nid = ?")
 
 /// Removes a rewritten room's name.
-enum RekeyRoomDelete {
-    /// Binds the room.
-    static let named: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_list_rekey WHERE room_nid = ?")
-}
+/// Binds the room.
+private let rekeyRoomDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_list_rekey WHERE room_nid = ?")

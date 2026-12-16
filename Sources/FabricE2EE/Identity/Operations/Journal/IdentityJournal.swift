@@ -22,7 +22,7 @@ enum IdentityJournal {
     {
         let sealed = try CryptoStateCodec.seal(material, at: location(of: operation), in: txn)
         try txn.execute(
-            JournalInsert.insert, Parameters(operation.bytes, kind.code, JournalStepCode.running(.first).rawValue, sealed),
+            journalInsert, Parameters(operation.bytes, kind.code, JournalStepCode.running(.first).rawValue, sealed),
             effect: Self.effect)
     }
 
@@ -30,7 +30,7 @@ enum IdentityJournal {
     static func material<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> OperationMaterial
     {
-        guard let bytes = try source.query(JournalMaterialRead.one, operation.bytes).first else {
+        guard let bytes = try source.query(journalMaterialRead, operation.bytes).first else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "identity operation without a journal row"))
         }
         return try CryptoStateCodec.open(SealedBlob(bytes: bytes), as: OperationMaterial.self, at: location(of: operation), in: source)
@@ -38,7 +38,7 @@ enum IdentityJournal {
 
     /// Mirrors the operation's journal step.
     static func record(_ step: JournalStepCode, of operation: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(JournalStepUpdate.step, Parameters(step.rawValue, operation.bytes), effect: Self.effect)
+        try txn.execute(journalStepUpdate, Parameters(step.rawValue, operation.bytes), effect: Self.effect)
     }
 
     /// Ends the operation: drops the material (EI 1.28 step 13) and records how it ended. An operation that succeeded
@@ -58,14 +58,14 @@ enum IdentityJournal {
         let material: OperationMaterial = kept.map { .secretStorageKey($0) } ?? .empty
         let sealed = try CryptoStateCodec.seal(material, at: location(of: operation), in: txn)
         try txn.execute(
-            JournalEndUpdate.ended, Parameters(JournalStepCode.ended(end).rawValue, sealed, operation.bytes), effect: Self.effect)
+            journalEndUpdate, Parameters(JournalStepCode.ended(end).rawValue, sealed, operation.bytes), effect: Self.effect)
     }
 
     /// The recovery keys ended operations keep until the person confirms them, oldest operation first: at most one
     /// while every end goes through `end(_:_:keeping:in:)`.
     static func keptKeys<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> [KeptKey] {
         var kept: [KeptKey] = []
-        for row in try source.query(JournalAllRead.all, NoBindings()) where row.kind.keepsMadeKey {
+        for row in try source.query(journalAllRead, NoBindings()) where row.kind.keepsMadeKey {
             guard case .ended(.succeeded) = try JournalStepCode(stored: row.step), let id = try? IntentID(bytes: row.operation),
                 case .secretStorageKey(let key) = try material(of: id, in: source)
             else {
@@ -84,7 +84,7 @@ enum IdentityJournal {
         }
         let sealed = try CryptoStateCodec.seal(OperationMaterial.empty, at: location(of: operation), in: txn)
         try txn.execute(
-            JournalEndUpdate.ended, Parameters(JournalStepCode.ended(end).rawValue, sealed, operation.bytes), effect: Self.effect)
+            journalEndUpdate, Parameters(JournalStepCode.ended(end).rawValue, sealed, operation.bytes), effect: Self.effect)
     }
 
     /// Ends `resetBackup` with `consentRequired` (EI 1.27, C73): drops the material and keeps the server's key count
@@ -92,7 +92,7 @@ enum IdentityJournal {
     static func endAskingConsent(_ operation: IntentID, keysAtRisk: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
         let sealed = try CryptoStateCodec.seal(OperationMaterial.empty, at: location(of: operation), in: txn)
         try txn.execute(
-            JournalConsentUpdate.ended, Parameters(JournalStepCode.ended(.consentRequired).rawValue, sealed, keysAtRisk, operation.bytes),
+            journalConsentUpdate, Parameters(JournalStepCode.ended(.consentRequired).rawValue, sealed, keysAtRisk, operation.bytes),
             effect: Self.effect)
     }
 
@@ -101,7 +101,7 @@ enum IdentityJournal {
     static func consentRequest<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> BackupConsentRequest
     {
-        guard let count = try source.query(JournalConsentRead.one, operation.bytes).first else {
+        guard let count = try source.query(journalConsentRead, operation.bytes).first else {
             return .none
         }
         return .keysAtRisk(count)
@@ -109,14 +109,14 @@ enum IdentityJournal {
 
     /// Deletes the operation's row (the user dismissed its end, or it was cancelled before it changed anything).
     static func delete(_ operation: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(JournalDeleteOne.one, operation.bytes, effect: Self.effect)
+        try txn.execute(journalDeleteOne, operation.bytes, effect: Self.effect)
     }
 
     /// Where the operation stands, when it has a row.
     static func status<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> JournalStatus
     {
-        guard let row = try source.query(JournalHeaderRead.one, operation.bytes).first else {
+        guard let row = try source.query(journalHeaderRead, operation.bytes).first else {
             return .noRow
         }
         return .row(row.kind, try JournalStepCode(stored: row.step))
@@ -127,7 +127,7 @@ enum IdentityJournal {
     static func unpublishedIdentity<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> UnpublishedIdentity
     {
-        for row in try source.query(JournalAllRead.all, NoBindings()) where row.kind.publishesIdentity {
+        for row in try source.query(journalAllRead, NoBindings()) where row.kind.publishesIdentity {
             guard case .running(let step) = try JournalStepCode(stored: row.step), step <= JournalStepNumber.confirmation,
                 let id = try? IntentID(bytes: row.operation)
             else {
@@ -144,7 +144,7 @@ enum IdentityJournal {
     static func succeededBootstrap<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> BootstrapHistory
     {
-        for row in try source.query(JournalAllRead.all, NoBindings()) where row.kind == .bootstrapCrossSigning {
+        for row in try source.query(journalAllRead, NoBindings()) where row.kind == .bootstrapCrossSigning {
             guard case .ended(.succeeded) = try JournalStepCode(stored: row.step), let id = try? IntentID(bytes: row.operation) else {
                 continue
             }
@@ -156,7 +156,7 @@ enum IdentityJournal {
     /// Removes the rows of running operations whose intent no longer exists (cancelled before their first
     /// request), so no material outlives its operation.
     static func sweepOrphans(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(JournalDeleteOrphans.orphans, NoBindings(), effect: Self.effect)
+        try txn.execute(journalDeleteOrphans, NoBindings(), effect: Self.effect)
     }
 
     /// The sealed location of an operation's material.
@@ -228,82 +228,62 @@ private struct JournalHeaderRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one row's sealed material.
-private enum JournalMaterialRead {
-    /// Binds the operation ID.
-    static let one: some StoreQuery<[UInt8], [UInt8]> = E2EEModule.query(
-        "SELECT material FROM identity_operation WHERE operation_id = ?1"
-    )
-}
+/// Binds the operation ID.
+private let journalMaterialRead: some StoreQuery<[UInt8], [UInt8]> = E2EEModule.query(
+    "SELECT material FROM identity_operation WHERE operation_id = ?1"
+)
 
 /// Reads one row's public columns.
-private enum JournalHeaderRead {
-    /// Binds the operation ID.
-    static let one: some StoreQuery<[UInt8], JournalHeaderRow> = E2EEModule.query(
-        "SELECT operation_id, kind, step FROM identity_operation WHERE operation_id = ?1"
-    )
-}
+/// Binds the operation ID.
+private let journalHeaderRead: some StoreQuery<[UInt8], JournalHeaderRow> = E2EEModule.query(
+    "SELECT operation_id, kind, step FROM identity_operation WHERE operation_id = ?1"
+)
 
 /// Reads every row's public columns.
-private enum JournalAllRead {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, JournalHeaderRow> = E2EEModule.query(
-        "SELECT operation_id, kind, step FROM identity_operation ORDER BY operation_id"
-    )
-}
+/// Every row.
+private let journalAllRead: some StoreQuery<NoBindings, JournalHeaderRow> = E2EEModule.query(
+    "SELECT operation_id, kind, step FROM identity_operation ORDER BY operation_id"
+)
 
 /// Inserts a row.
-private enum JournalInsert {
-    /// ID, kind, step, sealed material.
-    static let insert: some StoreStatement<Parameters<[UInt8], IdentityOperationCode, Int64, SealedBlob>> = E2EEModule.statement(
-        "INSERT INTO identity_operation (operation_id, kind, step, material) VALUES (?1, ?2, ?3, ?4)"
-    )
-}
+/// ID, kind, step, sealed material.
+private let journalInsert: some StoreStatement<Parameters<[UInt8], IdentityOperationCode, Int64, SealedBlob>> = E2EEModule.statement(
+    "INSERT INTO identity_operation (operation_id, kind, step, material) VALUES (?1, ?2, ?3, ?4)"
+)
 
 /// Updates a row's step.
-private enum JournalStepUpdate {
-    /// Step and ID.
-    static let step: some StoreStatement<Parameters<Int64, [UInt8]>> = E2EEModule.statement(
-        "UPDATE identity_operation SET step = ?1 WHERE operation_id = ?2"
-    )
-}
+/// Step and ID.
+private let journalStepUpdate: some StoreStatement<Parameters<Int64, [UInt8]>> = E2EEModule.statement(
+    "UPDATE identity_operation SET step = ?1 WHERE operation_id = ?2"
+)
 
 /// Records a row's end.
-private enum JournalEndUpdate {
-    /// Step and emptied material.
-    /// Step, material and ID.
-    static let ended: some StoreStatement<Parameters<Int64, SealedBlob, [UInt8]>> = E2EEModule.statement(
-        "UPDATE identity_operation SET step = ?1, material = ?2 WHERE operation_id = ?3"
-    )
-}
+/// Step and emptied material.
+/// Step, material and ID.
+private let journalEndUpdate: some StoreStatement<Parameters<Int64, SealedBlob, [UInt8]>> = E2EEModule.statement(
+    "UPDATE identity_operation SET step = ?1, material = ?2 WHERE operation_id = ?3"
+)
 
 /// Records a `consentRequired` end with its count.
-private enum JournalConsentUpdate {
-    /// Step, emptied material and count.
-    /// Step, material, count and ID.
-    static let ended: some StoreStatement<Parameters<Int64, SealedBlob, Int64, [UInt8]>> = E2EEModule.statement(
-        "UPDATE identity_operation SET step = ?1, material = ?2, keys_at_risk = ?3 WHERE operation_id = ?4"
-    )
-}
+/// Step, emptied material and count.
+/// Step, material, count and ID.
+private let journalConsentUpdate: some StoreStatement<Parameters<Int64, SealedBlob, Int64, [UInt8]>> = E2EEModule.statement(
+    "UPDATE identity_operation SET step = ?1, material = ?2, keys_at_risk = ?3 WHERE operation_id = ?4"
+)
 
 /// Reads the count a `consentRequired` end names.
-private enum JournalConsentRead {
-    /// Binds the operation ID.
-    /// Only a row that ended `consentRequired` has a count (the table's check).
-    static let one: some StoreQuery<[UInt8], Int64> = E2EEModule.query(
-        "SELECT keys_at_risk FROM identity_operation WHERE operation_id = ?1 AND keys_at_risk IS NOT NULL"
-    )
-}
+/// Binds the operation ID.
+/// Only a row that ended `consentRequired` has a count (the table's check).
+private let journalConsentRead: some StoreQuery<[UInt8], Int64> = E2EEModule.query(
+    "SELECT keys_at_risk FROM identity_operation WHERE operation_id = ?1 AND keys_at_risk IS NOT NULL"
+)
 
 /// Deletes one row.
-private enum JournalDeleteOne {
-    /// Binds the operation ID.
-    static let one: some StoreStatement<[UInt8]> = E2EEModule.statement("DELETE FROM identity_operation WHERE operation_id = ?1")
-}
+/// Binds the operation ID.
+private let journalDeleteOne: some StoreStatement<[UInt8]> = E2EEModule.statement("DELETE FROM identity_operation WHERE operation_id = ?1")
 
 /// Deletes running rows whose intent is gone.
-private enum JournalDeleteOrphans {
-    /// Every orphan.
-    static let orphans: some StoreStatement<NoBindings> = E2EEModule.statement(
-        "DELETE FROM identity_operation WHERE step < 1000 AND operation_id NOT IN (SELECT intent_id FROM intent)"
-    )
-}
+/// Every orphan.
+private let journalDeleteOrphans: some StoreStatement<NoBindings> = E2EEModule.statement(
+    "DELETE FROM identity_operation WHERE step < 1000 AND operation_id NOT IN (SELECT intent_id FROM intent)"
+)

@@ -42,8 +42,8 @@ struct SharingPolicyStoreTests {
         let unit = try await CoreUnitStore.make()
         let other = try RoomId("!other:fabric.test")
         try await unit.write { txn throws(StoreFailure) in
-            try txn.execute(UnknownAccountPolicyWrite.insert, NoBindings(), effect: .bookkeeping)
-            try txn.execute(UnknownRoomPolicyWrite.insert, try txn.intern(other), effect: .bookkeeping)
+            try txn.execute(unknownAccountPolicyWrite, NoBindings(), effect: .bookkeeping)
+            try txn.execute(unknownRoomPolicyWrite, try txn.intern(other), effect: .bookkeeping)
         }
 
         let account = await Self.failure { () async throws -> AccountSharingPolicy in
@@ -84,17 +84,13 @@ private enum ReadOutcome: Sendable, Equatable {
 }
 
 /// Writes a policy code no build defines as the account's choice.
-private enum UnknownAccountPolicyWrite {
-    /// The insert.
-    static let insert: some StoreStatement<NoBindings> = E2EEModule.statement(
-        "INSERT INTO sharing_policy_account (id, policy) VALUES (1, 9)"
-    )
-}
+/// The insert.
+private let unknownAccountPolicyWrite: some StoreStatement<NoBindings> = E2EEModule.statement(
+    "INSERT INTO sharing_policy_account (id, policy) VALUES (1, 9)"
+)
 
 /// Writes a policy code no build defines as one room's override.
-private enum UnknownRoomPolicyWrite {
-    /// Binds the room.
-    static let insert: some StoreStatement<RoomNid> = E2EEModule.statement(
-        "INSERT INTO sharing_policy_room (room_nid, policy) VALUES (?, 9)"
-    )
-}
+/// Binds the room.
+private let unknownRoomPolicyWrite: some StoreStatement<RoomNid> = E2EEModule.statement(
+    "INSERT INTO sharing_policy_room (room_nid, policy) VALUES (?, 9)"
+)

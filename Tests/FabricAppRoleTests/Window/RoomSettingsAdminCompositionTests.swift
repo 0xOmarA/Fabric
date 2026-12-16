@@ -192,7 +192,7 @@ struct RoomSettingsAdminCompositionTests {
         return try await readers.read { snapshot throws(StoreFailure) -> [AddressWork] in
             var work: [AddressWork] = []
             let kinds = Parameters(RoomAdminKind.id.rawValue, SharedDocumentEditKind<UserDocuments>.id.rawValue)
-            for bytes in try snapshot.query(IntentIDsOfTwoKinds.byKinds, kinds) {
+            for bytes in try snapshot.query(intentIDsOfTwoKinds, kinds) {
                 guard let intent = try? IntentID(bytes: bytes) else {
                     continue
                 }
@@ -445,12 +445,10 @@ enum AddressWork: Sendable, Equatable {
 
 /// The IDs of the intents of two kinds, in the order the owner imported them (one import page is one commit, whose
 /// rows are inserted in the inbox's order).
-enum IntentIDsOfTwoKinds {
-    /// Binds the two kinds.
-    static let byKinds: some StoreQuery<Parameters<String, String>, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind IN (?, ?) ORDER BY created_commit, rowid"
-    )
-}
+/// Binds the two kinds.
+private let intentIDsOfTwoKinds: some StoreQuery<Parameters<String, String>, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind IN (?, ?) ORDER BY created_commit, rowid"
+)
 
 /// Records commands through the window's own submitter, except shared-document edits, which it refuses as a full disk
 /// would, and lists the kinds of the commands it passed on.

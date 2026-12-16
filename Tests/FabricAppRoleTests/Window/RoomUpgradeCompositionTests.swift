@@ -73,7 +73,7 @@ struct RoomUpgradeCompositionTests {
 
         let first = await upgrades.goToSuccessor(from: Self.old, access: .member, mayJoin: true)
         let edits = await open.scene.committed(feed: open.session.surface.feed) { () async -> [String]? in
-            let lanes = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(IntentLanesOfKind.byKind, "sync.sharedDocumentEdit") }.value
+            let lanes = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(intentLanesOfKind, "sync.sharedDocumentEdit") }.value
             return lanes?.contains(successorTags) == true ? lanes : nil
         }
         let second = await upgrades.goToSuccessor(from: Self.old, access: .member, mayJoin: true)
@@ -274,9 +274,7 @@ struct RoomUpgradeCompositionTests {
 }
 
 /// The stored lanes of the intents of one kind, in creation order.
-enum IntentLanesOfKind {
-    /// Binds the kind.
-    static let byKind: some StoreQuery<String, String> = WorkModule.query(
-        "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit"
-    )
-}
+/// Binds the kind.
+private let intentLanesOfKind: some StoreQuery<String, String> = WorkModule.query(
+    "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit"
+)

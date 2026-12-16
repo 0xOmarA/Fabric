@@ -22,7 +22,7 @@ enum EventSeeder {
                     let reference = try txn.intern(event, receivedIn: room)
                     let raw = Self.raw(index, event: event, size: rawSize)
                     try txn.execute(
-                        SeedEventInsert.event,
+                        seedEventInsert,
                         Parameters(reference.nid, room, senderNid, Int64(1_700_000_000_000 + index), raw, Int64(raw.count)),
                         effect: .bookkeeping)
                 }
@@ -48,13 +48,11 @@ enum EventSeeder {
 }
 
 /// Inserts one seeded event.
-enum SeedEventInsert {
-    /// Event, room, sender, timestamp, raw bytes and their size.
-    static let event: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, Int64, [UInt8], Int64>> = SyncModule.statement(
-        """
-        INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction,
-                           redacted_by, raw, raw_size, first_arrival, first_commit, timeline_entry)
-        VALUES (?1, ?2, ?3, 'm.room.message', NULL, ?4, 1, 1, NULL, ?5, ?6, 1, 1, 2)
-        """
-    )
-}
+/// Event, room, sender, timestamp, raw bytes and their size.
+let seedEventInsert: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, Int64, [UInt8], Int64>> = SyncModule.statement(
+    """
+    INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction,
+                       redacted_by, raw, raw_size, first_arrival, first_commit, timeline_entry)
+    VALUES (?1, ?2, ?3, 'm.room.message', NULL, ?4, 1, 1, NULL, ?5, ?6, 1, 1, 2)
+    """
+)

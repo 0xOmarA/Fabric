@@ -10,8 +10,8 @@ extension LedgerFixture {
     func partialMembers(_ room: RoomId, joined: Int64) async throws {
         try await write(.commandImport(.random())) { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
-            try txn.execute(TestFactsWrite.partialMembers, nid, effect: .changes([.membership: [.room(room)]]))
-            try txn.execute(TestHintWrite.joined, Parameters(nid, joined), effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(testFactsWrite, nid, effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(testHintWrite, Parameters(nid, joined), effect: .changes([.membership: [.room(room)]]))
         }
     }
 
@@ -20,7 +20,7 @@ extension LedgerFixture {
     func unknownMemberCount(_ room: RoomId) async throws {
         try await write(.commandImport(.random())) { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
-            try txn.execute(TestFactsWrite.partialMembers, nid, effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(testFactsWrite, nid, effect: .changes([.membership: [.room(room)]]))
         }
     }
 
@@ -40,7 +40,7 @@ extension LedgerFixture {
             let nid = try txn.intern(room)
             let userNid = try txn.intern(user)
             try txn.execute(TestLookupWrite.resolved, Parameters(nid, userNid), effect: .bookkeeping)
-            try txn.execute(TestDisplayWrite.name, Parameters(nid, userNid, name), effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(testDisplayWrite, Parameters(nid, userNid, name), effect: .changes([.membership: [.room(room)]]))
         }
     }
 
@@ -70,26 +70,22 @@ extension LedgerFixture {
 }
 
 /// Makes a member list partial.
-enum TestFactsWrite {
-    /// Partial, not yet loaded.
-    /// Binds the room.
-    static let partialMembers: some StoreStatement<RoomNid> = SyncModule.statement(
-        "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?1"
-    )
-}
+/// Partial, not yet loaded.
+/// Binds the room.
+private let testFactsWrite: some StoreStatement<RoomNid> = SyncModule.statement(
+    "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?1"
+)
 
 /// Writes the server's joined-count hint.
-enum TestHintWrite {
-    /// The joined count.
-    /// Room and count.
-    static let joined: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
-        """
-        INSERT INTO server_hint (room_nid, heroes, joined_count, invited_count, notification_count, highlight_count, updated_commit)
-        VALUES (?1, NULL, ?2, NULL, NULL, NULL, 0)
-        ON CONFLICT (room_nid) DO UPDATE SET joined_count = excluded.joined_count
-        """
-    )
-}
+/// The joined count.
+/// Room and count.
+private let testHintWrite: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
+    """
+    INSERT INTO server_hint (room_nid, heroes, joined_count, invited_count, notification_count, highlight_count, updated_commit)
+    VALUES (?1, NULL, ?2, NULL, NULL, NULL, 0)
+    ON CONFLICT (room_nid) DO UPDATE SET joined_count = excluded.joined_count
+    """
+)
 
 /// Writes sender lookups.
 enum TestLookupWrite: SyncStatement {
@@ -113,9 +109,7 @@ enum TestLookupWrite: SyncStatement {
 }
 
 /// Writes a member's disambiguated display name.
-enum TestDisplayWrite {
-    /// Room, user, name.
-    static let name: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
-        "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)"
-    )
-}
+/// Room, user, name.
+let testDisplayWrite: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
+    "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)"
+)

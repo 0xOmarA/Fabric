@@ -46,7 +46,7 @@ nonisolated struct LatestMessageReader {
         // Keep the same author and line breaks from the local echo through server confirmation.
         if case .outgoing = summary.latest { return .yours }
         guard case .event(let event) = summary.latest, case .interned(let reference) = try snapshot.lookup(event),
-            let row = try snapshot.query(LatestSenderQuery.ofEvent, reference.nid).first
+            let row = try snapshot.query(latestSenderQuery, reference.nid).first
         else {
             return .ordinary
         }
@@ -100,7 +100,7 @@ nonisolated struct LatestMessageReader {
         -> LatestMessageSource
     {
         guard case .event(let event) = summary.latest, case .interned(let reference) = try snapshot.lookup(event),
-            let row = try snapshot.query(LatestEventQuery.ofEvent, reference.nid).first
+            let row = try snapshot.query(latestEventQuery, reference.nid).first
         else {
             return .ordinary
         }
@@ -153,40 +153,36 @@ nonisolated struct LatestMessageReader {
 }
 
 /// Reads the sender of one event.
-nonisolated enum LatestSenderQuery {
-    /// Binds the event.
-    /// Sender, type, verification request fields, and whether the stored preview includes a refused edit.
-    /// The latest event and the trust of its effective edit, in the same statement. The edit pointer and
-    /// decryption are primary-key probes. A legacy `owner` in sender evidence records a session-owner mismatch.
-    /// Pin state 4 is `verifiedThenChanged`. Provenance 2 is this Mac's own outbound session.
-    static let ofEvent: some StoreQuery<EventNid, LatestSenderRow> = SyncModule.query(
-        """
-        SELECT e.sender_nid, e.type, json_extract(CAST(e.raw AS TEXT), '$.content.msgtype'),
-               json_extract(CAST(e.raw AS TEXT), '$.content.to'),
-               EXISTS (
-                 SELECT 1 FROM event_effective AS f
-                 LEFT JOIN decrypted_event AS d ON d.event_nid = f.edit_nid
-                 LEFT JOIN inbound_megolm AS m ON m.session_id = d.session_id
-                 LEFT JOIN identity_pin AS p ON p.user_nid = m.sender_user_nid
-                 WHERE f.event_nid = e.event_nid AND f.edit_nid IS NOT NULL
-                   AND (json_extract(CAST(d.sender_evidence AS TEXT), '$.owner') IS NOT NULL
-                        OR (m.provenance <> 2 AND p.state = 4)
-                        OR (d.event_nid IS NULL AND EXISTS (SELECT 1 FROM undecryptable AS u WHERE u.event_nid = f.edit_nid)))
-               )
-        FROM event AS e WHERE e.event_nid = ?1
-        """
-    )
-}
+/// Binds the event.
+/// Sender, type, verification request fields, and whether the stored preview includes a refused edit.
+/// The latest event and the trust of its effective edit, in the same statement. The edit pointer and
+/// decryption are primary-key probes. A legacy `owner` in sender evidence records a session-owner mismatch.
+/// Pin state 4 is `verifiedThenChanged`. Provenance 2 is this Mac's own outbound session.
+nonisolated private let latestSenderQuery: some StoreQuery<EventNid, LatestSenderRow> = SyncModule.query(
+    """
+    SELECT e.sender_nid, e.type, json_extract(CAST(e.raw AS TEXT), '$.content.msgtype'),
+           json_extract(CAST(e.raw AS TEXT), '$.content.to'),
+           EXISTS (
+             SELECT 1 FROM event_effective AS f
+             LEFT JOIN decrypted_event AS d ON d.event_nid = f.edit_nid
+             LEFT JOIN inbound_megolm AS m ON m.session_id = d.session_id
+             LEFT JOIN identity_pin AS p ON p.user_nid = m.sender_user_nid
+             WHERE f.event_nid = e.event_nid AND f.edit_nid IS NOT NULL
+               AND (json_extract(CAST(d.sender_evidence AS TEXT), '$.owner') IS NOT NULL
+                    OR (m.provenance <> 2 AND p.state = 4)
+                    OR (d.event_nid IS NULL AND EXISTS (SELECT 1 FROM undecryptable AS u WHERE u.event_nid = f.edit_nid)))
+           )
+    FROM event AS e WHERE e.event_nid = ?1
+    """
+)
 
 /// Reads the type, state key and stored bytes of one event, for the latest event the list describes.
-nonisolated enum LatestEventQuery {
-    /// Binds the event.
-    /// The event's type, state key and bytes.
-    /// By primary key.
-    static let ofEvent: some StoreQuery<EventNid, LatestEventRow> = SyncModule.query(
-        "SELECT type, state_key, raw FROM event WHERE event_nid = ?1"
-    )
-}
+/// Binds the event.
+/// The event's type, state key and bytes.
+/// By primary key.
+nonisolated private let latestEventQuery: some StoreQuery<EventNid, LatestEventRow> = SyncModule.query(
+    "SELECT type, state_key, raw FROM event WHERE event_nid = ?1"
+)
 
 /// The latest event's sender, type, and a clear message's `msgtype` and `to`.
 nonisolated struct LatestSenderRow: SQLRowDecodable {

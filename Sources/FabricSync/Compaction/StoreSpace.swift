@@ -64,7 +64,7 @@ package struct StoreSpace: Sendable, Equatable {
     /// Returns up to 2,000 free pages to the file system (DC 16 "Free pages"); runs inside a compaction chunk, which
     /// `auto_vacuum = INCREMENTAL` (set at creation, DC 2.1) allows.
     static func vacuumChunk(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(StoreSpaceVacuum.chunk, NoBindings(), effect: .bookkeeping)
+        try txn.execute(storeSpaceVacuum, NoBindings(), effect: .bookkeeping)
     }
 }
 
@@ -94,7 +94,5 @@ enum StoreSpaceQuery: StoreQuery, SyncStatement {
 }
 
 /// One incremental vacuum step.
-enum StoreSpaceVacuum {
-    /// 2,000 pages.
-    static let chunk: some StoreStatement<NoBindings> = SyncModule.statement("PRAGMA incremental_vacuum(2000)")
-}
+/// 2,000 pages.
+private let storeSpaceVacuum: some StoreStatement<NoBindings> = SyncModule.statement("PRAGMA incremental_vacuum(2000)")

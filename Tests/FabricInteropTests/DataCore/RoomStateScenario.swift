@@ -163,7 +163,7 @@ struct InteropAccountStore {
     /// absent.
     func stateRows(_ room: RoomId) async throws -> StoredState {
         try await readers.read { txn throws(StoreFailure) in
-            let rows = try txn.query(InteropStateRows.byRoom, room.rawValue)
+            let rows = try txn.query(interopStateRows, room.rawValue)
             return StoredState(
                 keys: rows.map(\.key).sorted(), invalid: rows.filter { $0.validity == .invalidTreatedAbsent }.map(\.key).sorted())
         }.value
@@ -199,15 +199,13 @@ final class InteropKeys: SealingKeyProvider {
 }
 
 /// Reads a room's state rows with their event IDs.
-enum InteropStateRows {
-    /// Binds the room ID.
-    static let byRoom: some StoreQuery<String, InteropStateRow> = SyncModule.query(
-        """
-        SELECT s.type, s.state_key, e.event_id, s.validity FROM room_state AS s JOIN event_ref AS e ON e.event_nid = s.event_nid
-        JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?
-        """
-    )
-}
+/// Binds the room ID.
+private let interopStateRows: some StoreQuery<String, InteropStateRow> = SyncModule.query(
+    """
+    SELECT s.type, s.state_key, e.event_id, s.validity FROM room_state AS s JOIN event_ref AS e ON e.event_nid = s.event_nid
+    JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?
+    """
+)
 
 /// One state row.
 struct InteropStateRow: Sendable, SQLRowDecodable {

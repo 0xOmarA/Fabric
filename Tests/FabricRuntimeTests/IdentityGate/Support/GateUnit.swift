@@ -42,7 +42,7 @@ struct GateUnit {
         try await CryptoStore.write(writer) { txn throws(StoreFailure) in
             try RawBinding.insert(in: &txn)
             _ = try keys.createAccount(for: own, in: &txn)
-            try txn.execute(GateIntentWipe.all, NoBindings(), effect: .bookkeeping)
+            try txn.execute(gateIntentWipe, NoBindings(), effect: .bookkeeping)
         }
         return GateUnit(
             fixture: fixture, writer: writer, feed: feed, kinds: kinds, gate: IdentityGate(creator: creator), marker: marker,
@@ -134,7 +134,7 @@ struct GateUnit {
 
     /// The intents of `e2ee.confirmIdentity` in each state, as `state: count`.
     func confirmations() async throws -> [IntentState: Int64] {
-        let rows = try await read { txn throws(StoreFailure) in try txn.query(ConfirmationStates.byState, ConfirmIdentityKind.id.rawValue) }
+        let rows = try await read { txn throws(StoreFailure) in try txn.query(confirmationStates, ConfirmIdentityKind.id.rawValue) }
         return Dictionary(uniqueKeysWithValues: rows.map { ($0.state, $0.count) })
     }
 }
@@ -148,19 +148,15 @@ enum MarkerText {
 }
 
 /// Deletes every intent, so a test starts from the account alone.
-private enum GateIntentWipe {
-    /// The delete.
-    static let all: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")
-}
+/// The delete.
+private let gateIntentWipe: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")
 
 /// Counts one kind's intents per state.
-private enum ConfirmationStates {
-    /// Grouped by state.
-    /// Binds the kind.
-    static let byState: some StoreQuery<String, StateCount> = WorkModule.query(
-        "SELECT state, COUNT(*) FROM intent WHERE kind = ? GROUP BY state"
-    )
-}
+/// Grouped by state.
+/// Binds the kind.
+private let confirmationStates: some StoreQuery<String, StateCount> = WorkModule.query(
+    "SELECT state, COUNT(*) FROM intent WHERE kind = ? GROUP BY state"
+)
 
 /// One state and its count.
 private struct StateCount: SQLRowDecodable, Sendable {

@@ -31,7 +31,7 @@ enum AddableRows {
                 if let known = gapsInMain[gap] {
                     inMain = known
                 } else {
-                    inMain = !(try txn.query(MainGapPresenceQuery.byID, Parameters(gap, room)).isEmpty)
+                    inMain = !(try txn.query(mainGapPresenceQuery, Parameters(gap, room)).isEmpty)
                     gapsInMain[gap] = inMain
                 }
                 guard inMain else {
@@ -67,23 +67,21 @@ private struct UnknownReceiptFacts {
 
     /// Reads them for `room`.
     static func read(room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> UnknownReceiptFacts {
-        let hint = try txn.query(UnreadServerHintQuery.ofRoom, room).first
+        let hint = try txn.query(unreadServerHintQuery, room).first
         return UnknownReceiptFacts(
-            bootstrap: try txn.query(UnreadRoomMetaQuery.ofRoom, room).first?.bootstrap ?? .notNeeded,
+            bootstrap: try txn.query(UnreadScopeSQL.roomMeta, room).first?.bootstrap ?? .notNeeded,
             serverCounts: hint.map { $0.notifications != nil || $0.highlights != nil } ?? false)
     }
 }
 
 /// Whether a gap is still an item of a room's main sequence.
 /// Runs per row with a gap of a room whose timeline changed.
-enum MainGapPresenceQuery {
-    /// Binds the gap and the room.
-    /// One seek of `timeline_item_gap` and one of the sequence's row. `ti.gap_id IS NOT NULL` lets SQLite use
-    /// the partial index without reading the bound value, so the statement is never re-prepared at rebinding.
-    static let byID: some HotQuery<Parameters<GapID, RoomNid>, [UInt8]> = SyncModule.hotQuery(
-        """
-        SELECT ti.order_key FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
-        WHERE ti.gap_id = ?1 AND ti.gap_id IS NOT NULL AND s.room_nid = ?2 AND s.role = 1
-        """
-    )
-}
+/// Binds the gap and the room.
+/// One seek of `timeline_item_gap` and one of the sequence's row. `ti.gap_id IS NOT NULL` lets SQLite use
+/// the partial index without reading the bound value, so the statement is never re-prepared at rebinding.
+private let mainGapPresenceQuery: some HotQuery<Parameters<GapID, RoomNid>, [UInt8]> = SyncModule.hotQuery(
+    """
+    SELECT ti.order_key FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
+    WHERE ti.gap_id = ?1 AND ti.gap_id IS NOT NULL AND s.room_nid = ?2 AND s.role = 1
+    """
+)

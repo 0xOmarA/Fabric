@@ -4,14 +4,37 @@ internal import FabricStore
 // `timeline_gap` tables and DC 3.2's live columns of `room_meta`; every one is an indexed point or
 // neighbour lookup.
 
-/// Reads a room's main sequence (partial unique index `timeline_sequence_main`).
-/// Runs per merge.
-enum MainSequenceQuery {
+/// Timeline sequences, gap boundaries and room metadata.
+enum TimelineReadSQL {
+    /// Reads a room's main sequence (partial unique index `timeline_sequence_main`).
+    /// Runs per merge.
     /// The one main sequence of a room.
     /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, SequenceRow> = SyncModule.hotQuery(
+    static let mainSequence: some HotQuery<RoomNid, SequenceRow> = SyncModule.hotQuery(
         "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1 AND role = 1"
     )
+
+    /// Reads a gap row.
+    /// Runs per gap a merge touches.
+    /// One gap by ID.
+    /// Binds the gap.
+    static let gapByID: some HotQuery<GapID, GapRecord> = SyncModule.hotQuery(
+        """
+        SELECT gap_id, sequence_id, backward_token, forward_token, cause, fill, attempts, last_failure, created_commit
+        FROM timeline_gap WHERE gap_id = ?1
+        """
+    )
+
+    /// Reads the timeline columns of `room_meta`.
+    /// Runs per merge.
+    /// Binds the room.
+    static let roomMeta: some HotQuery<RoomNid, RoomTimelineMeta> = SyncModule.hotQuery(
+        "SELECT membership_epoch, live_state, live_epoch FROM room_meta WHERE room_nid = ?1"
+    )
+
+    /// The rowid the last insert on the writer connection assigned (sequence and gap rows).
+    /// `last_insert_rowid()`.
+    static let lastRowID: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT last_insert_rowid()")
 }
 
 /// Reads where an item sits, by the event or gap it holds (unique indexes `timeline_item_event`, `_gap`).
@@ -118,34 +141,6 @@ enum SequenceItemsQuery: StoreQuery, SyncStatement, HotStatement {
             """
         }
     }
-}
-
-/// Reads a gap row.
-/// Runs per gap a merge touches.
-enum GapRowQuery {
-    /// One gap by ID.
-    /// Binds the gap.
-    static let byID: some HotQuery<GapID, GapRecord> = SyncModule.hotQuery(
-        """
-        SELECT gap_id, sequence_id, backward_token, forward_token, cause, fill, attempts, last_failure, created_commit
-        FROM timeline_gap WHERE gap_id = ?1
-        """
-    )
-}
-
-/// Reads the timeline columns of `room_meta`.
-/// Runs per merge.
-enum RoomTimelineMetaQuery {
-    /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, RoomTimelineMeta> = SyncModule.hotQuery(
-        "SELECT membership_epoch, live_state, live_epoch FROM room_meta WHERE room_nid = ?1"
-    )
-}
-
-/// The rowid the last insert on the writer connection assigned (sequence and gap rows).
-enum InsertedRowQuery {
-    /// `last_insert_rowid()`.
-    static let lastRowID: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT last_insert_rowid()")
 }
 
 /// A one-column sequence ID row.

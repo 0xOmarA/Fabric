@@ -217,7 +217,7 @@ package struct SearchFileWriter: Sendable {
     package static func appliedCommit<Transaction: SearchFileTransaction & ~Copyable>(
         in txn: borrowing Transaction
     ) throws(StoreFailure) -> Int64 {
-        try txn.query(SearchMetaIntegerQuery.value, SearchMetaKey.appliedCommit.rawValue).first ?? 0
+        try txn.query(SearchFileSQL.metaInteger, SearchMetaKey.appliedCommit.rawValue).first ?? 0
     }
 
     // MARK: - Records
@@ -228,7 +228,7 @@ package struct SearchFileWriter: Sendable {
     ) throws(StoreFailure) {
         let record = analyzed.record
         let analysis = analyzed.revision.fabric
-        if let stored = try txn.query(RecordByEventQuery.byEvent, record.event).first {
+        if let stored = try txn.query(SearchFileSQL.recordByEvent, record.event).first {
             guard stored.contentVersion != record.contentVersion || stored.analysis != analysis else {
                 if stored.kinds != record.kinds {
                     try rewriteRow(of: record, key: stored.key, tokens: analyzed.tokens, in: &txn)
@@ -264,7 +264,7 @@ package struct SearchFileWriter: Sendable {
     private func remove<Transaction: SearchFileTransaction & ~Copyable>(
         _ event: EventId, counts: inout SearchWriteCounts, in txn: inout Transaction
     ) throws(StoreFailure) {
-        guard let stored = try txn.query(RecordByEventQuery.byEvent, event).first else {
+        guard let stored = try txn.query(SearchFileSQL.recordByEvent, event).first else {
             return
         }
         try txn.execute(TextIndexWrite.delete, .key(stored.key))
@@ -298,7 +298,7 @@ package struct SearchFileWriter: Sendable {
         _ room: RoomId, counts: inout SearchWriteCounts, in txn: inout Transaction
     ) throws(StoreFailure) {
         while true {
-            let keys = try txn.query(RoomRecordKeysQuery.ofRoom, Parameters(room, Self.removalChunk))
+            let keys = try txn.query(SearchFileSQL.roomKeys, Parameters(room, Self.removalChunk))
             guard !keys.isEmpty else {
                 return
             }
@@ -316,7 +316,7 @@ package struct SearchFileWriter: Sendable {
     private func clearAll<Transaction: SearchFileTransaction & ~Copyable>(
         counts: inout SearchWriteCounts, in txn: inout Transaction
     ) throws(StoreFailure) {
-        let records = try txn.query(RecordCountQuery.all, NoBindings()).first ?? 0
+        let records = try txn.query(recordCountQuery, NoBindings()).first ?? 0
         try txn.execute(TextIndexWrite.deleteAll, .none)
         try txn.execute(RecordDelete.all, .none)
         try txn.execute(SearchMetaStatement.clear, .none)
@@ -370,7 +370,7 @@ package struct SearchFileWriter: Sendable {
     ) throws(StoreFailure) {
         switch use {
         case .openedConversation(let room, let atMs):
-            let stored = try txn.query(ConversationOpeningsQuery.byRoom, room.rawValue).first
+            let stored = try txn.query(SearchFileSQL.conversationOpenings, room.rawValue).first
             let openings = try OpeningTimes(stored: stored?.openings ?? []).adding(atMs, keeping: Self.openingsKept)
             let days = try OpeningTimes(stored: stored?.days ?? []).addingDay(of: atMs, offsetMs: localOffsetMs(atMs), keeping: Self.daysKept)
             try txn.execute(
@@ -428,17 +428,13 @@ package struct SearchFileWriter: Sendable {
 }
 
 /// The number of records, for the sign-out count.
-enum RecordCountQuery {
-    /// Every record.
-    static let all: some StoreQuery<NoBindings, Int64> = SearchFileModule.query("SELECT count(*) FROM search_record")
-}
+/// Every record.
+private let recordCountQuery: some StoreQuery<NoBindings, Int64> = SearchFileModule.query("SELECT count(*) FROM search_record")
 
 /// Gives every free page back to the file system (the file is created with `auto_vacuum = INCREMENTAL`, DC 2.8.1), so
 /// the sign-out's clearing leaves no freed page, zeroed or not, inside the file.
-enum FreePagesRelease {
-    /// All of them.
-    static let all: some StoreStatement<NoBindings> = SearchFileModule.statement("PRAGMA incremental_vacuum")
-}
+/// All of them.
+let freePagesRelease: some StoreStatement<NoBindings> = SearchFileModule.statement("PRAGMA incremental_vacuum")
 
 /// Integers in `search_meta`: eight big-endian bytes.
 enum SearchMetaValue {

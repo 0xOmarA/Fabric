@@ -172,7 +172,7 @@ package struct StoreDestinationResolver: DestinationResolving {
     /// The call of a ring's invite.
     package func call(invite nid: EventNid, of account: AccountKey) async -> Resolved<RingingCall> {
         await read(account) { snapshot throws(StoreFailure) in
-            guard let row = try snapshot.query(RingingCallQuery.byInvite, nid.value).first, let call = try? CallID(row.call) else {
+            guard let row = try snapshot.query(ringingCallQuery, nid.value).first, let call = try? CallID(row.call) else {
                 return .unresolvable
             }
             return .found(RingingCall(call: call, level: row.level == 1 ? .legacy : .current))
@@ -182,7 +182,7 @@ package struct StoreDestinationResolver: DestinationResolving {
     /// The flow of a verification alert: the shown alert whose key digest is `digest`.
     package func verificationFlow(_ digest: AlertKeyDigest, of account: AccountKey) async -> Resolved<FlowID> {
         await read(account) { snapshot throws(StoreFailure) in
-            for key in try snapshot.query(VerificationAlertKeysQuery.all, NoBindings()) {
+            for key in try snapshot.query(verificationAlertKeysQuery, NoBindings()) {
                 guard key.count > 2, key[0] == UInt8(ascii: "v"), key[1] == UInt8(ascii: ":") else {
                     continue
                 }
@@ -234,15 +234,11 @@ struct RingingCallRow: Sendable, SQLRowDecodable {
 }
 
 /// The call an invite event started (ES's `call` table, read by nid).
-enum RingingCallQuery {
-    /// Binds the invite's event nid.
-    static let byInvite: some StoreQuery<Int64, RingingCallRow> = VoIPModule.query(
-        "SELECT call_id, level FROM call WHERE invite_event_nid = ?"
-    )
-}
+/// Binds the invite's event nid.
+private let ringingCallQuery: some StoreQuery<Int64, RingingCallRow> = VoIPModule.query(
+    "SELECT call_id, level FROM call WHERE invite_event_nid = ?"
+)
 
 /// The keys of the verification alerts the ledger holds.
-enum VerificationAlertKeysQuery {
-    /// Every one.
-    static let all: some StoreQuery<NoBindings, [UInt8]> = NotifyModule.query("SELECT alert_key FROM notify_alert WHERE kind = 1")
-}
+/// Every one.
+private let verificationAlertKeysQuery: some StoreQuery<NoBindings, [UInt8]> = NotifyModule.query("SELECT alert_key FROM notify_alert WHERE kind = 1")

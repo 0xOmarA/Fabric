@@ -287,12 +287,10 @@ enum GrantEditBindings: SQLBindable {
 }
 
 /// Whole-table copies of `access_grant` and `access_module`, for the restored-registry case.
-enum GrantTableSave {
-    /// Every grant row's columns.
-    static let rows: some StoreQuery<NoBindings, SavedGrantRow> = AgentAccessModule.query(
-        "SELECT client_key, account_key, generation, body FROM access_grant"
-    )
-}
+/// Every grant row's columns.
+let grantTableSave: some StoreQuery<NoBindings, SavedGrantRow> = AgentAccessModule.query(
+    "SELECT client_key, account_key, generation, body FROM access_grant"
+)
 
 /// One saved grant row.
 struct SavedGrantRow: Sendable, SQLRowDecodable {

@@ -72,7 +72,7 @@ package enum OutsiderRooms {
     /// The rooms stored as read without joining, in room ID order.
     package static func stored(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
         var rooms: [RoomId] = []
-        for nid in try snapshot.query(OutsiderRoomsQuery.all, NoBindings()) {
+        for nid in try snapshot.query(outsiderRoomsQuery, NoBindings()) {
             if case .interned(let room) = try snapshot.identifier(of: nid) {
                 rooms.append(room)
             }
@@ -113,10 +113,8 @@ package enum OutsiderRooms {
 }
 
 /// The rooms whose own membership is `outsider`.
-enum OutsiderRoomsQuery {
-    /// Every one.
-    /// `room_meta` holds one row per room the store knows.
-    static let all: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
-        "SELECT room_nid FROM room_meta WHERE own_membership = 6 ORDER BY room_nid"
-    )
-}
+/// Every one.
+/// `room_meta` holds one row per room the store knows.
+private let outsiderRoomsQuery: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
+    "SELECT room_nid FROM room_meta WHERE own_membership = 6 ORDER BY room_nid"
+)

@@ -67,8 +67,8 @@ package enum KeyReRequests {
     /// pass.
     static func schedule(in txn: inout WriteTransaction) throws(StoreFailure) {
         // The rows that still say their key is being asked for say so no longer once their request is cleared.
-        let asking = try txn.query(ReRequestAskingQuery.clearedWhileAsking, NoBindings())
-        try txn.execute(ReRequestStatement.clearAnswered, NoBindings(), effect: try KeyRequestStore.waitingRows(of: asking, in: txn))
+        let asking = try txn.query(reRequestAskingQuery, NoBindings())
+        try txn.execute(reRequestStatement, NoBindings(), effect: try KeyRequestStore.waitingRows(of: asking, in: txn))
         try JobMarks.add(job: KeyReRequestJob.name, item: pass, priority: MarkPriority(0), in: &txn)
         Log.crypto.info("key requests to be asked again: this device or the devices that can answer it changed")
     }
@@ -114,7 +114,7 @@ package struct KeyReRequestJob: DeferredJob {
         guard !(try JobMarks.next(job: Self.name, limit: 1, in: snapshot)).isEmpty else {
             return .drained
         }
-        let unsent = try snapshot.query(UnsentCount.all, NoBindings()).first ?? 0
+        let unsent = try snapshot.query(unsentCount, NoBindings()).first ?? 0
         let room = limits.inFlight - Int(clamping: unsent)
         return room > 0 ? .chunk(room) : .drained
     }
@@ -133,10 +133,10 @@ package struct KeyReRequestJob: DeferredJob {
         }
         var opened = 0
         for room in try shownRooms(in: txn) where opened < budget {
-            opened += try open(try txn.query(ReRequestRoomQuery.unaskedIn, Parameters(room, Int64(budget - opened))), in: &txn)
+            opened += try open(try txn.query(reRequestRoomQuery, Parameters(room, Int64(budget - opened))), in: &txn)
         }
         if opened < budget {
-            opened += try open(try txn.query(ReRequestQuery.unasked, Int64(budget - opened)), in: &txn)
+            opened += try open(try txn.query(reRequestQuery, Int64(budget - opened)), in: &txn)
         }
         guard opened > 0 else {
             try JobMarks.remove(job: Self.name, item: KeyReRequests.pass, in: &txn)
@@ -211,62 +211,52 @@ struct UnaskedSession: SQLRowDecodable, Sendable {
 
 /// The pass's reads: unreadable sessions with a reason another device's answer can cure and no request row, newest
 /// first (by the latest `origin_ts` of their waiting events), at most the bound.
-private enum ReRequestQuery {
-    /// Of every room.
-    /// Binds the limit.
-    /// Reasons 1 (key not yet received), 2 (sent before this device), 7 (ratcheted past the index).
-    static let unasked: some StoreQuery<Int64, UnaskedSession> = E2EEModule.query(
-        """
-        SELECT u.session_id, min(u.room_nid) FROM undecryptable AS u LEFT JOIN event AS e ON e.event_nid = u.event_nid
-        WHERE u.session_id IS NOT NULL AND u.reason IN (1, 2, 7)
-          AND NOT EXISTS (SELECT 1 FROM key_request AS k WHERE k.session_id = u.session_id)
-        GROUP BY u.session_id ORDER BY max(e.origin_ts) DESC, u.session_id LIMIT ?
-        """
-    )
-}
+/// Of every room.
+/// Binds the limit.
+/// Reasons 1 (key not yet received), 2 (sent before this device), 7 (ratcheted past the index).
+private let reRequestQuery: some StoreQuery<Int64, UnaskedSession> = E2EEModule.query(
+    """
+    SELECT u.session_id, min(u.room_nid) FROM undecryptable AS u LEFT JOIN event AS e ON e.event_nid = u.event_nid
+    WHERE u.session_id IS NOT NULL AND u.reason IN (1, 2, 7)
+      AND NOT EXISTS (SELECT 1 FROM key_request AS k WHERE k.session_id = u.session_id)
+    GROUP BY u.session_id ORDER BY max(e.origin_ts) DESC, u.session_id LIMIT ?
+    """
+)
 
 /// The pass's read of one room: `ReRequestQuery.unasked` limited to the sessions with a waiting event in the room.
-private enum ReRequestRoomQuery {
-    /// Of one room.
-    /// Binds the room and the limit.
-    /// As `ReRequestQuery.unasked`'s.
-    static let unaskedIn: some StoreQuery<Parameters<RoomNid, Int64>, UnaskedSession> = E2EEModule.query(
-        """
-        SELECT u.session_id, min(u.room_nid) FROM undecryptable AS u LEFT JOIN event AS e ON e.event_nid = u.event_nid
-        WHERE u.session_id IS NOT NULL AND u.reason IN (1, 2, 7) AND u.room_nid = ?1
-          AND NOT EXISTS (SELECT 1 FROM key_request AS k WHERE k.session_id = u.session_id)
-        GROUP BY u.session_id ORDER BY max(e.origin_ts) DESC, u.session_id LIMIT ?2
-        """
-    )
-}
+/// Of one room.
+/// Binds the room and the limit.
+/// As `ReRequestQuery.unasked`'s.
+private let reRequestRoomQuery: some StoreQuery<Parameters<RoomNid, Int64>, UnaskedSession> = E2EEModule.query(
+    """
+    SELECT u.session_id, min(u.room_nid) FROM undecryptable AS u LEFT JOIN event AS e ON e.event_nid = u.event_nid
+    WHERE u.session_id IS NOT NULL AND u.reason IN (1, 2, 7) AND u.room_nid = ?1
+      AND NOT EXISTS (SELECT 1 FROM key_request AS k WHERE k.session_id = u.session_id)
+    GROUP BY u.session_id ORDER BY max(e.origin_ts) DESC, u.session_id LIMIT ?2
+    """
+)
 
 /// How many requests wait unsent.
-private enum UnsentCount {
-    /// Pending requests.
-    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM key_request WHERE state = 1")
-}
+/// Pending requests.
+private let unsentCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM key_request WHERE state = 1")
 
 /// The sessions whose sent request the pass clears while its intent still awaits the answer.
-private enum ReRequestAskingQuery {
-    /// Sent, with an intent, and still unreadable.
-    /// State 2 (sent); an intent that let go of its request cleared `intent_id`.
-    static let clearedWhileAsking: some StoreQuery<NoBindings, String> = E2EEModule.query(
-        """
-        SELECT session_id FROM key_request
-        WHERE state = 2 AND intent_id IS NOT NULL
-          AND session_id IN (SELECT session_id FROM undecryptable WHERE session_id IS NOT NULL)
-        """
-    )
-}
+/// Sent, with an intent, and still unreadable.
+/// State 2 (sent); an intent that let go of its request cleared `intent_id`.
+private let reRequestAskingQuery: some StoreQuery<NoBindings, String> = E2EEModule.query(
+    """
+    SELECT session_id FROM key_request
+    WHERE state = 2 AND intent_id IS NOT NULL
+      AND session_id IN (SELECT session_id FROM undecryptable WHERE session_id IS NOT NULL)
+    """
+)
 
 /// The pass's writes.
-private enum ReRequestStatement {
-    /// Deletes the sent and cancelled requests of sessions still unreadable.
-    /// States 2 (sent) and 4 (cancelled).
-    static let clearAnswered: some StoreStatement<NoBindings> = E2EEModule.statement(
-        """
-        DELETE FROM key_request
-        WHERE state IN (2, 4) AND session_id IN (SELECT session_id FROM undecryptable WHERE session_id IS NOT NULL)
-        """
-    )
-}
+/// Deletes the sent and cancelled requests of sessions still unreadable.
+/// States 2 (sent) and 4 (cancelled).
+private let reRequestStatement: some StoreStatement<NoBindings> = E2EEModule.statement(
+    """
+    DELETE FROM key_request
+    WHERE state IN (2, 4) AND session_id IN (SELECT session_id FROM undecryptable WHERE session_id IS NOT NULL)
+    """
+)

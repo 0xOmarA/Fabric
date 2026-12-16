@@ -22,7 +22,7 @@ package enum InviteVisibility: Sendable, Equatable {
 
     /// The visibility of an invite from `inviter` (absent when the stripped state names none) in `store`.
     package static func of<Store: RoomStateQuerying & ~Copyable>(inviter: UserNid?, in store: borrowing Store) throws(StoreFailure) -> InviteVisibility {
-        if let inviter, try !store.query(IgnoredUserQuery.byUser, inviter).isEmpty {
+        if let inviter, try !store.query(RoomListSQL.ignoredUser, inviter).isEmpty {
             return .hidden(.ignoredInviter)
         }
         if try InvitePermissionSetting.read(in: store) == .blockAll {

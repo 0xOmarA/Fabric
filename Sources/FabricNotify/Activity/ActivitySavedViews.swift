@@ -62,7 +62,7 @@ package struct ActivitySavedView: Sendable, Equatable {
     /// Views in their saved order, including built-in tabs with a saved density or visibility choice.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [Self] {
         var result: [Self] = []
-        for row in try snapshot.query(ActivitySavedViewRead.all, NoBindings()) {
+        for row in try snapshot.query(activitySavedViewRead, NoBindings()) {
             let bytes = try snapshot.unseal(row.definition, column: column, rowKey: Array(row.id.utf8))
             do {
                 result.append(try ActivitySavedView(row: row, definition: JSONDocument.parse(bytes).root))
@@ -77,23 +77,21 @@ package struct ActivitySavedView: Sendable, Equatable {
     package func save(in txn: inout WriteTransaction) throws(StoreFailure) {
         guard !id.isEmpty, title != UserText(""), id.utf8.count <= 128 else { return }
         let blob = try txn.seal(definition.encoded(), column: Self.column, rowKey: Array(id.utf8))
-        try txn.execute(ActivitySavedViewWrite.save, Parameters(id, blob, dense ? 1 : 0, hidden ? 1 : 0),
+        try txn.execute(activitySavedViewWrite, Parameters(id, blob, dense ? 1 : 0, hidden ? 1 : 0),
                         effect: .changes([.activityInbox: [.account]]))
     }
 
     package static func delete(_ id: String, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard !["all", "direct", "mentions", "threads"].contains(id) else { return }
-        try txn.execute(ActivitySavedViewDelete.one, id, effect: .changes([.activityInbox: [.account]]))
+        try txn.execute(activitySavedViewDelete, id, effect: .changes([.activityInbox: [.account]]))
     }
 
     private static let column = SealedColumn(module: .notify, table: "activity_view", column: "definition")
 }
 
-private enum ActivitySavedViewRead {
-    static let all: some StoreQuery<NoBindings, ActivitySavedViewRow> = NotifyModule.query(
-        "SELECT view_id, definition, dense, hidden FROM activity_view WHERE deleted = 0 ORDER BY position, view_id"
-    )
-}
+private let activitySavedViewRead: some StoreQuery<NoBindings, ActivitySavedViewRow> = NotifyModule.query(
+    "SELECT view_id, definition, dense, hidden FROM activity_view WHERE deleted = 0 ORDER BY position, view_id"
+)
 
 private struct ActivitySavedViewRow: Sendable, SQLRowDecodable {
     let id: String
@@ -109,17 +107,13 @@ private struct ActivitySavedViewRow: Sendable, SQLRowDecodable {
     }
 }
 
-private enum ActivitySavedViewWrite {
-    static let save: some StoreStatement<Parameters<String, SealedBlob, Int, Int>> = NotifyModule.statement(
-        """
-        INSERT INTO activity_view (view_id, position, definition, dense, hidden, deleted)
-        VALUES (?1, (SELECT coalesce(max(position), 0) + 1 FROM activity_view), ?2, ?3, ?4, 0)
-        ON CONFLICT (view_id) DO UPDATE SET definition = excluded.definition, dense = excluded.dense, hidden = excluded.hidden
-        WHERE deleted = 0
-        """
-    )
-}
+private let activitySavedViewWrite: some StoreStatement<Parameters<String, SealedBlob, Int, Int>> = NotifyModule.statement(
+    """
+    INSERT INTO activity_view (view_id, position, definition, dense, hidden, deleted)
+    VALUES (?1, (SELECT coalesce(max(position), 0) + 1 FROM activity_view), ?2, ?3, ?4, 0)
+    ON CONFLICT (view_id) DO UPDATE SET definition = excluded.definition, dense = excluded.dense, hidden = excluded.hidden
+    WHERE deleted = 0
+    """
+)
 
-private enum ActivitySavedViewDelete {
-    static let one: some StoreStatement<String> = NotifyModule.statement("UPDATE activity_view SET deleted = 1 WHERE view_id = ?1")
-}
+private let activitySavedViewDelete: some StoreStatement<String> = NotifyModule.statement("UPDATE activity_view SET deleted = 1 WHERE view_id = ?1")

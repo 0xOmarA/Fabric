@@ -40,7 +40,7 @@ package enum SearchFileGenerations {
         let recorded = [try current(in: txn), try pending(in: txn), try previous(in: txn)].compactMap(\.self).map(\.generation)
         let fresh = SearchFileIdentity(generation: (recorded.max() ?? 0) &+ 1, salt: SearchFileSalt.random())
         for key in [SearchStateKey.pendingGeneration, .pendingSalt, .previousGeneration, .previousSalt, .moved, .buildCursor, .appliedCommit] {
-            try txn.execute(SearchFileStateDelete.key, key.rawValue, effect: .bookkeeping)
+            try txn.execute(searchFileStateDelete, key.rawValue, effect: .bookkeeping)
         }
         try write(fresh, generation: .generation, salt: .salt, in: &txn)
         return fresh
@@ -52,14 +52,14 @@ package enum SearchFileGenerations {
         guard let next = try pending(in: txn), let old = try current(in: txn) else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "no search file key change is pending"))
         }
-        let moved = try txn.query(SearchFileStateBlob.value, SearchStateKey.moved.rawValue).first
+        let moved = try txn.query(SearchGenerationSQL.stateBlob, SearchStateKey.moved.rawValue).first
         try write(old, generation: .previousGeneration, salt: .previousSalt, in: &txn)
         try write(next, generation: .generation, salt: .salt, in: &txn)
         for key in [SearchStateKey.pendingGeneration, .pendingSalt] {
-            try txn.execute(SearchFileStateDelete.key, key.rawValue, effect: .bookkeeping)
+            try txn.execute(searchFileStateDelete, key.rawValue, effect: .bookkeeping)
         }
         if moved == old.salt.bytes {
-            try txn.execute(SearchFileStateBlobWrite.value, Parameters(SearchStateKey.moved.rawValue, next.salt.bytes), effect: .bookkeeping)
+            try txn.execute(SearchGenerationSQL.writeBlob, Parameters(SearchStateKey.moved.rawValue, next.salt.bytes), effect: .bookkeeping)
         }
     }
 
@@ -78,10 +78,10 @@ package enum SearchFileGenerations {
     private static func identity(generation: SearchStateKey, salt: SearchStateKey, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> SearchFileIdentity?
     {
-        guard let bytes = try txn.query(SearchFileStateBlob.value, salt.rawValue).first, let salt = SearchFileSalt(bytes: bytes) else {
+        guard let bytes = try txn.query(SearchGenerationSQL.stateBlob, salt.rawValue).first, let salt = SearchFileSalt(bytes: bytes) else {
             return nil
         }
-        let number = try txn.query(SearchFileStateInteger.value, generation.rawValue).first ?? 1
+        let number = try txn.query(SearchGenerationSQL.stateInteger, generation.rawValue).first ?? 1
         guard let generation = UInt32(exactly: number) else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a search file generation out of range"))
         }
@@ -92,8 +92,8 @@ package enum SearchFileGenerations {
     private static func write(_ identity: SearchFileIdentity, generation: SearchStateKey, salt: SearchStateKey, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        try txn.execute(SearchFileStateIntegerWrite.value, Parameters(generation.rawValue, Int64(identity.generation)), effect: .bookkeeping)
-        try txn.execute(SearchFileStateBlobWrite.value, Parameters(salt.rawValue, identity.salt.bytes), effect: .bookkeeping)
+        try txn.execute(searchFileStateIntegerWrite, Parameters(generation.rawValue, Int64(identity.generation)), effect: .bookkeeping)
+        try txn.execute(SearchGenerationSQL.writeBlob, Parameters(salt.rawValue, identity.salt.bytes), effect: .bookkeeping)
     }
 }
 
@@ -111,42 +111,35 @@ package struct SearchFileIdentity: Sendable, Equatable {
     }
 }
 
-/// One blob value of `search_state`.
-enum SearchFileStateBlob {
+/// Persisted generation state of the search file.
+enum SearchGenerationSQL {
+    /// One blob value of `search_state`.
     /// Binds the key.
     /// A seek on the primary key.
-    static let value: some StoreQuery<String, [UInt8]> = SearchModule.query(
+    static let stateBlob: some StoreQuery<String, [UInt8]> = SearchModule.query(
         "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'blob'"
     )
-}
 
-/// One integer value of `search_state`.
-enum SearchFileStateInteger {
+    /// One integer value of `search_state`.
     /// Binds the key.
     /// A seek on the primary key.
-    static let value: some StoreQuery<String, Int64> = SearchModule.query(
+    static let stateInteger: some StoreQuery<String, Int64> = SearchModule.query(
         "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'integer'"
     )
-}
 
-/// Writes one blob value of `search_state`.
-enum SearchFileStateBlobWrite {
+    /// Writes one blob value of `search_state`.
     /// Binds the key and the value.
-    static let value: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
+    static let writeBlob: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
         "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
     )
 }
 
 /// Writes one integer value of `search_state`.
-enum SearchFileStateIntegerWrite {
-    /// Binds the key and the value.
-    static let value: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
-        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
-    )
-}
+/// Binds the key and the value.
+private let searchFileStateIntegerWrite: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
+    "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+)
 
 /// Deletes one key of `search_state`.
-enum SearchFileStateDelete {
-    /// Binds the key.
-    static let key: some StoreStatement<String> = SearchModule.statement("DELETE FROM search_state WHERE key = ?1")
-}
+/// Binds the key.
+private let searchFileStateDelete: some StoreStatement<String> = SearchModule.statement("DELETE FROM search_state WHERE key = ?1")

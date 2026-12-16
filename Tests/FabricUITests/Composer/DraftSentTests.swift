@@ -232,19 +232,17 @@ extension DraftStore {
         let sealing = keys.key(for: key.account)
         try await database.write { txn throws(StoreFailure) in
             let sealed = try txn.seal(html, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
-            try txn.execute(VersionOneDraftStatement.upsert, VersionOneDraftBindings(key: row, document: sealed))
+            try txn.execute(versionOneDraftStatement, VersionOneDraftBindings(key: row, document: sealed))
         }
     }
 }
 
 /// Version 1's upsert of a draft, before `saved_at`.
-private enum VersionOneDraftStatement {
-    /// Inserts or replaces one draft.
-    /// Account, room, thread and the sealed document.
-    static let upsert: some StoreStatement<VersionOneDraftBindings> = DraftModule.statement(
-        "INSERT INTO draft (account, room_id, thread, document) VALUES (?, ?, ?, ?) ON CONFLICT (account, room_id, thread) DO UPDATE SET document = excluded.document"
-    )
-}
+/// Inserts or replaces one draft.
+/// Account, room, thread and the sealed document.
+private let versionOneDraftStatement: some StoreStatement<VersionOneDraftBindings> = DraftModule.statement(
+    "INSERT INTO draft (account, room_id, thread, document) VALUES (?, ?, ?, ?) ON CONFLICT (account, room_id, thread) DO UPDATE SET document = excluded.document"
+)
 
 /// The key and the sealed document.
 private struct VersionOneDraftBindings: SQLBindable {

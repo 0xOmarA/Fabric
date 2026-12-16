@@ -233,7 +233,7 @@ struct CallWiringTests {
             }
             let eventNid: EventNid? =
                 if let event, case .interned(let reference) = try txn.lookup(event) { reference.nid } else { nil }
-            try txn.execute(OutgoingRowWrite.upsert, Parameters(transaction.rawValue, roomNid, phase, eventNid, failure), effect: .bookkeeping)
+            try txn.execute(outgoingRowWrite, Parameters(transaction.rawValue, roomNid, phase, eventNid, failure), effect: .bookkeeping)
         }
     }
 
@@ -247,17 +247,15 @@ struct CallWiringTests {
 }
 
 /// Writes one `outgoing` row of a call signal with its phase, event and failure detail.
-enum OutgoingRowWrite {
-    /// Inserts or updates by transaction ID.
-    /// Binds the transaction ID, the room, the phase, the event and the failure detail.
-    static let upsert: some StoreStatement<Parameters<String, RoomNid, Int64, EventNid?, String?>> = SyncModule.statement(
-        """
-        INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, content, phase, event_nid, failure, created_commit)
-        VALUES (?1, x'00', ?2, 1, 9, 1, x'00', ?3, ?4, ?5, 1)
-        ON CONFLICT (txn_id) DO UPDATE SET phase = excluded.phase, event_nid = excluded.event_nid, failure = excluded.failure
-        """
-    )
-}
+/// Inserts or updates by transaction ID.
+/// Binds the transaction ID, the room, the phase, the event and the failure detail.
+private let outgoingRowWrite: some StoreStatement<Parameters<String, RoomNid, Int64, EventNid?, String?>> = SyncModule.statement(
+    """
+    INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, content, phase, event_nid, failure, created_commit)
+    VALUES (?1, x'00', ?2, 1, 9, 1, x'00', ?3, ?4, ?5, 1)
+    ON CONFLICT (txn_id) DO UPDATE SET phase = excluded.phase, event_nid = excluded.event_nid, failure = excluded.failure
+    """
+)
 
 /// The commands a sender recorded, as the inbox would hold them.
 final class RecordedCommands: CommandSubmitter {

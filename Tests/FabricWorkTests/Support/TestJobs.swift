@@ -40,7 +40,7 @@ struct MarkDrainJob<Name: JobIdentity>: DeferredJob {
         for item in output.items {
             try JobMarks.remove(job: Self.name, item: item, in: &txn)
             try txn.execute(
-                EffectStatement.insert, "\(Self.name.rawValue):\(String(decoding: item, as: UTF8.self))",
+                TestEffectSQL.insert, "\(Self.name.rawValue):\(String(decoding: item, as: UTF8.self))",
                 effect: .bookkeeping)
         }
         return .progressed(processed: output.items.count)

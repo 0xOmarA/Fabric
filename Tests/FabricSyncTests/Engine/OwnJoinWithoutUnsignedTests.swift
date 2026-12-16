@@ -56,14 +56,12 @@ struct OwnJoinWithoutUnsignedTests {
 
     /// The room's main unread count, `nil` before it is counted.
     private static func unread(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64? {
-        try snapshot.query(MainUnreadQuery.ofRoom, room).first
+        try snapshot.query(mainUnreadQuery, room).first
     }
 }
 
 /// Reads a room's main-timeline unread count (`room_unread`, `thread` 2 is the main timeline).
-private enum MainUnreadQuery {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT u.unread FROM room_unread AS u JOIN room_ref AS r ON r.room_nid = u.room_nid WHERE r.room_id = ?1 AND u.thread = 2"
-    )
-}
+/// Binds the room ID.
+private let mainUnreadQuery: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT u.unread FROM room_unread AS u JOIN room_ref AS r ON r.room_nid = u.room_nid WHERE r.room_id = ?1 AND u.thread = 2"
+)

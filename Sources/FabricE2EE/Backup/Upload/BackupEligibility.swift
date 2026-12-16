@@ -14,24 +14,24 @@ package enum BackupEligibility {
     package static func next<Source: CryptoStateSource & ~Copyable>(
         limit: Int, generation: BackupGeneration, in source: borrowing Source
     ) throws(StoreFailure) -> [EligibleSession] {
-        let never = try source.query(NeverUploadedQuery.next, Int64(limit))
+        let never = try source.query(neverUploadedQuery, Int64(limit))
         guard never.count < limit else {
             return never
         }
-        return never + (try source.query(OlderGenerationQuery.next, Parameters(generation.value, Int64(limit - never.count))))
+        return never + (try source.query(olderGenerationQuery, Parameters(generation.value, Int64(limit - never.count))))
     }
 
     /// How many sessions are eligible now.
     package static func count<Source: CryptoStateSource & ~Copyable>(generation: BackupGeneration, in source: borrowing Source)
         throws(StoreFailure) -> Int64
     {
-        try source.query(EligibleCountQuery.count, generation.value).first ?? 0
+        try source.query(eligibleCountQuery, generation.value).first ?? 0
     }
 
     /// How many sessions the store holds, uploaded or not: what signing out loses when no backup this Mac trusts holds
     /// any of them (EI 1.11's logout confirmation).
     package static func stored<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
-        try source.query(StoredCountQuery.count, NoBindings()).first ?? 0
+        try source.query(storedCountQuery, NoBindings()).first ?? 0
     }
 
     /// Records that `session`, at `rowVersion`, is held by the backup of `generation`; a session whose row
@@ -41,8 +41,8 @@ package enum BackupEligibility {
         _ session: MegolmSessionId, rowVersion: RowVersion, generation: BackupGeneration, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> Bool {
         try txn.execute(
-            UploadedMark.mark, Parameters(generation.value, session.rawValue, rowVersion.value), effect: .changes([.keyBackup: [.account]]))
-        return try txn.query(MarkedProbe.probe, Parameters(session.rawValue, generation.value)).first == 1
+            uploadedMark, Parameters(generation.value, session.rawValue, rowVersion.value), effect: .changes([.keyBackup: [.account]]))
+        return try txn.query(markedProbe, Parameters(session.rawValue, generation.value)).first == 1
     }
 
     /// Records that the held copy of `session` came from the backup of `generation` itself (a restore or fetch
@@ -50,7 +50,7 @@ package enum BackupEligibility {
     package static func markRestored(_ session: MegolmSessionId, generation: BackupGeneration, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        try txn.execute(RestoredMark.mark, Parameters(generation.value, session.rawValue), effect: .changes([.keyBackup: [.account]]))
+        try txn.execute(restoredMark, Parameters(generation.value, session.rawValue), effect: .changes([.keyBackup: [.account]]))
     }
 }
 
@@ -79,69 +79,55 @@ package struct EligibleSession: Sendable, Hashable, SQLRowDecodable {
 
 /// Sessions never uploaded.
 /// Runs on every wakeup of the upload job.
-private enum NeverUploadedQuery {
-    /// The next ones.
-    /// Binds the limit.
-    /// The index on `backed_up_gen` serves the `IS NULL` range.
-    static let next: some HotQuery<Int64, EligibleSession> = E2EEModule.hotQuery(
-        """
-        SELECT m.session_id, r.room_id, m.row_version FROM inbound_megolm AS m JOIN room_ref AS r ON r.room_nid = m.room_nid
-        WHERE m.backed_up_gen IS NULL LIMIT ?
-        """
-    )
-}
+/// The next ones.
+/// Binds the limit.
+/// The index on `backed_up_gen` serves the `IS NULL` range.
+private let neverUploadedQuery: some HotQuery<Int64, EligibleSession> = E2EEModule.hotQuery(
+    """
+    SELECT m.session_id, r.room_id, m.row_version FROM inbound_megolm AS m JOIN room_ref AS r ON r.room_nid = m.room_nid
+    WHERE m.backed_up_gen IS NULL LIMIT ?
+    """
+)
 
 /// Sessions uploaded to an older version.
 /// Runs on every wakeup of the upload job.
-private enum OlderGenerationQuery {
-    /// The next ones.
-    /// Binds the generation and the limit.
-    /// The index on `backed_up_gen` serves the range below the generation.
-    static let next: some HotQuery<Parameters<Int64, Int64>, EligibleSession> = E2EEModule.hotQuery(
-        """
-        SELECT m.session_id, r.room_id, m.row_version FROM inbound_megolm AS m JOIN room_ref AS r ON r.room_nid = m.room_nid
-        WHERE m.backed_up_gen < ?1 LIMIT ?2
-        """
-    )
-}
+/// The next ones.
+/// Binds the generation and the limit.
+/// The index on `backed_up_gen` serves the range below the generation.
+private let olderGenerationQuery: some HotQuery<Parameters<Int64, Int64>, EligibleSession> = E2EEModule.hotQuery(
+    """
+    SELECT m.session_id, r.room_id, m.row_version FROM inbound_megolm AS m JOIN room_ref AS r ON r.room_nid = m.room_nid
+    WHERE m.backed_up_gen < ?1 LIMIT ?2
+    """
+)
 
 /// Counts the eligible sessions.
-private enum EligibleCountQuery {
-    /// Binds the generation.
-    static let count: some StoreQuery<Int64, Int64> = E2EEModule.query(
-        """
-        SELECT (SELECT count(*) FROM inbound_megolm WHERE backed_up_gen IS NULL)
-             + (SELECT count(*) FROM inbound_megolm WHERE backed_up_gen < ?1)
-        """
-    )
-}
+/// Binds the generation.
+private let eligibleCountQuery: some StoreQuery<Int64, Int64> = E2EEModule.query(
+    """
+    SELECT (SELECT count(*) FROM inbound_megolm WHERE backed_up_gen IS NULL)
+         + (SELECT count(*) FROM inbound_megolm WHERE backed_up_gen < ?1)
+    """
+)
 
 /// Counts every stored session.
-private enum StoredCountQuery {
-    /// The count.
-    static let count: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM inbound_megolm")
-}
+/// The count.
+private let storedCountQuery: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM inbound_megolm")
 
 /// Marks one session uploaded unless its row changed.
-private enum UploadedMark {
-    /// Generation, session ID and the row version read.
-    static let mark: some StoreStatement<Parameters<Int64, String, Int64>> = E2EEModule.statement(
-        "UPDATE inbound_megolm SET backed_up_gen = ?1 WHERE session_id = ?2 AND row_version = ?3"
-    )
-}
+/// Generation, session ID and the row version read.
+private let uploadedMark: some StoreStatement<Parameters<Int64, String, Int64>> = E2EEModule.statement(
+    "UPDATE inbound_megolm SET backed_up_gen = ?1 WHERE session_id = ?2 AND row_version = ?3"
+)
 
 /// Marks one session as held by the backup it was restored from.
-private enum RestoredMark {
-    /// Generation and session ID.
-    static let mark: some StoreStatement<Parameters<Int64, String>> = E2EEModule.statement(
-        "UPDATE inbound_megolm SET backed_up_gen = ?1 WHERE session_id = ?2"
-    )
-}
+/// Generation and session ID.
+private let restoredMark: some StoreStatement<Parameters<Int64, String>> = E2EEModule.statement(
+    "UPDATE inbound_megolm SET backed_up_gen = ?1 WHERE session_id = ?2"
+)
 
 /// Whether one session is marked for a generation.
-private enum MarkedProbe {
-    /// Session ID and generation.
-    static let probe: some StoreQuery<Parameters<String, Int64>, Int64> = E2EEModule.query(
-        "SELECT count(*) FROM inbound_megolm WHERE session_id = ?1 AND backed_up_gen = ?2"
-    )
-}
+/// Session ID and generation.
+private let markedProbe: some StoreQuery<Parameters<String, Int64>, Int64> = E2EEModule.query(
+    "SELECT count(*) FROM inbound_megolm WHERE session_id = ?1 AND backed_up_gen = ?2"
+)

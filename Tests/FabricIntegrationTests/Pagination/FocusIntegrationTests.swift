@@ -194,7 +194,7 @@ private enum FocusTimeline {
         let now = fixture.time.continuousNow
         _ = try await fixture.writer.write(.commandImport(.random()), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
             txn throws(StoreFailure) in
-            try txn.execute(FocusSyncPosition.streaming, token, effect: .bookkeeping)
+            try txn.execute(focusSyncPosition, token, effect: .bookkeeping)
         }
     }
 }
@@ -301,13 +301,11 @@ private struct FocusNoEchoes: EchoSource {
 }
 
 /// Stores a streaming sync position with a token, as the sync engine's final segment does.
-private enum FocusSyncPosition {
-    /// Binds the token.
-    static let streaming: some StoreStatement<String> = SyncModule.statement(
-        """
-        INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest)
-        VALUES (1, 2, ?1, 1, x'ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB')
-        ON CONFLICT (id) DO UPDATE SET stream_phase = 2, token = excluded.token
-        """
-    )
-}
+/// Binds the token.
+private let focusSyncPosition: some StoreStatement<String> = SyncModule.statement(
+    """
+    INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest)
+    VALUES (1, 2, ?1, 1, x'ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB')
+    ON CONFLICT (id) DO UPDATE SET stream_phase = 2, token = excluded.token
+    """
+)

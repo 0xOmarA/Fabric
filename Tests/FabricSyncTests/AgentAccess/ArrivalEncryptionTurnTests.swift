@@ -74,7 +74,7 @@ struct ArrivalEncryptionTurnTests {
         let batch = try ServerOrderedBatch(room: room, events: events.map(\.batchEvent), arrival: .pagination, edges: .page)
         try await harness.write { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { txn throws(StoreFailure) in
-                guard let gap = try txn.query(OldestGapProbe.ofRoom, room.rawValue).first?.gap else {
+                guard let gap = try txn.query(TestUnreadSQL.oldestGap, room.rawValue).first?.gap else {
                     throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "no gap to fill"))
                 }
                 _ = try TimelineMerge.apply(batch, at: .gap(gap, .backward), evidence: .paginationResponse(end: nil, bound: .toBounded), in: &txn)

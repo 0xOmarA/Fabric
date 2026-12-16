@@ -36,7 +36,7 @@ struct CorruptionTests {
                 Issue.record("\(kind) was not recreated")
                 continue
             }
-            contents.append(try await database.read { txn throws(StoreFailure) in try txn.query(NoteBodies.all, NoBindings()) })
+            contents.append(try await database.read { txn throws(StoreFailure) in try txn.query(TestNoteSQL.bodies, NoBindings()) })
             recreated.append(aside)
         }
         let registryFailure = await #expect(throws: StoreFailure.self) {
@@ -84,7 +84,7 @@ struct CorruptionTests {
     /// Creates a shared database with one note and closes it, so its WAL is checkpointed into the file.
     private static func seedNote(_ url: URL, kind: StoreFileKind, modules: SchemaModuleSet) async throws {
         let database = try await SharedDatabase.open(url, kind: kind, modules: modules, profile: .host).database
-        try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, "kept") }
+        try await database.write { txn throws(StoreFailure) in try txn.execute(TestNoteSQL.insert, "kept") }
     }
 
     /// Opens and closes a shared database (recreating it when damaged).

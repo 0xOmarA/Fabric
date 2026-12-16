@@ -30,7 +30,7 @@ enum PresentedSnapshot {
     ) throws(StoreFailure) -> LiveSummary {
         let page = HeldAmount(in: census.heldBytes(CensusName("notify.liveScanRows")))
         var scan = LiveScan(delivered: delivered, list: list)
-        var live = try snapshot.query(LivePage.first, Parameters(build.bytes, pageSize))
+        var live = try snapshot.query(LiveSQL.firstPage, Parameters(build.bytes, pageSize))
         while true {
             page.holds(live.count)
             for row in live {
@@ -39,7 +39,7 @@ enum PresentedSnapshot {
             guard live.count == pageSize, let last = live.last else {
                 break
             }
-            live = try snapshot.query(LiveNextPage.after, Parameters(build.bytes, last.identifier.rawValue, pageSize))
+            live = try snapshot.query(LiveSQL.nextPage, Parameters(build.bytes, last.identifier.rawValue, pageSize))
         }
         try consumePendingRows(into: &scan, build: build, under: prefix, in: snapshot, page: page)
         return scan.finish()
@@ -65,7 +65,7 @@ enum PresentedSnapshot {
         into scan: inout LiveScan, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction, page: HeldAmount
     ) throws(StoreFailure) {
         for lane in [PresentLane.ringing, .messages] {
-            var pending = try snapshot.query(PendingPage.first, Parameters(build.bytes, lane, pageSize))
+            var pending = try snapshot.query(LiveSQL.firstPendingPage, Parameters(build.bytes, lane, pageSize))
             while true {
                 page.holds(pending.count)
                 for row in pending {
@@ -75,14 +75,14 @@ enum PresentedSnapshot {
                     break
                 }
                 pending = try snapshot.query(
-                    PendingNextPage.after, Parameters(build.bytes, lane, last.decisionSeq, last.identifier.rawValue, pageSize))
+                    LiveSQL.nextPendingPage, Parameters(build.bytes, lane, last.decisionSeq, last.identifier.rawValue, pageSize))
             }
         }
     }
 
     /// Whether any row is pending (the stall clock of a failing presenter runs only then).
     static func hasPending(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PendingRows {
-        try snapshot.query(PendingPresence.any, NoBindings()).first == 1 ? .pending : .nonePending
+        try snapshot.query(pendingPresence, NoBindings()).first == 1 ? .pending : .nonePending
     }
 
     /// Opens the payloads of `adds`, in order. Only a corrupt payload costs its row (one bad row never blocks the
@@ -91,7 +91,7 @@ enum PresentedSnapshot {
         var opened = OpenedAdds()
         for add in adds {
             let identifier = add.revision.identifier
-            guard let row = try snapshot.query(PresentedQuery.byIdentifier, identifier.rawValue).first, row.revision == add.revision.revision,
+            guard let row = try snapshot.query(PresentedSQL.byIdentifier, identifier.rawValue).first, row.revision == add.revision.revision,
                 row.state == add.record.state
             else {
                 opened.remainder = .more
@@ -167,9 +167,7 @@ private enum PayloadRead {
 }
 
 /// Whether any presented row is pending, through `notify_presented_pending`.
-private enum PendingPresence {
-    /// One row, `1` when a row is pending.
-    static let any: some StoreQuery<NoBindings, Int64> = NotifyModule.query(
-        "SELECT EXISTS (SELECT 1 FROM notify_presented WHERE state = 1)"
-    )
-}
+/// One row, `1` when a row is pending.
+private let pendingPresence: some StoreQuery<NoBindings, Int64> = NotifyModule.query(
+    "SELECT EXISTS (SELECT 1 FROM notify_presented WHERE state = 1)"
+)

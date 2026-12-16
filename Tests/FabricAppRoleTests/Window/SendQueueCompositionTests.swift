@@ -583,7 +583,7 @@ struct SendQueueCompositionTests {
         var stored = IgnoreStored.notYet
         let marking = await open.scene.committed(feed: open.session.surface.feed, sourceLocation: sourceLocation) { () async -> IgnoreMarking? in
             records += commits.drain()
-            if case .notYet = stored, let read = try? await readers.read({ snapshot throws(StoreFailure) in try snapshot.query(IgnoredUsersProbe.count, NoBindings()).first }),
+            if case .notYet = stored, let read = try? await readers.read({ snapshot throws(StoreFailure) in try snapshot.query(ignoredUsersProbe, NoBindings()).first }),
                 (read.value ?? 0) > 0
             {
                 stored = .at(read.version)
@@ -647,7 +647,5 @@ enum SettledItem: Sendable, Equatable {
 }
 
 /// How many users the account ignores (`ignored_user`).
-enum IgnoredUsersProbe {
-    /// The count.
-    static let count: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM ignored_user")
-}
+/// The count.
+private let ignoredUsersProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM ignored_user")

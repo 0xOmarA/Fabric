@@ -77,7 +77,7 @@ package struct UnreadRuleRevisionJob: DeferredJob {
             guard Self.stamp(of: try JobMarks.next(job: Self.name, limit: 1, in: txn).filter { $0.item == Self.stampItem }) < Self.revision else {
                 return .progressed(processed: 0)
             }
-            let rooms = try txn.query(UnreadCountedRoomsQuery.all, NoBindings())
+            let rooms = try txn.query(unreadCountedRoomsQuery, NoBindings())
             for room in rooms {
                 try JobMarks.add(job: Self.name, item: UnreadRecountJob.item(room), priority: MarkPriority(0), in: &txn)
             }
@@ -105,10 +105,8 @@ package struct UnreadRuleRevisionJob: DeferredJob {
 
 /// The rooms whose counts are stored: one room-total row each.
 /// Runs once per counting rule revision.
-enum UnreadCountedRoomsQuery {
-    /// Every counted room.
-    /// `room_unread` holds one total row per joined room, never a large table.
-    static let all: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
-        "SELECT room_nid FROM room_unread WHERE thread = 1 ORDER BY room_nid"
-    )
-}
+/// Every counted room.
+/// `room_unread` holds one total row per joined room, never a large table.
+private let unreadCountedRoomsQuery: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
+    "SELECT room_nid FROM room_unread WHERE thread = 1 ORDER BY room_nid"
+)

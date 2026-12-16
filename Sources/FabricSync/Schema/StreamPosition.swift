@@ -37,7 +37,7 @@ package enum StreamPhaseState: Sendable, Hashable {
 extension ReadTransaction {
     /// The stream position in this snapshot.
     package func streamPosition() throws(StoreFailure) -> StoredStreamPosition {
-        StoredStreamPosition(rows: try query(StreamPositionQuery.current, NoBindings()))
+        StoredStreamPosition(rows: try query(streamPositionQuery, NoBindings()))
     }
 }
 
@@ -45,7 +45,7 @@ extension ReadTransaction {
 extension WriteTransaction {
     /// The stream position as this transaction sees it (the compare of the batch's compare-and-swap).
     package func streamPosition() throws(StoreFailure) -> StoredStreamPosition {
-        StoredStreamPosition(rows: try query(StreamPositionQuery.current, NoBindings()))
+        StoredStreamPosition(rows: try query(streamPositionQuery, NoBindings()))
     }
 }
 
@@ -58,12 +58,10 @@ extension StoredStreamPosition {
 
 /// Reads the `sync_position` row (hot: once per sync batch and per acknowledging request).
 /// Runs per sync batch.
-private enum StreamPositionQuery {
-    /// The one row.
-    static let current: some HotQuery<NoBindings, StreamPositionRecord> = SyncModule.hotQuery(
-        "SELECT stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns FROM sync_position WHERE id = 1"
-    )
-}
+/// The one row.
+private let streamPositionQuery: some HotQuery<NoBindings, StreamPositionRecord> = SyncModule.hotQuery(
+    "SELECT stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns FROM sync_position WHERE id = 1"
+)
 
 extension StreamPositionRecord: SQLRowDecodable {
     /// Decodes the row; a token that does not validate, or a phase that disagrees with the token's presence,

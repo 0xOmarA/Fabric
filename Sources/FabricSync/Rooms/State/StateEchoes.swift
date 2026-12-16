@@ -27,7 +27,7 @@ package enum StateEchoes {
         throws(StoreFailure) -> JSONObject?
     {
         guard case .interned(let nid) = try snapshot.lookup(room),
-            let raw = try snapshot.query(SyncedStateEventQuery.newestAfter, Parameters(nid, type, stateKey, bound, Arrival.liveSync, Arrival.catchUpSync))
+            let raw = try snapshot.query(syncedStateEventQuery, Parameters(nid, type, stateKey, bound, Arrival.liveSync, Arrival.catchUpSync))
                 .first
         else {
             return nil
@@ -44,15 +44,13 @@ package enum StateEchoes {
 }
 
 /// The newest event of one type and state key in a room that a sync response delivered after a commit.
-private enum SyncedStateEventQuery {
-    /// By room, type and state key, after a commit, of the two sync arrivals.
-    /// Binds the room, the type, the state key, the commit the event must have been stored after, and the two arrivals.
-    /// `first_arrival` and `first_commit` are written once, by the transaction that first stores the event.
-    static let newestAfter: some StoreQuery<Parameters<RoomNid, String, String, CommitSeq, Arrival, Arrival>, [UInt8]> = SyncModule.query(
-        """
-        SELECT raw FROM event
-        WHERE room_nid = ?1 AND type = ?2 AND state_key = ?3 AND first_commit > ?4 AND first_arrival IN (?5, ?6)
-        ORDER BY first_commit DESC, event_nid DESC LIMIT 1
-        """
-    )
-}
+/// By room, type and state key, after a commit, of the two sync arrivals.
+/// Binds the room, the type, the state key, the commit the event must have been stored after, and the two arrivals.
+/// `first_arrival` and `first_commit` are written once, by the transaction that first stores the event.
+private let syncedStateEventQuery: some StoreQuery<Parameters<RoomNid, String, String, CommitSeq, Arrival, Arrival>, [UInt8]> = SyncModule.query(
+    """
+    SELECT raw FROM event
+    WHERE room_nid = ?1 AND type = ?2 AND state_key = ?3 AND first_commit > ?4 AND first_arrival IN (?5, ?6)
+    ORDER BY first_commit DESC, event_nid DESC LIMIT 1
+    """
+)

@@ -14,7 +14,7 @@ extension WriteTransaction {
     {
         let stored = try raw.stored(column: QuarantineColumns.firstRaw, rowKey: Array(scope.encoded.utf8), sealing: self)
         try execute(
-            QuarantineStatement.upsertDelta, Parameters(scope.encoded, failure.name.caseName, stored),
+            quarantineStatement, Parameters(scope.encoded, failure.name.caseName, stored),
             effect: .changes([.health: [scope]]))
     }
 
@@ -26,7 +26,7 @@ extension WriteTransaction {
         let rowKey = Array((scope.encoded + "|" + key.rawValue).utf8)
         let stored = try raw.stored(column: QuarantineColumns.itemRaw, rowKey: rowKey, sealing: self)
         try execute(
-            QuarantineItemStatement.upsert, Parameters(scope.encoded, key.rawValue, stored),
+            quarantineItemStatement, Parameters(scope.encoded, key.rawValue, stored),
             effect: .changes([.health: [scope]]))
     }
 
@@ -38,12 +38,12 @@ extension WriteTransaction {
 
     /// The quarantine state of `scope` as this transaction sees it.
     package func quarantine(of scope: DirtyScope) throws(StoreFailure) -> QuarantineState {
-        try QuarantineState(rows: query(QuarantineRecordQuery.byScope, scope.encoded))
+        try QuarantineState(rows: query(quarantineRecordQuery, scope.encoded))
     }
 
     /// The residue items of `scope`, by key, unsealed.
     package func quarantineItems(of scope: DirtyScope) throws(StoreFailure) -> [QuarantineItem] {
-        try query(QuarantineItemQuery.byScope, scope.encoded).map { row throws(StoreFailure) in
+        try query(quarantineItemQuery, scope.encoded).map { row throws(StoreFailure) in
             QuarantineItem(
                 key: row.key,
                 raw: try row.raw.opened(
@@ -57,12 +57,12 @@ extension WriteTransaction {
 extension ReadTransaction {
     /// The quarantine state of `scope` in this snapshot.
     package func quarantine(of scope: DirtyScope) throws(StoreFailure) -> QuarantineState {
-        try QuarantineState(rows: query(QuarantineRecordQuery.byScope, scope.encoded))
+        try QuarantineState(rows: query(quarantineRecordQuery, scope.encoded))
     }
 
     /// The number of residue items of `scope` in this snapshot.
     package func quarantineItemCount(of scope: DirtyScope) throws(StoreFailure) -> Int {
-        try query(QuarantineItemQuery.byScope, scope.encoded).count
+        try query(quarantineItemQuery, scope.encoded).count
     }
 }
 
@@ -202,33 +202,29 @@ private struct QuarantineItemRow: Sendable, SQLRowDecodable {
 }
 
 /// Upserts a quarantined delta.
-private enum QuarantineStatement {
-    /// Creates the scope's row or counts one more delta.
-    /// Scope, failure name and tagged raw bytes.
-    /// This transaction commits as `commit_seq + 1`.
-    static let upsertDelta: some StoreStatement<Parameters<String, String, [UInt8]>> = CoreModule.statement(
-        """
-        INSERT INTO quarantine (scope, first_commit, last_commit, deltas, failure, first_raw)
-        VALUES (?1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), (SELECT commit_seq + 1 FROM store_meta WHERE id = 1),
-                1, ?2, ?3)
-        ON CONFLICT (scope) DO UPDATE SET last_commit = excluded.last_commit, deltas = deltas + 1
-        """
-    )
-}
+/// Creates the scope's row or counts one more delta.
+/// Scope, failure name and tagged raw bytes.
+/// This transaction commits as `commit_seq + 1`.
+private let quarantineStatement: some StoreStatement<Parameters<String, String, [UInt8]>> = CoreModule.statement(
+    """
+    INSERT INTO quarantine (scope, first_commit, last_commit, deltas, failure, first_raw)
+    VALUES (?1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), (SELECT commit_seq + 1 FROM store_meta WHERE id = 1),
+            1, ?2, ?3)
+    ON CONFLICT (scope) DO UPDATE SET last_commit = excluded.last_commit, deltas = deltas + 1
+    """
+)
 
 /// Upserts a residue item.
-private enum QuarantineItemStatement {
-    /// Keeps the latest value per key.
-    /// Scope, key and tagged raw bytes.
-    /// This transaction commits as `commit_seq + 1`.
-    static let upsert: some StoreStatement<Parameters<String, String, [UInt8]>> = CoreModule.statement(
-        """
-        INSERT INTO quarantine_item (scope, item_key, raw, commit_seq)
-        VALUES (?1, ?2, ?3, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        ON CONFLICT (scope, item_key) DO UPDATE SET raw = excluded.raw, commit_seq = excluded.commit_seq
-        """
-    )
-}
+/// Keeps the latest value per key.
+/// Scope, key and tagged raw bytes.
+/// This transaction commits as `commit_seq + 1`.
+private let quarantineItemStatement: some StoreStatement<Parameters<String, String, [UInt8]>> = CoreModule.statement(
+    """
+    INSERT INTO quarantine_item (scope, item_key, raw, commit_seq)
+    VALUES (?1, ?2, ?3, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+    ON CONFLICT (scope, item_key) DO UPDATE SET raw = excluded.raw, commit_seq = excluded.commit_seq
+    """
+)
 
 /// Deletes a scope's quarantine rows.
 private enum QuarantineClearStatement: CoreStatement {
@@ -250,18 +246,14 @@ private enum QuarantineClearStatement: CoreStatement {
 }
 
 /// Reads a scope's quarantine row.
-private enum QuarantineRecordQuery {
-    /// Binds the scope.
-    static let byScope: some StoreQuery<String, QuarantineRecord> = CoreModule.query(
-        "SELECT first_commit, last_commit, deltas, failure FROM quarantine WHERE scope = ?"
-    )
-}
+/// Binds the scope.
+private let quarantineRecordQuery: some StoreQuery<String, QuarantineRecord> = CoreModule.query(
+    "SELECT first_commit, last_commit, deltas, failure FROM quarantine WHERE scope = ?"
+)
 
 /// Reads a scope's residue items.
-private enum QuarantineItemQuery {
-    /// By scope, in key order.
-    /// Binds the scope.
-    static let byScope: some StoreQuery<String, QuarantineItemRow> = CoreModule.query(
-        "SELECT item_key, raw, commit_seq FROM quarantine_item WHERE scope = ? ORDER BY item_key"
-    )
-}
+/// By scope, in key order.
+/// Binds the scope.
+private let quarantineItemQuery: some StoreQuery<String, QuarantineItemRow> = CoreModule.query(
+    "SELECT item_key, raw, commit_seq FROM quarantine_item WHERE scope = ? ORDER BY item_key"
+)

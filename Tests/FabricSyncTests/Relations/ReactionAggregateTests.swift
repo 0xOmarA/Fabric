@@ -226,7 +226,7 @@ struct ReactionAggregateTests {
         try await fixture.store(
             [.reaction("apply-home-foreign", to: "apply-home-target", key: "👍", sender: RelationsFixture.carol)], in: elsewhere)
         let homes = try await fixture.read { snapshot throws(StoreFailure) in
-            try snapshot.query(AggregateHomes.of, EventID.make("apply-home-target").rawValue)
+            try snapshot.query(aggregateHomes, EventID.make("apply-home-target").rawValue)
         }
         let reactions = try await fixture.read { snapshot throws(StoreFailure) in
             try RelationsRead.reactions(on: EventID.make("apply-home-target"), in: snapshot)

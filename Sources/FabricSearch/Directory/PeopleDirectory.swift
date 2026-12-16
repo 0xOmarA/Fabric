@@ -13,7 +13,7 @@ enum PeopleDirectory {
     static func refresh(_ user: UserNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(PeopleDelete.trigram, user, effect: .bookkeeping)
         try txn.execute(PeopleDelete.word, user, effect: .bookkeeping)
-        let rows = try txn.query(JoinedNamesQuery.ofUser, user)
+        let rows = try txn.query(DirectorySQL.joinedNames, user)
         guard !rows.isEmpty, case .interned(let userId) = try txn.identifier(of: user) else {
             return
         }
@@ -27,7 +27,7 @@ enum PeopleDirectory {
     /// Refreshes the next chunk of `room`'s members after `after`; returns the last member done when more may
     /// remain, nil when the room is done.
     static func refreshMembers(of room: RoomNid, after: UserNid?, in txn: inout WriteTransaction) throws(StoreFailure) -> UserNid? {
-        let page = try txn.query(RoomMemberPageQuery.page, Parameters(room, after?.value ?? 0, Int64(membersPerChunk)))
+        let page = try txn.query(DirectorySQL.memberPage, Parameters(room, after?.value ?? 0, Int64(membersPerChunk)))
         for user in page {
             try refresh(user, in: &txn)
         }
@@ -98,7 +98,7 @@ enum DirectoryMaintenance {
             guard case .interned(let room) = try txn.lookup(roomId) else {
                 continue
             }
-            let changed = try txn.query(ChangedMembersQuery.inCommit, Parameters(room, commit))
+            let changed = try txn.query(DirectorySQL.changedMembers, Parameters(room, commit))
             if changed.count > inlineMembers || changed.contains(ownUser.rawValue) {
                 try SearchIndexJob.markRoomPeople(room, in: &txn)
                 continue

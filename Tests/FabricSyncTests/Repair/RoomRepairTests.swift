@@ -50,7 +50,7 @@ struct RoomRepairTests {
         let stepAfterMissing = driver.step
         try await driver.finish()
         let spillLeft = FileManager.default.fileExists(atPath: driver.spillFile.path(percentEncoded: false))
-        let keys = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateKeyCount.of, NoBindings()).first ?? 0 }
+        let keys = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(TestRepairSQL.stateKeyCount, NoBindings()).first ?? 0 }
 
         #expect(spilledAfterFetch)
         #expect(stepAfterMissing == .fetchState)
@@ -86,7 +86,7 @@ struct RoomRepairTests {
         let roomID = room.room
         let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
         let quarantined = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: .room(roomID)) }
-        let name = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateEventQuery.ofType, "m.room.name").first }
+        let name = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(stateEventQuery, "m.room.name").first }
 
         #expect(driver.state == .succeeded)
         #expect(before == after)
@@ -128,7 +128,7 @@ struct RoomRepairTests {
         }
         let second = try await fixture.run(secondRepair)
         let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
-        let name = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateEventQuery.ofType, "m.room.name").first }
+        let name = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(stateEventQuery, "m.room.name").first }
         let snapshotReads = await fixture.server.requests(.state).count
 
         #expect(first == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
@@ -156,7 +156,7 @@ struct RoomRepairTests {
         await fixture.server.setState(ScriptedState.room(room, members: 2))
         let roomID = room.room
         try await fixture.write { txn throws(StoreFailure) in
-            try txn.execute(DowngradedEncryption.insert, roomID.rawValue, effect: .changes([.roomState: [.room(roomID)]]))
+            try txn.execute(TestRepairSQL.insertDowngradedEncryption, roomID.rawValue, effect: .changes([.roomState: [.room(roomID)]]))
         }
         let anomalies = fixture.anomalies
 
@@ -228,9 +228,9 @@ struct RoomRepairTests {
         try await driver.finish()
         let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
         let quarantined = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: .room(roomID)) }
-        let items = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(QuarantineItemCount.all, NoBindings()).first }
+        let items = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(quarantineItemCount, NoBindings()).first }
         let replayed = try await fixture.read { snapshot throws(StoreFailure) in
-            try snapshot.query(RoomAccountDataQuery.content, "org.fabric.test.note")
+            try snapshot.query(roomAccountDataQuery, "org.fabric.test.note")
         }
 
         let pass: [RepairStep] = [.capture, .fetchState, .applyState, .replay, .rebuild, .verify]
@@ -347,24 +347,15 @@ enum TimelineRowsQuery: StoreQuery, SyncStatement {
     }
 }
 
-/// Counts state keys.
-enum StateKeyCount {
+/// State coverage and a damaged encryption row for repair tests.
+enum TestRepairSQL {
+    /// Counts state keys.
     /// Every key.
-    static let of: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM room_state")
-}
+    static let stateKeyCount: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM room_state")
 
-/// The event ID behind a state type's empty key.
-enum StateEventQuery {
-    /// Binds the type.
-    static let ofType: some StoreQuery<String, String> = SyncModule.query(
-        "SELECT r.event_id FROM room_state s JOIN event_ref r ON r.event_nid = s.event_nid WHERE s.type = ?1 AND s.state_key = ''"
-    )
-}
-
-/// Records an encrypted room whose encryption state went missing (a redacted `m.room.encryption`).
-enum DowngradedEncryption {
+    /// Records an encrypted room whose encryption state went missing (a redacted `m.room.encryption`).
     /// Binds the room ID.
-    static let insert: some StoreStatement<String> = SyncModule.statement(
+    static let insertDowngradedEncryption: some StoreStatement<String> = SyncModule.statement(
         """
         INSERT INTO room_encryption (room_nid, state, confirmed_by, confirmed_commit, algorithm, settings_event_nid, downgrade)
         VALUES ((SELECT room_nid FROM room_ref WHERE room_id = ?1), 2, 5, 1, 'm.megolm.v1.aes-sha2', 1, 2)
@@ -375,16 +366,18 @@ enum DowngradedEncryption {
     )
 }
 
+/// The event ID behind a state type's empty key.
+/// Binds the type.
+private let stateEventQuery: some StoreQuery<String, String> = SyncModule.query(
+    "SELECT r.event_id FROM room_state s JOIN event_ref r ON r.event_nid = s.event_nid WHERE s.type = ?1 AND s.state_key = ''"
+)
+
 /// Reads a room account-data document as text.
-enum RoomAccountDataQuery {
-    /// Binds the type.
-    static let content: some StoreQuery<String, String> = SyncModule.query(
-        "SELECT CAST(content AS TEXT) FROM account_data WHERE scope = 2 AND type = ?1"
-    )
-}
+/// Binds the type.
+private let roomAccountDataQuery: some StoreQuery<String, String> = SyncModule.query(
+    "SELECT CAST(content AS TEXT) FROM account_data WHERE scope = 2 AND type = ?1"
+)
 
 /// Counts `quarantine_item` rows.
-enum QuarantineItemCount {
-    /// Every row.
-    static let all: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT COUNT(*) FROM quarantine_item")
-}
+/// Every row.
+private let quarantineItemCount: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT COUNT(*) FROM quarantine_item")

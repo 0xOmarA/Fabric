@@ -38,7 +38,7 @@ package struct CallStateReader: Sendable {
         var changes: [CallRecordChange] = []
         for scope in Set(invites).sorted(by: { $0.invite < $1.invite }) {
             guard case .interned(let reference) = try txn.lookup(scope.invite),
-                let row = try txn.query(CallByInvite.row, reference.nid).first
+                let row = try txn.query(CallSQL.byInvite, reference.nid).first
             else {
                 changes.append(.removed(room: scope.room, invite: scope.invite))
                 continue
@@ -53,7 +53,7 @@ package struct CallStateReader: Sendable {
         throws(StoreFailure) -> Knowledge<CallRecord>
     {
         guard case .interned(let room) = try store.lookup(call.room),
-            let row = try store.query(CallByKey.row, Parameters(room, call.call.rawValue)).first
+            let row = try store.query(CallSQL.byKey, Parameters(room, call.call.rawValue)).first
         else {
             return .confirmedAbsent
         }
@@ -65,7 +65,7 @@ package struct CallStateReader: Sendable {
         throws(StoreFailure) -> ActiveCallState
     {
         let since = now.advanced(by: .zero - Self.activeCallHorizon).milliseconds
-        let ours = try store.query(CallsAnsweredSince.rows, since).first { row in
+        let ours = try store.query(CallSQL.answeredSince, since).first { row in
             switch (row.direction, row.answer) {
             case (.outgoing, _), (.incoming, .answered(.ownUser, _)): true
             case (.incoming, .none), (.incoming, .answered(.otherUser, _)): false

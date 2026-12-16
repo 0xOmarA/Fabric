@@ -17,7 +17,7 @@ struct InterningResiduePlanTests {
         let ddl = (WorkModule.creation + DataCoreModule.creation + SyncModule.creation).map { "\($0)" }
         let probe = try StatementPlanProbe(at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: ddl)
         defer { probe.close() }
-        let reads = [InterningResidueQuery.after.sql, ResidueEventQuery.room.sql, ResidueEventQuery.stored.sql].map { "\($0)" }
+        let reads = [interningResidueQuery.sql, ResidueEventQuery.room.sql, ResidueEventQuery.stored.sql].map { "\($0)" }
 
         let plans = try reads.map { try probe.plan($0).details }
 

@@ -78,7 +78,7 @@ struct UnreadStartAgreesTests {
             guard case .interned(let reference) = try snapshot.lookup(event) else {
                 return nil
             }
-            return try snapshot.query(EventKeyProbe.ofEvent, reference.nid).first
+            return try snapshot.query(eventKeyProbe, reference.nid).first
         }.value
     }
 }
@@ -168,9 +168,7 @@ struct StartCase: Sendable, CustomStringConvertible {
 
 /// The main-sequence key of a placed event.
 /// A test's probe.
-enum EventKeyProbe {
-    /// Binds the event.
-    static let ofEvent: some StoreQuery<EventNid, OrderKey> = SyncModule.query(
-        "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
-    )
-}
+/// Binds the event.
+private let eventKeyProbe: some StoreQuery<EventNid, OrderKey> = SyncModule.query(
+    "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
+)

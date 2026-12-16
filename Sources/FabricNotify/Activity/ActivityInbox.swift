@@ -179,7 +179,7 @@ package struct ActivityInbox: Sendable {
         counts prior: (ActivityBadge, ActivityTabCounts)?, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ActivityPage {
         let limit = max(50, loaded)
-        let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
+        let sources = try snapshot.query(ActivityPageSQL.sources, NoBindings()).first?.value ?? ActivitySources()
         let visible = try Self.visibleReasons(sources: sources, in: snapshot)
         let selection = try filter(query, visible: visible, in: snapshot)
         let counts = if let prior { prior } else { try Self.counts(sources: sources, visible: visible, in: snapshot) }
@@ -187,12 +187,12 @@ package struct ActivityInbox: Sendable {
             return try searchPage(query, matching: search, selection: selection, counts: counts, limit: limit, in: snapshot)
         }
         let groupRows = try snapshot.query(
-            ActivityGroupQuery.page, Parameters(selection, query.oldestFirst ? 1 : 0, query.after?.time, query.after?.occurrence, query.after?.group,
+            ActivityPageSQL.groups, Parameters(selection, query.oldestFirst ? 1 : 0, query.after?.time, query.after?.occurrence, query.after?.group,
                                                 limit + 1))
         let builder = previewBuilder
         var groups: [ActivityGroup] = []
         for row in groupRows.prefix(limit) {
-            let members = try snapshot.query(ActivityMembersQuery.group, Parameters(selection, row.group))
+            let members = try snapshot.query(ActivityPageSQL.members, Parameters(selection, row.group))
             if let group = try group(row.group, members: members, builder: builder, in: snapshot) { groups.append(group) }
         }
         let cursor = groupRows.count > limit ? groupRows[limit - 1].cursor : nil
@@ -201,7 +201,7 @@ package struct ActivityInbox: Sendable {
             matching = row.matchingGroups
         } else if query.after != nil {
             // An exhausted page has no row to carry the total. Earlier groups may still exist.
-            matching = try snapshot.query(ActivityGroupCount.all, selection).first ?? 0
+            matching = try snapshot.query(ActivityPageSQL.groupCount, selection).first ?? 0
         } else {
             matching = 0
         }
@@ -211,7 +211,7 @@ package struct ActivityInbox: Sendable {
 
     /// Current count and tabs without reading or constructing a single preview.
     package static func badge(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityBadge {
-        let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
+        let sources = try snapshot.query(ActivityPageSQL.sources, NoBindings()).first?.value ?? ActivitySources()
         let visible = try visibleReasons(sources: sources, in: snapshot)
         return try counts(sources: sources, visible: visible, in: snapshot).0
     }
@@ -227,7 +227,7 @@ package struct ActivityInbox: Sendable {
             var query = view.query
             query.unreadOnly = true
             let bindings = try filter(query, visible: visible, in: snapshot)
-            let result = try snapshot.query(ActivitySavedBadgeQuery.one, Parameters(bindings, numbered.rawValue, ActivityReasons.thread.rawValue)).first
+            let result = try snapshot.query(ActivityPageSQL.savedBadge, Parameters(bindings, numbered.rawValue, ActivityReasons.thread.rawValue)).first
             badges[view.id] = result?.badge ?? ActivityBadge.none
         }
         return badges
@@ -241,7 +241,7 @@ package struct ActivityInbox: Sendable {
         let visible = try Self.visibleReasons(sources: sources, in: snapshot)
         let bindings: ActivityFilterBindings = Parameters(visible.rawValue, 0, 1, 0, nil, 0, nil)
         let requested = Set(group.members)
-        let rows = try snapshot.query(ActivityMembersQuery.group, Parameters(bindings, group.id))
+        let rows = try snapshot.query(ActivityPageSQL.members, Parameters(bindings, group.id))
         let builder = previewBuilder
         var members: [(String, ActivityPreview)] = []
         for member in rows where requested.contains(member.id) {
@@ -271,7 +271,7 @@ package struct ActivityInbox: Sendable {
         _ query: ActivityQuery, through published: CommitSeq? = nil, matching search: ActivitySearchPredicate? = nil,
         in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ActivityFrozenSelection {
-        let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
+        let sources = try snapshot.query(ActivityPageSQL.sources, NoBindings()).first?.value ?? ActivitySources()
         let visible = try Self.visibleReasons(sources: sources, in: snapshot)
         let bindings = try filter(query, visible: visible, in: snapshot)
         if let search {
@@ -280,7 +280,7 @@ package struct ActivityInbox: Sendable {
                                            unreadGroups: Set(groups.filter { $0.members.contains(where: \.unread) }.map(\.id)))
         }
         var selection = ActivityFrozenSelection()
-        for member in try snapshot.query(ActivityMatchingQuery.all, Parameters(bindings, published?.value)) {
+        for member in try snapshot.query(ActivityPageSQL.matching, Parameters(bindings, published?.value)) {
             selection.members[member.group, default: []].insert(member.id)
             if member.unread { selection.unreadGroups.insert(member.group) }
         }
@@ -331,7 +331,7 @@ package struct ActivityInbox: Sendable {
         var time = Int64.max
         var occurrence: String?
         while !Task.isCancelled {
-            let candidates = try snapshot.query(ActivitySearchCandidates.page, Parameters(selection, published?.value, time, occurrence, batch))
+            let candidates = try snapshot.query(ActivityPageSQL.searchCandidates, Parameters(selection, published?.value, time, occurrence, batch))
             for candidate in candidates {
                 if Task.isCancelled { return [] }
                 let member = candidate.member
@@ -394,7 +394,7 @@ package struct ActivityInbox: Sendable {
     {
         let numbered = sources.countThreadReplies ? ActivityReasons.numbered : ActivityReasons.numbered.subtracting(.thread)
         let counts = try snapshot.query(
-            ActivityBadgeQuery.all, Parameters(visible.rawValue, numbered.rawValue, ActivityReasons.direct.rawValue, ActivityReasons.mentions.rawValue,
+            ActivityPageSQL.badge, Parameters(visible.rawValue, numbered.rawValue, ActivityReasons.direct.rawValue, ActivityReasons.mentions.rawValue,
                                                 ActivityReasons.thread.rawValue)).first
         return (counts?.badge ?? .none,
                 ActivityTabCounts(directs: counts?.directs ?? .none, mentions: counts?.mentions ?? .none, threads: counts?.threads ?? .none))
@@ -421,7 +421,7 @@ package struct ActivityInbox: Sendable {
         let scope = matched.map { values in
             "[\(values.map { String($0.value) }.sorted().joined(separator: ","))]"
         }
-        let vipUsers = query.vipOnly ? try snapshot.query(ActivityVIPs.people, ListSection.favourites.rawValue) : nil
+        let vipUsers = query.vipOnly ? try snapshot.query(ActivityPageSQL.vips, ListSection.favourites.rawValue) : nil
         let actors = vipUsers.map { "[" + $0.map(String.init).joined(separator: ",") + "]" }
         let appRoles = ActivityReasons([.app, .reminder]).rawValue
         let senderMask: Int64 = switch query.senders {
@@ -524,18 +524,18 @@ package struct ActivityInbox: Sendable {
             let content = (try? JSONDocument.parse(plainMessage))?.root["content"]
             return try render(type: "m.room.message", content: content, room: room, builder: builder, in: snapshot)
         }
-        guard let original = try snapshot.query(StoredEventQuery.byNid, event).first,
+        guard let original = try snapshot.query(LedgerEventSQL.eventByNid, event).first,
             original.redaction != .redacted
         else { return (.hidden, []) }
         let edit: EventNid?
         if let source = member.source {
             edit = source.edit
         } else {
-            edit = try snapshot.query(EffectiveEditQuery.ofEvent, event).first?.edit
+            edit = try snapshot.query(LedgerEventSQL.effectiveEdit, event).first?.edit
         }
         let used = edit ?? event
         let edited = edit != nil
-        let raw = if edited { try snapshot.query(StoredEventQuery.byNid, used).first } else { Optional(original) }
+        let raw = if edited { try snapshot.query(LedgerEventSQL.eventByNid, used).first } else { Optional(original) }
         guard let raw, raw.redaction != .redacted else { return (.hidden, []) }
         // An edit can change the preview only while the original message is also readable.
         if edited, original.type == "m.room.encrypted" {

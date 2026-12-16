@@ -35,7 +35,7 @@ extension RelationFormulas {
         case .redacts(let target):
             return try inherit(from: target, child: event, depth: depth, in: store)
         case .none:
-            guard case .redacted = event.redaction, let root = try store.query(ThreadSlotQuery.rootOf, event.nid).first
+            guard case .redacted = event.redaction, let root = try store.query(RelationsSQL.threadRoot, event.nid).first
             else {
                 return .main
             }

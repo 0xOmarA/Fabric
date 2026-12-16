@@ -69,7 +69,7 @@ struct RoomStateHarness {
     /// The room's state rows as `type|state_key -> event_id validity source`, ordered by key.
     func stateRows(_ room: RoomId) async throws -> [String] {
         try await read { txn throws(StoreFailure) in
-            try txn.query(StateRowsProbe.byRoom, room.rawValue).map(\.line)
+            try txn.query(stateRowsProbe, room.rawValue).map(\.line)
         }
     }
 
@@ -167,17 +167,15 @@ enum RoomEvents {
 }
 
 /// Reads a room's state rows with their event IDs, by room ID.
-enum StateRowsProbe {
-    /// Every row of the room, ordered by key.
-    /// Binds the room ID.
-    static let byRoom: some StoreQuery<String, StateRowLine> = SyncModule.query(
-        """
-        SELECT s.type, s.state_key, e.event_id, s.validity, s.source FROM room_state AS s
-        JOIN event_ref AS e ON e.event_nid = s.event_nid JOIN room_ref AS r ON r.room_nid = s.room_nid
-        WHERE r.room_id = ? ORDER BY s.type, s.state_key
-        """
-    )
-}
+/// Every row of the room, ordered by key.
+/// Binds the room ID.
+private let stateRowsProbe: some StoreQuery<String, StateRowLine> = SyncModule.query(
+    """
+    SELECT s.type, s.state_key, e.event_id, s.validity, s.source FROM room_state AS s
+    JOIN event_ref AS e ON e.event_nid = s.event_nid JOIN room_ref AS r ON r.room_nid = s.room_nid
+    WHERE r.room_id = ? ORDER BY s.type, s.state_key
+    """
+)
 
 /// One state row as text.
 struct StateRowLine: Sendable, SQLRowDecodable {

@@ -59,7 +59,7 @@ package struct RoomFactsRepository: AgentRoomReadable {
             let members = try facts.members(of: room, in: snapshot)
             let held = Int64(members.members.filter { $0.membership == .join }.count)
             guard case .partial = members.completeness, case .interned(let nid) = try snapshot.lookup(room),
-                let hinted = try snapshot.query(UnreadServerHintQuery.ofRoom, nid).first?.joined
+                let hinted = try snapshot.query(unreadServerHintQuery, nid).first?.joined
             else {
                 return held
             }
@@ -92,7 +92,7 @@ package struct RoomFactsRepository: AgentRoomReadable {
             var present: Set<UserId> = []
             for person in people {
                 guard case .interned(let user) = try snapshot.lookup(person),
-                    let membership = try snapshot.query(MemberRowQuery.byUser, Parameters(nid, user)).first?.membership,
+                    let membership = try snapshot.query(RoomStateSQL.memberByUser, Parameters(nid, user)).first?.membership,
                     membership == .join || membership == .invite
                 else {
                     continue

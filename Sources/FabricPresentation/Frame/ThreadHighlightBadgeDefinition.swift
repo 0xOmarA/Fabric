@@ -11,7 +11,7 @@ nonisolated package struct ThreadHighlightBadgeDefinition: LiveQueryDefinition {
     }
 
     package func read(_ parameters: ThreadHighlightBadgeParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int {
-        Int(clamping: try snapshot.query(ThreadHighlightBadgeQuery.joined, NoBindings()).first ?? 0)
+        Int(clamping: try snapshot.query(threadHighlightBadgeQuery, NoBindings()).first ?? 0)
     }
 
     package func build(_ page: Int, parameters: ThreadHighlightBadgeParameters, prior: Prior<Int>) -> Int { page }
@@ -22,13 +22,11 @@ nonisolated package struct ThreadHighlightBadgeParameters: Sendable, Equatable {
 }
 
 /// One lookup per joined room for the followed-threads total. The projection includes every thread with a highlight.
-private nonisolated enum ThreadHighlightBadgeQuery {
-    static let joined: some StoreQuery<NoBindings, Int64> = SyncModule.query(
-        """
-        SELECT COALESCE(SUM(u.highlight), 0)
-        FROM room_meta AS m CROSS JOIN room_unread AS u
-          ON u.room_nid = m.room_nid AND u.thread = 4 AND u.root_nid = -1
-        WHERE m.own_membership = 1
-        """
-    )
-}
+nonisolated private let threadHighlightBadgeQuery: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+    """
+    SELECT COALESCE(SUM(u.highlight), 0)
+    FROM room_meta AS m CROSS JOIN room_unread AS u
+      ON u.room_nid = m.room_nid AND u.thread = 4 AND u.root_nid = -1
+    WHERE m.own_membership = 1
+    """
+)

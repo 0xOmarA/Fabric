@@ -72,7 +72,7 @@ package enum RoomMetaStore {
     package static func presence<T: RoomStateQuerying & ~Copyable>(of room: RoomNid, in txn: borrowing T) throws(StoreFailure)
         -> RoomPresence
     {
-        try txn.query(RoomMetaQuery.byRoom, Parameters(room)).first.map { RoomPresence.known($0.meta) } ?? .unseen
+        try txn.query(RoomMetaSQL.byRoom, Parameters(room)).first.map { RoomPresence.known($0.meta) } ?? .unseen
     }
 
     /// The room's metadata, creating the row of a room seen for the first time: no active membership yet,
@@ -107,7 +107,7 @@ package enum RoomMetaStore {
         throws(StoreFailure)
     {
         try txn.execute(
-            RoomMetaInsert.insert,
+            RoomMetaSQL.insert,
             Parameters(
                 nid, meta.ownMembership, meta.membershipEpoch.value, meta.roomEpoch.value, meta.stateCoverage.code,
                 meta.stateCoverage.staleReason, meta.stateCoverage.commit, MemberCompleteness.code(of: meta.memberCoverage),
@@ -122,13 +122,13 @@ package enum RoomMetaStore {
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(
-            RoomMembershipUpdate.byRoom, Parameters(membership, membershipEpoch.value, roomEpoch.value, nid),
+            RoomMetaSQL.updateMembership, Parameters(membership, membershipEpoch.value, roomEpoch.value, nid),
             effect: .changes([.membership: [.room(room)]]))
     }
 
     /// Seals the live end.
     static func seal(room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(RoomSealUpdate.byRoom, Parameters(nid), effect: .changes([.timeline: [.room(room)]]))
+        try txn.execute(RoomMetaSQL.updateSeal, Parameters(nid), effect: .changes([.timeline: [.room(room)]]))
     }
 
     /// Writes the state coverage.
@@ -136,7 +136,7 @@ package enum RoomMetaStore {
         throws(StoreFailure)
     {
         try txn.execute(
-            StateCoverageUpdate.byRoom, Parameters(coverage.code, coverage.staleReason, coverage.commit, nid),
+            RoomMetaSQL.updateStateCoverage, Parameters(coverage.code, coverage.staleReason, coverage.commit, nid),
             effect: .changes([.roomState: [.room(room)]]))
     }
 
@@ -145,7 +145,7 @@ package enum RoomMetaStore {
         _ coverage: Completeness, commit: CommitSeq, room: RoomId, nid: RoomNid, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(
-            MemberCoverageUpdate.byRoom,
+            RoomMetaSQL.updateMemberCoverage,
             Parameters(
                 MemberCompleteness.code(of: coverage), MemberCompleteness.commit(of: coverage, otherwise: commit),
                 MemberCompleteness.reasonCode(of: coverage), nid),
@@ -154,7 +154,7 @@ package enum RoomMetaStore {
 
     /// Records that the stream touched the room in this commit.
     static func touch(nid: RoomNid, commit: CommitSeq, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(StreamTouchUpdate.byRoom, Parameters(commit, nid), effect: .bookkeeping)
+        try txn.execute(RoomMetaSQL.touchStream, Parameters(commit, nid), effect: .bookkeeping)
     }
 }
 

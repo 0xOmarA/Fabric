@@ -43,41 +43,38 @@ enum ActivityWithdraw: NotifyStatement {
     }
 }
 
-/// The first observable occurrence of a pending invitation to this room in the membership interval.
-enum ActivityPendingInvite {
+/// The invitation and departure evidence for an activity item.
+enum ActivityInviteSQL {
+    /// The first observable occurrence of a pending invitation to this room in the membership interval.
     /// The room and invite epoch distinguish actual re-invitations from stripped/full replay.
     /// Room, membership epoch, and invitation reason.
     /// The invite's recorded first input commit.
     /// Looks through the existing room-prefix index without reading invitation text.
-    static let ofEpoch: some StoreQuery<Parameters<RoomNid, Int64, Int64>, Int64> = NotifyModule.query(
+    static let pendingByEpoch: some StoreQuery<Parameters<RoomNid, Int64, Int64>, Int64> = NotifyModule.query(
         """
         SELECT first_seen_commit FROM activity_occurrence
         WHERE room_nid = ?1 AND membership_epoch = ?2 AND reasons = ?3 AND invitation_outcome = 0
         """
     )
-}
 
-/// Narrow evidence of a decline from an actual own authored leave event, after this invitation first appeared.
-enum ActivityOwnLeaveEvent {
+    /// Narrow evidence of a decline from an actual own authored leave event, after this invitation first appeared.
     /// By the room's latest own membership state.
     /// Room, account state key, account sender nid and first observation of the invite.
     /// The event envelope, checked by the intake's content parser.
     /// Rejects an old leave event from a previous membership interval.
-    static let afterInvite: some StoreQuery<Parameters<RoomNid, String, UserNid, Int64>, [UInt8]> = NotifyModule.query(
+    static let leaveAfterInvite: some StoreQuery<Parameters<RoomNid, String, UserNid, Int64>, [UInt8]> = NotifyModule.query(
         """
         SELECT e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
         WHERE s.room_nid = ?1 AND s.type = 'm.room.member' AND s.state_key = ?2 AND s.validity = 1
           AND e.sender_nid = ?3 AND e.redaction = 1 AND s.written_commit > ?4
         """
     )
-}
 
-/// Preserves an already visible invitation's identity once its recipient acts.
-enum ActivityInviteSettlement {
+    /// Preserves an already visible invitation's identity once its recipient acts.
     /// Settles a pending invitation in its own membership interval.
     /// Room, invite's epoch, invitation reason and accepted or declined result.
     /// Leaves the original key, captured clear state, and source identity intact.
-    static let update: some StoreStatement<Parameters<RoomNid, Int64, Int64, ActivityInvitationOutcome>> = NotifyModule.statement(
+    static let settle: some StoreStatement<Parameters<RoomNid, Int64, Int64, ActivityInvitationOutcome>> = NotifyModule.statement(
         """
         UPDATE activity_occurrence SET invitation_outcome = ?4
         WHERE room_nid = ?1 AND membership_epoch = ?2 AND reasons = ?3 AND invitation_outcome = 0

@@ -92,27 +92,23 @@ extension JobOutcome {
 extension CompactionStore {
     /// The history records of `room`, of either kind.
     func historyRecords(in room: RoomId) async throws -> Int64 {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(HistoryProbe.ofRoom, room.rawValue).first ?? 0 }
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(historyProbe, room.rawValue).first ?? 0 }
     }
 
     /// The event IDs of every history record, oldest first.
     func historyEvents() async throws -> [String] {
-        try await read { snapshot throws(StoreFailure) in try snapshot.query(HistoryEventsProbe.all, NoBindings()) }
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(historyEventsProbe, NoBindings()) }
     }
 }
 
 /// Counts a room's history records.
-enum HistoryProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, Int64> = NotifyModule.query(
-        "SELECT count(*) FROM notify_history WHERE room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)"
-    )
-}
+/// Binds the room ID.
+private let historyProbe: some StoreQuery<String, Int64> = NotifyModule.query(
+    "SELECT count(*) FROM notify_history WHERE room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)"
+)
 
 /// Reads every history record's event ID.
-enum HistoryEventsProbe {
-    /// Oldest first.
-    static let all: some StoreQuery<NoBindings, String> = NotifyModule.query(
-        "SELECT event_id FROM notify_history ORDER BY origin_ts, record_id"
-    )
-}
+/// Oldest first.
+private let historyEventsProbe: some StoreQuery<NoBindings, String> = NotifyModule.query(
+    "SELECT event_id FROM notify_history ORDER BY origin_ts, record_id"
+)

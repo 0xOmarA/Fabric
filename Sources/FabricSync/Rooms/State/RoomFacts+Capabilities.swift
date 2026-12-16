@@ -129,7 +129,7 @@ enum PowerRowVersion: Sendable, Equatable {
     static func read<T: RoomStateQuerying & ~Copyable>(_ type: String, of room: RoomNid, coverage: RoomStateCoverage, in txn: borrowing T)
         throws(StoreFailure) -> PowerRowVersion
     {
-        if let row = try txn.query(StateContentQuery.byKey, Parameters(room, type, "")).first {
+        if let row = try txn.query(RoomStateSQL.contentByKey, Parameters(room, type, "")).first {
             return .stored(row.validity, StoredEventBytes(bytes: row.raw))
         }
         guard let eventType = try? EventType(type) else {

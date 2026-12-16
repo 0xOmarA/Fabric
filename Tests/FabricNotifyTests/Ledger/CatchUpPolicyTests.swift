@@ -139,7 +139,7 @@ struct CatchUpPolicyTests {
         let gap = try #require(try await fixture.gaps(room).first)
 
         try await fixture.write(LedgerOrigins.gapFill) { txn throws(StoreFailure) in
-            try txn.execute(TestGapUnavailable.mark, gap.value, effect: .changes([.timeline: [.room(room)]]))
+            try txn.execute(testGapUnavailable, gap.value, effect: .changes([.timeline: [.room(room)]]))
         }
         let after = try await fixture.read { snapshot throws(StoreFailure) in (try LedgerInspection.gapWork(in: snapshot), try LedgerInspection.episodes(in: snapshot)) }
 
@@ -153,12 +153,10 @@ struct CatchUpPolicyTests {
 }
 
 /// Marks a gap `unavailable` as DC does when no fill can progress.
-enum TestGapUnavailable {
-    /// Binds the gap.
-    static let mark: some StoreStatement<Int64> = SyncModule.statement(
-        "UPDATE timeline_gap SET fill = 3, last_failure = NULL WHERE gap_id = ?1"
-    )
-}
+/// Binds the gap.
+private let testGapUnavailable: some StoreStatement<Int64> = SyncModule.statement(
+    "UPDATE timeline_gap SET fill = 3, last_failure = NULL WHERE gap_id = ?1"
+)
 
 /// One random catch-up episode: rooms, events, segments, a yield, and gap-fill pages.
 struct EpisodeScenario {

@@ -64,7 +64,7 @@ struct SegmentBookkeepingWorkTests {
             txn throws(StoreFailure) in
             for room in rooms {
                 try txn.execute(
-                    ProbeInsert.item, Parameters(room.rawValue, "walked", Int64(1)), effect: .changes([.timeline: [.room(room)]]))
+                    TestProbeSQL.insert, Parameters(room.rawValue, "walked", Int64(1)), effect: .changes([.timeline: [.room(room)]]))
             }
             let before = txn.bookkeepingVisits
             let narrowed = txn.dirty.restricted(to: [.timeline], .everything).subtracting(DirtySet())
@@ -137,7 +137,7 @@ private struct SegmentPlan {
             try txn.isolated(.room(room)) { inner throws(StoreFailure) in
                 for event in planned.events {
                     try inner.execute(
-                        ProbeInsert.item, Parameters(room.rawValue, event.rawValue, Int64(1)),
+                        TestProbeSQL.insert, Parameters(room.rawValue, event.rawValue, Int64(1)),
                         effect: .changes([.timeline: [.room(room), .event(room, event)]]))
                 }
                 try inner.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
@@ -165,7 +165,7 @@ private struct SegmentTotals: Projection {
             let events = scopes.count { scope in
                 if case .event(room, _) = scope { true } else { false }
             }
-            try txn.execute(ProbeTotalForce.room, Parameters(room.rawValue, Int64(events)), effect: .changes([.summary: [.room(room)]]))
+            try txn.execute(TestProbeSQL.forceTotal, Parameters(room.rawValue, Int64(events)), effect: .changes([.summary: [.room(room)]]))
         }
     }
     /// Writes nothing.

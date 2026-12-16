@@ -22,7 +22,7 @@ package enum OutboundMegolmStore {
     package static func session<Source: CryptoStateSource & ~Copyable>(
         for room: RoomNid, in source: borrowing Source
     ) throws(StoreFailure) -> OutboundSessionLookup {
-        guard let row = try source.query(OutboundByRoomQuery.read, room).first else {
+        guard let row = try source.query(outboundByRoomQuery, room).first else {
             return .confirmedAbsent
         }
         let state = try CryptoStateCodec.open(
@@ -47,7 +47,7 @@ package enum OutboundMegolmStore {
         let state = try CryptoStateCodec.seal(session.state, at: stateLocation(of: session.room), in: txn)
         let initialKey = try CryptoStateCodec.seal(session.initialKey, at: initialKeyLocation(of: session.room), in: txn)
         try txn.execute(
-            OutboundInsert.insert,
+            outboundInsert,
             Parameters(
                 session.room, session.state.sessionId.value, state, initialKey, session.createdAt.milliseconds,
                 session.rotation.encoded, session.sharedHistory),
@@ -61,7 +61,7 @@ package enum OutboundMegolmStore {
     package static func storeEncrypted(
         _ successor: MegolmOutboundState, room: RoomNid, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> CustodyWatermark {
-        let current = try txn.query(OutboundRetirementQuery.read, Parameters(room, successor.sessionId.value))
+        let current = try txn.query(outboundRetirementQuery, Parameters(room, successor.sessionId.value))
         guard let row = current.first else {
             throw missingRow("outbound_megolm")
         }
@@ -70,24 +70,24 @@ package enum OutboundMegolmStore {
                 ConstraintName(kind: .storeInvariant, detail: "e2ee.outbound_megolm session is retiring; encrypt refuses it"))
         }
         let state = try CryptoStateCodec.seal(successor, at: stateLocation(of: room), in: txn)
-        try txn.execute(OutboundEncryptedUpdate.update, Parameters(state, room), effect: .bookkeeping)
+        try txn.execute(outboundEncryptedUpdate, Parameters(state, room), effect: .bookkeeping)
         return try IdentityBindingStore.advanceWatermark(in: &txn)
     }
 
     /// Marks the room's session retiring: a rotation trigger fired, so `encrypt` refuses it and the next
     /// `prepareShares` replaces it (EI 1.19). A room without a session changes nothing.
     package static func markRetiring(room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(RetiringUpdate.room, room, effect: .bookkeeping)
+        try txn.execute(retiringUpdate, room, effect: .bookkeeping)
     }
 
     /// Marks every outbound session retiring, as the first transaction of a new boot session does (EI 1.7).
     package static func markAllRetiring(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(RetireAllUpdate.all, NoBindings(), effect: .bookkeeping)
+        try txn.execute(retireAllUpdate, NoBindings(), effect: .bookkeeping)
     }
 
     /// Removes the room's session when `prepareShares` replaces it.
     package static func discard(room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(OutboundDelete.delete, room, effect: .bookkeeping)
+        try txn.execute(outboundDelete, room, effect: .bookkeeping)
     }
 
     /// Where the sealed ratchet of the room's session lives.
@@ -223,61 +223,47 @@ private struct RetirementRow: SQLRowDecodable, Sendable {
 
 /// Reads a room's session.
 /// Runs per encrypted send.
-private enum OutboundByRoomQuery {
-    /// Binds the room.
-    static let read: some HotQuery<RoomNid, OutboundRow> = E2EEModule.hotQuery(
-        """
-        SELECT session_id, state, initial_key, created_at, messages, rotation, retirement, shared_history, row_version
-        FROM outbound_megolm WHERE room_nid = ?
-        """
-    )
-}
+/// Binds the room.
+private let outboundByRoomQuery: some HotQuery<RoomNid, OutboundRow> = E2EEModule.hotQuery(
+    """
+    SELECT session_id, state, initial_key, created_at, messages, rotation, retirement, shared_history, row_version
+    FROM outbound_megolm WHERE room_nid = ?
+    """
+)
 
 /// Reads whether a room's session is the given one, and its retirement, without opening it.
 /// Runs per encrypted send.
-private enum OutboundRetirementQuery {
-    /// Room and session ID.
-    static let read: some HotQuery<Parameters<RoomNid, String>, RetirementRow> = E2EEModule.hotQuery(
-        "SELECT retirement FROM outbound_megolm WHERE room_nid = ? AND session_id = ?"
-    )
-}
+/// Room and session ID.
+private let outboundRetirementQuery: some HotQuery<Parameters<RoomNid, String>, RetirementRow> = E2EEModule.hotQuery(
+    "SELECT retirement FROM outbound_megolm WHERE room_nid = ? AND session_id = ?"
+)
 
 /// Inserts a session: no messages yet, active, row version 1.
-private enum OutboundInsert {
-    /// Room, session ID, sealed state, sealed initial key, creation instant, rotation bytes, shared history.
-    static let insert: some StoreStatement<
-        Parameters<RoomNid, String, SealedBlob, SealedBlob, Int64, [UInt8], SharedHistory>
-    > = E2EEModule.statement(
-        """
-        INSERT INTO outbound_megolm
-          (room_nid, session_id, state, initial_key, created_at, messages, rotation, retirement, shared_history, row_version)
-        VALUES (?, ?, ?, ?, ?, 0, ?, 1, ?, 1)
-        """
-    )
-}
+/// Room, session ID, sealed state, sealed initial key, creation instant, rotation bytes, shared history.
+private let outboundInsert: some StoreStatement<
+    Parameters<RoomNid, String, SealedBlob, SealedBlob, Int64, [UInt8], SharedHistory>
+> = E2EEModule.statement(
+    """
+    INSERT INTO outbound_megolm
+      (room_nid, session_id, state, initial_key, created_at, messages, rotation, retirement, shared_history, row_version)
+    VALUES (?, ?, ?, ?, ?, 0, ?, 1, ?, 1)
+    """
+)
 
 /// Stores an encryption's successor and counts the message.
-private enum OutboundEncryptedUpdate {
-    /// Sealed state and room.
-    static let update: some StoreStatement<Parameters<SealedBlob, RoomNid>> = E2EEModule.statement(
-        "UPDATE outbound_megolm SET state = ?1, messages = messages + 1, row_version = row_version + 1 WHERE room_nid = ?2"
-    )
-}
+/// Sealed state and room.
+private let outboundEncryptedUpdate: some StoreStatement<Parameters<SealedBlob, RoomNid>> = E2EEModule.statement(
+    "UPDATE outbound_megolm SET state = ?1, messages = messages + 1, row_version = row_version + 1 WHERE room_nid = ?2"
+)
 
 /// Marks one room's session retiring.
-private enum RetiringUpdate {
-    /// Binds the room.
-    static let room: some StoreStatement<RoomNid> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?")
-}
+/// Binds the room.
+private let retiringUpdate: some StoreStatement<RoomNid> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?")
 
 /// Marks every session retiring.
-private enum RetireAllUpdate {
-    /// The update.
-    static let all: some StoreStatement<NoBindings> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2")
-}
+/// The update.
+private let retireAllUpdate: some StoreStatement<NoBindings> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2")
 
 /// Removes one room's session.
-private enum OutboundDelete {
-    /// Binds the room.
-    static let delete: some StoreStatement<RoomNid> = E2EEModule.statement("DELETE FROM outbound_megolm WHERE room_nid = ?")
-}
+/// Binds the room.
+private let outboundDelete: some StoreStatement<RoomNid> = E2EEModule.statement("DELETE FROM outbound_megolm WHERE room_nid = ?")

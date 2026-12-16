@@ -91,7 +91,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         var offset: Int64 = 0
         while dated.count < limit {
             let candidates = try snapshot.query(
-                DirectMessagePageQuery.page, FabricStore.Parameters(limit, own.user.rawValue, unreadOnly ? Int64(1) : Int64(0), offset))
+                ConversationsSQL.directMessagePage, FabricStore.Parameters(limit, own.user.rawValue, unreadOnly ? Int64(1) : Int64(0), offset))
             for entry in candidates {
                 let room = entry.row.room
                 if entry.directness == .direct || entry.row.section == .serverNotices {
@@ -235,7 +235,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             .filter { $0.user != own && ($0.membership == .join || $0.membership == .invite) }.map(\.user)
         let byID = [lead] + current.filter { $0 != lead }.sorted { $0.rawValue < $1.rawValue }
         let members = Set(byID)
-        let speakers = try snapshot.query(RecentSpeakerQuery.newest, FabricStore.Parameters(nid.value, Self.speakerWindow)).map(\.user).filter(members.contains)
+        let speakers = try snapshot.query(recentSpeakerQuery, FabricStore.Parameters(nid.value, Self.speakerWindow)).map(\.user).filter(members.contains)
         var stack: [StackMember] = []
         for user in MemberStackMembers.pick(recentSpeakers: speakers, joinedMembers: byID, ownUser: own) {
             stack.append(StackMember(user: user, photo: try photo(of: user, in: room, facts: facts, snapshot: snapshot)))
@@ -297,7 +297,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         }
         if let room = parameters.revealedRoom, !known.contains(room) {
             let bindings = FabricStore.Parameters<String, Int64?>(room.rawValue, space?.value)
-            if let joined = try snapshot.query(JoinedRoomRowQuery.row, bindings).first {
+            if let joined = try snapshot.query(ConversationsSQL.joinedRoom, bindings).first {
                 ordinary.append(joined)
                 known.insert(room)
                 unreadOnly.insert(room)

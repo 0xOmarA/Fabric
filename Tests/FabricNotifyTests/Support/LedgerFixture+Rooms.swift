@@ -98,12 +98,12 @@ extension LedgerFixture {
     func createRoom(_ room: RoomId, members: [UserId], origin: CommitOrigin = .commandImport(.random())) async throws {
         try await write(origin) { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
-            try txn.execute(TestMetaInsert.joined, Parameters(nid, OwnMembership.joined.rawValue, Int64(1)), effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(TestRoomSQL.insertMeta, Parameters(nid, OwnMembership.joined.rawValue, Int64(1)), effect: .changes([.membership: [.room(room)]]))
             for user in [Self.me] + members {
                 let userNid = try txn.intern(user)
-                try txn.execute(TestMemberInsert.joined, Parameters(nid, userNid, user.rawValue), effect: .changes([.membership: [.room(room)]]))
+                try txn.execute(TestRoomSQL.insertMember, Parameters(nid, userNid, user.rawValue), effect: .changes([.membership: [.room(room)]]))
             }
-            try txn.execute(TestMemberCountWrite.present, Parameters(nid, Int64(members.count + 1)), effect: .changes([.membership: [.room(room)]]))
+            try txn.execute(TestRoomSQL.setPresentCount, Parameters(nid, Int64(members.count + 1)), effect: .changes([.membership: [.room(room)]]))
         }
     }
 
@@ -119,12 +119,12 @@ extension LedgerFixture {
             for room in rooms {
                 let nid = try txn.intern(room.room)
                 let changes: StatementEffect = .changes([.membership: [.room(room.room)]])
-                try txn.execute(TestMetaInsert.joined, Parameters(nid, OwnMembership.joined.rawValue, Int64(1)), effect: changes)
+                try txn.execute(TestRoomSQL.insertMeta, Parameters(nid, OwnMembership.joined.rawValue, Int64(1)), effect: changes)
                 for user in [Self.me] + room.members {
                     let userNid = try txn.intern(user)
-                    try txn.execute(TestMemberInsert.joined, Parameters(nid, userNid, user.rawValue), effect: changes)
+                    try txn.execute(TestRoomSQL.insertMember, Parameters(nid, userNid, user.rawValue), effect: changes)
                 }
-                try txn.execute(TestMemberCountWrite.present, Parameters(nid, Int64(room.members.count + 1)), effect: changes)
+                try txn.execute(TestRoomSQL.setPresentCount, Parameters(nid, Int64(room.members.count + 1)), effect: changes)
             }
         }
     }
@@ -139,7 +139,7 @@ extension LedgerFixture {
     /// The membership write inside a transaction (a sync segment's own transition, or an intent's outcome).
     static func membershipWrite(_ room: RoomId, _ membership: OwnMembership, epoch: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
         let nid = try txn.intern(room)
-        try txn.execute(TestMembershipUpdate.set, Parameters(nid, membership.rawValue, epoch), effect: .changes([.membership: [.room(room)], .timeline: [.room(room)]]))
+        try txn.execute(testMembershipUpdate, Parameters(nid, membership.rawValue, epoch), effect: .changes([.membership: [.room(room)], .timeline: [.room(room)]]))
     }
 
     /// Places `events` at the live end as a sync timeline (`limited` with a `prev_batch` records a gap before them).
@@ -200,10 +200,10 @@ extension LedgerFixture {
         return try await writer.write(origin, context: context) { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
             let user = try txn.intern(Self.me)
-            guard case .interned(let reference) = try txn.lookup(event), let key = try txn.query(TestItemKeyQuery.ofEvent, reference.nid).first else {
+            guard case .interned(let reference) = try txn.lookup(event), let key = try txn.query(TestRoomSQL.itemKey, reference.nid).first else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "receipt at an unplaced event"))
             }
-            try txn.execute(TestReceiptWrite.unthreaded, Parameters(nid, user, reference.nid, key), effect: .changes([.receipts: [.room(room)]]))
+            try txn.execute(TestRoomSQL.writeReceipt, Parameters(nid, user, reference.nid, key), effect: .changes([.receipts: [.room(room)]]))
         }.record.changes
     }
 
@@ -273,7 +273,7 @@ extension LedgerFixture {
             guard case .interned(let reference) = try snapshot.lookup(event) else {
                 return nil
             }
-            return try snapshot.query(TestItemKeyQuery.ofEvent, reference.nid).first
+            return try snapshot.query(TestRoomSQL.itemKey, reference.nid).first
         }
     }
 
@@ -293,7 +293,7 @@ extension LedgerFixture {
             guard case .interned(let nid) = try snapshot.lookup(room) else {
                 return []
             }
-            return try snapshot.query(TestGapsQuery.ofRoom, nid).map { try! GapID($0) }
+            return try snapshot.query(TestRoomSQL.gaps, nid).map { try! GapID($0) }
         }
     }
 }
@@ -324,10 +324,11 @@ struct PresentedNotification: Sendable {
     let request: PresentationRequest?
 }
 
-/// Inserts a joined room's `room_meta`: sealed live end, full state, complete members.
-enum TestMetaInsert {
+/// Joined rooms, members and read positions for ledger tests.
+enum TestRoomSQL {
+    /// Inserts a joined room's `room_meta`: sealed live end, full state, complete members.
     /// Room, membership, epoch.
-    static let joined: some StoreStatement<Parameters<RoomNid, Int64, Int64>> = SyncModule.statement(
+    static let insertMeta: some StoreStatement<Parameters<RoomNid, Int64, Int64>> = SyncModule.statement(
         """
         INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
                                state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit,
@@ -335,43 +336,50 @@ enum TestMetaInsert {
         VALUES (?1, ?2, ?3, ?3, 1, NULL, 2, NULL, 0, 2, 0, NULL, 1, 0, 0)
         """
     )
-}
 
-/// Inserts a joined member without a display name.
-enum TestMemberInsert {
+    /// Inserts a joined member without a display name.
     /// Room, user, user ID.
-    static let joined: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
+    static let insertMember: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
         "INSERT OR REPLACE INTO room_member (room_nid, user_nid, user_id, membership, display_name, avatar_mxc, name_fold) VALUES (?1, ?2, ?3, 1, NULL, NULL, NULL)"
     )
-}
 
-/// Writes a room's member count.
-enum TestMemberCountWrite {
+    /// Writes a room's member count.
     /// Room, count.
-    static let present: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
+    static let setPresentCount: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
         "INSERT OR REPLACE INTO room_member_count (room_nid, present) VALUES (?1, ?2)"
     )
-}
 
-/// Sets the user's membership and epochs, sealing the live end.
-enum TestMembershipUpdate {
-    /// Room, membership, epoch.
-    static let set: some StoreStatement<Parameters<RoomNid, Int64, Int64>> = SyncModule.statement(
-        "UPDATE room_meta SET own_membership = ?2, membership_epoch = ?3, room_epoch = ?3, live_state = 1, live_epoch = NULL WHERE room_nid = ?1"
-    )
-}
-
-/// Writes the user's unthreaded `m.read` receipt.
-enum TestReceiptWrite {
+    /// Writes the user's unthreaded `m.read` receipt.
     /// Room, user, event, resolved key.
-    static let unthreaded: some StoreStatement<Parameters<RoomNid, UserNid, EventNid, [UInt8]>> = SyncModule.statement(
+    static let writeReceipt: some StoreStatement<Parameters<RoomNid, UserNid, EventNid, [UInt8]>> = SyncModule.statement(
         """
         INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts, resolved_key,
                                         updated_commit)
         VALUES (?1, ?2, 1, 'm.read', 1, -1, ?3, NULL, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
     )
+
+    /// Reads an event's item key.
+    /// Binds the event.
+    static let itemKey: some StoreQuery<EventNid, [UInt8]> = SyncModule.query(
+        "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
+    )
+
+    /// Reads a room's main gaps.
+    /// Binds the room.
+    static let gaps: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+        """
+        SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id
+        JOIN timeline_item AS ti ON ti.gap_id = g.gap_id WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key
+        """
+    )
 }
+
+/// Sets the user's membership and epochs, sealing the live end.
+/// Room, membership, epoch.
+private let testMembershipUpdate: some StoreStatement<Parameters<RoomNid, Int64, Int64>> = SyncModule.statement(
+    "UPDATE room_meta SET own_membership = ?2, membership_epoch = ?3, room_epoch = ?3, live_state = 1, live_epoch = NULL WHERE room_nid = ?1"
+)
 
 /// Writes of event rows.
 enum TestEventWrite: SyncStatement {
@@ -390,23 +398,4 @@ enum TestEventWrite: SyncStatement {
         case .touch: "UPDATE event SET redaction = redaction WHERE event_nid = ?1"
         }
     }
-}
-
-/// Reads an event's item key.
-enum TestItemKeyQuery {
-    /// Binds the event.
-    static let ofEvent: some StoreQuery<EventNid, [UInt8]> = SyncModule.query(
-        "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
-    )
-}
-
-/// Reads a room's main gaps.
-enum TestGapsQuery {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
-        """
-        SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id
-        JOIN timeline_item AS ti ON ti.gap_id = g.gap_id WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key
-        """
-    )
 }

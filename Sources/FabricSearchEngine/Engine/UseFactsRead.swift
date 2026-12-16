@@ -28,14 +28,14 @@ extension UseFacts {
         let sentSince = now - recentMs
         let openedSince = now - (openedDaysWindow + 1) * dayMs
         var conversations = Set<RoomId>()
-        for row in try snapshot.query(UseFactsQuery.conversations, Parameters(sentSince, openedSince)) {
+        for row in try snapshot.query(useFactsQuery, Parameters(sentSince, openedSince)) {
             let days = try OpeningTimes(stored: row.openedDays).times.filter { $0 >= firstDay && $0 <= today }
             if (row.lastSent ?? Int64.min) >= sentSince || Set(days).count >= openedDaysNeeded, let room = try? RoomId(row.id) {
                 conversations.insert(room)
             }
         }
         var people = Set<UserId>()
-        for id in try snapshot.query(UseFactsPeopleQuery.repliedTo, sentSince) + snapshot.query(UseFactsDirectQuery.valid, NoBindings()) {
+        for id in try snapshot.query(useFactsPeopleQuery, sentSince) + snapshot.query(useFactsDirectQuery, NoBindings()) {
             if let user = try? UserId(id), user != me {
                 people.insert(user)
             }
@@ -62,27 +62,21 @@ struct UseFactsConversationRow: SQLRowDecodable, Sendable {
 }
 
 /// The conversations the person sent in or opened in the windows (`UseFacts.read`), on the attached search file.
-enum UseFactsQuery {
-    /// Sent in since `?1`, or opened since `?2`.
-    /// Binds the send bound and the opening bound, ms.
-    static let conversations: some StoreQuery<Parameters<Int64, Int64>, UseFactsConversationRow> = SearchFileModule.query(
-        "SELECT room_id, last_sent_ms, opened_days FROM search.use_conversation WHERE last_sent_ms >= ?1 OR last_opened >= ?2"
-    )
-}
+/// Sent in since `?1`, or opened since `?2`.
+/// Binds the send bound and the opening bound, ms.
+private let useFactsQuery: some StoreQuery<Parameters<Int64, Int64>, UseFactsConversationRow> = SearchFileModule.query(
+    "SELECT room_id, last_sent_ms, opened_days FROM search.use_conversation WHERE last_sent_ms >= ?1 OR last_opened >= ?2"
+)
 
 /// The people the person replied to since a bound (`UseFacts.read`), on the attached search file.
-enum UseFactsPeopleQuery {
-    /// Replied to since the bound.
-    /// Binds the bound, ms.
-    static let repliedTo: some StoreQuery<Int64, String> = SearchFileModule.query(
-        "SELECT user_id FROM search.use_person WHERE last_replied_ms >= ?"
-    )
-}
+/// Replied to since the bound.
+/// Binds the bound, ms.
+private let useFactsPeopleQuery: some StoreQuery<Int64, String> = SearchFileModule.query(
+    "SELECT user_id FROM search.use_person WHERE last_replied_ms >= ?"
+)
 
 /// The people the person's own list of direct conversations names (`m.direct`, its valid entries), in the store.
-enum UseFactsDirectQuery {
-    /// The valid entries' users.
-    static let valid: some StoreQuery<NoBindings, String> = SyncModule.query(
-        "SELECT DISTINCT user_key FROM direct_entry WHERE validity = 1"
-    )
-}
+/// The valid entries' users.
+private let useFactsDirectQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
+    "SELECT DISTINCT user_key FROM direct_entry WHERE validity = 1"
+)

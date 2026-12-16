@@ -22,7 +22,7 @@ package enum FailedEncryptionChange {
         if case .encrypted = try RoomEncryptionStore.encryption(of: nid, in: snapshot) {
             return nil
         }
-        for bytes in try snapshot.query(FailedStateChangeQuery.onLane, LaneKey.room(room).encoded) {
+        for bytes in try snapshot.query(failedStateChangeQuery, LaneKey.room(room).encoded) {
             guard let id = try? IntentID(bytes: bytes), case .found(let payload) = try IntentRecords.payload(of: id, as: SetStateKind.self, in: snapshot),
                 payload.command.room == room, SetStateKind.changesEncryption(payload.command)
             else {
@@ -41,7 +41,7 @@ package enum FailedEncryptionChange {
         if case .encrypted = try RoomEncryptionStore.encryption(of: nid, in: txn) {
             return nil
         }
-        for bytes in try txn.query(FailedStateChangeQuery.onLane, LaneKey.room(room).encoded) {
+        for bytes in try txn.query(failedStateChangeQuery, LaneKey.room(room).encoded) {
             guard let id = try? IntentID(bytes: bytes), case .found(let payload) = try IntentRecords.payload(of: id, as: SetStateKind.self, in: txn),
                 payload.command.room == room, SetStateKind.changesEncryption(payload.command)
             else {
@@ -135,7 +135,7 @@ extension FailedEncryptionChange {
     static func keepUnencrypted(_ room: RoomId, nid: RoomNid, control: IntentControl, in txn: inout WriteTransaction) throws(StoreFailure) {
         try ExpectedEncryption.releaseTurnedOnHere(room, nid: nid, in: &txn)
         var held: [OutgoingRecord] = []
-        for row in try txn.query(OutgoingRoomQuery.ofRoom, nid) {
+        for row in try txn.query(OutgoingSQL.byRoom, nid) {
             held.append(try row.record(in: txn))
         }
         for record in held {
@@ -179,10 +179,8 @@ extension FailedEncryptionChange {
 }
 
 /// The failed state changes on no lane or on one room's lane, newest first; the caller keeps those of its room.
-nonisolated enum FailedStateChangeQuery {
-    /// On no lane or on the room's lane.
-    /// Binds the room lane's encoded key.
-    static let onLane: some StoreQuery<String, [UInt8]> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE state = 5 AND (lane IS NULL OR lane = ?1) AND kind = 'sync.setState' ORDER BY created_commit DESC"
-    )
-}
+/// On no lane or on the room's lane.
+/// Binds the room lane's encoded key.
+nonisolated private let failedStateChangeQuery: some StoreQuery<String, [UInt8]> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE state = 5 AND (lane IS NULL OR lane = ?1) AND kind = 'sync.setState' ORDER BY created_commit DESC"
+)

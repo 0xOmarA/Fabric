@@ -51,7 +51,7 @@ package enum AccountStoreFile {
                 Parameters(creator.rawValue, Int64(process.pid), build), on: connection)
         }
         try inTransaction(connection) { () throws(StoreFailure) in
-            try StatementRunner.run(CoreLifecycleStatement.set, StoreLifecycle.awaitingFirstSync, on: connection)
+            try StatementRunner.run(StoreMetaSQL.setLifecycle, StoreLifecycle.awaitingFirstSync, on: connection)
         }
         try install(connection, paths)
         Log.store.notice("account store created")
@@ -118,7 +118,7 @@ package enum AccountStoreFile {
     /// A template must be a store as `create` leaves it: awaiting its first sync, no commit and no acquisition yet.
     /// Adopting anything else would keep its rows under a new identity.
     private static func requireNewlyCreated(_ connection: SQLiteConnection) throws(StoreFailure) {
-        let meta = try CoreQueries.single(StatementRunner.rows(CoreMetaQuery.meta, NoBindings(), on: connection))
+        let meta = try CoreQueries.single(StatementRunner.rows(StoreMetaSQL.metadata, NoBindings(), on: connection))
         let generation = try CoreQueries.single(
             StatementRunner.rows(CoreWriterQuery.generation, NoBindings(), on: connection))
         guard meta.lifecycle == .awaitingFirstSync, meta.commitSeq.value == 0, generation == 0 else {

@@ -115,7 +115,7 @@ struct SearchFileMentionsTests {
                 try SearchKeptRows.keep(event.id, room: room, version: SearchStore.version(event.raw, decryption: []), in: &txn)
             }
             for (event, time) in [(exact.id, exact.timestamp), (TestIDs.event("ledger-floor"), 100)] {
-                try txn.execute(MentionTestLedger.insert, Parameters(room, event.rawValue, time), effect: .bookkeeping)
+                try txn.execute(mentionTestLedger, Parameters(room, event.rawValue, time), effect: .bookkeeping)
             }
         }
         try await file.store.evict(events, in: Self.room)
@@ -246,7 +246,7 @@ struct SearchFileMentionsTests {
             let sender = try txn.intern(event.sender)
             let reference = try txn.intern(event.id, receivedIn: room)
             try txn.execute(
-                MentionTestSession.insert, Parameters(session.rawValue, room, sender, curve.bytes, signing.bytes), effect: .bookkeeping)
+                mentionTestSession, Parameters(session.rawValue, room, sender, curve.bytes, signing.bytes), effect: .bookkeeping)
             let row = NewDecryptedEvent(
                 event: reference.nid, room: room, session: session, index: MessageIndex(0),
                 payload: payload, sender: RecordedSender(evidence: evidence, binding: .eventSender))
@@ -269,9 +269,9 @@ struct SearchFileMentionsTests {
                 let reference = try txn.intern(event.id, receivedIn: roomNid)
                 let author = try txn.intern(event.sender)
                 try txn.execute(
-                    StateEventWrite.event,
+                    TestTimelineSQL.writeStateEvent,
                     Parameters(reference.nid, roomNid, author, event.type, "", event.raw, Int64(event.raw.count)), effect: .bookkeeping)
-                try txn.execute(CurrentStateWrite.current, Parameters(roomNid, event.type, "", reference.nid), effect: .bookkeeping)
+                try txn.execute(TestTimelineSQL.writeCurrentState, Parameters(roomNid, event.type, "", reference.nid), effect: .bookkeeping)
             }
         }
     }
@@ -287,7 +287,7 @@ struct SearchFileMentionsTests {
             for ordinal in 0..<5_000 {
                 let event = fixtureID((ordinal + 1) * stride)
                 let time = firstTime + Int64(ordinal * stride)
-                try txn.execute(MentionTestLedger.insert, Parameters(room, event.rawValue, time), effect: .bookkeeping)
+                try txn.execute(mentionTestLedger, Parameters(room, event.rawValue, time), effect: .bookkeeping)
                 if kept {
                     try SearchKeptRows.keep(event, room: room, version: [1], in: &txn)
                 }
@@ -325,26 +325,22 @@ struct SearchFileMentionsTests {
 }
 
 /// Writes the same highlight records the tab reads.
-private enum MentionTestLedger {
-    /// Adds one highlight.
-    /// Binds the room, event ID, and origin time.
-    /// The fixture's highlight without a thread.
-    static let insert: some StoreStatement<Parameters<RoomNid, String, Int64>> = NotifyModule.statement(
-        "INSERT INTO notify_history (room_nid, event_id, thread_kind, kind, origin_ts) VALUES (?1, ?2, 1, 1, ?3)"
-    )
-}
+/// Adds one highlight.
+/// Binds the room, event ID, and origin time.
+/// The fixture's highlight without a thread.
+private let mentionTestLedger: some StoreStatement<Parameters<RoomNid, String, Int64>> = NotifyModule.statement(
+    "INSERT INTO notify_history (room_nid, event_id, thread_kind, kind, origin_ts) VALUES (?1, ?2, 1, 1, ?3)"
+)
 
 /// The session metadata the decryption reader requires for a fixture payload.
-private enum MentionTestSession {
-    /// A locally trusted, already decrypted fixture session.
-    /// Session and room IDs, sender, and public keys.
-    /// The reader needs the session's provenance; the fixture never opens the ratchet.
-    static let insert: some StoreStatement<Parameters<String, RoomNid, UserNid, [UInt8], [UInt8]>> = E2EEModule.statement(
-        """
-        INSERT INTO inbound_megolm
-          (session_id, room_nid, sender_user_nid, sender_curve, claimed_ed25519, signing_key,
-           first_index, ratchet, capability, provenance, provenance_ref, shared_history, row_version)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?5, 0, X'', 2, 2, X'7B7D', 1, 1)
-        """
-    )
-}
+/// A locally trusted, already decrypted fixture session.
+/// Session and room IDs, sender, and public keys.
+/// The reader needs the session's provenance; the fixture never opens the ratchet.
+private let mentionTestSession: some StoreStatement<Parameters<String, RoomNid, UserNid, [UInt8], [UInt8]>> = E2EEModule.statement(
+    """
+    INSERT INTO inbound_megolm
+      (session_id, room_nid, sender_user_nid, sender_curve, claimed_ed25519, signing_key,
+       first_index, ratchet, capability, provenance, provenance_ref, shared_history, row_version)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?5, 0, X'', 2, 2, X'7B7D', 1, 1)
+    """
+)

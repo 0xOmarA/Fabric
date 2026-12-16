@@ -101,7 +101,7 @@ struct BackupReclassificationFollowUpTests {
         try await unit.write { txn throws(StoreFailure) in
             try RestoreProgressStore.seed(version, in: &txn)
             if askedBefore {
-                try txn.execute(AskedRow.insert, Parameters(session.rawValue, version.rawValue), effect: .bookkeeping)
+                try txn.execute(askedRow, Parameters(session.rawValue, version.rawValue), effect: .bookkeeping)
             }
         }
         _ = try await unit.decrypt(events)
@@ -153,9 +153,7 @@ struct WaitingMessages {
 }
 
 /// Records that a session was asked of a backup version (`backup_fetch_asked`), as an earlier on-demand fetch leaves it.
-private enum AskedRow {
-    /// Binds the session and the version.
-    static let insert: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
-        "INSERT INTO backup_fetch_asked (session_id, version) VALUES (?1, ?2)"
-    )
-}
+/// Binds the session and the version.
+private let askedRow: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
+    "INSERT INTO backup_fetch_asked (session_id, version) VALUES (?1, ?2)"
+)

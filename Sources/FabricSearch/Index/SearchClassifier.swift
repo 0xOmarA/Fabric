@@ -139,7 +139,7 @@ package struct SearchClassifier: Sendable {
     private func editedContent<Store: SearchReading & ~Copyable>(_ edit: EventNid?, in store: borrowing Store) throws(StoreFailure)
         -> JSONView?
     {
-        guard let edit, let stored = try store.query(StoredEditQuery.byNid, edit).first,
+        guard let edit, let stored = try store.query(EventSQL.editByNid, edit).first,
             let cleartext = try? JSONDocument.parse(stored.raw).root["content"],
             case .readable(_, let content?) = try readable(edit, type: stored.type, cleartext: cleartext, in: store),
             let replacement = content["m.new_content"], replacement.kind == .object

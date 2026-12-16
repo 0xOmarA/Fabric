@@ -163,7 +163,7 @@ final class PinsFixture: Sendable {
             guard case .interned(let reference) = try txn.lookup(event) else {
                 return
             }
-            try txn.execute(UnreadTouch.event, reference.nid, effect: .changes([.decryption: [.event(room, event)]]))
+            try txn.execute(TestUnreadSQL.touchEvent, reference.nid, effect: .changes([.decryption: [.event(room, event)]]))
         }
     }
 

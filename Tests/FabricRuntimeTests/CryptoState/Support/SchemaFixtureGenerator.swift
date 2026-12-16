@@ -127,7 +127,7 @@ enum SchemaFixtureGenerator {
             let refresh = try txn.seal(
                 Array(sidecar.refreshToken.utf8), column: AccountSealedColumns.refreshToken,
                 rowKey: AccountSealedColumns.credentialsRowKey)
-            try txn.execute(AccountFixtureCredentials.insert, Parameters(access.bytes, refresh.bytes), effect: .bookkeeping)
+            try txn.execute(accountFixtureCredentials, Parameters(access.bytes, refresh.bytes), effect: .bookkeeping)
             try txn.execute(AccountFixtureRows.bootstrap, NoBindings(), effect: .bookkeeping)
         }
         await writer.release()
@@ -206,14 +206,12 @@ enum AccountFixtureRows: AccountStatement {
 }
 
 /// The `account` fixture's credentials row.
-enum AccountFixtureCredentials {
-    /// Generation 2, legacy API, idle refresh, refresh due and expiry instants.
-    /// Sealed access and refresh tokens.
-    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8]>> = AccountModule.statement(
-        """
-        INSERT INTO credentials
-          (id, generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at)
-        VALUES (1, 2, 1, ?, ?, NULL, 1, 1700000300000, 1700000600000)
-        """
-    )
-}
+/// Generation 2, legacy API, idle refresh, refresh due and expiry instants.
+/// Sealed access and refresh tokens.
+private let accountFixtureCredentials: some StoreStatement<Parameters<[UInt8], [UInt8]>> = AccountModule.statement(
+    """
+    INSERT INTO credentials
+      (id, generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at)
+    VALUES (1, 2, 1, ?, ?, NULL, 1, 1700000300000, 1700000600000)
+    """
+)

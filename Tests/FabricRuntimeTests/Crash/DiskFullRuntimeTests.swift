@@ -220,7 +220,7 @@ private struct DiskFullRig {
     /// names the message's event.
     private func adds(of bodies: [String]) async throws -> [Int] {
         let nids = try await launch.owner.readers.read { snapshot throws(StoreFailure) in
-            try bodies.map { body throws(StoreFailure) in try snapshot.query(DiskFullEventNid.ofEvent, Self.eventId(of: body)).first ?? 0 }
+            try bodies.map { body throws(StoreFailure) in try snapshot.query(diskFullEventNid, Self.eventId(of: body)).first ?? 0 }
         }.value
         let events = await center.adds.compactMap { add -> Int64? in
             guard case .event(_, let event)? = try? add.identifier.parts.subject else {
@@ -243,7 +243,7 @@ private struct DiskFullRig {
                     }
                 case .notStarted: nil
                 }
-            return DiskFullRows(events: try snapshot.query(DiskFullEventCount.all, NoBindings()).first ?? 0, position: position)
+            return DiskFullRows(events: try snapshot.query(diskFullEventCount, NoBindings()).first ?? 0, position: position)
         }.value
         var files: [String: String] = [:]
         for name in ["store.sqlite", "store.sqlite-wal"] {
@@ -256,7 +256,7 @@ private struct DiskFullRig {
     /// The timeline placements of the messages with `bodies`, in order.
     private func placements(of bodies: [String]) async throws -> [Int64] {
         try await launch.owner.readers.read { snapshot throws(StoreFailure) in
-            try bodies.map { body throws(StoreFailure) in try snapshot.query(DiskFullPlacements.ofEvent, Self.eventId(of: body)).first ?? 0 }
+            try bodies.map { body throws(StoreFailure) in try snapshot.query(diskFullPlacements, Self.eventId(of: body)).first ?? 0 }
         }.value
     }
 
@@ -364,22 +364,16 @@ private enum DiskFullRigFailure: Error {
 }
 
 /// The stored events.
-private enum DiskFullEventCount {
-    /// Every row of `event`.
-    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM event")
-}
+/// Every row of `event`.
+private let diskFullEventCount: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM event")
 
 /// The interned integer of one event, 0 when the store never interned it.
-private enum DiskFullEventNid {
-    /// Binds the event ID.
-    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query("SELECT event_nid FROM event_ref WHERE event_id = ?1")
-}
+/// Binds the event ID.
+private let diskFullEventNid: some StoreQuery<String, Int64> = SyncModule.query("SELECT event_nid FROM event_ref WHERE event_id = ?1")
 
 /// The timeline placements of one event.
-private enum DiskFullPlacements {
-    /// Binds the event ID.
-    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
-        "SELECT count(*) FROM timeline_item t JOIN event_ref r ON r.event_nid = t.event_nid WHERE r.event_id = ?1"
-    )
-}
+/// Binds the event ID.
+private let diskFullPlacements: some StoreQuery<String, Int64> = SyncModule.query(
+    "SELECT count(*) FROM timeline_item t JOIN event_ref r ON r.event_nid = t.event_nid WHERE r.event_id = ?1"
+)
 

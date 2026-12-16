@@ -105,19 +105,19 @@ package struct ReceiptIngest: Sendable {
         switch (isOwn, receipt.kind.movesReadPosition) {
         case (.own, .movesPosition):
             let before = try txn.query(
-                ReceiptRowQuery.byKey,
+                ReceiptSQL.byKey,
                 Parameters(receipt.roomNid, receipt.user, receipt.kind.raw, receipt.scope.code, receipt.scope.rootValue)
             ).first
             let resolved = [before?.resolved, offered].compactMap { $0 }.max()
             guard before?.event != receipt.event || before?.resolved != resolved else {
                 return
             }
-            try txn.execute(ReceiptUpsert.receipt, bindings, effect: .changes([.receipts: receipt.ownScopes]))
+            try txn.execute(ReceiptSQL.upsert, bindings, effect: .changes([.receipts: receipt.ownScopes]))
             if receipt.scope == .unthreaded, before?.event != receipt.event {
                 try MarkedUnreadEcho.clear(room: receipt.room, nid: receipt.roomNid, in: &txn)
             }
         case (.own, .positionNeutral), (.other, _):
-            try txn.execute(ReceiptUpsert.receipt, bindings, effect: .changes([.othersReceipts: [.room(receipt.room)]]))
+            try txn.execute(ReceiptSQL.upsert, bindings, effect: .changes([.othersReceipts: [.room(receipt.room)]]))
         }
     }
 
@@ -126,13 +126,13 @@ package struct ReceiptIngest: Sendable {
         throws(StoreFailure)
     {
         let offered = try place.key(of: event, in: txn)
-        let before = try txn.query(FullyReadQuery.ofRoom, roomNid).first
+        let before = try txn.query(ReceiptSQL.fullyRead, roomNid).first
         let resolved = [before?.resolved, offered].compactMap { $0 }.max()
         guard before?.event != event || before?.resolved != resolved else {
             return
         }
         try txn.execute(
-            FullyReadUpsert.marker, Parameters(roomNid, event, offered?.bytes), effect: .changes([.receipts: [.room(room)]]))
+            ReceiptSQL.upsertFullyRead, Parameters(roomNid, event, offered?.bytes), effect: .changes([.receipts: [.room(room)]]))
     }
 }
 
@@ -143,12 +143,12 @@ struct ReceiptPlacement {
 
     /// The placement facts of `room`.
     init(room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) {
-        main = try txn.query(MainSequenceQuery.ofRoom, room).first?.sequence
+        main = try txn.query(TimelineReadSQL.mainSequence, room).first?.sequence
     }
 
     /// The main-sequence key of `event`, when it is placed in main.
     func key(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OrderKey? {
-        guard let main, let slot = try txn.query(UnreadEventSlotQuery.ofEvent, event).first, slot.sequence == main else {
+        guard let main, let slot = try txn.query(UnreadScopeSQL.eventSlot, event).first, slot.sequence == main else {
             return nil
         }
         return slot.key

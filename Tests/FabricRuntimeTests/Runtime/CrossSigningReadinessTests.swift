@@ -177,7 +177,7 @@ private struct ReadinessUnit {
             let id = try operations.start(prepared, in: &txn)
             _ = try DeviceBootstrap.evaluate(with: BootstrapDrivers([RecordingDriver(work: id)]), in: &txn)
             try IdentityJournal.end(id, end, in: &txn)
-            try txn.execute(PrunedIntent.delete, id.bytes, effect: .bookkeeping)
+            try txn.execute(prunedIntent, id.bytes, effect: .bookkeeping)
             return id
         }
     }
@@ -225,7 +225,7 @@ private struct ReadinessUnit {
     /// The bootstrap intents that are live (pending or awaiting observation).
     func liveBootstraps() async throws -> Int64 {
         try await CryptoStore.read(try bound.fixture.readers()) { txn throws(StoreFailure) in
-            try txn.query(LiveIntentCount.ofKind, IdentityOperationsKind.id.rawValue).first ?? 0
+            try txn.query(liveIntentCount, IdentityOperationsKind.id.rawValue).first ?? 0
         }
     }
 
@@ -293,16 +293,12 @@ private struct RecordingDriver: BootstrapItemDriver {
 }
 
 /// Removes a settled intent's row, as the engine's pruning does.
-private enum PrunedIntent {
-    /// Binds the intent ID.
-    static let delete: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent WHERE intent_id = ?")
-}
+/// Binds the intent ID.
+private let prunedIntent: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent WHERE intent_id = ?")
 
 /// Counts the live intents of one kind.
-private enum LiveIntentCount {
-    /// Pending or awaiting observation.
-    /// Binds the kind.
-    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query(
-        "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2)"
-    )
-}
+/// Pending or awaiting observation.
+/// Binds the kind.
+private let liveIntentCount: some StoreQuery<String, Int64> = WorkModule.query(
+    "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2)"
+)

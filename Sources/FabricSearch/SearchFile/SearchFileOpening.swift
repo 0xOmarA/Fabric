@@ -217,7 +217,7 @@ struct SearchFileKeys: Sendable {
             current: SearchFileKey(identity: current, key: try key(of: current, in: txn)),
             pending: pending,
             previous: previous,
-            appliedCommit: try txn.query(SearchFileStateInteger.value, SearchStateKey.appliedCommit.rawValue).first ?? 0)
+            appliedCommit: try txn.query(SearchGenerationSQL.stateInteger, SearchStateKey.appliedCommit.rawValue).first ?? 0)
     }
 
     /// The page key of `identity`.

@@ -17,7 +17,7 @@ package import FabricStore
 package enum IdentityBindingRecord {
     /// The custody columns as `snapshot` shows them.
     package static func custody(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> BindingLookup {
-        let rows = try snapshot.query(CustodyQuery.read, NoBindings())
+        let rows = try snapshot.query(custodyQuery, NoBindings())
         guard rows.count <= 1 else {
             throw .corruptRow(RowLocation(module: .account, column: "identity_binding.id", defect: .outOfRange))
         }
@@ -41,7 +41,7 @@ package enum IdentityBindingRecord {
             basis = .localEvidence
         }
         try txn.execute(
-            CreationStatement.insert,
+            creationStatement,
             Parameters(
                 binding.storeID.bytes, user, binding.deviceId.rawValue, binding.hostUUID.bytes, binding.keyCheck.bytes,
                 binding.bootSession.bytes, gate, binding.build.value, basis),
@@ -155,25 +155,21 @@ private struct CustodyRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the custody columns.
-private enum CustodyQuery {
-    /// The custody columns.
-    static let read: some StoreQuery<NoBindings, CustodyRow> = AccountModule.query(
-        "SELECT store_id, host_uuid, key_check, watermark FROM identity_binding WHERE id = 1"
-    )
-}
+/// The custody columns.
+private let custodyQuery: some StoreQuery<NoBindings, CustodyRow> = AccountModule.query(
+    "SELECT store_id, host_uuid, key_check, watermark FROM identity_binding WHERE id = 1"
+)
 
 /// Writes a new store's binding row.
-private enum CreationStatement {
-    /// The row at watermark 0 with no first-sync instant yet.
-    /// Store ID, user, device, host, key check, boot session, gate code, build, gate basis.
-    static let insert: some StoreStatement<
-        Parameters<[UInt8], UserNid, String, [UInt8], [UInt8], [UInt8], Int64, Int64, GateBasis>
-    > = AccountModule.statement(
-        """
-        INSERT INTO identity_binding
-          (id, store_id, user_nid, device_id, host_uuid, key_check, watermark, watermark_commit, boot_session, gate,
-           device_since, created_build, gate_basis)
-        VALUES (1, ?, ?, ?, ?, ?, 0, NULL, ?, ?, NULL, ?, ?)
-        """
-    )
-}
+/// The row at watermark 0 with no first-sync instant yet.
+/// Store ID, user, device, host, key check, boot session, gate code, build, gate basis.
+private let creationStatement: some StoreStatement<
+    Parameters<[UInt8], UserNid, String, [UInt8], [UInt8], [UInt8], Int64, Int64, GateBasis>
+> = AccountModule.statement(
+    """
+    INSERT INTO identity_binding
+      (id, store_id, user_nid, device_id, host_uuid, key_check, watermark, watermark_commit, boot_session, gate,
+       device_since, created_build, gate_basis)
+    VALUES (1, ?, ?, ?, ?, ?, 0, NULL, ?, ?, NULL, ?, ?)
+    """
+)

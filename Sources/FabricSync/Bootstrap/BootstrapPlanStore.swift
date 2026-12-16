@@ -25,7 +25,7 @@ package enum BootstrapPlanStore {
     /// continuity loss makes every joined room's state stale again, DC 6.8).
     package static func plan(_ room: RoomId, priority: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
         let nid = try txn.intern(room)
-        try txn.execute(PlanWrite.upsertPending, Parameters(nid, priority), effect: .bookkeeping)
+        try txn.execute(planWrite, Parameters(nid, priority), effect: .bookkeeping)
         try setBootstrap(.pending, room: room, nid: nid, in: &txn)
     }
 
@@ -44,10 +44,10 @@ package enum BootstrapPlanStore {
     /// not mention a planned room marks it done in a commit with no other mark of it, and the rows kept the flag a
     /// rebuild no longer sets (BB-A9). An unchanged state marks nothing.
     private static func setBootstrap(_ state: RoomBootstrap, room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard try txn.query(RoomBootstrapRead.ofRoom, nid).first != state.rawValue else {
+        guard try txn.query(roomBootstrapRead, nid).first != state.rawValue else {
             return
         }
-        try txn.execute(RoomBootstrapWrite.set, Parameters(state, nid), effect: .changes([.receipts: [.room(room)]]))
+        try txn.execute(roomBootstrapWrite, Parameters(state, nid), effect: .changes([.receipts: [.room(room)]]))
     }
 
     /// Returns `room` to pending after its chunk failed for a reason of its own (its section could not be
@@ -74,20 +74,20 @@ package enum BootstrapPlanStore {
     /// Returns every row in flight to pending: the job starting in a new process cannot read another process's
     /// chunk (acquisition emptied `staging/spill/`).
     package static func resetInFlight(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(PlanReset.inFlight, NoBindings(), effect: .bookkeeping)
+        try txn.execute(planReset, NoBindings(), effect: .bookkeeping)
     }
 
     /// The pending rooms in priority order with their joined-count hints, at most `limit` of them, skipping rooms
     /// whose attempts reached the limit.
     package static func pending(limit: Int, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [PlannedRoom] {
-        try snapshot.query(PendingPlanQuery.byPriority, Parameters(attemptLimit, Int64(limit))).compactMap { row in
+        try snapshot.query(pendingPlanQuery, Parameters(attemptLimit, Int64(limit))).compactMap { row in
             (try? RoomId(row.roomId)).map { PlannedRoom(room: $0, joinedCount: row.joinedCount) }
         }
     }
 
     /// Whether any row is in flight.
     package static func hasInFlight(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try snapshot.query(InFlightProbe.any, NoBindings()).first != nil
+        try snapshot.query(inFlightProbe, NoBindings()).first != nil
     }
 }
 
@@ -114,16 +114,14 @@ private struct PendingPlanRow: Sendable, SQLRowDecodable {
 }
 
 /// Plans a room.
-private enum PlanWrite {
-    /// Inserts or resets a row to pending.
-    /// Room and priority.
-    static let upsertPending: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
-        """
-        INSERT INTO bootstrap_plan (room_nid, priority, state, attempts) VALUES (?1, ?2, 1, 0)
-        ON CONFLICT (room_nid) DO UPDATE SET priority = excluded.priority, state = 1, attempts = 0
-        """
-    )
-}
+/// Inserts or resets a row to pending.
+/// Room and priority.
+private let planWrite: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
+    """
+    INSERT INTO bootstrap_plan (room_nid, priority, state, attempts) VALUES (?1, ?2, 1, 0)
+    ON CONFLICT (room_nid) DO UPDATE SET priority = excluded.priority, state = 1, attempts = 0
+    """
+)
 
 /// Moves one row between states.
 private enum PlanStateWrite: SyncStatement {
@@ -148,41 +146,31 @@ private enum PlanStateWrite: SyncStatement {
 }
 
 /// Returns rows in flight to pending.
-private enum PlanReset {
-    /// Every row in flight.
-    static let inFlight: some StoreStatement<NoBindings> = SyncModule.statement("UPDATE bootstrap_plan SET state = 1 WHERE state = 2")
-}
+/// Every row in flight.
+private let planReset: some StoreStatement<NoBindings> = SyncModule.statement("UPDATE bootstrap_plan SET state = 1 WHERE state = 2")
 
 /// Reads `room_meta.bootstrap`.
-private enum RoomBootstrapRead {
-    /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT bootstrap FROM room_meta WHERE room_nid = ?1")
-}
+/// Binds the room.
+private let roomBootstrapRead: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT bootstrap FROM room_meta WHERE room_nid = ?1")
 
 /// Writes `room_meta.bootstrap`.
-private enum RoomBootstrapWrite {
-    /// Binds the code and the room.
-    static let set: some StoreStatement<Parameters<RoomBootstrap, RoomNid>> = SyncModule.statement(
-        "UPDATE room_meta SET bootstrap = ?1 WHERE room_nid = ?2"
-    )
-}
+/// Binds the code and the room.
+private let roomBootstrapWrite: some StoreStatement<Parameters<RoomBootstrap, RoomNid>> = SyncModule.statement(
+    "UPDATE room_meta SET bootstrap = ?1 WHERE room_nid = ?2"
+)
 
 /// Reads the next pending rooms.
-private enum PendingPlanQuery {
-    /// Binds the attempt limit and the row limit.
-    static let byPriority: some StoreQuery<Parameters<Int64, Int64>, PendingPlanRow> = SyncModule.query(
-        """
-        SELECT r.room_id, h.joined_count FROM bootstrap_plan AS p
-        JOIN room_ref AS r ON r.room_nid = p.room_nid
-        LEFT JOIN server_hint AS h ON h.room_nid = p.room_nid
-        WHERE p.state = 1 AND p.attempts < ?1
-        ORDER BY p.priority, p.room_nid LIMIT ?2
-        """
-    )
-}
+/// Binds the attempt limit and the row limit.
+private let pendingPlanQuery: some StoreQuery<Parameters<Int64, Int64>, PendingPlanRow> = SyncModule.query(
+    """
+    SELECT r.room_id, h.joined_count FROM bootstrap_plan AS p
+    JOIN room_ref AS r ON r.room_nid = p.room_nid
+    LEFT JOIN server_hint AS h ON h.room_nid = p.room_nid
+    WHERE p.state = 1 AND p.attempts < ?1
+    ORDER BY p.priority, p.room_nid LIMIT ?2
+    """
+)
 
 /// Whether a row is in flight.
-private enum InFlightProbe {
-    /// Any row.
-    static let any: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT room_nid FROM bootstrap_plan WHERE state = 2 LIMIT 1")
-}
+/// Any row.
+private let inFlightProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT room_nid FROM bootstrap_plan WHERE state = 2 LIMIT 1")

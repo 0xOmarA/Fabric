@@ -22,13 +22,13 @@ struct VerificationSendOrderTests {
 
         _ = try await device.verifyByScanningTheTrustedDevicesCode()
         let queued = try await device.core.read { snapshot throws(StoreFailure) -> [QueuedMessage] in
-            try snapshot.query(SendIntents.all, SendToDeviceKind.id.rawValue).map { row throws(StoreFailure) in
+            try snapshot.query(sendIntents, SendToDeviceKind.id.rawValue).map { row throws(StoreFailure) in
                 guard case .found(let payload) = try IntentRecords.payload(of: row.id, as: SendToDeviceKind.self, in: snapshot),
                     case .plaintext(let type, _) = payload.message
                 else {
                     return QueuedMessage(id: row.id, type: "", after: [])
                 }
-                let after = try snapshot.query(SendDependencies.of, row.id.bytes).filter { $0.kind == 2 }.map(\.target)
+                let after = try snapshot.query(sendDependencies, row.id.bytes).filter { $0.kind == 2 }.map(\.target)
                 return QueuedMessage(id: row.id, type: type.rawValue, after: after)
             }
         }
@@ -62,13 +62,13 @@ extension VerificationSendOrderTests {
         try await device.core.write { txn throws(StoreFailure) in try service.receive(toDevice: .ready, sender: own.user, content: ready, in: &txn) }
         _ = try await device.core.write { txn throws(StoreFailure) in try service.perform(.startSas, on: id, in: &txn) }
         let queued = try await device.core.read { snapshot throws(StoreFailure) -> [QueuedMessage] in
-            try snapshot.query(SendIntents.all, SendToDeviceKind.id.rawValue).map { row throws(StoreFailure) in
+            try snapshot.query(sendIntents, SendToDeviceKind.id.rawValue).map { row throws(StoreFailure) in
                 guard case .found(let payload) = try IntentRecords.payload(of: row.id, as: SendToDeviceKind.self, in: snapshot),
                     case .plaintext(let type, _) = payload.message
                 else {
                     return QueuedMessage(id: row.id, type: "", after: [])
                 }
-                let after = try snapshot.query(SendDependencies.of, row.id.bytes).filter { $0.kind == 2 }.map(\.target)
+                let after = try snapshot.query(sendDependencies, row.id.bytes).filter { $0.kind == 2 }.map(\.target)
                 return QueuedMessage(id: row.id, type: type.rawValue, after: after)
             }
         }
@@ -91,12 +91,10 @@ private struct QueuedMessage: Sendable {
 }
 
 /// The intents of one kind, in creation order.
-private enum SendIntents {
-    /// Binds the kind's ID.
-    static let all: some StoreQuery<String, SendIntentRow> = WorkModule.query(
-        "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid"
-    )
-}
+/// Binds the kind's ID.
+private let sendIntents: some StoreQuery<String, SendIntentRow> = WorkModule.query(
+    "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid"
+)
 
 /// One intent ID.
 private struct SendIntentRow: Sendable, SQLRowDecodable {
@@ -114,13 +112,11 @@ private struct SendIntentRow: Sendable, SQLRowDecodable {
 }
 
 /// An intent's dependencies.
-private enum SendDependencies {
-    /// Binds the intent.
-    /// `kind` 1 mustSucceedFirst, 2 mustAttemptFirst.
-    static let of: some StoreQuery<[UInt8], SendDependencyRow> = WorkModule.query(
-        "SELECT depends_on, kind FROM intent_dependency WHERE intent_id = ? ORDER BY depends_on"
-    )
-}
+/// Binds the intent.
+/// `kind` 1 mustSucceedFirst, 2 mustAttemptFirst.
+private let sendDependencies: some StoreQuery<[UInt8], SendDependencyRow> = WorkModule.query(
+    "SELECT depends_on, kind FROM intent_dependency WHERE intent_id = ? ORDER BY depends_on"
+)
 
 /// One dependency row.
 private struct SendDependencyRow: Sendable, SQLRowDecodable {

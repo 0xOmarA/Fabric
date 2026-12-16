@@ -25,8 +25,8 @@ enum ReplayGuard {
     {
         let digest = Self.digest(of: event)
         let index = Int64(index.value)
-        guard let recorded = try txn.query(IndexUseQuery.read, Parameters(session.value, index)).first else {
-            try txn.execute(IndexUseInsert.insert, Parameters(session.value, index, digest), effect: .bookkeeping)
+        guard let recorded = try txn.query(indexUseQuery, Parameters(session.value, index)).first else {
+            try txn.execute(indexUseInsert, Parameters(session.value, index, digest), effect: .bookkeeping)
             return .claimed
         }
         return recorded == digest ? .claimed : .usedByAnotherEvent
@@ -34,7 +34,7 @@ enum ReplayGuard {
 
     /// Releases the use of `index` of the session named `session` when its event is forgotten.
     static func release(session: FabricCore.MegolmSessionId, index: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(IndexUseDelete.one, Parameters(session.rawValue, index), effect: .bookkeeping)
+        try txn.execute(indexUseDelete, Parameters(session.rawValue, index), effect: .bookkeeping)
     }
 
     /// The first 8 bytes of SHA-256 over the event ID.
@@ -53,28 +53,22 @@ enum IndexClaim: Sendable, Equatable {
 
 /// Reads one index use.
 /// Runs per decrypted event.
-private enum IndexUseQuery {
-    /// Session integer and index.
-    static let read: some HotQuery<Parameters<Int64, Int64>, [UInt8]> = E2EEModule.hotQuery(
-        "SELECT event_digest FROM megolm_index_use WHERE session_nid = ? AND message_index = ?"
-    )
-}
+/// Session integer and index.
+private let indexUseQuery: some HotQuery<Parameters<Int64, Int64>, [UInt8]> = E2EEModule.hotQuery(
+    "SELECT event_digest FROM megolm_index_use WHERE session_nid = ? AND message_index = ?"
+)
 
 /// Records one index use.
-private enum IndexUseInsert {
-    /// Session integer, index and digest.
-    static let insert: some StoreStatement<Parameters<Int64, Int64, [UInt8]>> = E2EEModule.statement(
-        "INSERT INTO megolm_index_use (session_nid, message_index, event_digest) VALUES (?, ?, ?)"
-    )
-}
+/// Session integer, index and digest.
+private let indexUseInsert: some StoreStatement<Parameters<Int64, Int64, [UInt8]>> = E2EEModule.statement(
+    "INSERT INTO megolm_index_use (session_nid, message_index, event_digest) VALUES (?, ?, ?)"
+)
 
 /// Deletes one index use, found through the session's ID.
-private enum IndexUseDelete {
-    /// Session ID and index.
-    static let one: some StoreStatement<Parameters<String, Int64>> = E2EEModule.statement(
-        """
-        DELETE FROM megolm_index_use
-        WHERE session_nid = (SELECT session_nid FROM inbound_megolm WHERE session_id = ?1) AND message_index = ?2
-        """
-    )
-}
+/// Session ID and index.
+private let indexUseDelete: some StoreStatement<Parameters<String, Int64>> = E2EEModule.statement(
+    """
+    DELETE FROM megolm_index_use
+    WHERE session_nid = (SELECT session_nid FROM inbound_megolm WHERE session_id = ?1) AND message_index = ?2
+    """
+)

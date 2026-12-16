@@ -38,7 +38,7 @@ package struct ArrivalProjection: Projection {
             guard !dirty.scopes(of: .accountData).isEmpty else {
                 return
             }
-            for document in try txn.query(ArrivalAccountDataQuery.writtenNow, NoBindings()) {
+            for document in try txn.query(arrivalAccountDataQuery, NoBindings()) {
                 try journal.recordAccountData(type: document.type, room: document.room, in: &txn)
             }
         }
@@ -59,13 +59,11 @@ package struct ArrivalProjection: Projection {
 }
 
 /// The account-data documents this commit wrote.
-private enum ArrivalAccountDataQuery {
-    /// Those whose `updated_commit` is this commit's.
-    /// `account_data` holds one row per document type and room, a few dozen in all.
-    static let writtenNow: some StoreQuery<NoBindings, ArrivalAccountData> = SyncModule.query(
-        "SELECT room_nid, type FROM account_data WHERE updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1) ORDER BY scope, room_nid, type"
-    )
-}
+/// Those whose `updated_commit` is this commit's.
+/// `account_data` holds one row per document type and room, a few dozen in all.
+private let arrivalAccountDataQuery: some StoreQuery<NoBindings, ArrivalAccountData> = SyncModule.query(
+    "SELECT room_nid, type FROM account_data WHERE updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1) ORDER BY scope, room_nid, type"
+)
 
 /// One account-data document.
 private struct ArrivalAccountData: Sendable, SQLRowDecodable {

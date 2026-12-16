@@ -23,12 +23,12 @@ struct StoreReadWorkTests {
         let first = try fixture.readers(connections: 1)
         let second = try fixture.readers(connections: 1)
         let otherReaders = try other.readers(connections: 1)
-        _ = try await otherReaders.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }
+        _ = try await otherReaders.read { snapshot throws(StoreFailure) in try snapshot.query(TestProbeSQL.labels, NoBindings()) }
         let before = StoreReadWork.of(fixture.store.paths.store).reading
         let otherBefore = StoreReadWork.of(other.store.paths.store).reading
 
         let labelSteps = try await first.read { snapshot throws(StoreFailure) -> Int64 in
-            _ = try snapshot.query(ProbeLabels.all, NoBindings())
+            _ = try snapshot.query(TestProbeSQL.labels, NoBindings())
             return snapshot.statementSteps
         }.value
         let totalSteps = try await second.read { snapshot throws(StoreFailure) -> Int64 in

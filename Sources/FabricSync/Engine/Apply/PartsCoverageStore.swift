@@ -25,7 +25,7 @@ enum PartsCoverageStore {
     /// from the same position already recorded the earlier value.
     static func keep(_ coverage: Completeness, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
-            PartsCoverageWrite.keepFirst,
+            partsCoverageWrite,
             Parameters(
                 MemberCompleteness.code(of: coverage), MemberCompleteness.commit(of: coverage, otherwise: try PendingCommit.read(in: txn)),
                 MemberCompleteness.reasonCode(of: coverage), nid),
@@ -37,21 +37,21 @@ enum PartsCoverageStore {
     /// read is planned meanwhile (`MemberFetchPlan.planned`, `SendGate`, `StatePartsWait`): it would be answered at the
     /// position before the delta, older than the member keys the earlier parts wrote.
     static func holds<T: RoomStateQuerying & ~Copyable>(nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
-        try !txn.query(PartsCoverageQuery.ofRoom, nid).isEmpty
+        try !txn.query(partsCoverageQuery, nid).isEmpty
     }
 
     /// Removes and returns the room's recorded coverage, when its parts recorded one.
     static func take(nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) -> Completeness? {
-        guard let row = try txn.query(PartsCoverageQuery.ofRoom, nid).first else {
+        guard let row = try txn.query(partsCoverageQuery, nid).first else {
             return nil
         }
-        try txn.execute(PartsCoverageDelete.ofRoom, nid, effect: .bookkeeping)
+        try txn.execute(partsCoverageDelete, nid, effect: .bookkeeping)
         return row.coverage
     }
 
     /// Empties the table: the stored position changes, so no response from the old one continues.
     static func clear(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(PartsCoverageClear.all, NoBindings(), effect: .bookkeeping)
+        try txn.execute(partsCoverageClear, NoBindings(), effect: .bookkeeping)
     }
 }
 
@@ -69,36 +69,28 @@ private struct PartsCoverageRow: Sendable, SQLRowDecodable {
 
 /// Records a room's coverage before its parts.
 /// Once per oversized room of a response.
-private enum PartsCoverageWrite {
-    /// Inserts the row; an existing row keeps the value an interrupted application recorded first.
-    /// Coverage, establishing commit, partial reason code and the room.
-    static let keepFirst: some HotStatement<Parameters<MemberCoverage, CommitSeq, Int64?, RoomNid>> = SyncModule.hotStatement(
-        """
-        INSERT INTO room_parts_coverage (member_coverage, member_coverage_commit, member_partial_reason, room_nid) VALUES (?1, ?2, ?3, ?4)
-        ON CONFLICT (room_nid) DO NOTHING
-        """
-    )
-}
+/// Inserts the row; an existing row keeps the value an interrupted application recorded first.
+/// Coverage, establishing commit, partial reason code and the room.
+private let partsCoverageWrite: some HotStatement<Parameters<MemberCoverage, CommitSeq, Int64?, RoomNid>> = SyncModule.hotStatement(
+    """
+    INSERT INTO room_parts_coverage (member_coverage, member_coverage_commit, member_partial_reason, room_nid) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT (room_nid) DO NOTHING
+    """
+)
 
 /// Reads a room's recorded coverage.
 /// Once per room of a stream response.
-private enum PartsCoverageQuery {
-    /// Binds the room.
-    static let ofRoom: some HotQuery<RoomNid, PartsCoverageRow> = SyncModule.hotQuery(
-        "SELECT member_coverage, member_coverage_commit, member_partial_reason FROM room_parts_coverage WHERE room_nid = ?1"
-    )
-}
+/// Binds the room.
+private let partsCoverageQuery: some HotQuery<RoomNid, PartsCoverageRow> = SyncModule.hotQuery(
+    "SELECT member_coverage, member_coverage_commit, member_partial_reason FROM room_parts_coverage WHERE room_nid = ?1"
+)
 
 /// Deletes one room's recorded coverage.
 /// Once per oversized room of a response.
-private enum PartsCoverageDelete {
-    /// Binds the room.
-    static let ofRoom: some HotStatement<RoomNid> = SyncModule.hotStatement("DELETE FROM room_parts_coverage WHERE room_nid = ?1")
-}
+/// Binds the room.
+private let partsCoverageDelete: some HotStatement<RoomNid> = SyncModule.hotStatement("DELETE FROM room_parts_coverage WHERE room_nid = ?1")
 
 /// Empties the recorded coverage when the stored position changes.
-private enum PartsCoverageClear {
-    /// Every row.
-    /// The table holds at most the oversized rooms of one response.
-    static let all: some StoreStatement<NoBindings> = SyncModule.statement("DELETE FROM room_parts_coverage")
-}
+/// Every row.
+/// The table holds at most the oversized rooms of one response.
+private let partsCoverageClear: some StoreStatement<NoBindings> = SyncModule.statement("DELETE FROM room_parts_coverage")

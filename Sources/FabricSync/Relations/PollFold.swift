@@ -67,7 +67,7 @@ package struct PollFold: Sendable {
         var references: [PollReference] = []
         var undecrypted = 0
         var enders: [UserNid: Bool] = [start.sender: true]
-        for row in try snapshot.query(PollReferenceQuery.ofTarget, reference.nid) {
+        for row in try snapshot.query(pollReferenceQuery, reference.nid) {
             guard let event = try formulas.event(row.relating, in: snapshot), !row.ignoredSender || event.sender == start.sender else {
                 continue
             }
@@ -87,7 +87,7 @@ package struct PollFold: Sendable {
             case .notInterned: nil
             }
         var pending: PendingPollVote?
-        if let queued = try snapshot.query(OwnQueuedResponseQuery.newest, Parameters(start.room, reference.nid)).first {
+        if let queued = try snapshot.query(ownQueuedResponseQuery, Parameters(start.room, reference.nid)).first {
             pending = try Self.pendingVote(queued, in: snapshot)
         }
         var people: [UserNid: UserId] = [:]
@@ -167,7 +167,7 @@ extension PollFold {
         let voted = Set(tally.answers.flatMap(\.people))
         var absent: [UserId] = []
         for user in joined where !voted.contains(user) {
-            if case .interned(let nid) = try snapshot.lookup(user), try snapshot.query(IgnoredMemberQuery.ofUser, nid).first != nil {
+            if case .interned(let nid) = try snapshot.lookup(user), try snapshot.query(ignoredMemberQuery, nid).first != nil {
                 continue
             }
             absent.append(user)
@@ -177,10 +177,8 @@ extension PollFold {
 }
 
 /// Whether the account ignores one user (`ignored_user`, its primary key).
-private enum IgnoredMemberQuery {
-    /// Binds the user.
-    static let ofUser: some StoreQuery<UserNid, Int64> = SyncModule.query("SELECT 1 FROM ignored_user WHERE user_nid = ?1")
-}
+/// Binds the user.
+private let ignoredMemberQuery: some StoreQuery<UserNid, Int64> = SyncModule.query("SELECT 1 FROM ignored_user WHERE user_nid = ?1")
 
 /// What the poll fold found.
 package enum PollRead: Sendable, Equatable {
@@ -404,16 +402,14 @@ private enum PollEventKind: Equatable {
 /// The valid references of one event, each with whether its sender is in `ignored_user` (hot: per displayed poll; the
 /// primary key of `ignored_user`).
 /// Runs per displayed poll.
-private enum PollReferenceQuery {
-    /// The referencing events.
-    /// Binds the poll start.
-    static let ofTarget: some HotQuery<EventNid, PollReferenceRow> = SyncModule.hotQuery(
-        """
-        SELECT r.relating_nid, EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
-        FROM event_relation AS r WHERE r.target_nid = ? AND r.rel_type = 4 AND r.validity = 1 ORDER BY r.relating_nid
-        """
-    )
-}
+/// The referencing events.
+/// Binds the poll start.
+private let pollReferenceQuery: some HotQuery<EventNid, PollReferenceRow> = SyncModule.hotQuery(
+    """
+    SELECT r.relating_nid, EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+    FROM event_relation AS r WHERE r.target_nid = ? AND r.rel_type = 4 AND r.validity = 1 ORDER BY r.relating_nid
+    """
+)
 
 /// One valid reference of a poll.
 private struct PollReferenceRow: SQLRowDecodable {
@@ -432,16 +428,14 @@ private struct PollReferenceRow: SQLRowDecodable {
 /// The account's newest queued response to one poll (hot: per displayed poll; `outgoing_room` narrows to the room's few
 /// queued items). Withdrawn items (phase 8) are notices of cancelled uploads and never responses.
 /// Runs per displayed poll.
-private enum OwnQueuedResponseQuery {
-    /// Binds the room and the poll start.
-    static let newest: some HotQuery<Parameters<RoomNid, EventNid>, QueuedResponseRow> = SyncModule.hotQuery(
-        """
-        SELECT txn_id, phase, content FROM outgoing
-        WHERE room_nid = ? AND target_event_nid = ? AND kind = 12 AND phase <> 8
-        ORDER BY lane_seq DESC LIMIT 1
-        """
-    )
-}
+/// Binds the room and the poll start.
+private let ownQueuedResponseQuery: some HotQuery<Parameters<RoomNid, EventNid>, QueuedResponseRow> = SyncModule.hotQuery(
+    """
+    SELECT txn_id, phase, content FROM outgoing
+    WHERE room_nid = ? AND target_event_nid = ? AND kind = 12 AND phase <> 8
+    ORDER BY lane_seq DESC LIMIT 1
+    """
+)
 
 /// One queued response.
 private struct QueuedResponseRow: SQLRowDecodable {

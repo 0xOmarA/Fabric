@@ -95,7 +95,7 @@ struct SyncEngineBootstrapTests {
             let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
             var mismatches: [String] = []
             for room in rooms {
-                let stored = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(NonMemberStateProbe.ofRoom, room.rawValue) }
+                let stored = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(nonMemberStateProbe, room.rawValue) }
                 let server = try await BootstrapReference.nonMemberState(of: room, fixture: fixture)
                 let coverage = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.coverage(of: room, snapshot) }
                 if stored != server || coverage?.hasSuffix("|2") != true {
@@ -315,13 +315,11 @@ extension EngineFixture {
 }
 
 /// A room's non-member state keys, `type|state_key -> event_id`, sorted.
-enum NonMemberStateProbe {
-    /// Binds the room ID.
-    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
-        """
-        SELECT s.type || '|' || s.state_key || ' -> ' || er.event_id FROM room_state AS s
-        JOIN room_ref AS r ON r.room_nid = s.room_nid JOIN event_ref AS er ON er.event_nid = s.event_nid
-        WHERE r.room_id = ?1 AND s.type <> 'm.room.member' ORDER BY 1
-        """
-    )
-}
+/// Binds the room ID.
+private let nonMemberStateProbe: some StoreQuery<String, String> = SyncModule.query(
+    """
+    SELECT s.type || '|' || s.state_key || ' -> ' || er.event_id FROM room_state AS s
+    JOIN room_ref AS r ON r.room_nid = s.room_nid JOIN event_ref AS er ON er.event_nid = s.event_nid
+    WHERE r.room_id = ?1 AND s.type <> 'm.room.member' ORDER BY 1
+    """
+)

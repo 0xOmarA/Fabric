@@ -63,7 +63,7 @@ package enum HistoryFetchCandidates {
         in snapshot: borrowing ReadTransaction, notificationPages: HistoryFetchParts.NotificationPages? = nil
     ) throws(StoreFailure) -> [HistoryFetchCandidate] {
         var newest: [String: MainGapRow] = [:]
-        for row in try snapshot.query(MainGapsQuery.joined, NoBindings()) {
+        for row in try snapshot.query(mainGapsQuery, NoBindings()) {
             if let known = newest[row.room], known.key.lexicographicallyPrecedes(row.key) == false {
                 continue
             }
@@ -143,22 +143,20 @@ struct MainGapRow: SQLRowDecodable, Sendable {
 
 /// Every gap of every joined room's main sequence, from the gap table (small: one row per gap), never from the items;
 /// spaces are left out (a space's timeline holds its structure, not a conversation).
-enum MainGapsQuery {
-    /// Joined rooms (`own_membership` 1).
-    static let joined: some StoreQuery<NoBindings, MainGapRow> = SyncModule.query(
-        """
-        SELECT r.room_id, ti.order_key, g.fill, g.cause, o.opened_ms, y.directness, y.bump_ts, g.gap_id, g.attempts
-        FROM timeline_gap AS g
-        CROSS JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
-        CROSS JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id
-        JOIN room_meta AS m ON m.room_nid = s.room_nid
-        JOIN room_ref AS r ON r.room_nid = s.room_nid
-        LEFT JOIN room_opened AS o ON o.room_nid = s.room_nid
-        LEFT JOIN room_summary AS y ON y.room_nid = s.room_nid
-        WHERE s.role = 1 AND m.own_membership = 1 AND COALESCE(y.kind, 1) != 2
-        """
-    )
-}
+/// Joined rooms (`own_membership` 1).
+let mainGapsQuery: some StoreQuery<NoBindings, MainGapRow> = SyncModule.query(
+    """
+    SELECT r.room_id, ti.order_key, g.fill, g.cause, o.opened_ms, y.directness, y.bump_ts, g.gap_id, g.attempts
+    FROM timeline_gap AS g
+    CROSS JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
+    CROSS JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id
+    JOIN room_meta AS m ON m.room_nid = s.room_nid
+    JOIN room_ref AS r ON r.room_nid = s.room_nid
+    LEFT JOIN room_opened AS o ON o.room_nid = s.room_nid
+    LEFT JOIN room_summary AS y ON y.room_nid = s.room_nid
+    WHERE s.role = 1 AND m.own_membership = 1 AND COALESCE(y.kind, 1) != 2
+    """
+)
 
 /// The order of the history sync (owner 2026-11-22: "the newest messages sync first and then the older ones").
 ///
