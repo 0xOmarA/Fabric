@@ -43,8 +43,6 @@ package actor BackupFetchRetries {
     private let instants: ContinuousReading
     /// The activity the timer's tasks are counted in.
     private let activity: Activity
-    /// Wakes the loop after a relevant commit.
-    private let signal = WakeSignal()
     /// Told of every ask (tests).
     private let observer: (@Sendable ([MegolmSessionId]) -> Void)?
     /// The pace.
@@ -73,44 +71,14 @@ package actor BackupFetchRetries {
             return
         }
         let subscription = feed.subscribe(Self.interest)
-        let end = await withTrackedTaskGroup(in: activity, of: RetriesEnd.self) { group in
-            group.addTask("backupFetchRetries.commits") {
-                for await _ in subscription.wakeups {
-                    _ = subscription.drain()
-                    self.signal.notify()
-                }
-                return .stopped
+        do {
+            try await subscription.runOnChange("backupFetchRetries", activity: activity, clock: clock) { () throws(StoreFailure) in
+                try await self.pass()
             }
-            group.addTask("backupFetchRetries.loop") {
-                await self.loop()
-            }
-            let first = await group.next() ?? .stopped
-            group.cancelAll()
-            return first
+        } catch {
+            Log.backup.error("backup fetch retries stopped: \(cases: error)")
+            throw error
         }
-        if case .failed(let failure) = end {
-            throw failure
-        }
-    }
-
-    /// Passes and waits until cancelled or the store fails.
-    private func loop() async -> RetriesEnd {
-        while !Task.isCancelled {
-            let generation = signal.generation
-            let wake: ClockReading?
-            do {
-                wake = try await pass()
-            } catch {
-                Log.backup.error("backup fetch retries stopped: \(cases: error)")
-                return .failed(error)
-            }
-            if let wake {
-                _ = await clock.wait(until: wake, or: signal, since: generation)
-            } else {
-                await signal.wait(since: generation)
-            }
-        }
-        return .stopped
     }
 
     /// Reads the waiting sessions, starts the asks due now and returns when to look again.
@@ -137,13 +105,6 @@ package actor BackupFetchRetries {
     }
 }
 
-/// How the timer's loop ended.
-private enum RetriesEnd: Sendable {
-    /// Cancelled.
-    case stopped
-    /// The store failed.
-    case failed(StoreFailure)
-}
 
 /// One read of the waiting sessions and the backup's mark.
 private struct WaitingRead: Sendable {

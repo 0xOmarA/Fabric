@@ -35,8 +35,6 @@ package actor FailingListRetries {
     private let instants: ContinuousReading
     /// The lease's tracked activity.
     private let activity: Activity
-    /// Wakes the loop on a commit of interest.
-    private let signal = WakeSignal()
     /// Told the users each pass asks again for (tests).
     private let observer: (@Sendable ([UserId]) -> Void)?
     /// The pace.
@@ -65,44 +63,14 @@ package actor FailingListRetries {
             return
         }
         let subscription = feed.subscribe([.trust])
-        let end = await withTrackedTaskGroup(in: activity, of: FailingRetriesEnd.self) { group in
-            group.addTask("failingListRetries.commits") {
-                for await _ in subscription.wakeups {
-                    _ = subscription.drain()
-                    self.signal.notify()
-                }
-                return .stopped
+        do {
+            try await subscription.runOnChange("failingListRetries", activity: activity, clock: clock) { () throws(StoreFailure) in
+                try await self.look()
             }
-            group.addTask("failingListRetries.loop") {
-                await self.loop()
-            }
-            let first = await group.next() ?? .stopped
-            group.cancelAll()
-            return first
+        } catch {
+            Log.crypto.error("device list retries stopped: \(cases: error)")
+            throw error
         }
-        if case .failed(let failure) = end {
-            throw failure
-        }
-    }
-
-    /// Passes until cancelled, sleeping to the next due list or the next commit of interest.
-    private func loop() async -> FailingRetriesEnd {
-        while !Task.isCancelled {
-            let generation = signal.generation
-            let wake: ClockReading?
-            do {
-                wake = try await look()
-            } catch {
-                Log.crypto.error("device list retries stopped: \(cases: error)")
-                return .failed(error)
-            }
-            if let wake {
-                _ = await clock.wait(until: wake, or: signal, since: generation)
-            } else {
-                await signal.wait(since: generation)
-            }
-        }
-        return .stopped
     }
 
     /// One look: marks the due lists dirty; returns when to look next. `run` looks at each wake; a test looks itself, at
@@ -127,13 +95,6 @@ package actor FailingListRetries {
     }
 }
 
-/// How the timer's tasks ended.
-private enum FailingRetriesEnd: Sendable {
-    /// Cancelled.
-    case stopped
-    /// The store failed.
-    case failed(StoreFailure)
-}
 
 /// Reads the tracked users whose last queries failed.
 private enum FailingLists: StoreQuery, E2EEStatement {

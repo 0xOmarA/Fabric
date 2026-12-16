@@ -80,6 +80,41 @@ struct ChangeFeedTrackingTests {
         #expect(afterPublish == [[record]])
     }
 
+    /// A commit arrives while the first read is in flight. Even if that read sees no work due, the next
+    /// pass must see the change and install its deadline without waiting for a second commit.
+    @Test func aCommitDuringAReadStillSchedulesTheNextPass() async throws {
+        // Arrange
+        let feed = ChangeFeed()
+        let time = ManualTimeSource()
+        let clock = OpenedClock.continuous(of: time.timeSource)
+        let firstRead = WakeSignal()
+        let record = try Self.record(1)
+        let running = time.activity.root("test.change") { () async -> Void in
+            try? await feed.subscribeToEveryCommit().runOnChange("test.read", activity: time.activity, clock: clock) {
+                if firstRead.generation == 0 {
+                    await firstRead.wait(since: 0)
+                    return nil
+                }
+                return clock.now.advanced(by: .seconds(3))
+            }
+        }
+        await time.settle()
+
+        // Act
+        feed.publish(record)
+        await time.settle()
+        firstRead.notify()
+        await time.settle()
+        let delay = time.nextDeadline?.after
+        running.cancel()
+        await running.value
+
+        // Assert
+        #expect(delay == .seconds(3))
+        #expect(time.sleeperCount == 0)
+        #expect(feed.subscriberCount == 0)
+    }
+
     /// The commit signal subscribes when it is made: three commits published before its run starts post one
     /// `storeCommitted` exactly one window after the run starts, not a nanosecond earlier, and nothing more.
     @Test func commitsBeforeThePosterRunsPostOnceAfterExactlyOneWindow() async throws {

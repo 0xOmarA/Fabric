@@ -51,8 +51,6 @@ package actor KeyRequestRetries {
     private let instants: ContinuousReading
     /// The activity the timer's tasks are counted in.
     private let activity: Activity
-    /// Wakes the loop after a relevant commit.
-    private let signal = WakeSignal()
     /// Told of every tick's asks (tests).
     private let observer: (@Sendable ([MegolmSessionId]) -> Void)?
     /// When this timer last asked; the next ask waits `KeyRequestPace.tickSpacing` from it, whatever commits come between.
@@ -84,44 +82,14 @@ package actor KeyRequestRetries {
             return
         }
         let subscription = feed.subscribe(Self.interest)
-        let end = await withTrackedTaskGroup(in: activity, of: RequestRetriesEnd.self) { group in
-            group.addTask("keyRequestRetries.commits") {
-                for await _ in subscription.wakeups {
-                    _ = subscription.drain()
-                    self.signal.notify()
-                }
-                return .stopped
+        do {
+            try await subscription.runOnChange("keyRequestRetries", activity: activity, clock: clock) { () throws(StoreFailure) in
+                try await self.tick().map { self.clock.now.advanced(by: $0) }
             }
-            group.addTask("keyRequestRetries.loop") {
-                await self.loop()
-            }
-            let first = await group.next() ?? .stopped
-            group.cancelAll()
-            return first
+        } catch {
+            Log.crypto.error("key request retries stopped: \(cases: error)")
+            throw error
         }
-        if case .failed(let failure) = end {
-            throw failure
-        }
-    }
-
-    /// Ticks and waits until cancelled or the store fails.
-    private func loop() async -> RequestRetriesEnd {
-        while !Task.isCancelled {
-            let generation = signal.generation
-            let wait: Duration?
-            do {
-                wait = try await tick()
-            } catch {
-                Log.crypto.error("key request retries stopped: \(cases: error)")
-                return .failed(error)
-            }
-            if let wait {
-                _ = await clock.wait(until: clock.now.advanced(by: wait), or: signal, since: generation)
-            } else {
-                await signal.wait(since: generation)
-            }
-        }
-        return .stopped
     }
 
     /// Stamps the requests seen settled for the first time, asks again those due now (at most `perTick`), and returns how
@@ -220,13 +188,6 @@ package actor KeyRequestRetries {
     }
 }
 
-/// How the timer's loop ended.
-private enum RequestRetriesEnd: Sendable {
-    /// Cancelled.
-    case stopped
-    /// The store failed.
-    case failed(StoreFailure)
-}
 
 /// One settled request of a session still unreadable for a reason another device's answer can cure.
 private struct SettledRequest: SQLRowDecodable, Sendable {

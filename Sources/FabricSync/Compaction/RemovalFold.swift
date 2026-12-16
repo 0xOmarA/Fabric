@@ -51,8 +51,6 @@ package actor RemovalFold {
     private let instants: ContinuousReading
     /// The lease's tracked activity.
     private let activity: Activity
-    /// Wakes the loop on a commit that may have added a mark.
-    private let signal = WakeSignal()
     /// When the oldest waiting removal was first seen, nil while none waits.
     private var firstSeen: ClockReading?
     /// When the next attempt may run after a deferred one, nil when none was deferred.
@@ -78,46 +76,16 @@ package actor RemovalFold {
     /// Runs until cancelled or the store fails.
     package func run() async throws(StoreFailure) {
         let subscription = feed.subscribe([.redactions, .relations])
-        let end = await withTrackedTaskGroup(in: activity, of: RemovalFoldEnd.self) { group in
-            group.addTask("removalFold.commits") {
-                for await _ in subscription.wakeups {
-                    _ = subscription.drain()
-                    self.signal.notify()
-                }
-                return .stopped
+        do {
+            try await subscription.runOnChange("removalFold", activity: activity, clock: clock) { () throws(StoreFailure) in
+                try await self.look()
             }
-            group.addTask("removalFold.loop") {
-                await self.loop()
-            }
-            let first = await group.next() ?? .stopped
-            group.cancelAll()
-            return first
+        } catch .fenced {
+            return
+        } catch {
+            Log.store.error("removal fold stopped: \(cases: error)")
+            throw error
         }
-        if case .failed(let failure) = end {
-            throw failure
-        }
-    }
-
-    /// Looks until cancelled, sleeping to the next attempt or the next commit of interest.
-    private func loop() async -> RemovalFoldEnd {
-        while !Task.isCancelled {
-            let generation = signal.generation
-            let wake: ClockReading?
-            do {
-                wake = try await look()
-            } catch .fenced {
-                return .stopped
-            } catch {
-                Log.store.error("removal fold stopped: \(cases: error)")
-                return .failed(error)
-            }
-            if let wake {
-                _ = await clock.wait(until: wake, or: signal, since: generation)
-            } else {
-                await signal.wait(since: generation)
-            }
-        }
-        return .stopped
     }
 
     /// One look: folds when a removal waits and its time came; returns when to look next, nil when nothing waits.
@@ -156,12 +124,4 @@ package actor RemovalFold {
         Log.store.info("write-ahead log folded after \(marks.count, privacy: .public) removals")
         return marks.count == Self.markLimit ? clock.now : nil
     }
-}
-
-/// How the fold's tasks ended.
-private enum RemovalFoldEnd: Sendable {
-    /// Cancelled, or ownership ended.
-    case stopped
-    /// The store failed.
-    case failed(StoreFailure)
 }
