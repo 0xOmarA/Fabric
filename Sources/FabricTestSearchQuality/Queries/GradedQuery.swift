@@ -1,6 +1,4 @@
-/// One question with its truth: what the viewer types, and the grade of every message written for it. A message the
-/// question does not grade is irrelevant to it (gain 0). Grades are known by construction: `QueryBook` writes each
-/// planted message for a grade; nobody judges them afterwards.
+/// Expected matches for a typed query, labeled when planting its messages.
 package struct GradedQuery: Sendable {
     /// `q001`, stable across sizes and runs.
     package let id: String
@@ -12,39 +10,13 @@ package struct GradedQuery: Sendable {
     package let grades: [MessageID: Grade]
     /// The filter the modifiers of `text` express (empty without modifiers).
     package let filter: QueryFilter
-    /// The words searched for, outside modifiers, as typed (a phrase's words included).
-    package let words: [String]
-    /// The exact phrases, each as its words.
-    package let phrases: [[String]]
-    /// The words excluded with `-word`.
-    package let excluded: [String]
     /// Pairs whose order is a must-rule: the first message comes before the second.
     package let orderedPairs: [OrderedPair]
-    /// The words only this question's messages hold (filler never does, `CorpusTests` checks it).
-    package let anchorWords: [String]
-
-    /// A question of these parts.
-    package init(
-        id: String, queryClass: QueryClass, text: String, grades: [MessageID: Grade], filter: QueryFilter = QueryFilter(),
-        words: [String], phrases: [[String]] = [], excluded: [String] = [], orderedPairs: [OrderedPair] = [],
-        anchorWords: [String] = []
-    ) {
-        self.anchorWords = anchorWords
-        self.orderedPairs = orderedPairs
-        self.id = id
-        self.queryClass = queryClass
-        self.text = text
-        self.grades = grades
-        self.filter = filter
-        self.words = words
-        self.phrases = phrases
-        self.excluded = excluded
-    }
 
     /// The messages that answer the question at all (answer, about, mentions): for a filtered question, exactly the
     /// set a correct engine returns.
     package var relevant: Set<MessageID> {
-        Set(grades.filter { $0.value.gain > 0 }.map(\.key))
+        Set(grades.filter { !$0.value.isForbidden }.map(\.key))
     }
 
     /// The messages that must never be returned.
@@ -75,17 +47,6 @@ package enum Grade: Sendable, Hashable {
     /// names its conversation.
     case notHeld
 
-    /// The gain of nDCG: 3, 2, 1, else 0.
-    package var gain: Int {
-        switch self {
-        case .answer: 3
-        case .about: 2
-        case .mentions: 1
-        case .wordBeginning, .insideWord, .outsideQuery, .removed, .notHeld: 0
-        }
-    }
-
-    /// Whether returning the message is a fault in itself.
     package var isForbidden: Bool {
         switch self {
         case .wordBeginning, .insideWord, .outsideQuery, .removed, .notHeld: true
@@ -95,7 +56,7 @@ package enum Grade: Sendable, Hashable {
 }
 
 /// What a question exercises; the scores are reported class by class.
-package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
+package enum QueryClass: String, Sendable {
     /// One word.
     case oneWord
     /// Several words, typed in the order the answer has them.
@@ -170,18 +131,18 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     case oldAnswer
     /// The answer sits in a conversation the viewer rarely opens.
     case rarelyOpened
-    /// One letter or digit: judged by the hard rules only (M17, M24).
+    /// One letter or digit (M17, M24).
     case singleLetter
     /// Two messages that differ in one signal of order only (R4 to R9, and R10's worked pairs): judged by their order.
     case orderPair
     /// The best answer is older than hundreds of weaker matches (R11): judged by whether it is on the first page.
     case deepAnswer
     /// A word in about one message in ten, every one older than a year: the first page's bound is weakest on it
-    /// (search-engine-options section 4). Judged by the hard rules and the first page's work.
+    /// (search-engine-options section 4).
     case oldFrequentWord
-    /// A word in more than two messages in five ("the", about 62%). Judged by the hard rules and the first page's work.
+    /// A word in more than two messages in five ("the", about 62%).
     case commonWord
-    /// A common word's beginning with `*` (M15). Judged by the hard rules and the first page's work.
+    /// A common word's beginning with `*` (M15).
     case prefixStar
     /// A typing mistake T1 corrects (one edit in five to eight letters, two from nine), typed nowhere: the corrected
     /// query's messages are the answer (T4).
@@ -209,7 +170,7 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
         }
     }
 
-    /// Whether the question is graded at all (a one-letter question is judged by the hard rules only).
+    /// Include this query in the graded count and reserve its words when generating filler.
     package var isGraded: Bool {
         switch self {
         case .singleLetter, .orderPair, .oldFrequentWord, .commonWord, .prefixStar, .typoBeyondBounds, .typoInventedCorrection: false
@@ -220,7 +181,7 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     /// Whether "inside a word" means something for its words: Latin-script words outside identifiers and German
     /// compounds. Arabic attaches articles, Chinese and Japanese have no spaces, an identifier's parts are joined by
     /// punctuation, a number is also itself without group separators (M3: "18,400" is "18400"); there the word rules
-    /// are not applied, and their traps are judged by their grades (`HardRule.forbiddenNeverReturned`).
+    /// are not applied, and their traps are judged by their grades.
     package var hasWordBoundaries: Bool {
         switch self {
         case .identifier, .number, .german, .french, .spanish, .arabic, .chinese, .japanese, .misspelling, .orderPair, .typoWithinBounds,
@@ -228,34 +189,6 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
             false
         default: !isFiltered
         }
-    }
-
-    /// The kind of search a class is about, in plain words, for the report's summary; searches of several words, word
-    /// forms, phrases and filters come first.
-    package var family: QueryFamily {
-        switch self {
-        case .wordsInOrder: .severalWordsInOrder
-        case .wordsOutOfOrder: .severalWordsInAnotherOrder
-        case .exactPhrase: .exactPhrases
-        case .inflection: .wordForms
-        case .misspelling, .typoWithinBounds, .typoBeyondBounds, .typoInventedCorrection, .typoFoundRarely: .typingMistakes
-        case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread, .exclusion,
-            .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe, .timeZoneDates:
-            .filters
-        case .orQuery: .boolean
-        case .coverage: .coverage
-        case .wordBeginning, .prefixStar: .wordBeginnings
-        case .oldAnswer, .rarelyOpened, .deepAnswer: .bestAnswerNotNewest
-        case .name, .identifier, .number, .mentionByUserID: .namesCodesNumbers
-        case .german, .french, .spanish, .arabic, .chinese, .japanese: .otherLanguages
-        case .oneWord, .singleLetter, .orderPair, .oldFrequentWord, .commonWord: .oneWord
-        }
-    }
-
-    /// The order of the report: declaration order.
-    package static func < (lhs: Self, rhs: Self) -> Bool {
-        let all = Self.allCases
-        return (all.firstIndex(of: lhs) ?? 0) < (all.firstIndex(of: rhs) ?? 0)
     }
 }
 
@@ -267,36 +200,6 @@ package struct OrderedPair: Sendable, Hashable {
     package let second: MessageID
     /// The spec statement: `R4`, `R5`, ..., or `R10.1` for a worked pair of R10.
     package let statement: String
-}
-
-/// The kinds of search the report's summary names, in its order.
-package enum QueryFamily: String, Sendable, Hashable, CaseIterable {
-    /// Several words, typed in the order the answer has them.
-    case severalWordsInOrder = "Several words, in the order the answer has them"
-    /// Several words, typed in another order.
-    case severalWordsInAnotherOrder = "Several words, in another order"
-    /// Quoted phrases.
-    case exactPhrases = "An exact phrase in quotes"
-    /// Other forms of a word.
-    case wordForms = "Another form of a word (\"searching\" for \"search\")"
-    /// Misspelt words.
-    case typingMistakes = "A word with a typing mistake"
-    /// Every modifier.
-    case filters = "Filters: from, in, with, dates, has, is, -word, mentions"
-    /// `OR` and repeated modifiers.
-    case boolean = "Either word (OR), and modifiers given twice"
-    /// What was searched and what was not.
-    case coverage = "What was not searched, said exactly (coverage)"
-    /// A word's beginning with `*`.
-    case wordBeginnings = "A word's beginning with *"
-    /// Answers that are not the newest match.
-    case bestAnswerNotNewest = "The best answer is old, rarely opened, or under many newer matches"
-    /// People, identifiers and numbers.
-    case namesCodesNumbers = "Names, codes and numbers"
-    /// German, French, Spanish, Arabic, Chinese, Japanese.
-    case otherLanguages = "Other languages"
-    /// One word.
-    case oneWord = "One word"
 }
 
 /// The modifiers of a question, as the generator wrote them; `admits` is the truth of every filter rule.

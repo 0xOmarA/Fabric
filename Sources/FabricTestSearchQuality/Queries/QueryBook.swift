@@ -1,6 +1,6 @@
 /// The questions and the messages written to answer them (and to trap a poor engine), before the generator places them
 /// in the company's conversations. Everything here is fixed: the same at every seed and every size. A question owns
-/// its words: no other message of the corpus holds them as words (`CorpusTests` checks it), so a message the question
+/// its words: no other message of the corpus holds them as words, so a message the question
 /// does not grade is truly irrelevant to it.
 ///
 /// How grades are chosen (the provisional bar, rules 1 and 3; when the spec differs, these follow the spec):

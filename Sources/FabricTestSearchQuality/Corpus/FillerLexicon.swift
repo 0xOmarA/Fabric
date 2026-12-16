@@ -2,10 +2,8 @@
 /// order and drawn with Zipf's law, so common words are common and rare words rare, as ranking by term statistics
 /// expects of real text.
 ///
-/// No filler word is a word any question searches for, in any form (`QueryBook`'s anchors; `CorpusTests` checks every
-/// generated message), but filler does hold those words inside other words ("research", "report", "design",
-/// "start", "message"), as real chat does: that is the trap of the owner's report ("search" finding "research").
-package enum FillerLexicon {
+/// Reserve whole anchor words for the questions, but allow them inside other words ("search" in "research").
+enum FillerLexicon {
     /// Things people work on, most talked about first.
     static let components = [
         "api", "build", "dashboard", "staging", "prod", "web app", "ios app", "android app", "login page", "ci", "database",
@@ -221,19 +219,8 @@ package enum FillerLexicon {
     /// Short replies under a quote.
     static let quoteReplies = ["agreed", "this 👆", "+1 to this", "not sure about this part", "yes, exactly", "can you say more?"]
 
-    /// Every word filler can write before typing mistakes, folded: the words of every list and every template's text.
-    package static let vocabulary: Set<String> = {
-        /// Every list and template.
-        let lists: [[String]] = [
-            components, verbs.flatMap { [$0.0, $0.1, $0.2] }, adjectives, things, statuses, meetings, days, times, platforms, emoji,
-            identifiers, folders, files, extensions, hosts, ["https"], FillerWriter.oldTrackerNotes, quoteReplies, CompanyCast.firstNames, CompanyCast.lastNames,
-            CompanyCast.fixed.map(\.name),
-        ] + FillerLanguage.allCases.map(templates)
-        return Set(lists.flatMap { $0 }.flatMap(ReferenceText.foldedWords))
-    }()
-
     /// The templates of `language`.
-    package static func templates(_ language: FillerLanguage) -> [String] {
+    static func templates(_ language: FillerLanguage) -> [String] {
         switch language {
         case .english: english
         case .german: german
@@ -247,7 +234,7 @@ package enum FillerLexicon {
 }
 
 /// The languages filler is written in.
-package enum FillerLanguage: CaseIterable, Sendable {
+enum FillerLanguage: CaseIterable, Sendable {
     /// Most messages.
     case english
     /// The Berlin office.

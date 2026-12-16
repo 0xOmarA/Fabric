@@ -13,43 +13,6 @@ package enum SearchContractCorpus {
     /// A sender and mention target distinct from the selected ones.
     private static let ben = PersonID(2)
 
-    /// A first-page assertion. For the deep answer, only the first hit has a required position.
-    package struct Question: Sendable {
-        /// Text as the person would type it.
-        package let query: String
-        /// Expected event IDs in the required order.
-        package let first: [MessageID]
-        /// Whether the expected IDs exhaust the first page.
-        package let exact: Bool
-        /// Sort chosen for this search.
-        package let order: YardstickOrder
-
-        /// A query with literal expected event IDs.
-        init(_ query: String, _ first: [String], exact: Bool = true, order: YardstickOrder = .relevant) {
-            self.query = query
-            self.first = first.map(MessageID.init)
-            self.exact = exact
-            self.order = order
-        }
-    }
-
-    /// The questions and their first-page contract.
-    package static let questions: [Question] = [
-        Question("search", ["whole-search"]),
-        Question("harbor schedule", ["adjacent", "scattered"]),
-        Question("launch checklist", ["buried"], exact: false),
-        Question("budget in:#planning", ["budget-author", "budget-other-author", "budget-older"], order: .newest),
-        Question("budget from:@ann", ["budget-author", "budget-other-room", "budget-older"], order: .newest),
-        Question("budget on:2025-01-04", ["budget-author", "budget-other-author", "budget-other-room"], order: .newest),
-        Question("budget in:#planning from:@ann on:2025-01-04", ["budget-author"], order: .newest),
-        Question("checkin mentions:me", ["mention-viewer"]),
-        Question("cafe", ["accented"]),
-        Question("ZEPHYR", ["lowercase"]),
-        Question("a", ["letter"]),
-        Question("7", ["digit"]),
-        Question("no-such-ticket", []),
-    ]
-
     /// The fixed account events, in origin-time order.
     package static func make() -> Corpus {
         let people = [

@@ -13,21 +13,8 @@ import FabricTestTime
 import FabricWork
 import Foundation
 
-/// The corpus as an account store holds it after sync: every message this Mac holds stored as the timeline writers store
-/// it (the event's bytes, its effective content pointer), so the search file's move and writer can be run over it
-/// (`docs/research/search-spec-proposal.md#the-search-engine-contract`) and the new engine measured through the seam on the same questions.
-///
-/// - A message `.onThisMac` is an `m.room.message` (`m.text`, or `m.image`, `m.video`, `m.audio`, `m.file` with the
-///   attachment's name as `filename`), with real formatted mention links, notification metadata in `m.mentions`,
-///   and a thread reply's
-///   `m.thread` relation.
-/// - An edited message is its earlier event plus an `m.replace` edit, the effective pointer on the edit.
-/// - A deleted message is its earlier event, redacted.
-/// - A message waiting for keys or never readable is an `m.room.encrypted` event with no plaintext.
-/// - History not downloaded is not stored.
-///
-/// Encrypted conversations' readable messages are stored as their plaintext events: the yardstick measures search, not
-/// decryption. Reactions and pins are not stored yet.
+/// Account events for the real index move. Store effective edits, redactions, thread relations and mention metadata.
+/// Readable events are already decrypted. Missing keys get ciphertext and undownloaded messages are absent.
 struct CorpusEventStore: SearchFileStateWriting {
     /// The store's location.
     let location: StoreLocation
@@ -42,22 +29,15 @@ struct CorpusEventStore: SearchFileStateWriting {
     /// The room of each conversation.
     let rooms: [ConversationID: RoomId]
 
-    /// The schema modules the store is made with.
-    static func modules(includeSearchFile: Bool) throws -> SchemaModuleSet {
-        var modules: [any SchemaModule.Type] = [DataCoreModule.self, WorkModule.self, SyncModule.self, SearchModule.self]
-        if includeSearchFile {
-            modules += [AccountModule.self, E2EEModule.self, NotifyModule.self]
-        }
-        return try SchemaModuleSet.accountStore(modules)
-    }
-
     /// The store of `corpus` in a new folder of the process's scratch folder.
-    static func make(_ corpus: Corpus, includeSearchFile: Bool = false) async throws -> CorpusEventStore {
+    static func make(_ corpus: Corpus) async throws -> CorpusEventStore {
         let root = try TestScratch.processFolder().appending(path: "corpus-events-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let location = StoreLocation(root: FabricPaths(root: root), account: account)
-        let modules = try modules(includeSearchFile: includeSearchFile)
+        let modules = try SchemaModuleSet.accountStore([
+            DataCoreModule.self, WorkModule.self, SyncModule.self, SearchModule.self, AccountModule.self, E2EEModule.self, NotifyModule.self,
+        ])
         _ = try await StoreTemplates.createAccountStore(location, modules: modules, creator: .app)
         let keys = CorpusStoreKeys()
         let lease = try await FileLeaseAcquirer(modules: modules, build: BuildIdentity.buildNumber).acquire(location, as: .app, wait: .immediate)

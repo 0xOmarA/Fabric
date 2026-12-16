@@ -33,7 +33,7 @@ package enum CorpusGenerator {
             messages: withReplyCounts(planted.messages.sorted(by: Self.chronological)), queries: [],
             now: now, clock: clock)
         let queries = Planting.grade(drafts, planted: planted, in: skeleton)
-        let anchors = Set(queries.filter { $0.queryClass.isGraded }.flatMap(\.anchorWords).flatMap { ReferenceText.lemmas(of: $0) })
+        let anchors = Set(drafts.filter { $0.queryClass.isGraded }.flatMap(\.anchorWords).flatMap { ReferenceText.lemmas(of: $0) })
         var filler = FillerWriter(seed: seed, cast: cast, anchors: anchors, now: now)
         let fillerMessages = Self.withAvailability(filler.write(count: max(0, messageCount - planted.messages.count)), cast: cast, seed: seed)
         let messages = Self.withReplyCounts((planted.messages + fillerMessages).sorted(by: Self.chronological))
@@ -380,7 +380,7 @@ enum Planting {
     /// inside is the trap it is, a phrase question's words not as the phrase is outside.
     static func grade(_ drafts: [QueryDraft], planted: Placed, in skeleton: Corpus) -> [GradedQuery] {
         let threads = ThreadIndex(skeleton)
-        let words = Dictionary(uniqueKeysWithValues: planted.messages.map { ($0.id, ReferenceText.words(of: $0.text)) })
+        let words = Dictionary(uniqueKeysWithValues: planted.messages.map { ($0.id, ReferenceText.foldedWords(of: $0.text)) })
         let folded = planted.messages.map { ReferenceText.fold($0.text) }
         return drafts.enumerated().map { index, draft in
             let ids = planted.ids[index]
@@ -395,7 +395,7 @@ enum Planting {
                 let excluded = draft.excluded.map(ReferenceText.fold)
                 let admitted = ids.filter { id in
                     guard grades[id] == nil, let message = skeleton.message(id) else { return false }
-                    let holdsExcluded = (words[id] ?? []).contains { excluded.contains($0.folded) }
+                    let holdsExcluded = (words[id] ?? []).contains { excluded.contains($0) }
                     return filter.admits(message, in: skeleton, threads: threads) && !holdsExcluded
                 }
                 for id in ids where grades[id] == nil {
@@ -416,10 +416,8 @@ enum Planting {
                 }
             }
             return GradedQuery(
-                id: questionID(index), queryClass: queryClass, text: planted.texts[index], grades: grades, filter: filter, words: draft.words,
-                phrases: draft.phrases.map { $0.flatMap(ReferenceText.foldedWords) }, excluded: draft.excluded,
-                orderedPairs: draft.pairs.map { OrderedPair(first: ids[$0.first], second: ids[$0.second], statement: $0.statement) },
-                anchorWords: draft.anchorWords)
+                id: questionID(index), queryClass: queryClass, text: planted.texts[index], grades: grades, filter: filter,
+                orderedPairs: draft.pairs.map { OrderedPair(first: ids[$0.first], second: ids[$0.second], statement: $0.statement) })
         }
     }
 
@@ -430,7 +428,7 @@ enum Planting {
     }
 
     /// The grade of another question's message for `terms`, or nil when it lacks a term.
-    private static func crossGrade(_ terms: [String], phrases: [[String]], prefix: Bool, words: [ReferenceText.Word]) -> Grade? {
+    private static func crossGrade(_ terms: [String], phrases: [[String]], prefix: Bool, words: [String]) -> Grade? {
         var worst = ReferenceText.WordMatch.whole
         for term in terms {
             guard let match = ReferenceText.bestMatch(of: term, in: words) else {

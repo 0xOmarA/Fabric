@@ -1,7 +1,7 @@
 /// Dates in the viewer's time zone (spec Q12), after every earlier question so their ids stay. The corpus's zone is
 /// Europe/Berlin, which changes to summer time on 2025-03-30 (a day of 23 hours) and back on 2025-10-26 (25 hours).
 /// Each question's messages lie on both sides of a local midnight that UTC places on the other side; their grades are
-/// written by hand, and `CorpusTests` checks the date modifiers' rule against them.
+/// written by hand.
 enum TimeZoneQuestions {
     /// Every time-zone question.
     static func all() -> [QueryDraft] {

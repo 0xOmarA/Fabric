@@ -3,29 +3,22 @@ import FabricTestSearchQuality
 import Foundation
 import Testing
 
-/// Measures the shipped engine over the entire query book. The expected matches come from the corpus's labels.
+@Suite(.scratchDirectory)
+struct ReaderCorpusTests {
+    @Test func theShippedReaderAnswersTheQueryBook() async throws {
+        let report = try await SearchReport.measure()
+        for result in report.queries where result.excludedBecause == nil {
+            for mistake in result.mistakes {
+                Issue.record("Query \(result.id) \(result.text) — \(mistake)")
+            }
+        }
+    }
+}
+
 @Suite(.scratchDirectory, .reportRun)
 struct ShippedSearchReportTests {
     @Test func reportTheShippedReadersAnswers() async throws {
-        let corpus = try await SharedCorpus.corpus(.small)
-        let engine = try await ShippedSearch.make(corpus)
-
-        let run: YardstickRun
-        do {
-            run = try await YardstickRun.measure(engine, on: corpus)
-        } catch {
-            await engine.close()
-            throw error
-        }
-        await engine.close()
-        let gaps = engine.gaps
-        let results = corpus.queries.map {
-            QueryResult(query: $0, run: run, gap: gaps[$0.text], firstTexts: engine.firstTexts(for: $0.text), searchedAs: engine.searchedAs(for: $0.text))
-        }
-
-        #expect(run.answers.count == corpus.queries.count)
-        #expect(results.contains { result in result.firstPage.contains { result.best.contains($0.id) } })
-        let report = SearchReport(graded: run.scores().questions, queries: results)
+        let report = try await SearchReport.measure()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(report)
@@ -34,19 +27,23 @@ struct ShippedSearchReportTests {
         } else {
             print(String(decoding: data, as: UTF8.self))
         }
-        let wrong = results.filter { $0.excludedBecause == nil && !$0.mistakes.isEmpty }
-        print("SHIPPED SEARCH: \(wrong.count) wrong of \(results.count - results.filter { $0.excludedBecause != nil }.count) judged queries, \(report.graded) graded")
-        if ProcessInfo.processInfo.environment["FABRIC_SHIPPED_SEARCH_STRICT"] == "1" {
-            for result in wrong {
-                Issue.record("Query \(result.id) \(result.text): \(result.mistakes.joined(separator: ", "))")
-            }
-        }
     }
 }
 
 private struct SearchReport: Encodable {
     let graded: Int
     let queries: [QueryResult]
+
+    static func measure() async throws -> SearchReport {
+        let corpus = try CorpusGenerator.make(size: .small)
+        return try await ShippedSearch.withReader(corpus) { reader in
+            var results: [QueryResult] = []
+            for query in corpus.queries {
+                results.append(try await QueryResult(query, reader: reader))
+            }
+            return SearchReport(graded: corpus.queries.count(where: { $0.queryClass.isGraded }), queries: results)
+        }
+    }
 }
 
 private struct QueryResult: Encodable {
@@ -64,11 +61,20 @@ private struct QueryResult: Encodable {
     let mistakes: [String]
     let truncated: Bool
 
-    init(query: GradedQuery, run: YardstickRun, gap: String?, firstTexts: [MessageID: String], searchedAs: String?) {
-        let answers = run.answers(to: query)
-        let returnedIDs = answers.relevant.map(\.message)
+    init(_ query: GradedQuery, reader: ShippedSearch) async throws {
+        let first = try await reader.page(query.text)
+        var returnedIDs = first.hits.map(\.message)
+        var next = first.next
+        // Continue with the corrected query if one supplied the first page. Bound very common terms to 40 pages.
+        for _ in 1..<40 {
+            guard let cursor = next else { break }
+            let page = try await reader.page(first.searched, after: cursor)
+            #expect(page.gap == nil)
+            returnedIDs.append(contentsOf: page.hits.map(\.message))
+            next = page.next
+        }
         let ids = Set(returnedIDs)
-        let firstPageIDs = Set(answers.firstPage.map(\.message))
+        let firstPageIDs = Set(first.hits.map(\.message))
         let bestIDs = Set(query.grades.filter { $0.value == .answer }.keys)
         let missing = bestIDs.subtracting(firstPageIDs)
         let forbidden = query.forbidden.intersection(ids)
@@ -76,15 +82,18 @@ private struct QueryResult: Encodable {
         text = query.text
         family = query.queryClass.rawValue
         excludedBecause = Self.fixtureLimitation(for: query)
-        self.gap = gap
-        self.searchedAs = searchedAs
+        gap = first.gap
+        searchedAs = first.searched == query.text ? nil : first.searched
         best = bestIDs.sorted().map(\.raw)
-        firstPage = answers.firstPage.map { Answer(id: $0.message.raw, text: firstTexts[$0.message] ?? "") }
+        firstPage = first.hits.map { Answer(id: $0.message.raw, text: $0.text) }
         returned = returnedIDs.map(\.raw)
         expectedFiltered = query.queryClass.isFiltered ? query.relevant.sorted().map(\.raw) : nil
-        truncated = answers.truncated
+        truncated = next != nil
 
         var mistakes: [String] = []
+        if ids.count != returnedIDs.count { mistakes.append("duplicate message across pages") }
+        // The misspelled user modifier intentionally resolves to nobody.
+        if let gap, query.text != "ptarmigan from:@prman" { mistakes.append(gap) }
         if !missing.isEmpty {
             mistakes.append("best labeled match off the first page: \(missing.sorted())")
         }

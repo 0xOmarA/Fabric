@@ -3,7 +3,7 @@
 enum TypoQuestions {
     /// Every typing-mistake question.
     static func all() -> [QueryDraft] {
-        withinBounds() + beyondBounds() + inventedCorrections() + foundRarely()
+        editLimits() + beyondBounds() + inventedCorrections() + foundRarely()
     }
 
     /// A message in the `index`th frequent conversation.
@@ -16,25 +16,24 @@ enum TypoQuestions {
         PlantedMessage(QueryBook.cycle(QueryBook.medium, index), QueryBook.cycle(QueryBook.writers, index + 4), age: age, text, grade)
     }
 
-    /// T1 and T4: one edit of each kind in five to eight letters, two edits from nine; the typed form is written
-    /// nowhere, so the corrected query's messages are the answer.
-    private static func withinBounds() -> [QueryDraft] {
-        let pairs: [(right: String, typed: String)] = [
-            ("gazebo", "gazeebo"),  // a letter added
-            ("lantern", "lantrn"),  // a letter removed
-            ("walrus", "walros"),  // a letter replaced
-            ("glacier", "glaicer"),  // two letters swapped
-            ("tulip", "tulpi"),  // five letters, swapped
-            ("pinwheel", "pinwhel"),  // eight letters, removed
-            ("compass", "compas"),  // seven letters, removed
-            ("chameleon", "camelion"),  // nine letters, two edits
-            ("trampoline", "trampoleen"),  // ten letters, two edits
-            ("harmonica", "hramonca"),  // nine letters, two edits
+    /// The edit limit depends on the typed length. Both camelion and hramonca are eight letters, two edits out.
+    private static func editLimits() -> [QueryDraft] {
+        let pairs: [(right: String, typed: String, correctable: Bool)] = [
+            ("gazebo", "gazeebo", true),
+            ("lantern", "lantrn", true),
+            ("walrus", "walros", true),
+            ("glacier", "glaicer", true),
+            ("tulip", "tulpi", true),
+            ("pinwheel", "pinwhel", true),
+            ("compass", "compas", true),
+            ("chameleon", "camelion", false),
+            ("trampoline", "trampoleen", true),
+            ("harmonica", "hramonca", false),
         ]
         return pairs.enumerated().map { index, pair in
-            QueryDraft(.typoWithinBounds, pair.typed, anchors: [pair.right, pair.typed], [
-                frequent(index, age: 15 + index, "the \(pair.right) for the office party is booked, thanks all", .answer),
-                medium(index, age: 120 + index, "does anyone still have the old \(pair.right) photos?", .about),
+            QueryDraft(pair.correctable ? .typoWithinBounds : .typoBeyondBounds, pair.typed, anchors: [pair.right, pair.typed], [
+                frequent(index, age: 15 + index, "the \(pair.right) for the office party is booked, thanks all", pair.correctable ? .answer : .outsideQuery),
+                medium(index, age: 120 + index, "does anyone still have the old \(pair.right) photos?", pair.correctable ? .about : .outsideQuery),
             ])
         }
     }
@@ -86,8 +85,7 @@ enum TypoQuestions {
         ]
     }
 
-    /// T5: the typed mistake is found once and its correction four times: the typed message only is listed (the
-    /// window's "Did you mean" line is not the yardstick's to judge).
+    /// An exact match for a typo takes precedence even when the correction is more common.
     private static func foundRarely() -> [QueryDraft] {
         let pairs: [(right: String, typed: String)] = [("ocarina", "ocarnia"), ("xylophone", "xylophnoe"), ("tambourine", "tamborine")]
         return pairs.enumerated().map { index, pair in

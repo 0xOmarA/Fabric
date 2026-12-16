@@ -194,7 +194,7 @@ enum OtherQuestions {
 
     // MARK: Single letters
 
-    /// Every letter and digit (M24), judged by the hard rules.
+    /// Every letter and digit (M24).
     private static func singleLetters() -> [QueryDraft] {
         (Array("abcdefghijklmnopqrstuvwxyz") + Array("0123456789")).map { QueryDraft(.singleLetter, String($0), []) }
     }

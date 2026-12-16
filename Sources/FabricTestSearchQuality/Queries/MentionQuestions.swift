@@ -1,6 +1,6 @@
 /// Mentions (spec M5 and the `mentions:` modifier), after every earlier question so their ids stay. A mention pill
 /// shows a display name; two people can share one, so only the message's structured mentions (`Message.mentions`) tell
-/// them apart. The grades are written by hand, and `CorpusTests` checks the modifiers' rule against them.
+/// them apart. The grades are written by hand.
 enum MentionQuestions {
     /// Every mention question.
     static func all() -> [QueryDraft] {

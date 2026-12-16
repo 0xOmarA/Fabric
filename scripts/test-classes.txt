@@ -49,7 +49,6 @@ FabricPushTests                          unit
 FabricRichTextTests                      unit
 FabricRuntimeTests                       unit
 FabricSQLiteTests                        unit
-FabricSearchQualityTests                 process
 FabricSearchTests                        unit
 FabricStoreTests                         unit
 FabricStringsTests                       unit
@@ -65,6 +64,7 @@ FabricWorkTests                          unit
 FabricPlatformChecks                     platform
 FabricCallMediaTests.AiortcMediaCallsTests calls
 FabricCallMediaTests.AiortcNegotiationCallsTests calls
+FabricSearchTests.ReaderCorpusTests      process
 FabricCoreTests.WrapperCompilerTests     process
 FabricMCPRelayTests.RelayWrapperCompilerTests process
 FabricAgentAccessTests.FreeTextEncoderCompilerTests process
