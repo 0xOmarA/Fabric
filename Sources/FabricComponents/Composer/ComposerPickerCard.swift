@@ -77,24 +77,6 @@ open class ComposerPickerCard: NSView {
     }
 }
 
-/// Anchors a native composer picker without replacing the platform's popover material or focus behavior.
-package enum ComposerPickerPopover {
-    /// Creates a native transient popover before its owner opens it.
-    package static func make(content: NSViewController, size: CGSize, delegate: any NSPopoverDelegate) -> NSPopover {
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = content
-        popover.contentSize = size
-        popover.delegate = delegate
-        return popover
-    }
-
-    /// Anchors the grid to the upper edge of its actual tool button.
-    package static func upperEdge(of anchor: NSView) -> NSRectEdge {
-        anchor.isFlipped ? .minY : .maxY
-    }
-}
-
 /// Assembles the native labels and search chrome used by the grid picker.
 package enum ComposerPickerText {
     /// The title and search point size.
@@ -152,21 +134,5 @@ package enum ComposerPickerText {
         button.cell?.setAccessibilityLabel(text)
         button.cell?.setAccessibilityRole(.disclosureTriangle)
         button.cell?.setAccessibilityHelp(help)
-    }
-
-    /// Places a decorative hand beside the toggle's own native title.
-    package static func showTone(_ glyph: String, glyphFont: NSFont, title: String, titleFont: NSFont, ink: NSColor, in button: NSButton) {
-        let attributes: [NSAttributedString.Key: Any] = [.font: glyphFont]
-        let text = NSAttributedString(string: glyph, attributes: attributes)
-        let size = text.size()
-        let space = NSAttributedString(string: " ", attributes: attributes).size().width
-        button.image = NSImage(size: CGSize(width: (size.width + space).rounded(.up), height: size.height.rounded(.up)), flipped: false) { _ in
-            text.draw(at: .zero)
-            return true
-        }
-        button.imagePosition = .imageLeading
-        button.attributedTitle = NSAttributedString(string: title, attributes: [.font: titleFont, .foregroundColor: ink])
-        button.setAccessibilityLabel(title)
-        button.cell?.setAccessibilityLabel(title)
     }
 }

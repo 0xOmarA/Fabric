@@ -3,6 +3,10 @@ package import FabricComponents
 
 /// Resolves the themed field palette in the current drawing appearance.
 package enum ComposerFieldPalette {
+    /// The editor draws mention text and its translucent capsule in the system accent.
+    nonisolated static var mentionInk: NSColor { SystemColour.controlAccent.color }
+    nonisolated static var mentionFill: NSColor { mentionInk.withAlphaComponent(0.15) }
+
     /// The glass field for a conversation or thread reply.
     package static func conversation() -> ComposerFieldChrome {
         ComposerFieldChrome(

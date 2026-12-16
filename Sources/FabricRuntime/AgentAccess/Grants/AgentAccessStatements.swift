@@ -213,20 +213,6 @@ enum AccessGrantStatement: StoreStatement {
     var module: SchemaModuleID { .agentAccess }
 }
 
-/// Deletes one grant.
-enum AccessGrantDelete: StoreStatement {
-    /// The grant of one client on one account.
-    case one
-
-    /// Client, account.
-    typealias Bindings = Parameters<[UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM access_grant WHERE client_key = ? AND account_key = ?" }
-    /// `agent_access`.
-    var module: SchemaModuleID { .agentAccess }
-}
-
 /// One `access_control` row as stored, with one of its MACs (a row per MAC, or one with none).
 struct AccessControlStoredRow: Sendable, SQLRowDecodable {
     /// The request id.

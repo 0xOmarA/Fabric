@@ -3,10 +3,10 @@ package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
 internal import FabricComponents
+internal import FabricSearch
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork
-package import FabricSearch
 package import FabricAccount
 package import FabricPlatform
 internal import FabricE2EE
@@ -531,31 +531,6 @@ package final class AccountSession {
         access = row.access
         let current = capabilities.current
         capabilities.update(AccountCapabilities(access: row.access, versions: current.versions, policy: current.policy))
-    }
-
-    /// The profile a profile view shows: the server's lookup, and for a guest whose lookup did not name the user (a
-    /// server may refuse its token-less profile read) the name the stored member events give, without the error
-    /// (ES 1.4.7).
-    package func profileLookup(of user: UserId) async -> ProfileLookup {
-        let lookup = await surface.admin.profiles.profile(of: user)
-        guard case .guest = capabilities.current.tokenAccess else {
-            return lookup
-        }
-        switch lookup {
-        case .found(.some), .cancelled:
-            return lookup
-        case .found(.none), .notFound, .failed:
-            do {
-                let stored = try await surface.readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
-                switch stored {
-                case .named(let name): return .found(name)
-                case .unnamed: return lookup
-                }
-            } catch {
-                Log.ui.error("a member's stored name could not be read: \(cases: error)")
-                return lookup
-            }
-        }
     }
 
     /// The person page's profile of `user`: the server's lookup with the photo and the time zone the same answer names,

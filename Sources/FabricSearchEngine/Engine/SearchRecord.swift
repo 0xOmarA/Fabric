@@ -70,14 +70,6 @@ package enum UseEvent: Sendable, Equatable {
     case replied(to: UserId, atMs: Int64)
 }
 
-/// Which index answers queries during the move (search engine options 4.6).
-package enum SearchIndexGeneration: Int64, Sendable, Hashable {
-    /// The blind FTS5 index of `search` version 2 (DC 14.3).
-    case blind = 1
-    /// The sealed search file (`SearchFileModule`).
-    case searchFile = 2
-}
-
 /// What an outbox row redoes (`search_outbox.change`).
 package enum SearchOutboxChange: Int64, Sendable, Hashable {
     /// Write the record and its tokens at `content_version`.

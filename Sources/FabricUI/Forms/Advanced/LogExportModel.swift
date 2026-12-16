@@ -12,29 +12,10 @@ nonisolated package enum LogExportOutcome: Sendable, Equatable {
     case failed(LogExportError)
 }
 
-/// Writes the log file: `PlatformLogExporter` is the production conformance over the unified log.
+/// Writes the log file. The app supplies its exporter for the window and Settings.
 nonisolated package protocol LogExporting: Sendable {
     /// Writes the last 24 hours of Fabric's entries, secrets removed, to `destination`.
     func export(to destination: URL) async -> LogExportOutcome
-}
-
-/// The production exporter: PN 1.14's `OSLogExporter`, which scans every line for secrets before it is written.
-///
-/// The agent's own entries are merged by the app role's menu command after it asked the agent to write its file
-/// (`logExportRequested`); this exporter writes what the unified log offers this process and, for an administrator,
-/// every process.
-nonisolated package struct PlatformLogExporter: LogExporting {
-    /// An exporter of Fabric's own subsystem.
-    package init() {}
-
-    /// Writes the entries to `destination`.
-    package func export(to destination: URL) async -> LogExportOutcome {
-        do throws(LogExportError) {
-            return .written(try await OSLogExporter().exportRecent(to: destination))
-        } catch {
-            return .failed(error)
-        }
-    }
 }
 
 /// How the export ended, including that it took too long.

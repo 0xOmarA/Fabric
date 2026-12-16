@@ -366,7 +366,7 @@ package final class PerfScenarioDriver {
         let frontmost = await measureCPU()
         let cover = NSWindow(contentRect: main.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         cover.isOpaque = true
-        cover.backgroundColor = LegacyStyle.windowBackground
+        cover.backgroundColor = SystemColour.windowBackground.color
         cover.isReleasedWhenClosed = false
         cover.level = .floating
         if onScreen {

@@ -1961,7 +1961,7 @@ package final class SidebarController: NSViewController {
     /// The controller shown, if any.
     package private(set) var shown: NSViewController?
     /// The status line.
-    private let status = CenteredStatusLine(color: LegacyStyle.color(.secondaryLabel))
+    private let status = CenteredStatusLine(color: SystemColour.secondaryLabel.color)
     /// Holds the shown controller's view and the status line, filling the sidebar; the locked account's state hides it
     /// whole (`LockedAccountSlots`), and the sidebar never hides it itself.
     package let body = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))

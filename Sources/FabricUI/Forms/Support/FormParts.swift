@@ -9,7 +9,7 @@ struct NoticeRow: View {
 
     /// The row.
     var body: some View {
-        FormRefusalLine(text, symbol: LegacyStyle.formNoticeSymbol)
+        FormRefusalLine(text, symbol: SymbolName.exclamationmarkTriangle.rawValue)
     }
 }
 

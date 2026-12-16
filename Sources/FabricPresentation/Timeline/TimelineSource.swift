@@ -18,8 +18,7 @@ nonisolated package struct TimelinePage: Sendable {
     package var scannedRows: Int { rows.count + omittedMessages }
     /// Whether the newest row is the live end.
     package let liveEdge: LiveEdgeState
-    /// Where the read-marker line is in the main timeline (absent in a thread): the room's `m.fully_read`, or the read
-    /// position when no marker is resolved (`ReadMarkerLine`).
+    /// A divider before the first unread event of the main timeline. Threads have no divider.
     package let readPosition: ReadMarkerSource
     /// The window's room.
     package let room: RoomId

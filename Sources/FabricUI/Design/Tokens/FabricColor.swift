@@ -58,7 +58,7 @@ nonisolated package enum ColourValue: Sendable, Hashable {
     }
 }
 
-/// The AppKit colours DESIGN.md 2.6 names as [Sys] roles, and those `LegacyStyle` keeps for surfaces not redrawn yet.
+/// AppKit colours resolved by the current appearance.
 nonisolated package enum SystemColour: String, CaseIterable, Sendable {
     /// `labelColor`.
     case label
@@ -347,19 +347,6 @@ nonisolated package struct ShadowValue: Sendable, Hashable {
     package let blur: CGFloat
     /// The colour with its alpha.
     package let colour: SRGBValue
-}
-
-/// Standard or high contrast, the two pairs of columns of DESIGN.md 2.6.
-nonisolated package enum ContrastLevel: Sendable, Hashable, CaseIterable {
-    /// Standard contrast.
-    case standard
-    /// Increase Contrast.
-    case high
-
-    /// The level an appearance belongs to.
-    package init(_ appearance: DesignAppearance) {
-        self = appearance.isHighContrast ? .high : .standard
-    }
 }
 
 /// One of the four appearances Fabric's own colours resolve in (DESIGN.md 2.6.1's four columns).

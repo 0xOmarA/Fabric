@@ -1207,7 +1207,7 @@ package enum TextDecorationStyle {
         case .highlight(let color):
             NSColor(srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255, blue: CGFloat(color.blue) / 255, alpha: 1)
         case .strikethrough: FabricColor.color(.bodyText)
-        case .inlineImage: LegacyStyle.color(.tertiaryLabel)
+        case .inlineImage: SystemColour.tertiaryLabel.color
         case .quoteBar: FabricColor.color(.quoteBar)
         case .rule: FabricColor.color(.hairline)
         case .listBullet: FabricColor.color(.bodyText)

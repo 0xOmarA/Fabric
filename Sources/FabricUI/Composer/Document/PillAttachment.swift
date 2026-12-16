@@ -61,7 +61,8 @@ nonisolated final class PillAttachment: NSTextAttachment {
     private func configureGlyph() {
         let label: String
         if case .user = target { label = VisibleText.atName(displayText) } else { label = displayText }
-        let glyph = ComposerMentionGlyph.render(label, font: FabricFont.font(.mentionOther), ink: LegacyStyle.pillText, fill: LegacyStyle.pillFill)
+        let glyph = ComposerMentionGlyph.render(
+            label, font: FabricFont.font(.mentionOther), ink: ComposerFieldPalette.mentionInk, fill: ComposerFieldPalette.mentionFill)
         image = glyph.image
         bounds = glyph.bounds
     }

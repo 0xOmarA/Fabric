@@ -2,26 +2,6 @@ package import AppKit
 package import FabricComponents
 internal import QuartzCore
 
-/// Glass views inside a glass container are drawn by the container whatever their `isHidden` says, so the call
-/// surfaces add and remove them instead of hiding them.
-@MainActor
-enum GlassPresence {
-    /// Puts `view` in `parent` when `shown`, at the top of its siblings, and takes it out otherwise.
-    static func set(_ view: NSView, shown: Bool, in parent: NSView) {
-        let present = parent.subviews.contains(view)
-        if shown && !present {
-            parent.addSubview(view)
-        } else if !shown && present {
-            view.removeFromSuperview()
-        }
-    }
-
-    /// Whether `view` is in `parent`.
-    static func isShown(_ view: NSView, in parent: NSView) -> Bool {
-        parent.subviews.contains(view)
-    }
-}
-
 /// The type sizes of the call surfaces (DESIGN.md 3.25.2 to 3.25.6).
 nonisolated enum CallType {
     /// Title and control bands use opposite ends of the same palette.

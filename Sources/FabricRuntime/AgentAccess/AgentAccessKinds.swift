@@ -1,5 +1,4 @@
 internal import FabricAccount
-package import FabricCore
 internal import FabricSync
 package import FabricWork
 
@@ -19,28 +18,5 @@ package enum AgentAccessKinds {
     /// The table of `registrations`.
     package static func table() throws(KindRegistrationError) -> RegisteredKinds {
         try RegisteredKinds(registrations)
-    }
-}
-
-/// No client rows yet (agent access's verified client rows are W12.7d's): every client reads as unknown.
-package struct NoAgentClients: AgentClientDirectory {
-    /// Nothing.
-    package init() {}
-
-    /// Unknown.
-    package func display(of client: ClientKey) async -> ClientDisplay {
-        .unknownClient
-    }
-}
-
-/// No grant store yet (agent access's grants are W12.7d's): no grant covers any operation, so a sheet refuses an
-/// answer rather than trusting one that cannot be checked.
-package struct NoAgentGrantCoverage: AgentGrantCoverage {
-    /// Nothing.
-    package init() {}
-
-    /// Changed.
-    package func coverage(of client: ClientKey, account: AccountKey) async -> GrantCoverage {
-        .changed
     }
 }

@@ -63,20 +63,6 @@ enum SummaryUpsert: StoreStatement {
     var heat: StatementHeat { .hot }
 }
 
-/// Deletes a room's summary row (a room the store no longer knows).
-enum SummaryDelete: StoreStatement {
-    /// The delete.
-    case row
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM room_summary WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-}
-
 /// One `room_summary` row as stored, before the preview is opened.
 struct StoredSummaryRow: Sendable, SQLRowDecodable {
     /// The room.

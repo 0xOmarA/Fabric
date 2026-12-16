@@ -7,8 +7,8 @@ package import Foundation
 ///
 /// Server timestamps are display-only (backbone 3.7): they are formatted here and never compared with a clock to
 /// decide anything. The calendar a formatter uses is a value, so the item builders compute day separators off the
-/// main actor with exactly the calendar the view formats with; `PresentationClockSettings` replaces it when the
-/// time zone, the locale or the day changes.
+/// main actor with exactly the calendar the view formats with. The current formatter uses the
+/// autoupdating system calendar and locale.
 ///
 /// ```swift
 /// let formatter = TimeFormatter(calendar: settings.calendar, locale: settings.locale)

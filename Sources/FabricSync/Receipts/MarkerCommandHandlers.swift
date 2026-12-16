@@ -330,24 +330,6 @@ struct SetMarkedUnreadHandler: CommandHandler {
     }
 }
 
-/// Reads the newest event item of a sequence.
-enum NewestMainEventQuery: StoreQuery {
-    /// By sequence.
-    case ofSequence
-
-    /// The sequence.
-    typealias Bindings = SequenceID
-    /// The event and its key.
-    typealias Row = NewestEventRow
-
-    /// The SQL.
-    var sql: StaticString {
-        "SELECT event_nid, order_key FROM timeline_item WHERE sequence_id = ?1 AND kind = 1 ORDER BY order_key DESC LIMIT 1"
-    }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-}
-
 /// Reads the newest event item of a sequence that a given user did not send.
 enum NewestOthersEventQuery: StoreQuery {
     /// By sequence, the excluded sender, and the latest commit read by the caller.

@@ -106,50 +106,9 @@ nonisolated package enum SupportOffer: Sendable, Equatable {
     case notOffered
 }
 
-/// Answers the support offer of an account and opens its support sheet: W14.13's `supportOffer` and sheet (CR-W14-25).
-@MainActor
-package protocol RestrictionSupportOffering: AnyObject {
-    /// The offer of `account`'s server now.
-    func offer(for account: AccountKey) -> SupportOffer
-    /// Opens the support sheet of `account`'s server.
-    func openSupport(for account: AccountKey)
-}
-
-/// The slot the restriction alert of 3.24.8 asks for Contact Server Support…: with nothing registered it answers "not
-/// offered", so the alert has OK alone; W14.13 registers its offer here (4.4), as W14.3's menu visibility lets W14.13
-/// answer for the Help item.
-@MainActor
-package final class RestrictionSupportSlot {
-    /// The registered offer.
-    private weak var offering: (any RestrictionSupportOffering)?
-
-    /// An empty slot.
-    package init() {}
-
-    /// W14.13 registers its support offer and sheet.
-    package func register(_ offering: any RestrictionSupportOffering) {
-        self.offering = offering
-    }
-
-    /// The offer for `account`: not offered while nothing is registered.
-    package func offer(for account: AccountKey) -> SupportOffer {
-        offering?.offer(for: account) ?? .notOffered
-    }
-
-    /// Opens `account`'s support sheet; answers whether anything took it.
-    @discardableResult
-    package func openSupport(for account: AccountKey) -> SlotAnswer {
-        guard let offering, offering.offer(for: account) == .offered else {
-            return .empty
-        }
-        offering.openSupport(for: account)
-        return .handled
-    }
-}
-
 /// The alert a Settings operation refused by an account restriction ends in (3.24.8, `M_USER_SUSPENDED` 403 or
 /// `M_USER_LOCKED` 401, ES 1.4.5): its title, its one sentence and its buttons, in Slack's single-button anatomy with
-/// Contact Server Support… before OK only when the support slot offers it. No restriction alert offers Try Again or
+/// Contact Server Support… before OK only when the server offers it. No restriction alert offers Try Again or
 /// sign-in, since signing in again lifts neither.
 nonisolated package struct RestrictionAlert: Sendable, Equatable {
     /// The title.
@@ -159,7 +118,7 @@ nonisolated package struct RestrictionAlert: Sendable, Equatable {
     /// The buttons, leading first; OK, the default, last.
     package let buttons: [RestrictionAlertButton]
 
-    /// The alert for `restriction` of `user` on `server`, with the support offer the slot gave.
+    /// The alert for `restriction` of `user` on `server`, with the server's current support offer.
     package init(_ restriction: AccountRestriction, user: UserId, server: String, support: SupportOffer) {
         switch restriction {
         case .suspended:

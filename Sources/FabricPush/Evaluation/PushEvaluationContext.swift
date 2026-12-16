@@ -1,7 +1,7 @@
 package import FabricCore
 package import FabricProtocol
 
-/// Facts about the room and the user that conditions read (PN 1.6.2), built by DC's `PushContextSource`
+/// Facts about the room and the user that conditions read (PN 1.6.2), built by the notification ledger
 /// inside the transaction and never cached (backbone 3.5).
 ///
 /// Each fact is `Knowledge`: a fact that is not `.known` makes the conditions that need it `unknown`, never
@@ -62,22 +62,4 @@ package enum ContextNeed: Sendable, Hashable {
     case memberCount
     /// The user's display name in the room.
     case displayName
-}
-
-/// Supplies the evaluation context of an event and records fetches of missing context (BB G2: declared here,
-/// at the lowest consuming level, implemented by DC in FabricSync).
-///
-/// An implementation is bound to one store transaction, so the context it returns and the fetch it records
-/// commit or roll back with the decision that used them. `Failure` is the implementation's store error,
-/// which this module cannot name.
-package protocol PushContextSource {
-    /// The store error of the implementation.
-    associatedtype Failure: Error
-
-    /// The context for an event of `sender` in `room`, read in the current transaction.
-    func context(room: RoomId, sender: UserId) throws(Failure) -> PushEvaluationContext
-
-    /// Records, in the current transaction, a fetch of the state an `undetermined` evaluation lacked
-    /// (PN 1.7.6; the ledger re-evaluates when it arrives or after the context grace).
-    mutating func enqueueStateFetch(room: RoomId, needs: Set<ContextNeed>) throws(Failure)
 }
