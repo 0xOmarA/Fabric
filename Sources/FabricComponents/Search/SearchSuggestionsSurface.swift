@@ -43,7 +43,7 @@ package final class SearchSuggestionsSurface: FlippedProgrammaticView {
     /// The body scrolls independently of the native editor and footer.
     package let scroller = NSScrollView()
     /// The rounded plate clips the scroll view and footer at the outer corners.
-    private let plate = Plate()
+    private let plate = FlippedContainerView()
     /// The rule immediately after the editor.
     private let queryRule = NSView()
     /// The footer supplied by the composed panel.
@@ -139,11 +139,5 @@ package final class SearchSuggestionsSurface: FlippedProgrammaticView {
             queryRule.layer?.backgroundColor = colors.rule.cgColor
             layer?.shadowColor = colors.shadow.cgColor
         }
-    }
-
-    /// The surface's clipping plate uses the outer component's top-down geometry.
-    private final class Plate: NSView {
-        /// The query sits at the visual top.
-        override var isFlipped: Bool { true }
     }
 }

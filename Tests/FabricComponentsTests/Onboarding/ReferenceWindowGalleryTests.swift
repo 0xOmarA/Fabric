@@ -81,7 +81,7 @@ struct ReferenceWindowGalleryTests {
 
         // Act
         for (state, view) in [("loading", pending), ("missing", absent), ("failed", failed)] {
-            let paper = SetupColumnView(frame: CGRect(origin: .zero, size: size))
+            let paper = FlippedContainerView(frame: CGRect(origin: .zero, size: size))
             paper.wantsLayer = true
             paper.layer?.backgroundColor = (dark ? NSColor(white: 0.12, alpha: 1) : NSColor.white).cgColor
             view.frame = paper.bounds

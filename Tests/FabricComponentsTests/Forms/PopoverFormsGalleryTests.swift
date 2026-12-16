@@ -182,7 +182,7 @@ struct PopoverFormsGalleryTests {
         let openings = try [early, late].map { menu in
             let size = MenuCardViewport.fittedSize(menu.natural, in: content)
             menu.frame = CGRect(origin: MenuCardViewport.origin(CGPoint(x: 365, y: 83), size: size, in: content), size: size)
-            let view = FlippedCanvas(frame: host)
+            let view = FlippedContainerView(frame: host)
             let band = NSBox(frame: toolbar)
             band.boxType = .custom
             band.fillColor = .selectedControlColor
@@ -199,12 +199,6 @@ struct PopoverFormsGalleryTests {
         #expect(openings.allSatisfy { $0.minY >= toolbar.maxY + MenuCardViewport.margin })
         #expect(openings[1].height > openings[0].height && openings[1].height < late.natural.height)
         #expect(late.viewport.visible(late.frames[0], offset: 0).height == AppKitMenuCardSurface.rowHeight)
-    }
-
-    /// Keeps the test toolbar in the same coordinate space used by the menu viewport.
-    private final class FlippedCanvas: NSView {
-        /// The toolbar starts at the top of the host.
-        override var isFlipped: Bool { true }
     }
 
     /// The temporary layer that supplies fixture content to the real menu renderer.

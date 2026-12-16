@@ -67,7 +67,7 @@ package enum SpaceBrowserLayout {
     /// Pins a caller-supplied header and action band around a readable-width scrolling column.
     package static func install(in root: NSView, header: NSView, column: NSStackView, band: NSView) -> NSScrollView {
         let scroll = scroller()
-        let document = FlippedFormDocumentView()
+        let document = FlippedContainerView()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(column)
@@ -241,7 +241,7 @@ package enum SpaceJoinAllLayout {
         for row in rows.arrangedSubviews {
             row.heightAnchor.constraint(equalToConstant: rowHeight).isActive = true
         }
-        let document = FlippedFormDocumentView()
+        let document = FlippedContainerView()
         document.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(rows)
         let scroll = SpaceBrowserLayout.scroller()

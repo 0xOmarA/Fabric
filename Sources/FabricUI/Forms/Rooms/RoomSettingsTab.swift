@@ -504,7 +504,7 @@ package final class RoomSettingsTabController: ProgrammaticViewController {
         root.frame = CGRect(x: 0, y: 0, width: 560, height: 640)
         let wash = FormSurfaceView(fill: .detailsBody, edge: nil, radius: 0)
         root.addSubview(wash)
-        let document = FlippedFormDocumentView()
+        let document = FlippedContainerView()
         document.translatesAutoresizingMaskIntoConstraints = false
         // The About tab's overlay scroller, so the cards keep Slack's full column.
         let scroll = DetailsScrollView(document: document, alwaysOverlay: true)

@@ -24,7 +24,7 @@ package final class ComposerPollChoiceList: NSScrollView {
     private static let removeGap: CGFloat = 4
 
     /// The flipped document keeps choices in their spoken order.
-    package let choices = ChoiceDocument()
+    package let choices = FlippedContainerView()
 
     /// A transparent vertical viewport for native editing controls.
     package init() {
@@ -95,12 +95,6 @@ package final class ComposerPollChoiceList: NSScrollView {
             return CGRect(x: width - frame.maxX, y: frame.minY, width: frame.width, height: frame.height)
         }
         return frame
-    }
-
-    /// The native field document reads from top to bottom.
-    package final class ChoiceDocument: NSView {
-        /// Positions the first choice next to the header.
-        override package var isFlipped: Bool { true }
     }
 }
 

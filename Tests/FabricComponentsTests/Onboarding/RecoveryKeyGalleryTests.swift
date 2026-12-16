@@ -49,7 +49,7 @@ struct RecoveryKeyGalleryTests {
         let width: CGFloat = 400
         let row = card.row(copy: copy, save: save, width: width, gap: 20, leadingAligned: leading)
         let frame = CGRect(x: 0, y: 0, width: width, height: row.height)
-        let column = SetupColumnView(frame: frame)
+        let column = FlippedContainerView(frame: frame)
         column.wantsLayer = true
         column.layer?.backgroundColor = NSColor(white: dark ? 0.12 : 1, alpha: 1).cgColor
         row.views.forEach(column.addSubview)

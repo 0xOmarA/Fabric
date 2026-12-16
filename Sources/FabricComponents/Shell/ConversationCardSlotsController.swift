@@ -104,7 +104,7 @@ open class ConversationCardSlotsController: ProgrammaticViewController {
     /// redraw (Threads, Pins, Files) painted the card's colour over the header and its tab row (the owner's report of
     /// 2026-11-24), which lie beneath the pane in drawing order.
     override public func loadView() {
-        let container = ConversationCardContent(frame: CGRect(origin: .zero, size: Self.initialSize))
+        let container = FlippedContainerView(frame: CGRect(origin: .zero, size: Self.initialSize))
         addChild(pane)
         pane.view.clipsToBounds = true
         container.addSubview(pane.view)

@@ -92,7 +92,7 @@ package final class AppKitFormViewport: NSScrollView {
         if contents == .fields {
             scrollerStyle = .overlay
         }
-        let document = FlippedFormDocumentView()
+        let document = FlippedContainerView()
         document.translatesAutoresizingMaskIntoConstraints = false
         documentView = document
         document.addSubview(column)
@@ -226,10 +226,4 @@ package final class AppKitFormViewport: NSScrollView {
             heightRule.constant = nextHeight
         }
     }
-}
-
-/// A flipped scroll document that starts with its first row at the top.
-package final class FlippedFormDocumentView: NSView {
-    /// Places the content in reading order.
-    override package var isFlipped: Bool { true }
 }

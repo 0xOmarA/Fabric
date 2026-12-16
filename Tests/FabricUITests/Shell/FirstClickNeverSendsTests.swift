@@ -1,5 +1,6 @@
 import AppKit
 import FabricAPI
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricProtocol
@@ -22,12 +23,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FirstClickNeverSendsTests {
-    /// A flipped content view, as the main window's `FieldView` is.
-    final class FlippedHost: NSView {
-        override var isFlipped: Bool {
-            true
-        }
-    }
 
     /// What the window's hit test finds at the middle of a control, and whether that view takes the first click there.
     struct Answer: CustomStringConvertible {
@@ -67,7 +62,7 @@ struct FirstClickNeverSendsTests {
     static func window(_ size: CGSize) -> (NSWindow, NSView) {
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let host = FlippedHost(frame: CGRect(origin: .zero, size: size))
+        let host = FlippedContainerView(frame: CGRect(origin: .zero, size: size))
         window.contentView = host
         return (window, host)
     }

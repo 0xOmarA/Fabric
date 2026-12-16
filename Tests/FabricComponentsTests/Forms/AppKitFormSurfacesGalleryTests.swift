@@ -10,10 +10,10 @@ struct AppKitFormSurfacesGalleryTests {
     func cardFitsInlineAndStackedRows(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         _ = NSApplication.shared
-        let byline = FlippedFormDocumentView()
+        let byline = FlippedContainerView()
         byline.addSubview(NSTextField(labelWithString: "Topic"))
         byline.addSubview(NSTextField(labelWithString: "Weekly design review"))
-        let value = FlippedFormDocumentView()
+        let value = FlippedContainerView()
         value.addSubview(NSTextField(labelWithString: "Local time"))
         value.addSubview(NSTextField(labelWithString: "4:12 PM"))
         let card = AppKitContentCardView(

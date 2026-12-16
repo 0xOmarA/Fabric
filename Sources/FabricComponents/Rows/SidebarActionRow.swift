@@ -134,7 +134,7 @@ package final class SidebarHeldRows: ProgrammaticView {
     /// The native viewport for the outstanding items.
     private let scroll = NSScrollView()
     /// The complete stack, including items outside the clip.
-    private let document = Document()
+    private let document = FlippedContainerView()
     /// Recovery rows in visible order.
     private var entries: [SidebarActionRow] = []
 
@@ -179,11 +179,5 @@ package final class SidebarHeldRows: ProgrammaticView {
             let y = CGFloat(index) * SidebarActionRow.height
             row.frame = CGRect(x: 0, y: y, width: document.bounds.width, height: SidebarActionRow.height)
         }
-    }
-
-    /// Uses the top edge as the scroll origin so the first item appears first even when the stack is clipped.
-    private final class Document: NSView {
-        /// Places each row from the top down.
-        override var isFlipped: Bool { true }
     }
 }

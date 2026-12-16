@@ -345,7 +345,7 @@ struct ReactionHoverCardTests {
             // Away from the screen's corner, as a conversation is, so the card is judged centred and not pushed inside
             // the screen's edge.
             window.setFrameOrigin(NSPoint(x: 400, y: 300))
-            let content = HoverFlippedContent(frame: NSRect(x: 0, y: 0, width: width + margin, height: height + 100))
+            let content = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: width + margin, height: height + 100))
             window.contentView = content
             row = TimelineRowView(frame: NSRect(x: margin, y: 0, width: width, height: height))
             content.addSubview(row)
@@ -417,11 +417,4 @@ fileprivate final class HoverRecordingRowHandler: TimelineRowHandling {
 
     /// Ignores focus.
     func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
-}
-
-/// A content view drawn from the top, as the main window's `FieldView` is.
-private final class HoverFlippedContent: NSView {
-    override var isFlipped: Bool {
-        true
-    }
 }

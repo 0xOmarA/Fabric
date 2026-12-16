@@ -132,7 +132,7 @@ package final class AppKitPopoverListView: ProgrammaticView {
         }
         guard !groups.isEmpty else { return }
         let height = Self.listHeight(rowCounts: rowCounts)
-        let document = FlippedFormDocumentView(frame: NSRect(x: 0, y: 0, width: Self.width, height: height))
+        let document = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: Self.width, height: height))
         document.translatesAutoresizingMaskIntoConstraints = false
         install(groups, look: look, in: document)
         scroll.documentView = document

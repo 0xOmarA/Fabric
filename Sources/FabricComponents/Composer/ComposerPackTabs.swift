@@ -12,7 +12,7 @@ package final class ComposerPackTabs: NSScrollView {
     private static let underlineInset: CGFloat = 4
 
     /// The tabs and active mark scroll as one unit.
-    package let strip = TabDocument()
+    package let strip = FlippedContainerView()
     /// The latest selected control scrolled into view when it changed.
     private weak var lastActiveTab: NSView?
 
@@ -49,11 +49,5 @@ package final class ComposerPackTabs: NSScrollView {
             }
         }
         lastActiveTab = active
-    }
-
-    /// Tabs use the same coordinate system as the rest of the picker.
-    package final class TabDocument: NSView {
-        /// Coordinates start at the top edge.
-        override package var isFlipped: Bool { true }
     }
 }

@@ -90,7 +90,7 @@ struct SetupNoticeGalleryTests {
     /// An offscreen, top-down row at the production column measure.
     private func render(_ row: SetupRow, appearance: ComponentGalleryAppearance) -> NSBitmapImageRep? {
         let frame = CGRect(x: 0, y: 0, width: 400, height: row.height)
-        let column = SetupColumnView(frame: frame)
+        let column = FlippedContainerView(frame: frame)
         row.views.forEach(column.addSubview)
         row.place(frame)
         return ComponentGallery.bitmap(size: frame.size, appearance: appearance) { _ in column }

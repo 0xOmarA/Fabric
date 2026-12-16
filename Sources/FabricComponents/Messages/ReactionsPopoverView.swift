@@ -38,7 +38,7 @@ package final class ReactionsPopoverView: FlippedProgrammaticView {
     /// The native scroll region is visible beneath the fixed title.
     private let scroll = NSScrollView()
     /// The document uses the same top-down coordinates as its compact rows.
-    private let document = ReactionsPopoverDocument()
+    private let document = FlippedContainerView()
     /// The title outside the scroll region.
     private let title: NSTextField
     /// The compact geometry of the real portrait and name slots.
@@ -174,10 +174,4 @@ package final class ReactionsPopoverView: FlippedProgrammaticView {
             width: max(bounds.width - 2 * Self.titleInset, 0), height: height)
         scroll.frame = CGRect(x: 0, y: Self.titleHeight, width: bounds.width, height: max(bounds.height - Self.titleHeight, 0))
     }
-}
-
-/// The mounted compact rows of a reaction popover, measured from the top.
-private final class ReactionsPopoverDocument: NSView {
-    /// The rows' y positions increase towards the bottom.
-    override var isFlipped: Bool { true }
 }

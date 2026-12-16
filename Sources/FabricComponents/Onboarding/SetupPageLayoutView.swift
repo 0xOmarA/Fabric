@@ -125,13 +125,13 @@ open class SetupPageLayoutView: FlippedProgrammaticView {
     /// The QR row when this page shows the device grant and its manual entry code.
     private var deviceGrantIndex: Int?
     /// The top-down container for the page's rows.
-    package let contentColumn = SetupColumnView()
+    package let contentColumn = FlippedContainerView()
     /// Keeps the registration actions visible when the entry form must scroll.
     package var keepsFooterInView = false
     /// Host-supplied copy for the scroll hint on a device sign-in that overflows.
     package var deviceGrantScrollHint: NSAttributedString?
     /// Holds only the pinned actions. It does not cover the scrollable fields.
-    private let footer = SetupColumnView()
+    private let footer = FlippedContainerView()
     /// The quiet continuation line above the reserved footer or viewport margin.
     private let scrollHint = SetupFormLabel(text: NSAttributedString(string: ""), lines: 1)
     /// The viewport, present while the page needs vertical scrolling.
@@ -371,10 +371,4 @@ open class SetupPageLayoutView: FlippedProgrammaticView {
             addSubview(contentColumn)
         }
     }
-}
-
-/// A transparent container for the column's children in top-down coordinates.
-package final class SetupColumnView: NSView {
-    /// Rows measure from the top of the viewport.
-    override package var isFlipped: Bool { true }
 }

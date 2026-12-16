@@ -13,7 +13,7 @@ nonisolated package enum ComposerFieldFocus: Equatable, CaseIterable, Sendable {
 /// Installs and places the box, field body, and focus treatment around the caller's native editor and accessories.
 package final class ComposerFieldChrome {
     /// The box's holder attached to the composer host.
-    package let container: NSView = ComposerGlassContentView()
+    package let container: NSView = FlippedContainerView()
     /// The box: a plain rounded plate with Slack's faint drop shadow, no Liquid Glass rim.
     package let glass = ComposerFieldBox()
     /// The backing plate inside the glass.
@@ -178,12 +178,6 @@ package final class ComposerFieldBox: FlippedProgrammaticView {
         contentView?.frame = bounds
         layer?.shadowPath = NSBezierPath(roundedRect: bounds, xRadius: cornerRadius, yRadius: cornerRadius).cgPath
     }
-}
-
-/// Uses top-left coordinates for the box's holder.
-private final class ComposerGlassContentView: NSView {
-    /// Aligns the glass with the composer's flipped host.
-    override var isFlipped: Bool { true }
 }
 
 /// The field's unused area brings the native editor into focus.

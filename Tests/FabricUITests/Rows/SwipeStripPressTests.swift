@@ -19,7 +19,7 @@ struct SwipeStripPressTests {
         let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
         let window = NSWindow(contentRect: CGRect(x: 200, y: 200, width: 260, height: 28), styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.contentView = FlippedRowHost(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
+        window.contentView = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
         window.contentView?.addSubview(row)
         row.configure(
             try SidebarSamples.item("Design review", access: .open), density: .compact, listSize: .medium, locale: Locale(identifier: "en_US"),
@@ -77,11 +77,5 @@ struct SwipeStripPressTests {
         try #require(NSEvent.mouseEvent(
             with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window, context: nil, eventNumber: 0,
             clickCount: 1, pressure: 1))
-    }
-
-    /// A content view drawn from the top, as the sidebar's list is.
-    final class FlippedRowHost: NSView {
-        /// Drawn from the top.
-        override var isFlipped: Bool { true }
     }
 }

@@ -52,7 +52,7 @@ struct SetupInlineRowGalleryTests {
     /// Draws the native parts in the row's measured frame without opening a window.
     private func render(_ row: SetupRow, width: CGFloat, appearance: ComponentGalleryAppearance) -> NSBitmapImageRep? {
         let frame = CGRect(x: 0, y: 0, width: width, height: row.height)
-        let column = SetupColumnView(frame: frame)
+        let column = FlippedContainerView(frame: frame)
         let dark = appearance == .dark || appearance == .increasedDark
         column.wantsLayer = true
         column.layer?.backgroundColor = (dark ? NSColor(white: 0.12, alpha: 1) : NSColor.white).cgColor

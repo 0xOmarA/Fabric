@@ -47,7 +47,7 @@ struct JoinAllListGalleryTests {
 
     /// A 424 pt container holding `list` at its top.
     private static func holder(_ list: NSScrollView) -> NSView {
-        let holder = FlippedFormDocumentView()
+        let holder = FlippedContainerView()
         holder.addSubview(list)
         NSLayoutConstraint.activate([
             list.topAnchor.constraint(equalTo: holder.topAnchor),

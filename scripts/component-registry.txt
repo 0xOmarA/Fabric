@@ -88,7 +88,6 @@ RingInvitationCard legacy
 
 # Sources/FabricComponents/Composer
 ChipDocument legacy
-ChoiceDocument legacy
 ComposerAttachmentBand legacy
 ComposerAttachmentChip legacy
 ComposerBoxContentView legacy
@@ -99,7 +98,6 @@ ComposerFieldBox kit:composer-box
 ComposerFieldEdge legacy
 ComposerFieldPlate legacy
 ComposerFocusRingView legacy
-ComposerGlassContentView legacy
 ComposerNativeEditorView legacy
 ComposerPackImageView legacy
 ComposerPackList legacy
@@ -119,7 +117,6 @@ RecipientFieldChrome legacy
 RecipientSuggestionsSurface legacy
 RecipientTokenView legacy
 RemoveOverlay part:ComposerAttachmentChip
-TabDocument legacy
 
 # Sources/FabricComponents/Controls
 SlackScroller kit:scroller
@@ -255,7 +252,6 @@ ChoiceRowLayout legacy
 ChoiceRowTitle legacy
 DeviceListFrame legacy
 DeviceRequestLayout legacy
-FlippedFormDocumentView legacy
 FormActionMenu legacy
 FormActivityTable legacy
 FormActivityViewport legacy
@@ -351,7 +347,6 @@ MessageProfileAction legacy
 MessageReactionStripView legacy
 MessageRowMark legacy
 PinnedMessageCard legacy
-PinnedMessagesDocument legacy
 PinnedMessagesPane legacy
 PollEndButton legacy
 PollFacesTarget legacy
@@ -359,7 +354,6 @@ PollKeyButton legacy
 PollOptionButton legacy
 ReactionCountView legacy
 ReactionPillView legacy
-ReactionsPopoverDocument legacy
 ReactionsPopoverView legacy
 ReplySummaryView legacy
 SenderHitTargetView legacy
@@ -381,7 +375,6 @@ QRCodeImage legacy
 RecoveryKeyCardView legacy
 ServerTileView legacy
 SetupCalloutPlate legacy
-SetupColumnView legacy
 SetupFieldBoxView legacy
 SetupFormLabel legacy
 SetupLineTextCell legacy
@@ -405,7 +398,6 @@ ActivityCardSurface legacy
 ActivityMentionCard legacy
 ClickThroughImageView legacy
 CompactListRowView legacy
-Document legacy
 GroupCountGlyph legacy
 ListContentHost legacy
 ListPaneView legacy
@@ -434,7 +426,6 @@ UnreadGroupHeaderView legacy
 UnreadMentionsCapsuleHost legacy
 
 # Sources/FabricComponents/Search
-Plate legacy
 SearchCategoryPicker legacy
 SearchFileLeadView legacy
 SearchFilterDividerView legacy
@@ -464,12 +455,11 @@ ToolbarSearchField legacy
 CardEdgeOverlay legacy
 CenteredStatusLine legacy
 ClearSplitView legacy
-ConversationCardContent legacy
 ConversationCardSlotsController legacy
 ConversationHeaderChrome legacy
 ConversationTransitionCover legacy
 EdgeFade legacy
-FlippedContainerView legacy
+FlippedContainerView kit:flipped-container-view
 FlippedProgrammaticView kit:flipped-programmatic-view
 FloatingCardSurface legacy
 Header legacy
@@ -577,7 +567,6 @@ FloatingCardView legacy
 FocusHaloLayer legacy
 FormSheet legacy
 ForwardCommentBox part:ForwardMessageCardView
-ForwardFlippedView part:ForwardMessageCardView
 ForwardMessageCardView surface
 ForwardPreviewBody part:ForwardMessageCardView
 ForwardPreviewCard part:ForwardMessageCardView

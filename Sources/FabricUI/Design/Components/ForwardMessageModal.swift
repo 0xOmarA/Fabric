@@ -211,9 +211,9 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
     /// The scrolling part.
     private let scroll = NSScrollView()
     /// The scrolling part's content.
-    private let content = ForwardFlippedView()
+    private let content = FlippedContainerView()
     /// The rule over the buttons.
-    private let rule = ForwardFlippedView()
+    private let rule = FlippedContainerView()
     /// Hears the answer.
     var onAnswer: (ForwardModalAnswer) -> Void = { _ in }
     /// Hears the content's height change.
@@ -500,13 +500,6 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
     }
 }
 
-/// A view drawn from the top, holding the modal's scrolling content and rows.
-@MainActor
-final class ForwardFlippedView: NSView {
-    /// Drawn from the top.
-    override var isFlipped: Bool { true }
-}
-
 /// The search field's box: Slack's dialog field with its focus halo, holding the chosen conversation's chip and the
 /// text being typed.
 @MainActor
@@ -654,7 +647,7 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     /// The rows' scroll view.
     private let scroll = NSScrollView()
     /// The rows' column.
-    private let rowColumn = ForwardFlippedView()
+    private let rowColumn = FlippedContainerView()
     /// Where the people's pictures come from.
     private let avatars: (any RoomAvatarImages)?
 

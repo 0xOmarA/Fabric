@@ -178,7 +178,7 @@ struct CenteredTextTests {
         input.cell?.isScrollable = true
         input.cell?.usesSingleLineMode = true
         (input.cell as? EditorLineFieldCell)?.prompt = NSAttributedString(string: CenteredTextProbe.sample, attributes: [.font: font, .foregroundColor: ink])
-        let row = FlippedProbeView(frame: CGRect(x: 0, y: 0, width: 400, height: PeopleTokenLayout.height))
+        let row = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 400, height: PeopleTokenLayout.height))
         let label = NSTextField(labelWithString: "TO")
         label.font = font
         label.textColor = labelInk
@@ -360,7 +360,7 @@ struct FieldSpecimen: CustomTestStringConvertible, Sendable {
                 AppKitFormLayout.installField(
                     in: surface, field: field, placeholder: CenteredTextProbe.sample, font: CenteredTextProbe.lato(18), textColour: ink,
                     placeholderColour: ink, icon: nil, lines: 1, height: AppKitFormLayout.sheetFieldHeight)
-                let root = FlippedProbeView(frame: CGRect(origin: .zero, size: sheetFieldSize))
+                let root = FlippedContainerView(frame: CGRect(origin: .zero, size: sheetFieldSize))
                 root.addSubview(surface)
                 NSLayoutConstraint.activate([
                     surface.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
@@ -370,7 +370,7 @@ struct FieldSpecimen: CustomTestStringConvertible, Sendable {
                 SheetFieldRoots.roots[ObjectIdentifier(field)] = root
                 return field
             } host: { field in
-                let root = SheetFieldRoots.roots[ObjectIdentifier(field)] ?? FlippedProbeView(frame: CGRect(origin: .zero, size: sheetFieldSize))
+                let root = SheetFieldRoots.roots[ObjectIdentifier(field)] ?? FlippedContainerView(frame: CGRect(origin: .zero, size: sheetFieldSize))
                 root.layoutSubtreeIfNeeded()
                 return root
             },
@@ -421,12 +421,6 @@ enum SetupProbe {
         /// Built in code only.
         required init?(coder: NSCoder) { nil }
     }
-}
-
-/// A plain view drawn from the top, as the app's rows and forms are.
-final class FlippedProbeView: NSView {
-    /// Drawn from the top.
-    override var isFlipped: Bool { true }
 }
 
 /// New Message's recipient input: the kit's field with the editor-line cell, as the app's `PeopleTokenInput` is.

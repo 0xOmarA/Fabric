@@ -14,12 +14,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FirstClickLinkTests {
-    /// A flipped content view, as the main window's `FieldView` is.
-    final class FlippedHost: NSView {
-        override var isFlipped: Bool {
-            true
-        }
-    }
 
     /// What the window's hit test finds at the middle of `view`, and whether that view takes the first click there.
     static func answer(_ view: NSView) -> (hitIsTheView: Bool, takes: Bool) {
@@ -38,7 +32,7 @@ struct FirstClickLinkTests {
         // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let host = FlippedHost(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let host = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
         window.contentView = host
         let card = LinkPreviewCard(try LinkPreviewSupportTests.preview(), image: nil)
         let layout = LinkPreviewCardLayout(card, column: 420)

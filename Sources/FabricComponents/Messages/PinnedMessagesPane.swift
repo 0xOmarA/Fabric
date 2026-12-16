@@ -104,7 +104,7 @@ package final class PinnedMessagesPane: TabContentFocusView {
     /// The native scroller retaining its own navigation and clip view.
     package let scroll = NSScrollView()
     /// The cards' document in reading order.
-    package let document: NSView = PinnedMessagesDocument()
+    package let document: NSView = FlippedContainerView()
     /// The caller places measured message rows within the fitted viewport.
     package var onLayout: ((CGRect) -> Void)?
     /// The current empty, waiting or failed state, when it covers the list.
@@ -176,12 +176,6 @@ package final class PinnedMessagesPane: TabContentFocusView {
         state?.frame = bounds
         onLayout?(bounds)
     }
-}
-
-/// The Pins scroller's top-down document.
-private final class PinnedMessagesDocument: NSView {
-    /// The first message is at the top.
-    override var isFlipped: Bool { true }
 }
 
 /// The passive message face inside a clickable pinned-message card.

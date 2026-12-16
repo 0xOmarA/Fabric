@@ -21,7 +21,7 @@ struct HealthDetailGalleryTests {
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        let host = Host(frame: frame)
+        let host = FlippedContainerView(frame: frame)
         let focus = FocusOrigin()
         window.contentView = host
         host.addSubview(focus)
@@ -130,12 +130,6 @@ struct HealthDetailGalleryTests {
         return StatusLineView(
             text: words, glyph: .waiting, attributes: [.font: font], font: font,
             look: { _ in look }, reducesMotion: { true })
-    }
-
-    /// The footer aligns to the bottom edge in the host's top-down coordinates.
-    private final class Host: NSView {
-        /// Y increases down the card.
-        override var isFlipped: Bool { true }
     }
 
     /// Focusable native anchor without a default keyboard action.

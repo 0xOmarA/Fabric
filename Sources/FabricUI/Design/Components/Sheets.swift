@@ -108,7 +108,7 @@ package final class ContentCardView: AppKitContentCardView {
 
     /// The view for one row.
     private static func view(for row: ContentCardRow, appearance: DesignAppearance) -> NSView {
-        let container = FlippedFormDocumentView()
+        let container = FlippedContainerView()
         switch row {
         case .labelValue(let label, let value, let edit):
             container.addSubview(stateLabel(label, role: .sheetCardLabel, colour: .fixed(.bodyText), appearance: appearance, lines: 1, alignment: .natural))

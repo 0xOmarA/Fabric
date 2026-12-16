@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricProtocol
@@ -79,7 +80,7 @@ struct WhoReactedTests {
             let height = TimelineRowMetrics.height(of: item, textHeight: 0, textWidth: textWidth)
             window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: WhoReactedTests.width, height: height + 100), styleMask: [.titled], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
-            let content = FlippedContent(frame: NSRect(x: 0, y: 0, width: WhoReactedTests.width, height: height + 100))
+            let content = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: WhoReactedTests.width, height: height + 100))
             window.contentView = content
             row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: WhoReactedTests.width, height: height))
             content.addSubview(row)
@@ -263,11 +264,4 @@ final class PillRestingRowHandler: TimelineRowHandling {
 
     /// Ignores focus.
     func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
-}
-
-/// A content view drawn from the top, as the main window's `FieldView` is.
-private final class FlippedContent: NSView {
-    override var isFlipped: Bool {
-        true
-    }
 }

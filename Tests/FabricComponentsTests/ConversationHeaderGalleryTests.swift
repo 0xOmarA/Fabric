@@ -13,7 +13,7 @@ struct ConversationHeaderGalleryTests {
         pane.view = NSView()
         let card = ConversationCardSlotsController(pane: pane, headerHeight: 87)
         let header = NSViewController()
-        let headerView = ConversationCardContent(frame: CGRect(x: 0, y: 0, width: 560, height: 87))
+        let headerView = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 560, height: 87))
         header.view = headerView
         card.slots.fill(.header, with: header)
         card.showsHeader = true

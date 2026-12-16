@@ -46,7 +46,7 @@ open class RecipientSuggestionsSurface: ComposerSurfacePlate {
             scroll.hasVerticalScroller = true
             scroll.autohidesScrollers = true
             scroll.scrollerStyle = .overlay
-            let page = FlippedFormDocumentView()
+            let page = FlippedContainerView()
             page.translatesAutoresizingMaskIntoConstraints = false
             scroll.documentView = page
             page.addSubview(column)

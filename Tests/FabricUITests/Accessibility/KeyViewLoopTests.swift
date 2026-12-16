@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricUI
 import Testing
 import FabricTestScratchTesting
@@ -10,19 +11,13 @@ import FabricTestScratchTesting
 @MainActor
 @Suite
 struct KeyViewLoopTests {
-    /// A flipped view, so frames read from the top as the window shows them.
-    final class Flipped: NSView {
-        override var isFlipped: Bool {
-            true
-        }
-    }
 
     /// A window, never shown, whose content view is a flipped `width` by `height` view, laid out right to left when
     /// `rightToLeft`.
     static func window(width: CGFloat = 600, height: CGFloat = 400, rightToLeft: Bool = false) -> (NSWindow, NSView) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let content = Flipped(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        let content = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         content.userInterfaceLayoutDirection = rightToLeft ? .rightToLeft : .leftToRight
         window.contentView = content
         return (window, content)
@@ -39,7 +34,7 @@ struct KeyViewLoopTests {
 
     /// A container at `frame` in `parent`.
     static func container(_ frame: CGRect, in parent: NSView) -> NSView {
-        let view = Flipped(frame: frame)
+        let view = FlippedContainerView(frame: frame)
         parent.addSubview(view)
         return view
     }
@@ -259,7 +254,7 @@ struct KeyViewLoopTests {
         // Arrange
         let window = ShellWindow(size: NSSize(width: 800, height: 600))
         window.isReleasedWhenClosed = false
-        let content = Flipped(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        let content = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         window.contentView = content
         let first = Self.button("first", CGRect(x: 0, y: 0, width: 70, height: 28), in: content)
         var walks = 0
@@ -286,7 +281,7 @@ struct KeyViewLoopTests {
         // Arrange
         let window = ShellWindow(size: NSSize(width: 800, height: 600))
         window.isReleasedWhenClosed = false
-        let content = Flipped(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        let content = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         let scroll = NSScrollView(frame: content.bounds)
         window.contentView = content
         content.addSubview(scroll)
@@ -317,7 +312,7 @@ struct KeyViewLoopTests {
         // Arrange
         let window = ShellWindow(size: NSSize(width: 800, height: 600))
         window.isReleasedWhenClosed = false
-        let content = Flipped(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        let content = FlippedContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         window.contentView = content
         let lower = Self.container(CGRect(x: 0, y: 300, width: 800, height: 300), in: content)
         let late = Self.button("late", CGRect(x: 0, y: 0, width: 60, height: 24), in: lower)

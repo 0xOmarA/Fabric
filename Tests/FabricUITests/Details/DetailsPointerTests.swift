@@ -26,13 +26,6 @@ struct DetailsPointerTests {
         var commands: [DetailsCommand] = []
     }
 
-    /// A flipped view, as the app's window content and the details' bodies are.
-    final class Flipped: NSView {
-        override var isFlipped: Bool {
-            true
-        }
-    }
-
     /// `cards` stacked 512 pt wide in a scroll view filling a flipped window `height` tall, light, with what their controls
     /// sent and each card's hand recorded.
     static func cardsWindow(_ cards: [DetailsCard], height: CGFloat = 400) -> (window: NSWindow, scroll: NSScrollView, views: [DetailsCardView], sent: Sent, shapes: ShapeRecord) {
@@ -41,10 +34,10 @@ struct DetailsPointerTests {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 512, height: height), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
-        let content = Flipped(frame: CGRect(x: 0, y: 0, width: 512, height: height))
+        let content = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 512, height: height))
         window.contentView = content
         let scroll = NSScrollView(frame: content.bounds)
-        let document = Flipped(frame: .zero)
+        let document = FlippedContainerView(frame: .zero)
         scroll.documentView = document
         content.addSubview(scroll)
         let views = cards.map { DetailsCardView(card: $0) { sent.commands.append($0) } }
@@ -477,7 +470,7 @@ struct DetailsPointerTests {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 580, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
-        let content = Flipped(frame: CGRect(x: 0, y: 0, width: 580, height: 200))
+        let content = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 580, height: 200))
         window.contentView = content
         header.frame = CGRect(x: 0, y: 0, width: 580, height: header.height)
         content.addSubview(header)
@@ -594,7 +587,7 @@ struct DetailsPointerTests {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
-        let content = Flipped(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        let content = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
         window.contentView = content
         split.frame = CGRect(x: 10, y: 10, width: 160, height: 30)
         header.frame = CGRect(x: 0, y: 60, width: 400, height: 44)

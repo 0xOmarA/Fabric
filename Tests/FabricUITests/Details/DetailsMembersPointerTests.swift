@@ -21,12 +21,6 @@ import FabricTestViews
 @MainActor
 @Suite(.serialized)
 struct DetailsMembersPointerTests {
-    /// A flipped view, as the app's window content is.
-    final class Flipped: NSView {
-        override var isFlipped: Bool {
-            true
-        }
-    }
 
     /// Joined members "Member n" (the third verified), then one invited person.
     static func content(members count: Int) throws -> DetailsMembersContent {
@@ -51,7 +45,7 @@ struct DetailsMembersPointerTests {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: height), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
-        let content = Flipped(frame: CGRect(x: 0, y: 0, width: 560, height: height))
+        let content = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 560, height: height))
         window.contentView = content
         view.frame = content.bounds
         content.addSubview(view)
@@ -162,7 +156,7 @@ struct DetailsMembersPointerTests {
         let view = DetailsMembersView { _ in }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let content = Flipped(frame: CGRect(x: 0, y: 0, width: 560, height: 600))
+        let content = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 560, height: 600))
         window.contentView = content
         view.frame = content.bounds
         content.addSubview(view)
@@ -199,7 +193,7 @@ struct DetailsMembersPointerTests {
         let view = DetailsMembersView { _ in }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 580, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let content0 = Flipped(frame: CGRect(x: 0, y: 0, width: 580, height: 600))
+        let content0 = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 580, height: 600))
         window.contentView = content0
         view.frame = content0.bounds
         content0.addSubview(view)
@@ -238,7 +232,7 @@ struct DetailsMembersPointerTests {
         view.memberMenu = { _ in menu }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let content = Flipped(frame: CGRect(x: 0, y: 0, width: 560, height: 600))
+        let content = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 560, height: 600))
         window.contentView = content
         view.frame = content.bounds
         content.addSubview(view)
