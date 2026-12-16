@@ -5,9 +5,6 @@ package import FabricPresentation
 package import SwiftUI
 internal import FabricStrings
 
-/// The shared window dimensions used by the Settings host and its composition.
-package typealias SettingsColumnMetrics = SettingsWindowMetrics
-
 /// The display options' contrast the Settings window's SwiftUI draws with, following every change of the source (C-355:
 /// no view of the window was told it, so each pane drew its standard inks under Increase Contrast, and Appearance never
 /// said that a brought-in theme gives way to Fabric's high-contrast colours). Without a source it stays standard.
@@ -16,34 +13,19 @@ package typealias SettingsColumnMetrics = SettingsWindowMetrics
 /// let columns = SettingsColumnsController(model: settings, content: content, contrast: SettingsContrast(options: parts.displayOptions)) {}
 /// ```
 @MainActor
-package final class SettingsContrast: Observable {
-    /// The observation of `contrast`.
-    private let registrar = ObservationRegistrar()
-    /// The contrast now.
-    private var stored: ContrastSetting
-    /// The source's calls; its handler holds the follower weakly, so a window that closed leaves only a no-op.
-    private var registration: DisplayOptionsRegistration?
+@Observable
+package final class SettingsContrast {
+    /// The contrast for the current display settings.
+    package private(set) var contrast: ContrastSetting
+    /// Keep the subscription alive until the window closes.
+    @ObservationIgnored private var registration: DisplayOptionsRegistration?
 
-    /// Follows `options`' contrast, standard while there is none.
+    /// Follows the source when the window supplies one.
     package init(options: DisplayOptionsSource?) {
-        stored = options?.options.contrast ?? .standard
+        contrast = options?.options.contrast ?? .standard
         registration = options?.observe { [weak self] changed in
-            self?.set(changed.contrast)
+            self?.contrast = changed.contrast
         }
-    }
-
-    /// The display options' contrast.
-    package var contrast: ContrastSetting {
-        registrar.access(self, keyPath: \.contrast)
-        return stored
-    }
-
-    /// Records `contrast` when it changed.
-    private func set(_ contrast: ContrastSetting) {
-        guard contrast != stored else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.contrast) { stored = contrast }
     }
 }
 
@@ -118,7 +100,7 @@ package final class SettingsColumnsController: ProgrammaticViewController {
         }
         addChild(list)
         addChild(column)
-        navigationWidth = SettingsWindowLayout.installColumns(navigation: list.view, width: SettingsListMetrics.width, content: column.view, in: root)
+        navigationWidth = SettingsWindowLayout.installColumns(navigation: list.view, content: column.view, in: root)
         list.activateChoice = { [weak self] in self?.showSelectedPane() }
         view = root
     }
@@ -152,7 +134,8 @@ package final class SettingsColumnsController: ProgrammaticViewController {
         guard let navigationWidth else { return }
         let compact = view.bounds.width < 650
         let back = compact && !showsList
-        navigationWidth.constant = compact ? (showsList ? max(0, view.bounds.width - SettingsListMetrics.selectionInset) : 0) : SettingsListMetrics.width
+        let listWidth = compact ? max(0, view.bounds.width - SettingsRowPlate.Variant.navigationInset) : AppKitSettingsNavigationTable.railWidth
+        navigationWidth.constant = back ? 0 : listWidth
         list.view.isHidden = back
         column.view.isHidden = compact && showsList
         if showsBack != back {
@@ -190,11 +173,11 @@ struct SettingsAccountHeaderView: View {
         let pane = model.pane
         VStack(alignment: .leading, spacing: 0) {
             Group { title(for: pane) }
-                .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.trailing, SettingsColumnMetrics.inset)
-                .frame(height: SettingsColumnMetrics.accountTitle, alignment: .bottom)
+                .padding(.leading, SettingsWindowMetrics.leadingInset).padding(.trailing, SettingsWindowMetrics.inset)
+                .frame(height: SettingsWindowMetrics.accountTitle, alignment: .bottom)
             if case .account(_, let tab) = pane {
                 SettingsTabRow(chosen: tab) { model.selectTab($0) }
-                    .padding(.leading, SettingsColumnMetrics.leadingInset).frame(height: SettingsColumnMetrics.tabRow, alignment: .bottomLeading)
+                    .padding(.leading, SettingsWindowMetrics.leadingInset).frame(height: SettingsWindowMetrics.tabRow, alignment: .bottomLeading)
             }
         }
     }
@@ -396,7 +379,7 @@ struct SettingsTabRow: NSViewRepresentable {
     /// Creates the Settings variant without changing the form's navigation shortcuts.
     func makeNSView(context: Context) -> NativeControlHost<TabStripView> {
         let strip = TabStripView(style: TabStripStyle(
-            font: FabricFont.font(size: 13, weight: .bold, design: .standard), spacing: SettingsColumnMetrics.tabGap,
+            font: FabricFont.font(size: 13, weight: .bold, design: .standard), spacing: SettingsWindowMetrics.tabGap,
             underlineGap: 7, underlineHeight: FabricMetric[.tabUnderline], underlineRadius: FabricMetric[.tabUnderlineRadius]
         ), colours: colours)
         strip.allowsArrowSelection = false

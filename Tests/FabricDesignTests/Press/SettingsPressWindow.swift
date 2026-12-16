@@ -24,7 +24,7 @@ final class SettingsPressWindow {
         let content = SettingsColumnContent { _ in rows(settings) }
         let columns = SettingsColumnsController(model: settings, content: content, addAccount: {})
         modal = SettingsModalController(columns: columns) {}
-        let size = NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)
+        let size = NSSize(width: SettingsWindowMetrics.windowWidth, height: SettingsWindowMetrics.windowHeight)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = modal

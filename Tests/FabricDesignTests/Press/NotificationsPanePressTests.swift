@@ -168,7 +168,7 @@ struct NotificationsPanePressTests {
         let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
             SettingsPaneBody.notifications(model, actions: actions, settings: settings)
         }
-        window.window.setContentSize(NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight * 2))
+        window.window.setContentSize(NSSize(width: SettingsWindowMetrics.windowWidth, height: SettingsWindowMetrics.windowHeight * 2))
         window.layout()
         defer { window.close() }
 
@@ -186,7 +186,7 @@ struct NotificationsPanePressTests {
             SettingsPaneBody.notifications(model, actions: NoBannerActions(), settings: settings)
         }
         window.window.setContentSize(
-            NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight * 2))
+            NSSize(width: SettingsWindowMetrics.windowWidth, height: SettingsWindowMetrics.windowHeight * 2))
         window.layout()
         return window
     }

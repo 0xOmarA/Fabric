@@ -6,7 +6,7 @@ package import FabricPresentation
 internal import SwiftUI
 
 /// A row of the Settings pane list (DESIGN.md 3.24): the account rows, a notice for each account signed out of this Mac
-/// whose session the server still lists, Add Account… with the hairline drawn at its foot, then the eight panes. The
+/// whose session the server still lists, Add Account… with the hairline drawn at its foot, then the visible panes. The
 /// hairline is no row: AppKit lists every table row to an assistive application out of process as a row and a cell, so
 /// a hairline row read as an empty row and cell (row K6).
 nonisolated package enum SettingsListRow: Sendable, Hashable {
@@ -20,7 +20,7 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
     case signOutNotice(SignOutNotice)
     /// The Add Account… command row, never selected, with the hairline between the accounts and the panes at its foot.
     case addAccount
-    /// One of the eight panes.
+    /// One of the visible panes.
     case pane(SettingsPaneKind)
 
     /// The list for `accounts`, in the registry's order (with the unreadable line under them while the list cannot be
@@ -34,14 +34,13 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
     }
 
     /// The row's height: 44 pt for the unreadable line, 140 pt for a sign-out notice (the address, the longest sentence's
-    /// six lines at the list's 173 pt measure and its button), Slack's 32 pt row pitch for every other row, accounts
-    /// included, and for Add Account… the hairline's 17 pt (8, 1, 8) under its 32.
+    /// six lines at the list's 173 pt measure and its button). Add Account includes the divider below the command.
     package var height: CGFloat {
         switch self {
         case .signOutNotice: 140
         case .accountsUnreadable: 44
-        case .addAccount: SettingsListMetrics.rowHeight + SettingsListMetrics.hairlineBand
-        case .account, .pane: SettingsListMetrics.rowHeight
+        case .addAccount: SettingsRowPlate.Variant.navigationHeight + SettingsRowPlate.Variant.navigationDividerBand
+        case .account, .pane: SettingsRowPlate.Variant.navigationHeight
         }
     }
 
@@ -55,40 +54,8 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
     }
 }
 
-/// The geometry of the pane list (3.24), measured on Slack's Preferences at 2x (`preferences/003`, `004`, `026`, `040`):
-/// its selection runs from 16 to 221 pt across the modal, 28 pt tall on a 32 pt pitch, radius 4; its glyphs centre
-/// 16.5 pt and its labels start 32 pt inside the selection, the labels' baseline 19 pt under the selection's top.
-nonisolated package enum SettingsListMetrics {
-    /// The list's width: Slack's selection ends 221 pt from the modal's leading edge, and the content column, on the
-    /// same surface with no divider, starts there.
-    package static let width = AppKitSettingsNavigationTable.railWidth
-    /// The space between the modal header's hairline and the first row: Slack's first selection starts 16 pt under it,
-    /// and a row's selection sits 2 pt inside the row.
-    package static let top = AppKitSettingsNavigationTable.topInset
-    /// A row's height: Slack's 32 pt pitch.
-    package static let rowHeight = SettingsRowPlate.Variant.navigationHeight
-    /// The band under Add Account… that holds the hairline between the accounts and the panes: 8 pt, the 1 pt line, 8 pt.
-    package static let hairlineBand = SettingsRowPlate.Variant.navigationDividerBand
-    /// The selection's inset from the list's leading edge: Slack's 16 pt. Its trailing end is the list's own.
-    package static let selectionInset = SettingsRowPlate.Variant.navigationInset
-    /// The selection's vertical inset inside a row, so the 28 pt selections of neighbouring rows sit 4 pt apart.
-    package static let selectionGap = SettingsRowPlate.Variant.verticalInset
-    /// The selection's and the hover's corner radius: Slack's 4 pt (8 px at 2x).
-    package static let selectionRadius = SettingsRowPlate.Variant.navigation.radius
-    /// The 20 pt account photo is shared with the library's Add Account tile.
-    package static let avatarSize = AppKitSettingsNavigationCell.pictureSide
-    /// The keyboard focus ring's width and its inset inside the selection.
-    package static let focusRing = SettingsRowPlate.Variant.selectedOutline
-    /// Slack's focus look on Add Account…: the 1 pt `prefsNavFocusRing` line, inside a `prefsNavFocusHalo` halo of this
-    /// width that runs out to the pill's edge (`channel-management/032`: a 7 px halo round a 2 px line at 2x;
-    /// `channel-management/042`: 3 px and a fading pixel round a 1 px line at 1x).
-    package static let focusHalo = SettingsRowPlate.Variant.commandHalo
-    /// The focus line's width.
-    package static let focusLine = SettingsRowPlate.Variant.commandLine
-}
-
 /// The Settings window's pane list (3.24): a view-based table drawn flat on the window's card surface, with no
-/// material, vibrancy or divider, whose selection is Slack's rounded `prefsNavSelected` fill. Choosing a row chooses
+/// material, vibrancy or divider, whose selection is Slack's rounded `prefsNavChosen` fill. Choosing a row chooses
 /// it in the model at once; Add Account… runs its command and keeps the selection.
 ///
 /// ```swift
@@ -293,7 +260,7 @@ package final class SettingsPaneListController: ProgrammaticViewController, NSTa
         guard row == .addAccount else { return }
         if let event = NSApplication.shared.currentEvent, event.type == .leftMouseUp || event.type == .leftMouseDown {
             let point = table.convert(event.locationInWindow, from: nil)
-            guard point.y < table.rect(ofRow: table.clickedRow).minY + SettingsListMetrics.rowHeight else {
+            guard point.y < table.rect(ofRow: table.clickedRow).minY + SettingsRowPlate.Variant.navigationHeight else {
                 return
             }
         }
@@ -307,7 +274,7 @@ package final class SettingsPaneListController: ProgrammaticViewController, NSTa
 
     /// Each row's height.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        rows.indices.contains(row) ? rows[row].height : SettingsListMetrics.rowHeight
+        rows.indices.contains(row) ? rows[row].height : SettingsRowPlate.Variant.navigationHeight
     }
 
     /// Only account and pane rows can be selected; Add Account… runs its command instead.
@@ -340,7 +307,7 @@ package final class SettingsPaneListController: ProgrammaticViewController, NSTa
             let named = name != account.userId.rawValue
             let sharesName = accounts.contains { $0.key != key && SettingsCopy.name(of: $0) == name }
             let detail = account.isGuest || (named && sharesName) ? SettingsCopy.detail(of: account) : nil
-            let avatar = AvatarView(side: SettingsListMetrics.avatarSize, surface: .card)
+            let avatar = AvatarView(side: AppKitSettingsNavigationCell.pictureSide, surface: .card)
             avatar.show(photos[key].map(AvatarContent.photo) ?? .defaultAvatar(userID: account.userId))
             let cell = SettingsRowCell(.account(name, detail: detail, titleBreak: named ? .byTruncatingTail : .byTruncatingMiddle,
                                                  detailBreak: account.isGuest ? .byTruncatingTail : .byTruncatingMiddle, picture: avatar))
@@ -582,7 +549,7 @@ package final class SettingsPaneTable: AppKitSettingsNavigationTable {
     }
 }
 
-/// A row view that draws the chosen row as a rounded `prefsNavSelected` fill from 16 pt in to the list's trailing
+/// A row view that draws the chosen row as a rounded `prefsNavChosen` fill from 16 pt in to the list's trailing
 /// edge, the unemphasised system fill while the window is not key, `prefsNavHover` and the pointing hand under the
 /// pointer on a row a click acts on, and the keyboard focus ring inside the chosen row's fill. It says what the row
 /// reads, whether it is chosen and what a press does; its cell's element (`SettingsNavigationElement`) answers an assistive
@@ -614,7 +581,7 @@ final class SettingsPaneRowView: NSTableRowView, SettingsNavigationReadingDelega
         SettingsRowPlate.Variant.navigation.frame(in: bounds)
     }
 
-    /// The window's key state, which the list hands every row: the selection is `prefsNavSelected` while the window is
+    /// The window's key state, which the list hands every row: the selection is `prefsNavChosen` while the window is
     /// key and the unemphasised fill while it is not.
     var keyState = WindowKeyState.key {
         didSet {
@@ -779,9 +746,8 @@ final class SettingsPaneRowView: NSTableRowView, SettingsNavigationReadingDelega
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        // Over the row's 32 pt only: the hairline's band under Add Account… takes no click, so it neither lights nor shows
-        // the hand.
-        let height = min(bounds.height, SettingsListMetrics.rowHeight)
+        // The divider below Add Account takes no clicks or hover.
+        let height = min(bounds.height, SettingsRowPlate.Variant.navigationHeight)
         let rect = NSRect(x: 0, y: isFlipped ? 0 : bounds.height - height, width: bounds.width, height: height)
         addTrackingArea(NSTrackingArea(rect: rect, options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow], owner: self))
     }

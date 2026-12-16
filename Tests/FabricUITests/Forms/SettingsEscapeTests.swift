@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import Testing
@@ -23,7 +24,7 @@ struct SettingsEscapeTests {
             window = SheetWindow(contentViewController: modal)
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
-            window.centeredSize = CGSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)
+            window.centeredSize = CGSize(width: SettingsWindowMetrics.windowWidth, height: SettingsWindowMetrics.windowHeight)
             modal.followSheets(of: window)
             window.canClose = { [weak modal] in modal?.sheetIsOver != true }
             observation = NotificationObservation(center: .default, names: [NSWindow.willCloseNotification], object: window, delivery: .duringPost) {

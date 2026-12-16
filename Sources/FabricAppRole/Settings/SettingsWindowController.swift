@@ -143,7 +143,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         }
     }
 
-    /// The window became key: the pane list's selection takes `prefsNavSelected`, and the agent requests are read again,
+    /// The window became key: the pane list's selection takes `prefsNavChosen`, and the agent requests are read again,
     /// so a request that arrived (or was decided) while the person was elsewhere is listed and counted.
     package func windowDidBecomeKey(_ notification: Notification) {
         columns.list.keyState = .key
@@ -500,7 +500,7 @@ package final class SettingsPanes {
             guard let photo else {
                 continue
             }
-            let token = session.avatars.subscribe(photo, pixels: Int(SettingsListMetrics.avatarSize * 2)) { [weak self] image in
+            let token = session.avatars.subscribe(photo, pixels: Int(AppKitSettingsNavigationCell.pictureSide * 2)) { [weak self] image in
                 guard let self, self.photoFollows[key]?.photo == photo else {
                     return
                 }

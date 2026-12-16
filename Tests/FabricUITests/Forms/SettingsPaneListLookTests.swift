@@ -326,7 +326,7 @@ struct SettingsPaneListLookTests {
     }
 
     /// `settingsBadgesAreSlacksBlue` (3.24, Badges): on rows that are not chosen, the unverified-Mac dot is
-    /// `securityMark` and the Agents count's capsule `prefsNavSelected`, Slack's own blues, never the system accent, in
+    /// `securityMark` and the Agents count's capsule `prefsNavChosen`, Slack's own blues, never the system accent, in
     /// light and dark.
     @Test(arguments: [DesignAppearance.light, .dark])
     func settingsBadgesAreSlacksBlue(in appearance: DesignAppearance) throws {
@@ -651,7 +651,7 @@ private struct Hosted {
     /// The columns over `model` in `appearance`; Add Account… runs `addAccount`.
     init(model: SettingsModel, appearance: DesignAppearance, addAccount: @escaping () -> Void = {}) {
         columns = SettingsColumnsController(model: model, content: SettingsColumnContent(pane: { _ in .line("") }), addAccount: addAccount)
-        let size = NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight - SettingsModalController.headerHeight)
+        let size = NSSize(width: SettingsWindowMetrics.windowWidth, height: SettingsWindowMetrics.windowHeight - SettingsModalController.headerHeight)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = appearance.appearance

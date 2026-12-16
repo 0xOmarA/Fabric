@@ -267,9 +267,9 @@ struct SettingsPointerTests {
         let tabs = SettingsTabRow(chosen: .accountInformation) { _ in }.padding(20).frame(width: 400, height: 60, alignment: .topLeading)
         let tabBench = SettingsBench(tabs, size: CGSize(width: 400, height: 60))
         let header = SettingsModalHeader {}.frame(width: 600)
-        let headerBench = SettingsBench(header, size: CGSize(width: 600, height: SettingsColumnMetrics.modalHeader + 1))
-        let close = CGPoint(x: 600 - SettingsColumnMetrics.closeCentre, y: SettingsColumnMetrics.modalHeader / 2)
-        let plate = CGPoint(x: close.x - SettingsColumnMetrics.closeTarget / 2 + 3, y: close.y)
+        let headerBench = SettingsBench(header, size: CGSize(width: 600, height: SettingsWindowMetrics.modalHeader + 1))
+        let close = CGPoint(x: 600 - SettingsWindowMetrics.closeCentre, y: SettingsWindowMetrics.modalHeader / 2)
+        let plate = CGPoint(x: close.x - SettingsWindowMetrics.closeTarget / 2 + 3, y: close.y)
 
         // Act
         tabBench.move(to: CGPoint(x: 30, y: 28))

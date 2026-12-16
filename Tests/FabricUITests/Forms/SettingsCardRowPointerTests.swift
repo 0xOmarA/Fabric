@@ -183,7 +183,7 @@ final class CardRowWindow {
     private let chosenTint: ColourRole
 
     /// The leading edge of the pane's sections in the window.
-    static let paneLeading = SettingsListMetrics.width + SettingsColumnMetrics.leadingInset
+    static let paneLeading = AppKitSettingsNavigationTable.railWidth + SettingsWindowMetrics.leadingInset
 
     init(pane: Pane, appearance: NSAppearance.Name, order: PointerPath.Order) async throws {
         switch pane {
@@ -222,7 +222,7 @@ final class CardRowWindow {
         columns.column.view = NSHostingView(rootView: SettingsColumnView(model: settings, content: content).environment(\.prefsPointerCursor, cursor))
         modal = SettingsModalController(columns: columns) {}
         modal.pointerCursor = PointerCursor()
-        let size = NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)
+        let size = NSSize(width: SettingsWindowMetrics.windowWidth, height: SettingsWindowMetrics.windowHeight)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.colorSpace = .sRGB
@@ -244,7 +244,7 @@ final class CardRowWindow {
     var root: NSView { modal.view }
 
     /// A point in empty space in the content column, right of every card.
-    var empty: CGPoint { CGPoint(x: SettingsColumnMetrics.windowWidth - 20, y: 20) }
+    var empty: CGPoint { CGPoint(x: SettingsWindowMetrics.windowWidth - 20, y: 20) }
 
     /// The rows' places, found by reading down the plate's edge for the chosen first row's plate.
     func geometry() throws -> CardRowGeometry {
@@ -307,9 +307,10 @@ final class CardRowWindow {
     /// Scrolls the content column down by `distance` under the resting pointer, then hands the views the move AppKit
     /// sends after a scroll.
     func scroll(by distance: CGFloat) throws {
+        let scrolls = Self.descendants(of: root).compactMap { $0 as? NSScrollView }
         let scroll = try #require(
-            Self.descendants(of: root).compactMap { $0 as? NSScrollView }.first { $0.convert($0.bounds, to: nil).minX >= SettingsListMetrics.width - 1 },
-            "the content column's scroll view: \(Self.descendants(of: root).compactMap { $0 as? NSScrollView }.map { $0.convert($0.bounds, to: nil) })")
+            scrolls.first { $0.convert($0.bounds, to: nil).minX >= AppKitSettingsNavigationTable.railWidth - 1 },
+            "the content column's scroll view: \(scrolls.map { $0.convert($0.bounds, to: nil) })")
         scroll.contentView.scroll(to: CGPoint(x: 0, y: scroll.contentView.bounds.origin.y + (scroll.contentView.isFlipped ? distance : -distance)))
         scroll.reflectScrolledClipView(scroll.contentView)
         root.layoutSubtreeIfNeeded()

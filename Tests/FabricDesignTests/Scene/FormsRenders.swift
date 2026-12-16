@@ -204,10 +204,10 @@ struct FormsRenders {
                 let words =
                     state == "settings-admin"
                     ? [
-                        "Name", "A conversation's name, topic and picture are not encrypted.", "Topic", "Who can join", "Encryption", "Edit",
+                        "Room name", "A conversation's name, topic and picture are not encrypted.", "Topic", "Who can join", "Encryption", "Edit",
                         "People who ask to join", "Joined members, all history", "Internal ID",
                     ]
-                    : ["Name", "Add a topic", "Only admins can change this.", "Not encrypted", "Members, from when they joined"]
+                    : ["Room name", "Add a topic", "Only admins can change this.", "Not encrypted", "Members, from when they joined"]
                 let key = try RenderKey(surface: "s18", state: state, appearance: appearance, size: DesignSize(width: 560, height: 820))
                 outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
             }

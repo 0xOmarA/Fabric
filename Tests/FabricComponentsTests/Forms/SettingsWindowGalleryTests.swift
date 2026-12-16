@@ -17,7 +17,7 @@ struct SettingsWindowGalleryTests {
         let content = NSView()
 
         // Act
-        SettingsWindowLayout.installColumns(navigation: navigation, width: 221, content: content, in: columns)
+        SettingsWindowLayout.installColumns(navigation: navigation, content: content, in: columns)
         SettingsWindowLayout.installTitle(title, above: columns, in: root)
         root.setFrameSize(CGSize(width: 780, height: height))
         root.layoutSubtreeIfNeeded()

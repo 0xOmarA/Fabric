@@ -94,9 +94,9 @@ package enum SettingsWindowLayout {
 
     /// Gives navigation its measured width and lets content fill the remaining column.
     @discardableResult
-    package static func installColumns(navigation: NSView, width: CGFloat, content: NSView, in root: NSView) -> NSLayoutConstraint {
+    package static func installColumns(navigation: NSView, content: NSView, in root: NSView) -> NSLayoutConstraint {
         attach([navigation, content], to: root)
-        let navigationWidth = navigation.widthAnchor.constraint(equalToConstant: width)
+        let navigationWidth = navigation.widthAnchor.constraint(equalToConstant: AppKitSettingsNavigationTable.railWidth)
         NSLayoutConstraint.activate([
             navigation.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             navigation.topAnchor.constraint(equalTo: root.topAnchor),

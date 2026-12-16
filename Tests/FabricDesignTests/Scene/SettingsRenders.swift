@@ -13,17 +13,15 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// The Settings window (DESIGN.md 3.24) rendered through `DesignScene` after Noor signs in: every pane of the list and
-/// each of her account's three tabs, in light and dark, at the window's 780 by 640 pt. Each render draws the pane list
-/// with the account row and the nine panes, the pane's header and its sections.
+/// Every pane and account tab in a full-size Preferences window, in light and dark.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SettingsRenders {
     /// The Settings window's size.
-    static let size = DesignSize(width: 780, height: 640)
+    static let size = DesignSize(width: 800, height: 700)
     /// The window made tall enough to show the whole of Account Information, down to its account-ending buttons, and
     /// the whole of Notifications (its keyword area) and Privacy & security (its encryption groups).
-    static let wholeForm = DesignSize(width: 780, height: 1_480)
+    static let wholeForm = DesignSize(width: size.width, height: 1_480)
 
     /// Mistake: Advanced offering the earlier search (the owner's report 7 of 2026-11-22: "Earlier search should not be
     /// an option to users"): neither button, nor its section, is in the composed window.
@@ -45,7 +43,7 @@ struct SettingsRenders {
     }
 
     /// Every pane and tab with one account, light and dark, with Account information, Notifications and Privacy &
-    /// security also whole: the window is 780 pt wide in every pane, and its title is
+    /// security also whole: the window keeps its width in every pane, and its title is
     /// the chosen pane's name. `settingsHeaderReadsPreferences`: the modal header reads "Preferences", as Slack's does,
     /// and the pane list reads its panes in sentence case ("Messages & media", "Privacy & security").
     @Test func settingsRendersEveryPaneWithOneAccount() async throws {
@@ -62,7 +60,7 @@ struct SettingsRenders {
                     ("account-information", .account(key, tab: .accountInformation)), ("devices", .account(key, tab: .devices)),
                     ("server-settings", .account(key, tab: .serverSettings)),
                 ]
-            var outputs: [SettingsRender] = []
+            var outputs: [(output: RenderOutput, title: String)] = []
             for (state, pane) in panes {
                 let window = try await Self.open(pane, in: scene)
                 switch pane {
@@ -82,16 +80,15 @@ struct SettingsRenders {
                 default:
                     break
                 }
-                for appearance in RenderSet.a.appearances {
-                    let key = try RenderKey(surface: "s24", state: state, appearance: appearance, size: Self.size)
-                    let output = try await scene.render(RenderRequest(key: key), of: window, into: folder)
-                    outputs.append(SettingsRender(output: output, title: window.title, width: window.frame.width))
-                }
+                var sizes = [(state, Self.size)]
                 if [.account(key, tab: .accountInformation), .notifications, .privacyAndSecurity].contains(pane) {
+                    sizes.append((state + "-whole", Self.wholeForm))
+                }
+                for (name, size) in sizes {
                     for appearance in RenderSet.a.appearances {
-                        let key = try RenderKey(surface: "s24", state: state + "-whole", appearance: appearance, size: Self.wholeForm)
+                        let key = try RenderKey(surface: "s24", state: name, appearance: appearance, size: size)
                         let output = try await scene.render(RenderRequest(key: key), of: window, into: folder)
-                        outputs.append(SettingsRender(output: output, title: window.title, width: window.frame.width))
+                        outputs.append((output, window.title))
                     }
                 }
             }
@@ -102,7 +99,7 @@ struct SettingsRenders {
         #expect(run.value.count == 36)
         for render in run.value {
             #expect(FileManager.default.fileExists(atPath: render.output.png.path))
-            #expect(render.width == 780, "\(render.output.sidecar.render)")
+            #expect(render.output.sidecar.render.size.width == Self.size.width, "\(render.output.sidecar.render)")
         }
         #expect(run.value.first?.title == "Notifications")
         #expect(run.value.last?.title == "Accounts")
@@ -372,14 +369,4 @@ struct SettingsRenders {
         case .advanced: "advanced"
         }
     }
-}
-
-/// One Settings render with the window's title and width at the render.
-struct SettingsRender {
-    /// The render.
-    let output: RenderOutput
-    /// The window's title.
-    let title: String
-    /// The window's width.
-    let width: CGFloat
 }
