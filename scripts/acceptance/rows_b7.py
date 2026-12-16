@@ -12,7 +12,6 @@ Accessibility, or a jump to another day than the one chosen, fails the row namin
 from __future__ import annotations
 
 import http.client
-import http.server
 import json
 import secrets
 import threading
@@ -22,6 +21,7 @@ import urllib.parse
 import uuid
 from typing import Dict, List, Optional
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import matrix
 import steps
@@ -199,12 +199,7 @@ class Recorder:
         self.lock = threading.Lock()
         recorder = self
 
-        class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: object) -> None:
-                return
-
+        class Handler(QuietHTTPHandler):
             def _forward(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else b""
@@ -226,13 +221,8 @@ class Recorder:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = _forward
 
-        class Quiet(http.server.ThreadingHTTPServer):
-            def handle_error(self, request: object, client_address: object) -> None:
-                return  # a long poll the app drops is not the row's evidence
-
-        self.server = Quiet(("127.0.0.1", self.port), Handler)
-        self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = QuietLoopbackServer(self.port, Handler)
+        self.server.start()
         t.watches.append(self)
 
     def asked(self, fragment: str, since: int = 0) -> List[str]:
@@ -240,8 +230,7 @@ class Recorder:
             return [line for line in self.seen[since:] if fragment in line]
 
     def stop(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 
 
 def scroll_back(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict[str, str],

@@ -25,6 +25,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
+from http_fixture import QuietHTTPHandler
 import kit
 import nio_peers
 import matrix
@@ -81,9 +82,7 @@ class HoldingProxy:
         """Listens on the port (again): the server is reachable through the proxy."""
         proxy = self
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
+        class Handler(QuietHTTPHandler):
             def setup(self) -> None:
                 super().setup()
                 with proxy.lock:
@@ -107,9 +106,6 @@ class HoldingProxy:
                 proxy.handle(self)
 
             do_PUT = do_POST = do_DELETE = do_OPTIONS = do_HEAD = do_PATCH = do_GET  # noqa: N815
-
-            def log_message(self, *args: Any) -> None:
-                pass
 
         server = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
         server.daemon_threads = True

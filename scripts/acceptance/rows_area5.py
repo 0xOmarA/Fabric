@@ -36,7 +36,6 @@ notification row: it waits for the test identity's permission like E1 to E12.
 
 from __future__ import annotations
 
-import http.server
 import re
 import secrets
 import socket
@@ -46,6 +45,7 @@ import urllib.parse
 from typing import Any, Dict, List, Optional
 
 import callpeer
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import matrix
 import notify
@@ -128,12 +128,7 @@ class FaultProxy:
         self.lock = threading.Lock()
         proxy = self
 
-        class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                return
-
+        class Handler(QuietHTTPHandler):
             def _forward(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else b""
@@ -167,13 +162,8 @@ class FaultProxy:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = _forward
 
-        class Quiet(http.server.ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:
-                return
-
-        self.server = Quiet(("127.0.0.1", self.port), Handler)
-        self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = QuietLoopbackServer(self.port, Handler)
+        self.server.start()
         t.watches.append(self)
 
     def arm(self, path: str, status: int) -> None:
@@ -181,8 +171,7 @@ class FaultProxy:
             self.armed = (path, status)
 
     def stop(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 
 
 @row("A19", "A re-authentication that fails half-way keeps the device", unlocked=True)

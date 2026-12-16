@@ -30,6 +30,7 @@ import time
 import urllib.parse
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from http_fixture import QuietHTTPHandler
 import kit
 import matrix
 import steps
@@ -81,12 +82,7 @@ class CapabilityProxy:
         self.rewritten: Dict[str, Any] = {}
         proxy = self
 
-        class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                pass
-
+        class Handler(QuietHTTPHandler):
             def forward(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else None

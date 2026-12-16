@@ -12,7 +12,6 @@ parts ran on a fresh launch.
 from __future__ import annotations
 
 import http.client
-import http.server
 import json
 import os
 import secrets
@@ -21,6 +20,7 @@ import time
 import urllib.parse
 from typing import Any, Callable, Dict, List, Optional
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import matrix
 import rows_d5 as d5
 import steps
@@ -53,12 +53,7 @@ class Recorder:
         self.lock = threading.Lock()
         recorder = self
 
-        class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                return
-
+        class Handler(QuietHTTPHandler):
             def _body(self) -> bytes:
                 if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
                     data = b""
@@ -105,13 +100,8 @@ class Recorder:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = _forward
 
-        class Quiet(http.server.ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:
-                return  # the app dropping a connection (a cancelled long poll) is not the row's evidence
-
-        self.server = Quiet(("127.0.0.1", self.port), Handler)
-        self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = QuietLoopbackServer(self.port, Handler)
+        self.server.start()
         t.watches.append(self)  # the row's clean-up stops it like its log watches
 
     def requests(self, match: Callable[[Dict[str, Any]], bool]) -> List[Dict[str, Any]]:
@@ -119,8 +109,7 @@ class Recorder:
             return [r for r in self.seen if match(r)]
 
     def stop(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 
 
 class Endpoint:

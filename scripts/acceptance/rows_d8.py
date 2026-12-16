@@ -40,11 +40,12 @@ import subprocess
 import threading
 import time
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import nio_peers
 import matrix
@@ -98,30 +99,19 @@ class Proxy:
         self.refused = 0
         proxy = self
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                pass
-
+        class Handler(QuietHTTPHandler):
             def do_GET(self) -> None:
                 proxy.handle(self)
 
             do_PUT = do_POST = do_DELETE = do_HEAD = do_OPTIONS = do_GET
 
-        class Quiet(ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:
-                pass  # a client that drops a kept-alive connection (or the proxy dropping it while down)
-
-        self.server = Quiet(("127.0.0.1", port), Handler)
-        self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = QuietLoopbackServer(port, Handler)
+        self.server.start()
         t.watches.append(self)
 
     def stop(self) -> None:
         self.sync_open.set()
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 
     # Control
 

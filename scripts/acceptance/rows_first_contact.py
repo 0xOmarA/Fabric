@@ -36,6 +36,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import matrix
 import rows_d7 as d7
@@ -70,24 +71,14 @@ class Proxy:
         self.last_sync = 0.0
         proxy = self
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                pass
-
+        class Handler(QuietHTTPHandler):
             def forward(self) -> None:
                 proxy.forward(self)
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = do_HEAD = do_PATCH = forward
 
-        class Quiet(ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:
-                pass
-
-        self.httpd = Quiet(("127.0.0.1", port), Handler)
-        self.httpd.daemon_threads = True
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.httpd = QuietLoopbackServer(port, Handler)
+        self.httpd.start()
 
     def forward(self, handler: BaseHTTPRequestHandler) -> None:
         arrived = time.monotonic()
@@ -149,8 +140,7 @@ class Proxy:
             return time.monotonic() - self.last_other
 
     def close(self) -> None:
-        self.httpd.shutdown()
-        self.httpd.server_close()
+        self.httpd.stop()
 
 
 class Recorder:
@@ -162,12 +152,7 @@ class Recorder:
         self.hits: List[str] = []
         recorder = self
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                pass
-
+        class Handler(QuietHTTPHandler):
             def answer(self) -> None:
                 recorder.hits.append(f"{datetime.now():%H:%M:%S} {self.command} {self.path[:120]} "
                                      f"({self.headers.get('User-Agent', '')[:60]})")

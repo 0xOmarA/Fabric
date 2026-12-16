@@ -26,11 +26,10 @@ import http.client
 import json
 import re
 import secrets
-import threading
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import mcp_client
 import nio_peers
@@ -56,12 +55,7 @@ class RewritingForwarder:
         self.rewritten = 0
         forwarder = self
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                return
-
+        class Handler(QuietHTTPHandler):
             def forward(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else b""
@@ -93,13 +87,8 @@ class RewritingForwarder:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = forward
 
-        class Quiet(ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:
-                return
-
-        self.server = Quiet(("127.0.0.1", port), Handler)
-        self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = QuietLoopbackServer(port, Handler)
+        self.server.start()
         t.cleanups.append(self.stop)
 
     @staticmethod
@@ -128,8 +117,7 @@ class RewritingForwarder:
         return body.replace(self.escaped(self.fake), self.escaped(self.real)) if self.real and body else body
 
     def stop(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 # What a link names: a room ID and an event ID, in a matrix.to link or a matrix: URI.
 # A trailing full stop or colon is the sentence's, not the identifier's.
 IDS = re.compile(r"[!$][A-Za-z0-9._~%:=+/\-]*[A-Za-z0-9_~%=+/\-]")

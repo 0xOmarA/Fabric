@@ -29,10 +29,10 @@ import urllib.request
 import uuid
 import wave
 import zlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import matrix
 import steps
@@ -77,12 +77,7 @@ class CountingProxy:
         self.refusing: List[str] = []
         proxy = self
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:  # quiet: never print paths or tokens
-                pass
-
+        class Handler(QuietHTTPHandler):
             def forward(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else None
@@ -127,22 +122,15 @@ class CountingProxy:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = do_HEAD = forward  # noqa: E731
 
-        class Quiet(ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:  # a client that hung up: nothing to do
-                pass
-
-        self.server = Quiet(("127.0.0.1", port), Handler)
-        self.server.daemon_threads = True
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
+        self.server = QuietLoopbackServer(port, Handler)
+        self.server.start()
 
     def requests(self, needle: str = "", since: float = 0.0) -> List[Seen]:
         with self.lock:
             return [s for s in self.seen if needle in s.path and s.at >= since]
 
     def stop(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 
 
 # MARK: Media the other user sends

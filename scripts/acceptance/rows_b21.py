@@ -51,7 +51,6 @@ import email
 import email.policy
 import hashlib
 import http.client
-import http.server
 import json
 import re
 import secrets
@@ -66,6 +65,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import matrix
 import notify
@@ -163,12 +163,7 @@ class Front:
         self.requests: List[str] = []
         front = self
 
-        class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                return
-
+        class Handler(QuietHTTPHandler):
             def _reply(self, status: int, body: Dict[str, Any]) -> None:
                 data = __import__("json").dumps(body).encode()
                 self.send_response(status)
@@ -201,13 +196,8 @@ class Front:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = _handle
 
-        class Quiet(http.server.ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:
-                return
-
-        self.server = Quiet(("127.0.0.1", port), Handler)
-        self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = QuietLoopbackServer(port, Handler)
+        self.server.start()
         t.watches.append(self)
 
     def identity(self, method: str, path: str, query: str, body: bytes) -> tuple:
@@ -239,8 +229,7 @@ class Front:
         return 404, {"errcode": "M_UNRECOGNIZED", "error": f"the row's front answers no {path}"}
 
     def stop(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 
 
 class Authority:
@@ -296,12 +285,7 @@ class IdentityServer:
         self.public_key = base64.b64encode(secrets.token_bytes(32)).decode().rstrip("=")
         server = self
 
-        class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                return
-
+        class Handler(QuietHTTPHandler):
             def _handle(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else b""
@@ -326,17 +310,12 @@ class IdentityServer:
 
             do_GET = do_POST = do_PUT = do_DELETE = _handle
 
-        class Quiet(http.server.ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:
-                return
-
-        self.server = Quiet(("127.0.0.1", port), Handler)
-        self.server.daemon_threads = True
+        self.server = QuietLoopbackServer(port, Handler)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(str(authority.server_certificate), str(authority.server_key))
         self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server.start()
         t.watches.append(self)
 
     @property
@@ -444,8 +423,7 @@ class IdentityServer:
         return 404, {"errcode": "M_UNRECOGNIZED", "error": f"the row's identity server answers no {method} {rest}"}
 
     def stop(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 
 
 def threepids(user: matrix.User) -> List[Dict[str, Any]]:

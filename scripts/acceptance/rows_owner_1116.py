@@ -42,14 +42,13 @@ import json
 import os
 import re
 import secrets
-import threading
 import time
 import urllib.parse
 import uuid
 from http.client import HTTPConnection
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import matrix
 import nio_peers
@@ -577,12 +576,7 @@ class ThumbnailProxy:
         self.seen: List[Tuple[float, str, int]] = []
         proxy = self
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                return
-
+        class Handler(QuietHTTPHandler):
             def forward(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else b""
@@ -614,18 +608,12 @@ class ThumbnailProxy:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = forward
 
-        class Quiet(ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:
-                return
-
-        self.server = Quiet(("127.0.0.1", port), Handler)
-        self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = QuietLoopbackServer(port, Handler)
+        self.server.start()
         t.watches.append(self)
 
     def stop(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 
 
 def photo_rows(app: kit.App, sender: str) -> List[Dict[str, Any]]:

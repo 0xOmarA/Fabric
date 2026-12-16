@@ -11,9 +11,10 @@ import threading
 import time
 import urllib.parse
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import Any, Dict, List, Optional, Tuple
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import matrix
 import steps
@@ -86,24 +87,14 @@ class TokenProxy:
         self.lock = threading.Lock()
         proxy = self
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                pass
-
+        class Handler(QuietHTTPHandler):
             def forward(self) -> None:
                 proxy.forward(self)
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = do_HEAD = forward
 
-        class Quiet(ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:
-                pass  # a client that closed its connection (a cancelled long-poll); every answer is recorded above
-
-        self.httpd = Quiet(("127.0.0.1", port), Handler)
-        self.httpd.daemon_threads = True
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.httpd = QuietLoopbackServer(port, Handler)
+        self.httpd.start()
 
     def forward(self, handler: BaseHTTPRequestHandler) -> None:
         arrived = time.monotonic()
@@ -194,8 +185,7 @@ class TokenProxy:
             return [s for g in self.issued for s in (g["access"], g["refresh"]) if s]
 
     def close(self) -> None:
-        self.httpd.shutdown()
-        self.httpd.server_close()
+        self.httpd.stop()
 
 
 def errcode(payload: bytes) -> Optional[str]:

@@ -25,9 +25,10 @@ import subprocess
 import threading
 import time
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import Any, Dict, List, Optional, Tuple
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import steps
 from kit import Fail, Row, row
@@ -107,26 +108,16 @@ class HoldingProxy:
         self.needles: Dict[bytes, Optional[float]] = {}
         proxy = self
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                pass
-
+        class Handler(QuietHTTPHandler):
             def do_GET(self) -> None:
                 proxy.relay(self)
 
             do_PUT = do_POST = do_DELETE = do_OPTIONS = do_HEAD = do_PATCH = do_GET
 
-        class Quiet(ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:
-                pass  # a client that drops its connection (a cancelled long poll) is no failure of the row
-
-        self.server = Quiet(("127.0.0.1", port), Handler)
-        self.server.daemon_threads = True
+        self.server = QuietLoopbackServer(port, Handler)
         if tls is not None:
             self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server.start()
 
     # Control
 
@@ -161,8 +152,7 @@ class HoldingProxy:
         with self.lock:
             for hold in self.holds:
                 hold.released.set()
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 
     # Relay
 

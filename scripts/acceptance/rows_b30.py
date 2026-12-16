@@ -29,9 +29,9 @@ import threading
 import time
 import urllib.parse
 from http.client import HTTPConnection
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import backends
 import kit
 import rows_a10_b20 as b20
@@ -62,12 +62,7 @@ class SendOrderProxy:
         self.lock = threading.Condition()
         proxy = self
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: Any) -> None:
-                return
-
+        class Handler(QuietHTTPHandler):
             def read_body(self) -> bytes:
                 # A chunked body is read whole and sent on with its length (the proxy of row K11 lost one otherwise).
                 if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
@@ -114,13 +109,8 @@ class SendOrderProxy:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = forward
 
-        class Quiet(ThreadingHTTPServer):
-            def handle_error(self, request: Any, client_address: Any) -> None:
-                return
-
-        self.server = Quiet(("127.0.0.1", port), Handler)
-        self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = QuietLoopbackServer(port, Handler)
+        self.server.start()
         t.watches.append(self)
 
     def expect(self, order: Optional[str], text: Optional[str] = None) -> None:
@@ -169,8 +159,7 @@ class SendOrderProxy:
             self.lock.notify_all()
 
     def stop(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 
 
 def record(app: kit.App, action: str) -> List[Dict[str, Any]]:

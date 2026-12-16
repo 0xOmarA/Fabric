@@ -22,13 +22,13 @@ the table (Accessibility lists both), and no message is drawn twice. What the pr
 from __future__ import annotations
 
 import http.client
-import http.server
 import json
 import secrets
 import threading
 import urllib.parse
 from typing import Any, Dict, List, Optional, Set
 
+from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import matrix
 import rows_b7 as b7
@@ -60,12 +60,7 @@ class HistoryProxy:
         self.keep: Set[str] = set()
         proxy = self
 
-        class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args: object) -> None:
-                return
-
+        class Handler(QuietHTTPHandler):
             def _answer(self, status: int, data: bytes, headers: List[Any]) -> None:
                 self.send_response(status)
                 for key, value in headers:
@@ -118,13 +113,8 @@ class HistoryProxy:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = _forward
 
-        class Quiet(http.server.ThreadingHTTPServer):
-            def handle_error(self, request: object, client_address: object) -> None:
-                return  # a long poll the app drops is not the row's evidence
-
-        self.server = Quiet(("127.0.0.1", self.port), Handler)
-        self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = QuietLoopbackServer(self.port, Handler)
+        self.server.start()
         t.watches.append(self)
 
     def arm(self, room: str) -> None:
@@ -154,8 +144,7 @@ class HistoryProxy:
         return json.dumps(answer).encode()
 
     def stop(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        self.server.stop()
 
 
 def transcript_lines(app: kit.App) -> List[str]:

@@ -48,6 +48,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
+from http_fixture import QuietHTTPHandler
 import kit
 import nio_peers
 import matrix
@@ -102,9 +103,7 @@ class SendProxy:
         self.lock = threading.Lock()
         proxy = self
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
+        class Handler(QuietHTTPHandler):
             def handle_one_request(self) -> None:
                 try:
                     super().handle_one_request()
@@ -115,9 +114,6 @@ class SendProxy:
                 proxy.handle(self)
 
             do_PUT = do_POST = do_DELETE = do_OPTIONS = do_HEAD = do_PATCH = do_GET  # noqa: N815
-
-            def log_message(self, *args: Any) -> None:
-                pass
 
         self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True
