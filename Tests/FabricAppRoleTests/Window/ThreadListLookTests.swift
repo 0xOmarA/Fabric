@@ -150,9 +150,9 @@ extension ThreadListLookTests {
     }
 }
 
-/// A scheduler that never runs a frame: the list is only loaded.
+/// Keeps frame-driven models still while tests inspect the state at construction.
 @MainActor
-private final class NoFrames: FrameScheduling {
+final class NoFrames: FrameScheduling {
     /// Never runs the client.
     func requestFrame(for client: any FrameClient) {}
 }
