@@ -243,7 +243,7 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
 
     /// A message's card: its conversation and time, its sender and its text.
     private func words(of row: UnreadMessageRow) -> ActivityMentionCard.Content {
-        let context = L10n.mentionsContext(room: "", time: row.time)
+        let context = row.time
         let parts = ActivityMentionCard.ContextParts(room: "", time: row.time, glyph: nil)
         guard case .shown(let content) = row.event, let header = TimelineRowHeader.header(of: content) else {
             return ActivityMentionCard.Content(event: row.id, address: nil, context: context, sender: "", excerpt: "", picture: .unknown, contextParts: parts)
@@ -315,10 +315,10 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
         return view
     }
 
-    /// A header's view; a message's cell is the row itself.
+    /// Returning nil for a message exposes the row's press target. An empty cell masks it from VoiceOver.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard entries.indices.contains(row), case .header(let group, let collapsed) = entries[row] else {
-            return NSTableCellView()
+            return nil
         }
         return header(of: group, collapsed: collapsed)
     }

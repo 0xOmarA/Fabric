@@ -33,6 +33,13 @@ struct UnreadsViewCompositionTests {
         let list = try #require(window.unreadsList)
         let lines = list.entries.compactMap(Self.line)
         let header = try #require(list.entries.firstIndex { Self.isHeader($0, of: Self.room) })
+        let labels = (1...3).map { offset in
+            let cell = list.table.view(atColumn: 0, row: header + offset, makeIfNecessary: true)
+                ?? list.table.rowView(atRow: header + offset, makeIfNecessary: true)
+            return FirstClickTests.views(of: NSView.self, in: cell)
+                .filter { $0.isAccessibilityElement() && $0.accessibilityRole() == .button }
+                .compactMap { $0.accessibilityLabel() }
+        }
         list.table.selectRowIndexes(IndexSet(integer: header), byExtendingSelection: false)
         list.markSelectedGroupRead()
         await open.scene.settle { window.unreadsList?.entries.contains { Self.isHeader($0, of: Self.room) } == false }
@@ -47,6 +54,11 @@ struct UnreadsViewCompositionTests {
         #expect(Array(lines.drop { $0 != "room:\(Self.room.rawValue)" }.prefix(4)) == [
             "room:\(Self.room.rawValue)", "$u0:fabric.test", "$u1:fabric.test", "$u2:fabric.test",
         ])
+        for (index, buttons) in labels.enumerated() {
+            #expect(buttons.count == 1)
+            #expect(buttons.first?.localizedCaseInsensitiveContains("alice") == true)
+            #expect(buttons.first?.contains("unread \(index)") == true)
+        }
         #expect(unreadAfter == .exact(0))
         #expect(ended)
     }
