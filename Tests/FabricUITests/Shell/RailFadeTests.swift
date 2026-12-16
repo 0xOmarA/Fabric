@@ -3,9 +3,7 @@ import FabricComponents
 import FabricUI
 import Testing
 
-/// The rail's space region fades its clipped edges over the half gap between tiles, 6 pt (DESIGN.md 3.3.4): the bottom
-/// while tiles lie below the visible part, the top once tiles are scrolled past it, neither when every tile fits. The
-/// fades lie over the region's first and last 6 pt, across the 72 pt rail, and take no clicks.
+/// Each clipped edge of the rail fades across half the gap between tiles and takes no clicks.
 @MainActor
 struct RailFadeTests {
     /// A rail 860 pt tall (the window's 900 minus the band), hosting a region whose document is `documentHeight` tall.
@@ -28,6 +26,7 @@ struct RailFadeTests {
         // Arrange
         let (rail, region) = Self.rail(documentHeight: 1_500)
         let (fitting, _) = Self.rail(documentHeight: 100)
+        let halfGap = (FabricMetric[.railSpacePitch] - FabricMetric[.railSpaceTile]) / 2
 
         // Act
         let atRest = (top: rail.topFade.isHidden, bottom: rail.bottomFade.isHidden)
@@ -46,8 +45,8 @@ struct RailFadeTests {
         #expect(atEnd == (top: false, bottom: true))
         #expect(fitting.topFade.isHidden && fitting.bottomFade.isHidden)
         #expect(rail.showsSpaces)
-        #expect(bottomFrame == CGRect(x: 0, y: regionFrame.maxY - 6, width: 72, height: 6))
-        #expect(topFrame == CGRect(x: 0, y: regionFrame.minY, width: 72, height: 6))
+        #expect(bottomFrame == CGRect(x: 0, y: regionFrame.maxY - halfGap, width: 72, height: halfGap))
+        #expect(topFrame == CGRect(x: 0, y: regionFrame.minY, width: 72, height: halfGap))
         #expect(rail.bottomFade.hitTest(NSPoint(x: 36, y: bottomFrame.midY)) == nil)
     }
 }

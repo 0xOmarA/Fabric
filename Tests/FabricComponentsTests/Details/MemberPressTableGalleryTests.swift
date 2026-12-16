@@ -32,7 +32,7 @@ struct MemberPressTableGalleryTests {
         let light = appearance == .light || appearance == .increasedLight
         let restingInk = colours.ink.withAlphaComponent(appearance.increasedContrast ? 0.06 : (light ? 0.03 : 0.035))
         let heldInk = colours.ink.withAlphaComponent(appearance.increasedContrast ? 0.16 : 0.10)
-        let plate = HeldMemberPlate(hover: restingInk, pressed: heldInk)
+        let plate = MemberGalleryPlate(colour: restingInk)
         plate.addSubview(face)
         face.frame = CGRect(origin: .zero, size: size)
         var member = "mara"
@@ -42,7 +42,7 @@ struct MemberPressTableGalleryTests {
         table.memberAt = { $0 == 0 ? AnyHashable(member) : nil }
         table.heldRowChanged = { row in
             held = row
-            plate.isHeld = row != nil
+            plate.colour = row == nil ? restingInk : heldInk
         }
         table.pointerDragged = { drags.append($0) }
         table.openMember = { opened.append($0) }
@@ -101,28 +101,4 @@ struct MemberPressTableGalleryTests {
 private final class SingleMemberRow: NSObject, NSTableViewDataSource {
     /// Supplies the only member to the gallery.
     func numberOfRows(in tableView: NSTableView) -> Int { 1 }
-}
-
-/// Hosts the actual member plate below the fitted identity.
-private final class HeldMemberPlate: ProgrammaticView {
-    /// The hover ink restored when a press leaves the row.
-    private let hover: NSColor
-    /// The ink applied between down and release.
-    private let pressed: NSColor
-    /// The state received from native table tracking.
-    var isHeld = false {
-        didSet { needsDisplay = true }
-    }
-
-    /// Captures the role inks resolved for the requested appearance.
-    init(hover: NSColor, pressed: NSColor) {
-        self.hover = hover
-        self.pressed = pressed
-        super.init(frame: .zero)
-    }
-
-    /// Uses the production rounded path in both states.
-    override func draw(_ dirtyRect: NSRect) {
-        MemberRowLayout.drawRosterPlate(in: bounds, inset: 12, verticalInset: 2, radius: 8, colour: isHeld ? pressed : hover)
-    }
 }

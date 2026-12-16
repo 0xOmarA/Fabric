@@ -30,7 +30,7 @@ struct MemberRowGalleryTests {
         var showsAction: Bool { hovered || focused }
     }
 
-    /// A missing plate, incorrect inset, inactive selection fill or a hidden menu action fails.
+    /// Hover and keyboard focus fill the entire row. Inactive selection leaves both edges clear.
     @Test(arguments: DetailsState.allCases, DesignAppearance.allCases)
     func detailsKeepsItsPlateAndActionTogether(_ state: DetailsState, _ appearance: DesignAppearance) throws {
         // Arrange
@@ -64,14 +64,14 @@ struct MemberRowGalleryTests {
         let frame = host.convert(view.table.rect(ofRow: index), from: view.table)
         let bitmap = try PixelGrid(GalleryRenderer.bitmap(of: host))
         let probeY = host.bounds.height - frame.maxY + 8
-        let gutter = bitmap.colour(atPoint: CGPoint(x: frame.minX + 5, y: probeY))
-        let centre = bitmap.colour(atPoint: CGPoint(x: frame.midX, y: probeY))
-        let plate = FabricColor.resolved(.rowHover, in: appearance).over(background)
+        let fill = state.showsAction ? FabricColor.resolved(.detailsRowHover, in: appearance).over(background) : background
 
         // Assert
         #expect(frame.height == 60)
-        #expect(gutter.deltaE(to: background) < 1)
-        #expect(centre.deltaE(to: state.showsAction ? plate : background) < 1)
+        for x in [frame.minX + 0.5, frame.midX, frame.maxX - 0.5] {
+            let pixel = bitmap.colour(atPoint: CGPoint(x: x, y: probeY))
+            #expect(pixel.deltaE(to: fill) < 1)
+        }
         #expect(cell.more.isHidden == !state.showsAction)
         #expect(cell.pressTarget.accessibilityRole() == .cell)
     }

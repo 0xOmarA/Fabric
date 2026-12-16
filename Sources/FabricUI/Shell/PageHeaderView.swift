@@ -60,8 +60,7 @@ package final class PageHeaderView: FlippedProgrammaticView {
         return NSRect(x: 0, y: bounds.height - thickness, width: bounds.width, height: thickness)
     }
 
-    /// The title, one line tall at its font, its words at the inset, on the band's middle at the whole point above it
-    /// (Slack's 22.5 pt line stands 13.3 pt down), mirrored in a right-to-left language.
+    /// Centers one line in the band or in a caller-supplied 22.5 pt line box, mirrored in a right-to-left language.
     override package func layout() {
         super.layout()
         let height = ceil(title.intrinsicContentSize.height)

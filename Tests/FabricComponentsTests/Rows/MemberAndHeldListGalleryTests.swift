@@ -79,7 +79,7 @@ struct MemberAndHeldListGalleryTests {
                 Self.addLabel("Loading all members", at: frame, to: coverage, ink: ink.withAlphaComponent(0.72), size: 12)
             }
         }
-        let roster = RosterStamp(ink: ink)
+        let roster = MemberGalleryPlate(colour: ink.withAlphaComponent(0.14))
         pane.frame = CGRect(origin: .zero, size: size)
         pane.showsCoverage = true
         field.addSubview(pane)
@@ -153,21 +153,24 @@ struct MemberAndHeldListGalleryTests {
         host.addSubview(label)
         return label
     }
+}
 
-    /// A focused roster row uses the same plate as the application binding.
-    private final class RosterStamp: ProgrammaticView {
-        /// The current appearance's ink supplies the gallery's focus fill.
-        private let ink: NSColor
+/// The inset emphasis used by the two component galleries. MemberRowGalleryTests covers the full-width app row.
+final class MemberGalleryPlate: ProgrammaticView {
+    /// The current specimen's focus, hover or press fill.
+    var colour: NSColor {
+        didSet { needsDisplay = true }
+    }
 
-        /// Builds one focused row.
-        init(ink: NSColor) {
-            self.ink = ink
-            super.init(frame: .zero)
-        }
+    /// Starts with the resting fill.
+    init(colour: NSColor) {
+        self.colour = colour
+        super.init(frame: .zero)
+    }
 
-        /// Draws the actual roster plate below the specimen's text.
-        override func draw(_ dirtyRect: CGRect) {
-            MemberRowLayout.drawRosterPlate(in: bounds, inset: 12, verticalInset: 2, radius: 8, colour: ink.withAlphaComponent(0.14))
-        }
+    /// The gallery leaves a margin around each specimen.
+    override func draw(_ dirtyRect: CGRect) {
+        colour.setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 12, dy: 2), xRadius: 8, yRadius: 8).fill()
     }
 }

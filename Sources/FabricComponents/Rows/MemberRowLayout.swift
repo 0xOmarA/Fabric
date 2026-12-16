@@ -1,6 +1,6 @@
 package import AppKit
 
-/// The member window's read-only columns and the roster's hover or keyboard plate.
+/// The member window's read-only columns.
 package enum MemberRowLayout {
     /// The measured read-only row pitch.
     nonisolated package static let summaryHeight: CGFloat = 32
@@ -15,13 +15,6 @@ package enum MemberRowLayout {
         var slots = TrailingListRowLayout(in: bounds, inset: inset)
         let caption = slots.reserve(width: captionWidth, gap: gap, y: y, height: lineHeight)
         return (CGRect(x: slots.leading, y: y, width: slots.available, height: lineHeight), caption)
-    }
-
-    /// The actual plate under a row when its roster menu is visible on hover or keyboard focus.
-    package static func drawRosterPlate(in bounds: CGRect, inset: CGFloat, verticalInset: CGFloat, radius: CGFloat, colour: NSColor) {
-        let plate = bounds.insetBy(dx: inset, dy: verticalInset)
-        colour.setFill()
-        NSBezierPath(roundedRect: plate, xRadius: radius, yRadius: radius).fill()
     }
 }
 

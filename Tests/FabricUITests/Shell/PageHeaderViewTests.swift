@@ -8,9 +8,7 @@ import Testing
 @MainActor
 @Suite
 struct PageHeaderViewTests {
-    /// The title's words start 18 pt in (the label stands 2 pt before them), its frame sits on the band's middle at the
-    /// whole point above it, and the line is the header's last point; VoiceOver reads the header as a group named by the
-    /// title.
+    /// The title starts 18 pt in and sits on the band's middle. The divider occupies the last point.
     @Test func theTitleAndTheLineStandWhereSlacksDo() {
         // Arrange
         let header = PageHeaderView(title: "Threads")
@@ -23,7 +21,7 @@ struct PageHeaderViewTests {
         // Assert
         #expect(PageHeaderView.height == 49)
         #expect(title.minX + 2 == 18)
-        #expect(title.minY == ((49 - title.height) / 2).rounded(.down))
+        #expect(title.midY == header.bounds.midY)
         #expect(header.bottomLine == NSRect(x: 0, y: 48, width: 600, height: 1))
         #expect(header.title.font == FabricFont.font(.headerTitle))
         #expect(header.title.textColor == FabricColor.color(.bodyText))

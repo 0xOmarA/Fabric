@@ -154,10 +154,8 @@ final class MemberRowView: NSTableRowView {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        let colour = FabricColor.resolved(isPressed ? .rowPressed : .detailsRowHover, in: appearance).color
-        MemberRowLayout.drawRosterPlate(
-            in: bounds, inset: MemberRowMetrics.detailsInset, verticalInset: MemberRowMetrics.detailsVerticalInset,
-            radius: MemberRowMetrics.detailsRadius, colour: colour)
+        FabricColor.resolved(isPressed ? .rowPressed : .detailsRowHover, in: appearance).color.setFill()
+        bounds.fill()
     }
 
     /// The summary table keeps AppKit selection. The Details roster expresses selection through its focus plate.
@@ -178,7 +176,7 @@ final class MemberRowView: NSTableRowView {
             text.show([])
             return
         }
-        let columns = MemberRowLayout.summary(in: bounds, inset: MemberRowMetrics.summaryInset, gap: MemberRowMetrics.summaryColumnGap)
+        let columns = MemberRowLayout.summary(in: bounds, inset: FabricMetric[.space12], gap: FabricMetric[.space4])
         text.show([
             RowLine(text: summary.name, frame: columns.name, style: .summary),
             RowLine(text: summary.detail, frame: columns.caption, style: .secondary, alignment: .trailing),
