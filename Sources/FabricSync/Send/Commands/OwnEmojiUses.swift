@@ -51,10 +51,10 @@ package enum OwnEmojiUses {
 
     /// The list, most recently used first; empty when nothing was recorded.
     package static func read<Store: SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [Use] {
-        guard let row = try store.query(OwnEmojiQuery.row, NoBindings()).first else {
+        guard let bytes = try store.query(OwnEmojiQuery.row, NoBindings()).first else {
             return []
         }
-        let plaintext = try store.unseal(SealedBlob(bytes: row.uses), column: column, rowKey: rowKey)
+        let plaintext = try store.unseal(SealedBlob(bytes: bytes), column: column, rowKey: rowKey)
         guard let entries = try? JSONDocument.parse(plaintext).root.elements() else {
             throw .corruptRow(RowLocation(module: .sync, column: "own_emoji_use.uses", defect: .undecodableJSON))
         }
@@ -114,7 +114,7 @@ package enum OwnEmojiUses {
 /// Reads the one row of the list.
 private enum OwnEmojiQuery {
     /// The sealed list.
-    static let row: some StoreQuery<NoBindings, OwnEmojiRow> = SyncModule.query("SELECT uses FROM own_emoji_use WHERE slot = 1")
+    static let row: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query("SELECT uses FROM own_emoji_use WHERE slot = 1")
 }
 
 /// Writes the one row of the list.
@@ -123,15 +123,4 @@ private enum OwnEmojiWrite {
     static let row: some StoreStatement<SealedBlob> = SyncModule.statement(
         "INSERT INTO own_emoji_use (slot, uses) VALUES (1, ?1) ON CONFLICT (slot) DO UPDATE SET uses = excluded.uses"
     )
-}
-
-/// The one row.
-private struct OwnEmojiRow: Sendable, SQLRowDecodable {
-    /// The sealed list.
-    let uses: [UInt8]
-
-    /// Decodes `uses`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        uses = try row.blob(0)
-    }
 }

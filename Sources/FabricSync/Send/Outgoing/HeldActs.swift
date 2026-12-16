@@ -18,8 +18,8 @@ package enum HeldActs {
     /// The held acts of `room`, oldest first.
     package static func inRoom(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [HeldAct] {
         var acts: [HeldAct] = []
-        for row in try snapshot.query(HeldActQuery.all, NoBindings()) {
-            guard let id = try? IntentID(bytes: row.intent), case .found(let header) = try IntentRecords.header(of: id, in: snapshot),
+        for bytes in try snapshot.query(HeldActQuery.all, NoBindings()) {
+            guard let id = try? IntentID(bytes: bytes), case .found(let header) = try IntentRecords.header(of: id, in: snapshot),
                 OutgoingHeld.isHeld(header), let read = try act(of: header, in: snapshot), read.room == room
             else {
                 continue
@@ -226,7 +226,7 @@ extension RoomAdminAction {
 /// The held intents of the person's room and setting kinds (`state` 3 parked, `noConnection`), oldest first.
 enum HeldActQuery {
     /// Every one.
-    static let all: some StoreQuery<NoBindings, HeldActRow> = WorkModule.query(
+    static let all: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
         """
         SELECT intent_id FROM intent
         WHERE state = 3 AND park_reason = '["noConnection"]'
@@ -269,16 +269,5 @@ struct WaitingActRow: Sendable, SQLRowDecodable {
     init(row: borrowing RowCursor) throws(StoreFailure) {
         intent = try row.blob(0)
         blocker = try row.optionalText(1)
-    }
-}
-
-/// One intent ID.
-struct HeldActRow: Sendable, SQLRowDecodable {
-    /// Its bytes.
-    let intent: [UInt8]
-
-    /// Decodes column 0.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        intent = try row.blob(0)
     }
 }

@@ -70,7 +70,7 @@ package enum SearchKeptRows {
     package static func deleteRows(of room: RoomNid, limit: Int, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
         let keys = try txn.query(SearchKeptRoomKeys.keys, Parameters(room, Int64(limit)))
         for key in keys {
-            try txn.execute(SearchKeptForget.forget, key.key, effect: .bookkeeping)
+            try txn.execute(SearchKeptForget.forget, key, effect: .bookkeeping)
         }
         return keys.count
     }
@@ -115,17 +115,6 @@ package struct SearchKeptFact: SQLRowDecodable, Sendable, Equatable {
         } catch {
             throw row.failure(0, .outOfRange)
         }
-    }
-}
-
-/// A key of `search_kept` as read.
-private struct SearchKeptKeyRow: SQLRowDecodable, Sendable {
-    /// The key.
-    let key: [UInt8]
-
-    /// Decodes `event_key`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        key = try row.blob(0)
     }
 }
 
@@ -174,7 +163,7 @@ private enum SearchKeptFactQuery {
 /// Up to a limit of a room's keys.
 private enum SearchKeptRoomKeys {
     /// Room, limit.
-    static let keys: some StoreQuery<Parameters<RoomNid, Int64>, SearchKeptKeyRow> = SearchModule.query(
+    static let keys: some StoreQuery<Parameters<RoomNid, Int64>, [UInt8]> = SearchModule.query(
         "SELECT event_key FROM search_kept WHERE room_nid = ?1 LIMIT ?2"
     )
 }

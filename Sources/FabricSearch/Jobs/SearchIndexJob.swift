@@ -88,7 +88,7 @@ package struct SearchIndexJob: DeferredJob {
                     }
                 items.append(
                     PlannedDocument(
-                        event: row.event, version: try snapshot.query(ContentVersionQuery.byNid, row.event).first?.version,
+                        event: row.event, version: try snapshot.query(ContentVersionQuery.byNid, row.event).first,
                         classification: classification, room: room, tokens: nil))
             }
             return .chunk(SearchIndexPlan(work: .documents(key: key, items: items)))
@@ -187,7 +187,7 @@ package struct SearchIndexJob: DeferredJob {
                 applied += 1
                 continue
             }
-            guard try txn.query(ContentVersionQuery.byNid, item.event).first?.version == item.version else {
+            guard try txn.query(ContentVersionQuery.byNid, item.event).first == item.version else {
                 continue
             }
             let decision: IndexingDecision =

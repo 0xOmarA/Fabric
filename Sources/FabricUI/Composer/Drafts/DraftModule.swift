@@ -273,7 +273,7 @@ nonisolated enum DraftAccountStatement: StoreStatement {
 /// The accounts that have drafts.
 nonisolated enum DraftAccountsQuery {
     /// Each account once.
-    static let all: some StoreQuery<NoBindings, DraftAccountRow> = DraftModule.query("SELECT DISTINCT account FROM draft")
+    static let all: some StoreQuery<NoBindings, [UInt8]> = DraftModule.query("SELECT DISTINCT account FROM draft")
 }
 
 /// The rooms of one account with a draft in the room or any of its threads, leaving out a draft whose text a send
@@ -281,24 +281,13 @@ nonisolated enum DraftAccountsQuery {
 nonisolated enum DraftRoomsQuery {
     /// Each room once.
     /// Binds the account's key bytes.
-    static let ofAccount: some StoreQuery<DraftAccountBinding, DraftRoomRow> = DraftModule.query(
+    static let ofAccount: some StoreQuery<DraftAccountBinding, String> = DraftModule.query(
         """
         SELECT DISTINCT d.room_id FROM draft AS d
         LEFT JOIN draft_sent AS s ON s.account = d.account AND s.room_id = d.room_id AND s.thread = d.thread AND s.document = d.document
         WHERE d.account = ?1 AND s.txn_id IS NULL
         """
     )
-}
-
-/// One room with a draft.
-nonisolated struct DraftRoomRow: SQLRowDecodable, Sendable {
-    /// The room ID as stored.
-    let room: String
-
-    /// The text of column 0.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        room = try row.text(0)
-    }
 }
 
 /// An account key's bytes as the `account` column stores them.
@@ -309,17 +298,6 @@ nonisolated struct DraftAccountBinding: SQLBindable {
     /// Binds the one column.
     func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         try account.bind(to: &cursor)
-    }
-}
-
-/// One account that has drafts.
-nonisolated struct DraftAccountRow: SQLRowDecodable, Sendable {
-    /// The account key's bytes.
-    let account: [UInt8]
-
-    /// The blob of column 0.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        account = try row.blob(0)
     }
 }
 

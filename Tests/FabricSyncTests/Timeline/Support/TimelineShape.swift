@@ -133,7 +133,7 @@ enum ShapeReader {
         guard case .interned(let roomNid) = try txn.lookup(room) else {
             return -1
         }
-        return try txn.query(LiveGapSeqQuery.ofRoom, roomNid).first?.value ?? -1
+        return try txn.query(LiveGapSeqQuery.ofRoom, roomNid).first ?? -1
     }
 }
 
@@ -226,16 +226,5 @@ enum ShapeQuery {
 /// A room's `live_gap_seq`.
 enum LiveGapSeqQuery {
     /// Binds the room.
-    static let ofRoom: some StoreQuery<RoomNid, Int64Row> = SyncModule.query("SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1")
-}
-
-/// A one-column integer row.
-struct Int64Row: SQLRowDecodable, Sendable {
-    /// The value.
-    let value: Int64
-
-    /// Decodes column 0.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        value = try row.int64(0)
-    }
+    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1")
 }

@@ -142,7 +142,7 @@ package actor DraftStore: DraftStoring {
     package func keepOnly(_ accounts: Set<AccountKey>) async throws(StoreFailure) -> Int {
         let kept = Set(accounts.map { Array($0.rawValue.utf8) })
         return try await database.write { txn throws(StoreFailure) in
-            let departed = try txn.query(DraftAccountsQuery.all, NoBindings()).map(\.account).filter { !kept.contains($0) }
+            let departed = try txn.query(DraftAccountsQuery.all, NoBindings()).filter { !kept.contains($0) }
             for account in departed {
                 try txn.execute(DraftAccountStatement.deleteAll, DraftAccountBinding(account: account))
                 try txn.execute(DraftAccountStatement.deleteSends, DraftAccountBinding(account: account))
@@ -156,7 +156,7 @@ package actor DraftStore: DraftStoring {
         let rows = try await database.read { txn throws(StoreFailure) in
             try txn.query(DraftAccountsQuery.all, NoBindings())
         }
-        return Set(rows.compactMap { try? AccountKey(String(decoding: $0.account, as: UTF8.self)) })
+        return Set(rows.compactMap { try? AccountKey(String(decoding: $0, as: UTF8.self)) })
     }
 
     /// The rooms of `account` holding an unsent draft in the room or one of its threads (C-241); a room ID that no longer
@@ -166,7 +166,7 @@ package actor DraftStore: DraftStoring {
         let rows = try await database.read { txn throws(StoreFailure) in
             try txn.query(DraftRoomsQuery.ofAccount, binding)
         }
-        return Set(rows.compactMap { try? RoomId($0.room) })
+        return Set(rows.compactMap { try? RoomId($0) })
     }
 
     /// Every unsent draft of `account` with its text and when it was saved, the newest first; a draft whose room or

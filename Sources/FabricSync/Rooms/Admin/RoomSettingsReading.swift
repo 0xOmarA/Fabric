@@ -1,6 +1,6 @@
 internal import FabricCore
 internal import FabricJSON
-package import FabricStore
+internal import FabricStore
 
 /// Reads of the documents the room and account settings surfaces show (DC 9.9, 13), from a snapshot of the
 /// account store: one global account-data document and one state key, parsed once.
@@ -41,7 +41,7 @@ enum RoomSettingsReading {
 
     /// Every state key of `room` that holds an event of `type`, in key order.
     static func stateKeys<Store: RoomStateQuerying & ~Copyable>(room: RoomNid, type: String, in store: borrowing Store) throws(StoreFailure) -> [String] {
-        try store.query(StateKeysOfTypeQuery.keys, Parameters(room, type)).map(\.key)
+        try store.query(StateKeysOfTypeQuery.keys, Parameters(room, type))
     }
 }
 
@@ -57,18 +57,7 @@ enum AccountDocumentQuery {
 enum StateKeysOfTypeQuery {
     /// Binds the room and the type.
     /// A prefix seek of the primary key `(room_nid, type, state_key)`.
-    static let keys: some StoreQuery<Parameters<RoomNid, String>, StateKeyRow> = SyncModule.query(
+    static let keys: some StoreQuery<Parameters<RoomNid, String>, String> = SyncModule.query(
         "SELECT state_key FROM room_state WHERE room_nid = ?1 AND type = ?2 ORDER BY state_key"
     )
-}
-
-/// One `room_state.state_key`.
-struct StateKeyRow: Sendable, Equatable, SQLRowDecodable {
-    /// The state key.
-    let key: String
-
-    /// Decodes column 0.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        key = try row.text(0)
-    }
 }

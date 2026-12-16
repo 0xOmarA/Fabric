@@ -123,20 +123,9 @@ enum StoredEditQuery {
 /// Once per dirty event.
 enum ContentVersionQuery {
     /// Binds the event.
-    static let byNid: some HotQuery<EventNid, ContentVersionRow> = SyncModule.hotQuery(
+    static let byNid: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery(
         "SELECT content_version FROM event_effective WHERE event_nid = ?"
     )
-}
-
-/// One content version.
-struct ContentVersionRow: SQLRowDecodable, Sendable {
-    /// The bytes.
-    let version: [UInt8]
-
-    /// Decodes `content_version`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        version = try row.blob(0)
-    }
 }
 
 /// The first item of a room's main sequence, which says how far stored history reaches (DC 14.4 "Coverage").

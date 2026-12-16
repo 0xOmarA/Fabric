@@ -129,10 +129,7 @@ package actor SharedDatabase {
         case .writable: break
         case .readOnly(let version), .unreadable(let version): throw .schemaTooNew(version)
         }
-        let rows = try StatementRunner.rows(TruncatingCheckpoint.run, NoBindings(), on: connection)
-        guard let row = rows.first, row.busy == 0 else {
-            throw .busy
-        }
+        try WALCheckpointer.truncate(on: connection)
     }
 
     /// Runs one background checkpoint pass now and waits for it (`BackgroundCheckpointer.passNow()`); nil for a database
@@ -366,23 +363,4 @@ enum CatalogPresenceQuery: StoreQuery {
     var sql: StaticString { "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'schema_module'" }
     /// The catalog.
     var module: SchemaModuleID { .catalog }
-}
-
-/// `PRAGMA wal_checkpoint(TRUNCATE)` and its answer.
-/// The catalog's module: the pragma names no table.
-private enum TruncatingCheckpoint {
-    /// The checkpoint.
-    /// `busy, log, checkpointed`.
-    static let run: some StoreQuery<NoBindings, TruncatingCheckpointRow> = CoreModule.query("PRAGMA wal_checkpoint(TRUNCATE)")
-}
-
-/// The row `PRAGMA wal_checkpoint(TRUNCATE)` returns.
-private struct TruncatingCheckpointRow: SQLRowDecodable, Sendable {
-    /// 1 when the checkpoint could not finish.
-    let busy: Int64
-
-    /// Decodes `busy`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        busy = try row.int64(0)
-    }
 }

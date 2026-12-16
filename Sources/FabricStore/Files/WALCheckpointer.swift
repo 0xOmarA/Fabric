@@ -46,17 +46,26 @@ package struct WALCheckpointer: Sendable {
         let connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
             .open(store.paths.store, as: .checkpoint(grant))
         defer { connection.close() }
-        let rows: [CheckpointRow]
         do {
-            rows = try StatementRunner.rows(CheckpointQuery.truncate, NoBindings(), on: connection)
+            try truncate(on: connection)
+            return .truncated
         } catch .busy {
             return .deferred
         }
-        guard let row = rows.first else {
-            return .deferred
-        }
-        return row.busy == 0 ? .truncated : .deferred
     }
+
+    /// The first column is the busy flag. The two frame counts are unused. A missing result
+    /// cannot confirm that truncation finished, so treat it the same way as a busy reader.
+    static func truncate(on connection: SQLiteConnection) throws(StoreFailure) {
+        guard try StatementRunner.rows(truncateQuery, NoBindings(), on: connection).first == 0 else {
+            throw .busy
+        }
+    }
+
+    /// This pragma names no table and belongs to the core module.
+    private static let truncateQuery: some StoreQuery<NoBindings, Int64> = CoreModule.query(
+        "PRAGMA wal_checkpoint(TRUNCATE)"
+    )
 }
 
 /// What a `TRUNCATE` checkpoint achieved.
@@ -65,21 +74,4 @@ package enum CheckpointOutcome: Sendable, Equatable {
     case truncated
     /// A reader (in any process) holds the WAL; nothing was waited for, the next compaction retries.
     case deferred
-}
-
-/// The row `PRAGMA wal_checkpoint` returns.
-private struct CheckpointRow: SQLRowDecodable, Sendable {
-    /// 1 when the checkpoint could not complete.
-    let busy: Int64
-
-    /// Decodes `busy`; the frame counts are not used (TRUNCATE reports them as zero once the log is reset).
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        busy = try row.int64(0)
-    }
-}
-
-/// The checkpoint pragma.
-private enum CheckpointQuery {
-    /// `TRUNCATE` mode.
-    static let truncate: some StoreQuery<NoBindings, CheckpointRow> = CoreModule.query("PRAGMA wal_checkpoint(TRUNCATE)")
 }

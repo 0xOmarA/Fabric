@@ -20,7 +20,7 @@ package actor ThemeStore {
     package func contents() async throws(StoreFailure) -> StoredThemes {
         try await database.read { txn throws(StoreFailure) in
             let themes = try txn.query(ThemeListQuery.all, NoBindings()).map { StoredTheme(id: $0.id, file: $0.file) }
-            let chosen = try txn.query(ThemeNumberQuery.chosen, NoBindings()).first?.value
+            let chosen = try txn.query(ThemeNumberQuery.chosen, NoBindings()).first
             return StoredThemes(themes: themes, chosen: themes.contains { $0.id == chosen } ? chosen : nil)
         }
     }
@@ -28,7 +28,7 @@ package actor ThemeStore {
     /// Keeps `file` as a new theme and can select it in the same transaction.
     package func add(file: String, choosing: Bool = false) async throws(StoreFailure) -> Int64 {
         try await database.write { txn throws(StoreFailure) in
-            let id = try txn.query(ThemeNumberQuery.nextID, NoBindings()).first?.value ?? 1
+            let id = try txn.query(ThemeNumberQuery.nextID, NoBindings()).first ?? 1
             try txn.execute(ThemeStatement.add, .theme(id: id, file: file))
             if choosing {
                 try txn.execute(ThemeStatement.choose, .id(id))

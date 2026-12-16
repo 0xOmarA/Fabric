@@ -219,8 +219,8 @@ private struct CheckpointLink: ~Copyable {
         var applied: Int64?
         var moveBatch: Int64?
         if let opened = try? openedConnection(file, opener: opener, grant: grant, search: search) {
-            applied = (try? StatementRunner.rows(SearchMetaQuery.appliedCommit, NoBindings(), on: opened))?.first?.value
-            moveBatch = (try? StatementRunner.rows(SearchMetaQuery.moveBatch, NoBindings(), on: opened))?.first?.value
+            applied = (try? StatementRunner.rows(SearchMetaQuery.appliedCommit, NoBindings(), on: opened))?.first
+            moveBatch = (try? StatementRunner.rows(SearchMetaQuery.moveBatch, NoBindings(), on: opened))?.first
         }
         lastSearchPass = runPassive(.passiveSearch, file, opener: opener, grant: grant, search: search)
         guard case .copied(let pass) = lastSearchPass, let sealedWrites = search.sealedWrites, let connection else {
@@ -500,7 +500,7 @@ private enum SearchMetaQuery: StoreQuery, SearchFileStatement {
     /// No parameters.
     typealias Bindings = NoBindings
     /// The value.
-    typealias Row = SearchMetaInteger
+    typealias Row = Int64
 
     /// The SQL.
     var sql: StaticString {
@@ -508,17 +508,6 @@ private enum SearchMetaQuery: StoreQuery, SearchFileStatement {
         case .appliedCommit: "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'"
         case .moveBatch: "SELECT value FROM search.search_meta WHERE key = 'moveBatch'"
         }
-    }
-}
-
-/// An integer value of `search_meta`.
-private struct SearchMetaInteger: SQLRowDecodable, Sendable {
-    /// The value.
-    let value: Int64
-
-    /// Decodes `value`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        value = try row.int64(0)
     }
 }
 

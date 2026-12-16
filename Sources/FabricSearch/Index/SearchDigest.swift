@@ -49,7 +49,7 @@ package enum SearchDigest {
             case .pending(let row) where row.reason == .awaitingPlaintext:
                 add(event, .waitingForKeys, version: [], to: &digester, totals: &ignored)
             case .pending:
-                let version = try snapshot.query(ContentVersionQuery.byNid, event).first?.version ?? []
+                let version = try snapshot.query(ContentVersionQuery.byNid, event).first ?? []
                 add(event, .indexed, version: version, to: &digester, totals: &ignored)
             }
         }

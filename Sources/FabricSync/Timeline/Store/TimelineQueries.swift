@@ -145,7 +145,7 @@ enum RoomTimelineMetaQuery {
 /// The rowid the last insert on the writer connection assigned (sequence and gap rows).
 enum InsertedRowQuery {
     /// `last_insert_rowid()`.
-    static let lastRowID: some StoreQuery<NoBindings, RowIDValue> = SyncModule.query("SELECT last_insert_rowid()")
+    static let lastRowID: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT last_insert_rowid()")
 }
 
 /// A one-column sequence ID row.
@@ -156,16 +156,5 @@ struct SequenceRow: SQLRowDecodable, Sendable {
     /// Decodes column 0.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         sequence = try row.sequenceID(0)
-    }
-}
-
-/// A one-column rowid row.
-struct RowIDValue: SQLRowDecodable, Sendable {
-    /// The rowid.
-    let value: Int64
-
-    /// Decodes column 0.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        value = try row.int64(0)
     }
 }

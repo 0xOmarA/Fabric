@@ -217,16 +217,5 @@ private struct LastFailureRow: Sendable, SQLRowDecodable {
 /// Every echo row, whatever its intent.
 enum EchoRowsProbe {
     /// All rows.
-    static let all: some StoreQuery<NoBindings, EchoRow> = SyncModule.query("SELECT intent_id FROM shared_document_pending")
-}
-
-/// One echo row's intent.
-struct EchoRow: Sendable, SQLRowDecodable {
-    /// The intent ID bytes.
-    let intent: [UInt8]
-
-    /// Decodes column 0.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        intent = try row.blob(0)
-    }
+    static let all: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query("SELECT intent_id FROM shared_document_pending")
 }

@@ -122,7 +122,7 @@ nonisolated enum ThemeNumberQuery: StoreQuery {
     /// No parameters.
     typealias Bindings = NoBindings
     /// A number.
-    typealias Row = ThemeNumber
+    typealias Row = Int64
 
     /// The SQL.
     var sql: StaticString {
@@ -134,15 +134,4 @@ nonisolated enum ThemeNumberQuery: StoreQuery {
 
     /// `uiTheme`.
     var module: SchemaModuleID { .uiTheme }
-}
-
-/// One number.
-nonisolated struct ThemeNumber: SQLRowDecodable, Sendable {
-    /// The number.
-    let value: Int64
-
-    /// Decodes the first column.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        value = try row.int64(0)
-    }
 }

@@ -175,10 +175,10 @@ struct TimelineSlots {
 
     /// The rowid of the last insert on the writer connection.
     private func insertedRowID(_ txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64 {
-        guard let row = try txn.query(InsertedRowQuery.lastRowID, NoBindings()).first else {
+        guard let rowID = try txn.query(InsertedRowQuery.lastRowID, NoBindings()).first else {
             throw Self.invariant("last_insert_rowid returned no row")
         }
-        return row.value
+        return rowID
     }
 
     /// A broken store invariant of the timeline tables.

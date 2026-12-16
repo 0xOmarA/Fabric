@@ -18,8 +18,8 @@ package enum HeldConversations {
     /// one. A verification chat is not listed: the verification flow that asked for it answers for it.
     package static func all(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [HeldConversation] {
         var held: [HeldConversation] = []
-        for row in try snapshot.query(HeldCreationQuery.all, NoBindings()) {
-            guard let id = try? IntentID(bytes: row.intent), case .found(let header) = try IntentRecords.header(of: id, in: snapshot),
+        for bytes in try snapshot.query(HeldCreationQuery.all, NoBindings()) {
+            guard let id = try? IntentID(bytes: bytes), case .found(let header) = try IntentRecords.header(of: id, in: snapshot),
                 OutgoingHeld.isHeld(header), let payload = try payload(of: id, kind: header.kind, in: snapshot)
             else {
                 continue
@@ -49,8 +49,8 @@ package enum HeldConversations {
     /// of what it discards reads it here; once the room exists the message's own row carries the same transaction.
     package static func unsentFirstMessages(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [TransactionId] {
         var messages: [TransactionId] = []
-        for row in try snapshot.query(HeldCreationQuery.unfinished, NoBindings()) {
-            guard let id = try? IntentID(bytes: row.intent), case .found(let header) = try IntentRecords.header(of: id, in: snapshot),
+        for bytes in try snapshot.query(HeldCreationQuery.unfinished, NoBindings()) {
+            guard let id = try? IntentID(bytes: bytes), case .found(let header) = try IntentRecords.header(of: id, in: snapshot),
                 let message = try payload(of: id, kind: header.kind, in: snapshot)?.firstMessage
             else {
                 continue
@@ -112,7 +112,7 @@ enum HeldCreationQuery: StoreQuery, WorkStatement {
     /// No parameters.
     typealias Bindings = NoBindings
     /// The intent ID.
-    typealias Row = HeldActRow
+    typealias Row = [UInt8]
 
     /// The SQL.
     var sql: StaticString {

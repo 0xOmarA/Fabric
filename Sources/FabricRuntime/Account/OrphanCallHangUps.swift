@@ -84,7 +84,7 @@ nonisolated struct OrphanCallHangUps: Sendable {
                 party = row.callerParty
             } else if row.answeredByOwnUser,
                 let answer = try snapshot.query(AnswerEventQuery.byCall, Parameters(row.room, row.call, row.answerParty)).first,
-                try !snapshot.query(OwnEventQuery.byEvent, answer.value).isEmpty
+                try !snapshot.query(OwnEventQuery.byEvent, answer).isEmpty
             {
                 party = row.answerParty
             } else {
@@ -187,7 +187,7 @@ nonisolated private struct UnsettledCallRow: SQLRowDecodable, Sendable {
 /// Whether an event was sent from this device (the server echoed its transaction here).
 nonisolated private enum OwnEventQuery {
     /// Binds the event's number.
-    static let byEvent: some StoreQuery<Int64, OrphanNumberRow> = SyncModule.query(
+    static let byEvent: some StoreQuery<Int64, Int64> = SyncModule.query(
         "SELECT event_nid FROM event_txn WHERE event_nid = ?1"
     )
 }
@@ -198,7 +198,7 @@ nonisolated private enum AnswerEventQuery {
     /// Room, call and the answer's party.
     /// The answer's event number.
     /// The SQL (kind 2: answer).
-    static let byCall: some StoreQuery<Parameters<Int64, String, String?>, OrphanNumberRow> = VoIPModule.query(
+    static let byCall: some StoreQuery<Parameters<Int64, String, String?>, Int64> = VoIPModule.query(
         "SELECT event_nid FROM call_event WHERE room_nid = ?1 AND call_id = ?2 AND kind = 2 AND party IS ?3"
     )
 }
@@ -207,18 +207,7 @@ nonisolated private enum AnswerEventQuery {
 nonisolated private enum PendingCallSignalQuery {
     /// Binds the room's number.
     /// The SQL (kind 9: call signal; phases 5 sent, 7 failed and 8 withdrawn send nothing more).
-    static let inRoom: some StoreQuery<Int64, OrphanNumberRow> = SyncModule.query(
+    static let inRoom: some StoreQuery<Int64, Int64> = SyncModule.query(
         "SELECT room_nid FROM outgoing WHERE room_nid = ?1 AND kind = 9 AND phase NOT IN (5, 7, 8) LIMIT 1"
     )
-}
-
-/// One number.
-nonisolated private struct OrphanNumberRow: SQLRowDecodable, Sendable {
-    /// The number.
-    let value: Int64
-
-    /// Column 0.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        value = try row.int64(0)
-    }
 }
