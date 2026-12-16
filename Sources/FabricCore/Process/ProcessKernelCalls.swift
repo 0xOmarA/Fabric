@@ -4,9 +4,9 @@ internal import Foundation
 ///
 /// `proc_pid_rusage` and `proc_pidinfo(PROC_PIDTBSDINFO)` fill C structures through pointers, and no system interface
 /// answers a process's physical footprint, its parent or its start time without one. Every reader in the package calls
-/// these two, so each call exists once: the app's, the test host's and a test process's own footprint (`AppFootprint`,
-/// `OwnFootprint`, `ProcessFootprint`), the agent-access client measurement (`SystemProcessTable`) and the test
-/// harness's process status (`ProcessController`). `proc_pidpath` and `sysctl(KERN_PROCARGS2)` write a process's
+/// these two, so each call exists once: the app's, the test host's and a test process's own footprint (`FootprintReader`),
+/// the agent-access client measurement (`SystemProcessTable`) and the test harness's process status (`ProcessController`).
+/// `proc_pidpath` and `sysctl(KERN_PROCARGS2)` write a process's
 /// executable path and its arguments into a buffer through a pointer, and no other interface answers them for a process
 /// LaunchServices does not know (the headless role, which is no application): `RunningProcessProbe` confirms what a pid
 /// is with them before anything signals it. The values leave the file as plain Swift values.
@@ -26,7 +26,7 @@ package enum ProcessKernel {
     /// This process's physical footprint now and the kernel's lifetime maximum of it, from one
     /// `proc_pid_rusage(getpid(), RUSAGE_INFO_V4)` call, which fills a `rusage_info_v4` through a pointer rebound to
     /// `rusage_info_t`.
-    package static func footprint() throws(ProcessKernelFailure) -> KernelFootprint {
+    package static func footprint() throws(FootprintFailure) -> FootprintReading {
         var info = rusage_info_v4()
         let status = withUnsafeMutablePointer(to: &info) { pointer in
             unsafe pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { rebound in
@@ -34,9 +34,9 @@ package enum ProcessKernel {
             }
         }
         guard status == 0 else {
-            throw .failed(errno: errno)
+            throw .unreadable(errno: errno)
         }
-        return KernelFootprint(
+        return FootprintReading(
             current: info.ri_phys_footprint, lifetimeMaximum: info.ri_lifetime_max_phys_footprint)
     }
 
@@ -112,14 +112,6 @@ package enum ProcessArguments {
     }
 }
 
-/// One `proc_pid_rusage` reading of this process, in bytes, before any reader folds it into a high-water mark.
-package struct KernelFootprint: Sendable, Equatable {
-    /// The physical footprint now (`ri_phys_footprint`).
-    package let current: UInt64
-    /// The kernel's own lifetime maximum (`ri_lifetime_max_phys_footprint`), which may lag `current`.
-    package let lifetimeMaximum: UInt64
-}
-
 /// What the kernel's process table holds for one process (`proc_bsdinfo`).
 package struct KernelProcessRecord: Sendable, Equatable {
     /// The parent's pid (`pbi_ppid`).
@@ -150,10 +142,4 @@ package enum KernelProcessState: Sendable, Equatable {
             default: .live
             }
     }
-}
-
-/// Why a kernel call about this process failed.
-package enum ProcessKernelFailure: Error, Sendable, Equatable {
-    /// The call failed with this `errno`.
-    case failed(errno: Int32)
 }

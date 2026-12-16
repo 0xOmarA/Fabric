@@ -93,7 +93,7 @@ private final class FootprintAtReads: Sendable {
 
     /// A sampler whose baseline is the footprint now.
     init() throws {
-        let now = try ProcessFootprint.read().current
+        let now = try processFootprint.read().current
         baseline = now
         peak = Mutex(now)
     }
@@ -102,7 +102,7 @@ private final class FootprintAtReads: Sendable {
     func sample() throws(JSONByteSourceError) {
         let current: UInt64
         do {
-            current = try ProcessFootprint.read().current
+            current = try processFootprint.read().current
         } catch {
             throw .unreadable(offset: 0)
         }

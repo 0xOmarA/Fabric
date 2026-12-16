@@ -1,15 +1,16 @@
+import FabricCore
 import FabricTestHarness
 import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// `ProcessFootprint`, the in-process footprint reading of the report suites, read for real around a peak the
+/// `processFootprint`, the in-process footprint reading of the report suites, read for real around a peak the
 /// process gives back: the lifetime maximum is the kernel's high-water mark of the reading process, so memory touched
 /// and given back between two readings still shows in the second while the current footprint has dropped.
 ///
 /// A report suite (docs/TESTING.md rules 3 and 4): the figures go into the release report and never fail the run.
 /// The fold and the plausibility check behind every reading are proved on literal figures by
-/// `ProcessFootprintHighWaterTests`; what no scripted figure can show is that `read()` takes the kernel's
+/// `FootprintReaderTests`; what no scripted figure can show is that `read()` takes the kernel's
 /// lifetime-maximum field, so this reading stays, as a report. Measured in an exit-test child, because the other
 /// suites of the target share this process and move its footprint; the child prints its figures and the parent
 /// records them, so the `REPORT` lines reach the run's log.
@@ -24,7 +25,7 @@ struct ProcessFootprintReportTests {
     /// mapping, after the release, and its current footprint after the release, in bytes. The run fails only on
     /// what the child must do functionally: it exits with success, which it does only when every reading passed the
     /// plausibility check and the process's mark remembers exactly the maximum its last reading answered (so
-    /// `read()` folds into `ProcessFootprint.highWater` and not a mark of its own), its figures line arrives, and
+    /// `read()` folds into `processFootprint.highWater` and not a mark of its own), its figures line arrives, and
     /// the mapping was written. No figure is compared with a bound.
     @Test func lifetimeMaximumReportOfAFreedPeak() async throws {
         // Arrange
@@ -32,11 +33,11 @@ struct ProcessFootprintReportTests {
 
         // Act
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-            let before = try ProcessFootprint.read().lifetimeMaximum
+            let before = try processFootprint.read().lifetimeMaximum
             let sample = try TransientPages.touchAndRelease(bytes: Self.touched)
-            let peak = try ProcessFootprint.read().lifetimeMaximum
-            let after = try ProcessFootprint.read()
-            let remembered = ProcessFootprint.highWater.fold(current: 0, kernelLifetimeMaximum: 0).lifetimeMaximum
+            let peak = try processFootprint.read().lifetimeMaximum
+            let after = try processFootprint.read()
+            let remembered = processFootprint.highWater
             guard remembered == after.lifetimeMaximum else {
                 throw PeakChildFailure.markLostTheAnsweredMaximum(answered: after.lifetimeMaximum, remembered: remembered)
             }
@@ -70,6 +71,6 @@ private struct PeakFigures: Codable {
 /// Why the child gave up before printing its figures, which makes it exit with failure.
 private enum PeakChildFailure: Error {
     /// The process's mark, read by folding nothing into it, held another maximum than the last reading answered:
-    /// `read()` folded into a mark other than `ProcessFootprint.highWater`.
+    /// `read()` folded into a mark other than `processFootprint.highWater`.
     case markLostTheAnsweredMaximum(answered: UInt64, remembered: UInt64)
 }

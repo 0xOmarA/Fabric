@@ -15,7 +15,7 @@ internal import os
 /// view's command), every time is read from `readings` (`CLOCK_UPTIME_RAW` in a bench bundle), frame times and
 /// per-refresh work come from the display link (`FrameMeter`), the scroll runs move by the meter's refresh dates (its
 /// pace), CPU time comes from `readings` (the kernel's process clock), the footprint from the process's own
-/// `proc_pid_rusage` reading (`AppFootprint`, no tool inspects the app from outside), and every pause and the typing
+/// `proc_pid_rusage` reading (`FootprintReader`, no tool inspects the app from outside), and every pause and the typing
 /// run's load sleep on the continuous clock of `time`, whose activity counts the driver's tasks (backbone 3.7).
 ///
 /// So an in-process test drives a scenario with hand-driven frames, a fixed refresh pace, scripted readings and a manual
@@ -31,6 +31,8 @@ internal import os
 /// let result = await PerfScenarioDriver(window: window, meter: meter, time: time, readings: SystemPerfReadings()).run(.roomSwitchWarm)
 /// ```
 package final class PerfScenarioDriver {
+    /// A single history across app.memory and app.mediaScroll in this process.
+    private static let memory = FootprintReader()
     /// The speed the timeline scrolls at, in points per second.
     static let scrollSpeed = 2_400.0
     /// The interval of keystrokes: 30 a second.
@@ -399,7 +401,7 @@ package final class PerfScenarioDriver {
         }
         await pause(pacing.settle)
         do {
-            return ["physicalFootprintBytes": .number(JSONNumber(Int64(clamping: try AppFootprint.read().current)))]
+            return ["physicalFootprintBytes": .number(JSONNumber(Int64(clamping: try Self.memory.read().current)))]
         } catch {
             return ["error": .string("the footprint could not be read: \(error)")]
         }
@@ -417,9 +419,9 @@ package final class PerfScenarioDriver {
         guard let scrollView = window.timeline.table.enclosingScrollView else {
             return ["error": "the timeline has no scroll view"]
         }
-        let start: AppFootprintReading
+        let start: FootprintReading
         do {
-            start = try AppFootprint.read()
+            start = try Self.memory.read()
         } catch {
             return ["error": .string("the footprint could not be read: \(error)")]
         }
@@ -428,9 +430,9 @@ package final class PerfScenarioDriver {
             limit: pacing.run * 3)
         let walk = await run.run()
         await pause(pacing.settle)
-        let end: AppFootprintReading
+        let end: FootprintReading
         do {
-            end = try AppFootprint.read()
+            end = try Self.memory.read()
         } catch {
             return ["error": .string("the footprint could not be read: \(error)")]
         }
