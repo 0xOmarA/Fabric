@@ -303,9 +303,9 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
         guard entries.indices.contains(row), case .message(let message) = entries[row] else {
             return nil
         }
-        let view = tableView.makeView(withIdentifier: RoomListRowView.mentionReuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
-        view.identifier = RoomListRowView.mentionReuseIdentifier
-        view.configure(words(of: message), makePicture: Self.makePicture) { [weak self] in
+        let view = tableView.makeView(withIdentifier: ActivityMentionCard.reuseIdentifier, owner: nil) as? ActivityMentionCard
+            ?? SidebarActivityState.unreadRow()
+        view.show(words(of: message)) { [weak self] in
             guard let self, entries.contains(.message(message)) else {
                 return false
             }
@@ -321,19 +321,5 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
             return nil
         }
         return header(of: group, collapsed: collapsed)
-    }
-
-    /// Creates the picture at the shared row's requested size with the account's renderer.
-    private static func makePicture(side: CGFloat) -> (view: AvatarView, display: (PersonPictureState) -> Void) {
-        let portrait = AvatarView(side: side, surface: .card)
-        return (portrait, { [weak portrait] state in
-            if let image = state.pixels {
-                portrait?.show(.photo(image))
-            } else if let user = state.user {
-                portrait?.show(.defaultAvatar(userID: user))
-            } else {
-                portrait?.show(.personNotKnown)
-            }
-        })
     }
 }

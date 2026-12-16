@@ -34,6 +34,9 @@ nonisolated package struct PersonPictureInput: Equatable, Sendable {
 package final class PersonPictureView: ProgrammaticView {
     /// The photo observation for the current identity.
     private let picture = PersonPicture()
+
+    /// The person and image the view currently represents.
+    package var state: PersonPictureState { picture.state }
     /// An enclosing avatar can describe its current pixels to the test driver.
     package var onPictureChange: (PersonPictureState) -> Void = { _ in }
     /// The measured size and corner variant.

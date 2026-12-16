@@ -1,6 +1,6 @@
 package import AppKit
 package import FabricComponents
-package import FabricCore
+internal import FabricCore
 internal import FabricPlatform
 package import FabricPresentation
 internal import FabricProtocol
@@ -22,7 +22,6 @@ package import FabricSync
 /// square selection and hover fills; under the pointer Slack's actions bar (`RowActionsBar`) lies over its trailing end in
 /// place of the time, its More actions opening the row's menu. The compact row's selection and hover pills fill the
 /// row's height, inset 8 pt from both sides, radius 6, in the list roles; nothing on the row is vibrant or glass (2.9.5).
-/// Mentions uses the same name and picture slots on the kit's neutral activity card (3.5.6).
 package final class RoomListRowView: NSTableRowView, HoverLook {
     /// State colors follow the list's destination independently of density and reuse.
     package var sidebarPalette = SidebarPalette.workspace {
@@ -55,8 +54,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         var all: [RowLabel] { [time, first, second] }
     }
     private var previewLabels: PreviewLabels?
-    /// The kit's full Mentions card. AppKit's table hosts its keyboard and accessibility target.
-    package private(set) var activityMention: ActivityMentionCard?
     /// A standard row's wrapped name's lines after its first.
     private var nameTails: [RowLabel] = []
     /// The progress or refusal of the current invitation's decline.
@@ -72,16 +69,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The trailing dot (an invitation's or a muted unread room's).
     private var dot: UnreadDotView?
 
-    /// Which list entry the row displays.
-    private var content = Content.empty
-    /// The conversation this row displays, if it is a conversation row.
-    package var item: RoomListItem? {
-        if case .conversation(let item) = content { item } else { nil }
-    }
-    /// Whether this row presents a mention card.
-    package var isMention: Bool {
-        if case .mention = content { true } else { false }
-    }
+    /// The displayed conversation, cleared on reuse.
+    package private(set) var item: RoomListItem?
     /// The account whose photo subscriptions this row consumes.
     private weak var photoSource: (any RoomAvatarImages)?
     /// How many times the row was configured: a row whose conversation did not change keeps its count across an update
@@ -346,9 +335,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         nil
     }
 
-    /// The reuse identifier of Mentions rows, so AppKit keeps the variants separate during reuse.
-    package static let mentionReuseIdentifier = NSUserInterfaceItemIdentifier("mentions.row")
-
     /// The reuse identifier of room rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.row")
 
@@ -513,16 +499,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         hasDraft = draft
         configurationCount &+= 1
         let previous = self.item
-        name.isHidden = false
         let sourceChanged = photoSource !== avatars
         photoSource = avatars
-        let wasShowingMention = isMention
-        if wasShowingMention {
-            activityMention?.isHidden = true
-            activityMention?.reset()
-        }
-        pressTarget.role = .cell
-        content = .conversation(item)
+        self.item = item
         self.locale = locale
         self.listSize = listSize
         timeText = time
@@ -531,7 +510,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             previewLabels = labels
             for label in labels.all { addSubview(label, positioned: .below, relativeTo: muteMark) }
         }
-        let sideChanged = wasShowingMention || self.density != density || avatar.side != Self.avatarSide(density: density, listSize: listSize)
+        let sideChanged = self.density != density || avatar.side != Self.avatarSide(density: density, listSize: listSize)
         self.density = density
         if sideChanged {
             resizeAvatar(to: Self.avatarSide(density: density, listSize: listSize))
@@ -605,59 +584,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         avatar.removeFromSuperview()
         avatar = AvatarView(side: side, surface: .listPane)
         addSubview(avatar)
-    }
-
-    /// Shows one event on the kit's neutral card, keeping native table and accessibility routing.
-    package func configure(
-        _ mention: ActivityMentionCard.Content,
-        makePicture: (CGFloat) -> (view: AvatarView, display: (PersonPictureState) -> Void),
-        open: @escaping () -> Bool
-    ) {
-        releaseAvatar()
-        content = .mention
-        onAccessibilityFocus = { _ in }
-        pressTarget.role = .button
-        pressTarget.actions = { nil }
-        if activityMention == nil {
-            let picture = makePicture(ActivityCardGeometry.mentionPortraitSide)
-            let card = ActivityMentionCard(style: mentionStyle, portrait: picture.view, displayPortrait: picture.display)
-            addSubview(card)
-            activityMention = card
-        }
-        activityMention?.show(mention, open: open)
-        activityMention?.isHidden = false
-        onPress = { [weak card = activityMention] in card?.activate() ?? false }
-        previewLabels?.all.forEach { $0.isHidden = true }
-        for part in [glyph, avatar, name, suffix, muteMark] as [NSView] {
-            part.isHidden = true
-        }
-        countTile?.isHidden = true
-        memberStack?.isHidden = true
-        pill?.isHidden = true
-        dot?.isHidden = true
-        trailingViews.forEach { $0.isHidden = true }
-        restyle()
-    }
-
-    /// The component checks that the delivered pixels still belong to its event and address.
-    package func showMentionPhoto(_ image: CGImage, for event: EventId, address: MxcUri) {
-        activityMention?.showPhoto(image, for: event, address: address)
-    }
-
-    /// The neutral card's text and paint roles, resolved with the row's current appearance.
-    private var mentionStyle: ActivityMentionCard.Style {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        let displayContrast = ContrastSetting(appearance)
-        return ActivityMentionCard.Style(
-            contextFont: FabricFont.font(.mentionsRowContext),
-            senderFont: FabricFont.font(.mentionsRowName, list: .small),
-            excerptFont: FabricFont.font(.mentionsRowMessage),
-            contextInk: FabricColor.color(.fixed(.metaText), contrast: displayContrast),
-            senderInk: FabricColor.color(.fixed(.nameText), contrast: displayContrast),
-            excerptInk: FabricColor.color(.fixed(.bodyText), contrast: displayContrast),
-            palette: .fabric(contrast: displayContrast),
-            mentionInk: FabricColor.color(.fixed(.mentionSelfText), contrast: displayContrast),
-            mentionFill: FabricColor.color(.fixed(.mentionSelfFill), contrast: displayContrast))
     }
 
     /// The photo the row shows, and whether it goes in the group glyph: a one-to-one direct conversation's person's
@@ -811,9 +737,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// Redraws selection when the table's emphasis changes.
     package override var isEmphasized: Bool {
         didSet {
-            if isMention {
-                activityMention?.showSelection(showsSelection, emphasized: isEmphasized)
-            }
             needsDisplay = true
         }
     }
@@ -821,12 +744,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// Applies the texts, fonts and colours of the item in the row's state, then lays out.
     private func restyle() {
         toolTip = nil
-        if isMention {
-            activityMention?.style = mentionStyle
-            activityMention?.showSelection(showsSelection, emphasized: isEmphasized)
-            needsLayout = true
-            return
-        }
         guard let item else {
             return
         }
@@ -1023,13 +940,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// full height, as Slack's sidebar (C34, `listPill`: 0 to 28 pt); on a standard row the whole row, as Slack's list
     /// with previews.
     package var selectionRect: NSRect {
-        isMention ? bounds : conversationPlate.fillRect
+        conversationPlate.fillRect
     }
 
     /// The hairline at a standard row's foot, across the whole row, as between the rows of Slack's list with previews
     /// (nil on a compact row; tests read it back).
     package var separatorRect: NSRect? {
-        isMention ? nil : conversationPlate.separatorRect
+        conversationPlate.separatorRect
     }
 
     /// Home and DMs use the kit's measured conversation plates.
@@ -1040,7 +957,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// Draws the row, then a standard row's hairline over its fills, then the keyboard focus ring.
     package override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard !isMention else { return }
         // AppKit calls drawSelection only for the actual table selection. Keep the old plate up
         // until the conversation swap, even if the table has already selected its destination.
         if !isSelected, showsSelection {
@@ -1060,13 +976,12 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The line the keyboard focus ring is stroked along while the row holds the keyboard cursor: 2 pt wide, its outer
     /// edge 2 pt inside the pill, radius 6 (C34, 3.32.5); nil otherwise (tests read it back).
     package var focusRingRect: NSRect? {
-        !isMention && keyboardFocused ? conversationPlate.focusRect : nil
+        keyboardFocused ? conversationPlate.focusRect : nil
     }
 
-    /// Conversation rows use the list theme's selected pill, or its faint hover on Slack's dark list with previews. The
-    /// kit's card draws Mentions selection.
+    /// Conversation rows use the list theme's selected pill, or its faint hover on Slack's dark list with previews.
     package override func drawSelection(in dirtyRect: NSRect) {
-        guard !isMention, showsSelection else {
+        guard showsSelection else {
             return
         }
         let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
@@ -1075,11 +990,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     }
 
     /// The conversation row's hover pill when it has no selection, except on Slack's dark list with previews, which
-    /// draws none. The kit draws the mention card.
+    /// draws none.
     package override func drawBackground(in dirtyRect: NSRect) {
-        guard !isMention else {
-            return
-        }
         let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
         guard hovered, !showsSelection, !drawsDarkPreviewList(in: appearance) else {
             return
@@ -1133,18 +1045,14 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     package override func layout() {
         super.layout()
         placed = []
-        if isMention {
-            activityMention?.userInterfaceLayoutDirection = userInterfaceLayoutDirection
-            activityMention?.frame = bounds
-            activityMention?.needsLayout = true
-        } else if item != nil {
+        if item != nil {
             switch density {
             case .compact: layoutCompact()
             case .standard:
                 layoutStandard()
             }
         }
-        if density != .standard || isMention || item == nil {
+        if density != .standard || item == nil {
             nameTails.forEach { $0.isHidden = true }
         }
         layoutSwipe()
@@ -1426,9 +1334,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// What VoiceOver reads for the row ("Design Review, 3 unread, Ava: the plan"; "Ava Chen, Away, …" where the avatar
     /// draws the person's presence), through its target: what the mark shows a sighted person is read too.
     package var spokenLabel: String? {
-        if isMention {
-            return activityMention?.spokenLabel
-        }
         let presence: PresenceMark? =
             switch avatar.mark {
             case .presence(let mark): mark
@@ -1465,11 +1370,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         memberStack?.first.releasePhoto()
         memberStack?.second.releasePhoto()
         memberStack?.isHidden = true
-        if isMention {
-            activityMention?.isHidden = true
-            activityMention?.reset()
-        }
-        content = .empty
+        item = nil
         invitationDeclineStatus = nil
         hovered = false
         keyboardFocused = false
@@ -1481,16 +1382,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         onMore = nil
         for case let button as IconButton in actionsBar?.buttons ?? [] { button.resetHover() }
         readAction = nil
-    }
-
-    /// The stable list entry offered by the table.
-    private enum Content {
-        /// No entry yet, or the table returned the row for reuse.
-        case empty
-        /// A compact navigation row or a DM preview.
-        case conversation(RoomListItem)
-        /// An event result shown on an activity card.
-        case mention
     }
 
     /// A row the table lets go of without reusing it gives its avatar back too, so no avatar interest outlives its row

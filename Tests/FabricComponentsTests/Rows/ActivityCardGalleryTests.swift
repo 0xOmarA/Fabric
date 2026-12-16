@@ -92,12 +92,11 @@ struct ActivityCardGalleryTests {
         // Arrange
         let event = try EventId("$mounted:example.org")
         let user = try UserId("@tern:example.org")
-        let portrait = PersonPictureView(size: .avatar(28))
         let font = NSFont.systemFont(ofSize: 13)
         let style = ActivityMentionCard.Style(
             contextFont: font, senderFont: font, excerptFont: font,
             contextInk: .black, senderInk: .black, excerptInk: .black, palette: Self.palette(appearance))
-        let card = ActivityMentionCard(style: style, portrait: portrait) { portrait.show($0) }
+        let card = ActivityMentionCard { _ in style }
         let photoBitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 20, height: 20), appearance: .light) { _ in
             ActivityCardField(fill: Self.colour(240))
         })
@@ -108,16 +107,17 @@ struct ActivityCardGalleryTests {
 
         // Act
         card.show(content) { true }
-        card.showSelection(true, emphasized: true)
+        card.isSelected = true
+        card.isEmphasized = true
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: 99), appearance: appearance) { _ in card })
         let image = try #require(bitmap.cgImage)
 
         // Assert
-        #expect(portrait.frame == CGRect(x: 20, y: 34, width: 28, height: 28))
+        #expect(card.portrait.frame == CGRect(x: 20, y: 34, width: 28, height: 28))
         #expect(try Self.red(image, at: CGPoint(x: 34, y: 51)) == 240)
         #expect(try Self.red(image, at: CGPoint(x: 9.5, y: 48)) == 220)
         #expect(card.spokenLabel == "Tern, Landing · 09:00, A message for the new tide.")
-        #expect(!portrait.isAccessibilityElement())
+        #expect(!card.portrait.isAccessibilityElement())
     }
 
     /// A stale delivery for the same address cannot change the newly reused event or its accessible open action.
@@ -127,12 +127,11 @@ struct ActivityCardGalleryTests {
         let current = try EventId("$new:example.org")
         let address = try MxcUri("mxc://example.org/picture")
         let user = try UserId("@tern:example.org")
-        let portrait = PersonPictureView(size: .avatar(28))
         let font = NSFont.systemFont(ofSize: 13)
         let style = ActivityMentionCard.Style(
             contextFont: font, senderFont: font, excerptFont: font,
             contextInk: .black, senderInk: .black, excerptInk: .black, palette: Self.palette(.light))
-        let card = ActivityMentionCard(style: style, portrait: portrait) { portrait.show($0) }
+        let card = ActivityMentionCard { _ in style }
         let old = ActivityMentionCard.Content(event: previous, address: address, context: "Jetty", sender: "Gull", excerpt: "Old", picture: .unknown)
         let next = ActivityMentionCard.Content(
             event: current, address: address, context: "Landing", sender: "Tern", excerpt: "New", picture: .generated(user))
@@ -147,22 +146,22 @@ struct ActivityCardGalleryTests {
             opened = previous
             return true
         }
-        card.reset()
-        let opensWhileEmpty = card.activate()
+        card.prepareForReuse()
+        let opensWhileEmpty = card.pressTarget.accessibilityPerformPress()
         card.show(next) {
             opened = current
             return true
         }
         card.showPhoto(image, for: previous, address: address)
-        let stale = card.picture.pixels
+        let stale = card.portrait.state.pixels
         card.showPhoto(image, for: current, address: address)
-        let activated = card.activate()
+        let activated = card.pressTarget.accessibilityPerformPress()
 
         // Assert
         #expect(!opensWhileEmpty)
         #expect(stale == nil)
-        #expect(card.picture.pixels === image)
-        #expect(card.picture.user == user)
+        #expect(card.portrait.state.pixels === image)
+        #expect(card.portrait.state.user == user)
         #expect(card.spokenLabel == "Tern, Landing, New")
         #expect(activated && opened == current)
     }

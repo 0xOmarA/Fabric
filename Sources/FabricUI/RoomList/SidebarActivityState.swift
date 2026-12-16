@@ -1,10 +1,29 @@
 internal import AppKit
 package import FabricComponents
 
-/// The neutral Mentions field uses the same C38 content stack as the sidebar's other empty scopes.
+/// The sidebar's unread messages and empty state.
 @MainActor
 package enum SidebarActivityState {
-    /// The full Mentions empty state with the rail's at symbol and a neutral palette.
+    /// The unread card resolves its roles again when the window changes appearance.
+    package static func unreadRow(contrast: ContrastSetting = .standard) -> ActivityMentionCard {
+        ActivityMentionCard { effectiveAppearance in
+            let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+            let displayContrast = ContrastSetting(appearance)
+            return ActivityMentionCard.Style(
+                contextFont: FabricFont.font(.mentionsRowContext),
+                senderFont: FabricFont.font(.mentionsRowName, list: .small),
+                excerptFont: FabricFont.font(.mentionsRowMessage),
+                contextInk: FabricColor.color(.fixed(.metaText), contrast: displayContrast),
+                senderInk: FabricColor.color(.fixed(.nameText), contrast: displayContrast),
+                excerptInk: FabricColor.color(.fixed(.bodyText), contrast: displayContrast),
+                palette: .fabric(contrast: displayContrast),
+                mentionInk: FabricColor.color(.fixed(.mentionSelfText), contrast: displayContrast),
+                mentionFill: FabricColor.color(.fixed(.mentionSelfFill), contrast: displayContrast),
+                unknownFill: FabricColor.resolved(.skeleton, in: appearance).color)
+        }
+    }
+
+    /// An empty list with the rail's at symbol and neutral palette.
     package static func empty(title: String, body: String, appearance: DesignAppearance) -> ContentStateView {
         let image = FabricSymbol.image(SymbolUse(.at, MetricToken.listEmptySymbol.numbers[0])) ?? NSImage()
         let mark = NSImageView(image: image)

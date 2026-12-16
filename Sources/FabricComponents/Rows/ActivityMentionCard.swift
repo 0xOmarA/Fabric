@@ -2,7 +2,23 @@ package import AppKit
 package import FabricCore
 
 /// A neutral activity entry with its own portrait, text, interaction state and event identity.
-package final class ActivityMentionCard: FlippedProgrammaticView {
+package final class ActivityMentionCard: NSTableRowView {
+    /// Used only for message rows. Section headers have separate views.
+    package static let reuseIdentifier = NSUserInterfaceItemIdentifier("mentions.row")
+
+    /// AppKit hosts the row as a cell. Its separate target receives presses from VoiceOver.
+    package let pressTarget = RowAccessibilityTarget()
+    /// VoiceOver can focus the action without selecting this row.
+    private var targetFocused = false
+
+    /// The message card measures down from the top of its row.
+    package override var isFlipped: Bool { true }
+
+    /// Everything in the card is mirrored together.
+    package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet { needsLayout = true }
+    }
+
     /// The two distinct parts of a mention's context line.
     package struct ContextParts {
         /// The room name when the list supplies a separately measured timestamp.
@@ -20,7 +36,7 @@ package final class ActivityMentionCard: FlippedProgrammaticView {
         }
     }
 
-    /// Display facts supplied by the account's visible Mentions collection.
+    /// Display facts supplied by the unread message list.
     package struct Content {
         /// The event to open.
         package let event: EventId
@@ -73,13 +89,15 @@ package final class ActivityMentionCard: FlippedProgrammaticView {
         let mentionInk: NSColor?
         /// Fill for the part of the excerpt naming its reader.
         let mentionFill: NSColor?
+        /// Background for an unknown sender.
+        let unknownFill: NSColor?
         /// Fill, edge and state colours.
         let palette: ActivityCard.Palette
 
         /// The caller supplies the existing design roles.
         package init(contextFont: NSFont, senderFont: NSFont, excerptFont: NSFont,
                      contextInk: NSColor, senderInk: NSColor, excerptInk: NSColor, palette: ActivityCard.Palette,
-                     mentionInk: NSColor? = nil, mentionFill: NSColor? = nil) {
+                     mentionInk: NSColor? = nil, mentionFill: NSColor? = nil, unknownFill: NSColor? = nil) {
             self.contextFont = contextFont
             self.senderFont = senderFont
             self.excerptFont = excerptFont
@@ -89,11 +107,12 @@ package final class ActivityMentionCard: FlippedProgrammaticView {
             self.palette = palette
             self.mentionInk = mentionInk
             self.mentionFill = mentionFill
+            self.unknownFill = unknownFill
         }
     }
 
     /// The single rounded card surface shared with the virtualized Threads host.
-    private let background: ActivityCardSurface
+    private lazy var background = ActivityCardSurface(palette: style.palette)
     /// The conversation and time.
     private let context = NSTextField(labelWithString: "")
     /// Small context artwork, decorative beside the room name.
@@ -104,27 +123,18 @@ package final class ActivityMentionCard: FlippedProgrammaticView {
     private let sender = NSTextField(labelWithString: "")
     /// The event excerpt.
     private let excerpt = NSTextField(wrappingLabelWithString: "")
-    /// The foundation picture or its existing outer avatar adapter.
-    package let portrait: NSView
-    /// Binds the prepared picture to the foundation renderer.
-    private let displayPortrait: (PersonPictureState) -> Void
+    /// The sender has no presence mark on an unread card.
+    package let portrait = PersonPictureView(size: .avatar(ActivityCardGeometry.mentionPortraitSide))
     /// The event whose batch delivery and action are in scope.
     private var content: Content?
-    /// The currently bound image identity and pixels.
-    package private(set) var picture: PersonPictureState = .unknown
-    /// Opens a still-available event. An absent action cannot activate.
-    private var open: (() -> Bool)?
-    /// The foreground and background roles change together when the window appearance changes.
-    package var style: Style {
-        didSet { applyStyle() }
-    }
+    /// Resolves the window's appearance using the list's contrast setting.
+    private let resolve: (NSAppearance) -> Style
+    /// Reuse the resolved fonts and colours as the table assigns new messages.
+    private lazy var style = resolve(effectiveAppearance)
 
-    /// An empty card. The app's native table registers it in the existing key loop.
-    package init(style: Style, portrait: NSView, displayPortrait: @escaping (PersonPictureState) -> Void) {
-        self.style = style
-        self.portrait = portrait
-        self.displayPortrait = displayPortrait
-        background = ActivityCardSurface(palette: style.palette)
+    /// Creates a card with appearance-dependent text and paint.
+    package init(style: @escaping (NSAppearance) -> Style) {
+        resolve = style
         super.init(frame: .zero)
         excerpt.maximumNumberOfLines = ActivityCardGeometry.mentionPreviewLines
         excerpt.lineBreakMode = .byWordWrapping
@@ -142,17 +152,32 @@ package final class ActivityMentionCard: FlippedProgrammaticView {
         timestamp.isHidden = true
         sender.lineBreakMode = .byTruncatingTail
         addSubview(portrait)
-        setAccessibilityElement(false)
+        identifier = Self.reuseIdentifier
+        pressTarget.install(in: self)
+        pressTarget.read = { [weak self] in self?.spokenLabel }
+        pressTarget.focused = { [weak self] in self?.targetFocused ?? false }
+        pressTarget.onFocus = { [weak self] in self?.targetFocused = $0 }
         applyStyle()
     }
 
-    /// The native row retains pointer hit testing and forwards its activation here.
+    /// Created by the list or a gallery.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Style changes apply to content that is already mounted.
+    package override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        style = resolve(effectiveAppearance)
+        applyStyle()
+    }
+
+    /// Mouse clicks and Return are handled by the table.
     package override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// Shows the new event with the same measured geometry. The new action replaces any previous action.
     package func show(_ content: Content, open: @escaping () -> Bool) {
         self.content = content
-        self.open = open
+        background.showSelection(isSelected, emphasized: isEmphasized)
+        pressTarget.press = open
         context.stringValue = content.contextParts?.room ?? content.context
         contextGlyph.image = content.contextParts?.glyph
         contextGlyph.isHidden = contextGlyph.image == nil
@@ -160,13 +185,8 @@ package final class ActivityMentionCard: FlippedProgrammaticView {
         timestamp.isHidden = timestamp.stringValue.isEmpty
         sender.stringValue = content.sender
         updateExcerpt()
-        showPicture(content.picture)
+        portrait.show(content.picture)
         needsLayout = true
-    }
-
-    /// Opens the same event through the table's click, Return, or accessibility action.
-    package func activate() -> Bool {
-        open?() ?? false
     }
 
     /// The single label the table's accessibility target exposes.
@@ -177,21 +197,31 @@ package final class ActivityMentionCard: FlippedProgrammaticView {
 
     /// Applies the supplied pixels only while the event and address still identify this card.
     package func showPhoto(_ image: CGImage, for event: EventId, address: MxcUri) {
-        guard let content, content.event == event, content.address == address, picture.pixels !== image else {
+        guard let content, content.event == event, content.address == address, portrait.state.pixels !== image else {
             return
         }
-        showPicture(.photo(picture.user, image))
+        portrait.show(.photo(portrait.state.user, image))
     }
 
-    /// The table forwards its own chosen row and keyboard emphasis without drawing an extra plate.
-    package func showSelection(_ selected: Bool, emphasized: Bool) {
-        background.showSelection(selected, emphasized: emphasized)
+    /// The card surface paints selection, including the focused edge.
+    package override var isSelected: Bool {
+        didSet { background.showSelection(isSelected, emphasized: isEmphasized) }
     }
 
-    /// Clears the old event, action and picture request when the table reuses this slot.
-    package func reset() {
+    /// Keep the edge in sync when the table gains or loses focus.
+    package override var isEmphasized: Bool {
+        didSet { background.showSelection(isSelected, emphasized: isEmphasized) }
+    }
+
+    /// Table selection must not add a second fill behind the rounded card.
+    package override func drawSelection(in dirtyRect: NSRect) {}
+
+    /// Clears all event-specific state before the table assigns a new event.
+    package override func prepareForReuse() {
+        super.prepareForReuse()
         content = nil
-        open = nil
+        pressTarget.press = { false }
+        targetFocused = false
         context.stringValue = ""
         contextGlyph.image = nil
         contextGlyph.isHidden = true
@@ -200,7 +230,7 @@ package final class ActivityMentionCard: FlippedProgrammaticView {
         sender.stringValue = ""
         excerpt.stringValue = ""
         background.reset()
-        showPicture(.unknown)
+        portrait.show(.unknown)
     }
 
     /// Lays out the same frames used by the gallery and the AppKit table.
@@ -242,12 +272,6 @@ package final class ActivityMentionCard: FlippedProgrammaticView {
         CGRect(x: width - frame.maxX, y: frame.minY, width: frame.width, height: frame.height)
     }
 
-    /// The component retains the currently displayed pixels for reuse checks.
-    private func showPicture(_ state: PersonPictureState) {
-        picture = state
-        displayPortrait(state)
-    }
-
     /// The three text roles track the same appearance as their surface.
     private func applyStyle() {
         context.font = style.contextFont
@@ -260,6 +284,7 @@ package final class ActivityMentionCard: FlippedProgrammaticView {
         excerpt.font = style.excerptFont
         excerpt.textColor = style.excerptInk
         background.palette = style.palette
+        portrait.unknownFill = style.unknownFill
         updateExcerpt()
     }
 

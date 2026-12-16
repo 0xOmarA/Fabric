@@ -6,7 +6,7 @@ import FabricStore
 @testable import FabricUI
 import Testing
 
-/// Selection and swipe actions in Home, DMs and Mentions.
+/// Selection and swipe actions in Home, DMs and All Unreads.
 @MainActor
 struct SidebarRowGalleryTests {
     /// The selected room's lock stays drawn in the row's ink while the list has the keyboard: the row's parts keep the
@@ -94,41 +94,36 @@ struct SidebarRowGalleryTests {
         let input = ActivityMentionCard.Content(
             event: event, address: uri, context: "Landing · 09:00", sender: "Tern",
             excerpt: "The gravel lane was closed. Follow the path below the bridge.", picture: .unknown)
-        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: width, height: ActivityCardGeometry.mentionHeight))
+        let row = SidebarActivityState.unreadRow(contrast: ContrastSetting(appearance))
+        row.frame = NSRect(x: 0, y: 0, width: width, height: ActivityCardGeometry.mentionHeight)
         let port = SurfaceHost(colour: FabricColor.resolved(.tabField, in: appearance), size: row.bounds.size)
         port.appearance = NSAppearance(named: appearance.name)
         port.addSubview(row)
-        row.contrast = ContrastSetting(appearance)
         var opened = false
-        let makePicture: (CGFloat) -> (AvatarView, (PersonPictureState) -> Void) = { side in
-            let portrait = AvatarView(side: side, surface: .card)
-            return (portrait, { state in portrait.show(state.pixels.map(AvatarContent.photo) ?? .personNotKnown) })
-        }
-        row.configure(previous, makePicture: makePicture) { false }
+        row.show(previous) { false }
 
         // Act
         row.prepareForReuse()
-        row.configure(input, makePicture: makePicture) {
+        row.show(input) {
             opened = true
             return true
         }
         port.layoutSubtreeIfNeeded()
         let centre = CGPoint(x: 34, y: 48)
         let fallback = try PixelGrid(GalleryRenderer.bitmap(of: port)).colour(atPoint: centre)
-        row.showMentionPhoto(SidebarSamples.photo, for: before, address: uri)
-        let afterStale = row.activityMention?.picture.pixels
-        row.showMentionPhoto(SidebarSamples.photo, for: event, address: uri)
+        row.showPhoto(SidebarSamples.photo, for: before, address: uri)
+        let afterStale = row.portrait.state.pixels
+        row.showPhoto(SidebarSamples.photo, for: event, address: uri)
         let photo = try PixelGrid(GalleryRenderer.bitmap(of: port)).colour(atPoint: centre)
         let activated = row.pressTarget.accessibilityPerformPress()
 
         // Assert
         #expect(row.bounds.height == 99)
-        #expect(row.activityMention?.portrait.frame == NSRect(x: 20, y: 34, width: 28, height: 28))
-        #expect(row.isMention)
+        #expect(row.portrait.frame == NSRect(x: 20, y: 34, width: 28, height: 28))
         #expect(row.pressTarget.accessibilityRole() == .button)
         #expect(row.pressTarget.accessibilityLabel() == "Tern, Landing · 09:00, The gravel lane was closed. Follow the path below the bridge.")
         #expect(afterStale == nil)
-        #expect(row.activityMention?.picture.pixels === SidebarSamples.photo)
+        #expect(row.portrait.state.pixels === SidebarSamples.photo)
         #expect(fallback.deltaE(to: photo) > 10)
         #expect(activated && opened)
     }

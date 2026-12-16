@@ -88,13 +88,12 @@ struct MentionsListPaneGalleryTests {
         let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
         let table = MentionsTable()
         table.tableColumns.first?.width = size.width
-        let picture = PersonPictureView(size: .avatar(28))
         let palette = ActivityCard.Palette(fill: fill, border: .separatorColor, hover: .clear,
             selection: .systemIndigo.withAlphaComponent(0.22), focus: .systemIndigo, unread: .clear)
         let style = ActivityMentionCard.Style(
             contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
             contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette)
-        let card = ActivityMentionCard(style: style, portrait: picture) { picture.show($0) }
+        let card = ActivityMentionCard { _ in style }
         card.show(.init(event: try EventId("$retained:example.org"), address: nil, context: "Reading circle · 09:00", sender: "Tern",
                         excerpt: "I saved a note for you.", picture: .generated(try UserId("@tern:example.org")))) { true }
         let fixture = RetainedMentionFixture(card: card)
@@ -105,7 +104,8 @@ struct MentionsListPaneGalleryTests {
         table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         let pane = MentionsListPane(heading: "Mentions", font: .systemFont(ofSize: 18, weight: .black), ink: ink, fill: fill, table: table)
         pane.scrollView.scrollerStyle = .overlay
-        card.showSelection(true, emphasized: false)
+        card.isSelected = true
+        card.isEmphasized = false
         let sentence = NSTextField(wrappingLabelWithString: "Mentions couldn't be read on this Mac.")
         sentence.font = .systemFont(ofSize: 13)
         sentence.textColor = ink
@@ -153,8 +153,7 @@ struct MentionsListPaneGalleryTests {
         let style = ActivityMentionCard.Style(
             contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
             contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette)
-        let picture = PersonPictureView(size: .avatar(28))
-        let card = ActivityMentionCard(style: style, portrait: picture) { picture.show($0) }
+        let card = ActivityMentionCard { _ in style }
         let (room, time) = ("Reading room", "· 9:35 PM")
         let content = ActivityMentionCard.Content(
             event: try EventId("$short:example.org"), address: nil, context: room + " " + time, sender: "Gull", excerpt: "Can you look at the second draft?",
@@ -203,8 +202,7 @@ struct MentionsListPaneGalleryTests {
         let style = ActivityMentionCard.Style(
             contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
             contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette, mentionInk: .black, mentionFill: .systemYellow)
-        let picture = PersonPictureView(size: .avatar(28))
-        let card = ActivityMentionCard(style: style, portrait: picture) { picture.show($0) }
+        let card = ActivityMentionCard { _ in style }
         let context = "Planning for the long walk beside the estuary"
         let time = "· 09:00"
         let symbol = try #require(NSImage(systemSymbolName: "lock", accessibilityDescription: nil))
