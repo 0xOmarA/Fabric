@@ -253,112 +253,70 @@ private struct FlowRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one flow.
-private enum FlowRead: StoreQuery, E2EEStatement {
-    /// By flow ID.
-    case byID
-
-    /// The flow ID.
-    typealias Bindings = String
-    /// One row.
-    typealias Row = FlowRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum FlowRead {
+    /// Binds the flow ID.
+    static let byID: some StoreQuery<String, FlowRow> = E2EEModule.query(
         """
         SELECT flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at
         FROM verification_flow WHERE flow_id = ?
         """
-    }
+    )
 }
 
 /// Reads every flow.
-private enum FlowReadAll: StoreQuery, E2EEStatement {
+private enum FlowReadAll {
     /// Newest deadline first.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = FlowRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, FlowRow> = E2EEModule.query(
         """
         SELECT flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at
         FROM verification_flow ORDER BY expires_at DESC
         """
-    }
+    )
 }
 
 /// Reads the open flows with one peer user.
-private enum FlowReadOpen: StoreQuery, E2EEStatement {
+private enum FlowReadOpen {
     /// By the peer user, in flow ID order.
-    case byPeer
-
-    /// The peer user.
-    typealias Bindings = UserNid
-    /// One row.
-    typealias Row = FlowRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the peer user.
+    static let byPeer: some StoreQuery<UserNid, FlowRow> = E2EEModule.query(
         """
         SELECT flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at
         FROM verification_flow WHERE outcome IS NULL AND peer_user_nid = ? ORDER BY flow_id
         """
-    }
+    )
 }
 
 /// Open flows past their deadline.
-private enum FlowDue: StoreQuery, E2EEStatement {
+private enum FlowDue {
     /// At an instant.
-    case at
-
-    /// The instant in milliseconds.
-    typealias Bindings = Int64
-    /// The flow ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT flow_id FROM verification_flow WHERE outcome IS NULL AND expires_at <= ? ORDER BY expires_at" }
+    /// Binds the instant in milliseconds.
+    static let at: some StoreQuery<Int64, String> = E2EEModule.query(
+        "SELECT flow_id FROM verification_flow WHERE outcome IS NULL AND expires_at <= ? ORDER BY expires_at"
+    )
 }
 
 /// The earliest open deadline after an instant.
-private enum FlowNextDeadline: StoreQuery, E2EEStatement {
+private enum FlowNextDeadline {
     /// The minimum after the bound instant.
-    case after
-
-    /// The instant in milliseconds.
-    typealias Bindings = Int64
+    /// Binds the instant in milliseconds.
     /// The deadline in milliseconds.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT expires_at FROM verification_flow WHERE outcome IS NULL AND expires_at > ? ORDER BY expires_at LIMIT 1" }
+    static let after: some StoreQuery<Int64, Int64> = E2EEModule.query(
+        "SELECT expires_at FROM verification_flow WHERE outcome IS NULL AND expires_at > ? ORDER BY expires_at LIMIT 1"
+    )
 }
 
 /// Deletes one flow.
-private enum FlowDelete: E2EEStatement {
-    /// By flow ID.
-    case byID
-
-    /// The flow ID.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM verification_flow WHERE flow_id = ?" }
+private enum FlowDelete {
+    /// Binds the flow ID.
+    static let byID: some StoreStatement<String> = E2EEModule.statement("DELETE FROM verification_flow WHERE flow_id = ?")
 }
 
 /// Upserts one flow.
-private enum FlowWrite: E2EEStatement {
-    /// The upsert.
-    case upsert
-
+private enum FlowWrite {
     /// Every column.
-    typealias Bindings = Parameters<String, Int64, UserNid, String?, Int64, SealedBlob, [UInt8], Int64, Int64?, [UInt8]?>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<
+        Parameters<String, Int64, UserNid, String?, Int64, SealedBlob, [UInt8], Int64, Int64?, [UInt8]?>
+    > = E2EEModule.statement(
         """
         INSERT INTO verification_flow
           (flow_id, transport, peer_user_nid, peer_device, role, phase, pinned_keys, expires_at, outcome, outcome_detail)
@@ -366,19 +324,11 @@ private enum FlowWrite: E2EEStatement {
         ON CONFLICT (flow_id) DO UPDATE SET transport = ?2, peer_user_nid = ?3, peer_device = ?4, role = ?5, phase = ?6,
           pinned_keys = ?7, expires_at = ?8, outcome = ?9, outcome_detail = ?10
         """
-    }
+    )
 }
 
 /// The user ID text behind an integer.
-private enum UserTextRead: StoreQuery, DataCoreStatement {
-    /// By integer.
-    case byNid
-
-    /// The integer.
-    typealias Bindings = UserNid
-    /// The user ID text.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT user_id FROM user_ref WHERE user_nid = ?" }
+private enum UserTextRead {
+    /// Binds the integer.
+    static let byNid: some StoreQuery<UserNid, String> = DataCoreModule.query("SELECT user_id FROM user_ref WHERE user_nid = ?")
 }

@@ -223,103 +223,61 @@ private struct RetirementRow: SQLRowDecodable, Sendable {
 
 /// Reads a room's session.
 /// Runs per encrypted send.
-private enum OutboundByRoomQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = OutboundRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum OutboundByRoomQuery {
+    /// Binds the room.
+    static let read: some HotQuery<RoomNid, OutboundRow> = E2EEModule.hotQuery(
         """
         SELECT session_id, state, initial_key, created_at, messages, rotation, retirement, shared_history, row_version
         FROM outbound_megolm WHERE room_nid = ?
         """
-    }
+    )
 }
 
 /// Reads whether a room's session is the given one, and its retirement, without opening it.
 /// Runs per encrypted send.
-private enum OutboundRetirementQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
+private enum OutboundRetirementQuery {
     /// Room and session ID.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// The retirement code.
-    typealias Row = RetirementRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT retirement FROM outbound_megolm WHERE room_nid = ? AND session_id = ?" }
+    static let read: some HotQuery<Parameters<RoomNid, String>, RetirementRow> = E2EEModule.hotQuery(
+        "SELECT retirement FROM outbound_megolm WHERE room_nid = ? AND session_id = ?"
+    )
 }
 
 /// Inserts a session: no messages yet, active, row version 1.
-private enum OutboundInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum OutboundInsert {
     /// Room, session ID, sealed state, sealed initial key, creation instant, rotation bytes, shared history.
-    typealias Bindings = Parameters<RoomNid, String, SealedBlob, SealedBlob, Int64, [UInt8], SharedHistory>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<
+        Parameters<RoomNid, String, SealedBlob, SealedBlob, Int64, [UInt8], SharedHistory>
+    > = E2EEModule.statement(
         """
         INSERT INTO outbound_megolm
           (room_nid, session_id, state, initial_key, created_at, messages, rotation, retirement, shared_history, row_version)
         VALUES (?, ?, ?, ?, ?, 0, ?, 1, ?, 1)
         """
-    }
+    )
 }
 
 /// Stores an encryption's successor and counts the message.
-private enum OutboundEncryptedUpdate: E2EEStatement {
-    /// The update.
-    case update
-
+private enum OutboundEncryptedUpdate {
     /// Sealed state and room.
-    typealias Bindings = Parameters<SealedBlob, RoomNid>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let update: some StoreStatement<Parameters<SealedBlob, RoomNid>> = E2EEModule.statement(
         "UPDATE outbound_megolm SET state = ?1, messages = messages + 1, row_version = row_version + 1 WHERE room_nid = ?2"
-    }
+    )
 }
 
 /// Marks one room's session retiring.
-private enum RetiringUpdate: E2EEStatement {
-    /// The update.
-    case room
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?" }
+private enum RetiringUpdate {
+    /// Binds the room.
+    static let room: some StoreStatement<RoomNid> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?")
 }
 
 /// Marks every session retiring.
-private enum RetireAllUpdate: E2EEStatement {
+private enum RetireAllUpdate {
     /// The update.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE outbound_megolm SET retirement = 2" }
+    static let all: some StoreStatement<NoBindings> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2")
 }
 
 /// Removes one room's session.
-private enum OutboundDelete: E2EEStatement {
-    /// The delete.
-    case delete
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM outbound_megolm WHERE room_nid = ?" }
+private enum OutboundDelete {
+    /// Binds the room.
+    static let delete: some StoreStatement<RoomNid> = E2EEModule.statement("DELETE FROM outbound_megolm WHERE room_nid = ?")
 }

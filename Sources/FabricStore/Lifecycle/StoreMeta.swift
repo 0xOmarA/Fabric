@@ -98,29 +98,18 @@ enum CoreQueries {
 }
 
 /// Reads `store_meta`.
-enum CoreMetaQuery: StoreQuery, CoreStatement {
+enum CoreMetaQuery {
     /// The one row.
-    case meta
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The decoded row.
-    typealias Row = StoreMeta
-
-    /// The SQL.
-    var sql: StaticString { "SELECT store_id, commit_seq, lifecycle FROM store_meta WHERE id = 1" }
+    static let meta: some StoreQuery<NoBindings, StoreMeta> = CoreModule.query(
+        "SELECT store_id, commit_seq, lifecycle FROM store_meta WHERE id = 1"
+    )
 }
 
 /// Writes `store_meta.lifecycle`.
-enum CoreLifecycleStatement: CoreStatement {
+enum CoreLifecycleStatement {
     /// Sets the lifecycle code.
-    case set
-
-    /// The lifecycle.
-    typealias Bindings = StoreLifecycle
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE store_meta SET lifecycle = ? WHERE id = 1" }
+    /// Binds the lifecycle.
+    static let set: some StoreStatement<StoreLifecycle> = CoreModule.statement("UPDATE store_meta SET lifecycle = ? WHERE id = 1")
 }
 
 /// The writer's own statements on `store_meta` and `ownership` (backbone 3.2).
@@ -145,23 +134,16 @@ enum CoreWriterQuery: StoreQuery, CoreStatement {
 }
 
 /// The acquisition's generation bump (backbone 3.2 step 4).
-enum CoreOwnershipQuery: StoreQuery, CoreStatement {
+enum CoreOwnershipQuery {
     /// `generation + 1` with the new holder, returning the new generation.
-    case bump
-
     /// Holder role, pid and build.
-    typealias Bindings = Parameters<String, Int64, BuildNumber>
-    /// The new generation.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let bump: some StoreQuery<Parameters<String, Int64, BuildNumber>, Int64> = CoreModule.query(
         """
         UPDATE ownership SET generation = generation + 1, holder_role = ?, holder_pid = ?, holder_build = ?,
           acquired_commit = (SELECT commit_seq FROM store_meta WHERE id = 1)
         WHERE id = 1 RETURNING generation
         """
-    }
+    )
 }
 
 /// Writes the first rows of a new account store (backbone 3.8), or gives a copy of a created store its own identity

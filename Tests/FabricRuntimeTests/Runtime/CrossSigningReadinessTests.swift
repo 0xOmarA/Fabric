@@ -311,27 +311,16 @@ private struct RecordingDriver: BootstrapItemDriver {
 }
 
 /// Removes a settled intent's row, as the engine's pruning does.
-private enum PrunedIntent: WorkStatement {
-    /// By intent ID.
-    case delete
-
-    /// The intent ID.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM intent WHERE intent_id = ?" }
+private enum PrunedIntent {
+    /// Binds the intent ID.
+    static let delete: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent WHERE intent_id = ?")
 }
 
 /// Counts the live intents of one kind.
-private enum LiveIntentCount: StoreQuery, WorkStatement {
+private enum LiveIntentCount {
     /// Pending or awaiting observation.
-    case ofKind
-
-    /// The kind.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2)" }
+    /// Binds the kind.
+    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query(
+        "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2)"
+    )
 }

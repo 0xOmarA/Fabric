@@ -107,34 +107,23 @@ private struct OverBudgetColumns {
 }
 
 /// Reads the record.
-enum CompactionStateQuery: StoreQuery, SyncStatement {
-    /// The one row.
-    case row
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+enum CompactionStateQuery {
     /// The record.
-    typealias Row = CompactionRecord
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some StoreQuery<NoBindings, CompactionRecord> = SyncModule.query(
         """
         SELECT last_run_commit, over_budget_bytes, over_budget_commit, checkpoint, budget_bytes, encrypted_history
         FROM compaction_state WHERE id = 1
         """
-    }
+    )
 }
 
 /// Writes the record.
-enum CompactionStateWrite: SyncStatement {
+enum CompactionStateWrite {
     /// Inserts or replaces the row.
-    case upsert
-
     /// Last run commit, over-budget bytes and commit, checkpoint, budget, encrypted history.
-    typealias Bindings = Parameters<Int64, Int64?, Int64?, CheckpointStanding, Int64, EncryptedHistoryRetention>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<
+        Parameters<Int64, Int64?, Int64?, CheckpointStanding, Int64, EncryptedHistoryRetention>
+    > = SyncModule.statement(
         """
         INSERT INTO compaction_state (id, last_run_commit, over_budget_bytes, over_budget_commit, checkpoint, budget_bytes,
                                       encrypted_history)
@@ -143,5 +132,5 @@ enum CompactionStateWrite: SyncStatement {
           over_budget_bytes = excluded.over_budget_bytes, over_budget_commit = excluded.over_budget_commit,
           checkpoint = excluded.checkpoint, budget_bytes = excluded.budget_bytes, encrypted_history = excluded.encrypted_history
         """
-    }
+    )
 }

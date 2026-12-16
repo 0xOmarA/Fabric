@@ -282,13 +282,11 @@ struct SlackNavigationKeysTests {
 }
 
 /// Adds accessible, already seeded source events to the exact Activity query this keyboard test uses.
-private enum SeedActivityTraversal: NotifyStatement {
-    /// Event ID, display time and reason.
-    typealias Bindings = Parameters<String, Int64, Int64>
+private enum SeedActivityTraversal {
     /// The row to add.
-    case one
+    /// Event ID, display time and reason.
     /// Uses the existing event and its current room membership epoch.
-    var sql: StaticString {
+    static let one: some StoreStatement<Parameters<String, Int64, Int64>> = NotifyModule.statement(
         """
         INSERT INTO activity_occurrence
           (occurrence_id, room_nid, event_nid, target_nid, actor_nid, reasons, origin_ts, group_key, membership_epoch, initially_unread)
@@ -298,5 +296,5 @@ private enum SeedActivityTraversal: NotifyStatement {
         JOIN room_meta AS m ON m.room_nid = e.room_nid
         WHERE r.event_id = ?1
         """
-    }
+    )
 }

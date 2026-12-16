@@ -206,45 +206,30 @@ private struct CrossSigningRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one key.
-private enum CrossSigningQuery: StoreQuery, E2EEStatement {
-    /// By user and role.
-    case one
-
+private enum CrossSigningQuery {
     /// User and role.
-    typealias Bindings = Parameters<UserNid, CrossSigningRole>
-    /// The row.
-    typealias Row = CrossSigningRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT public_key, signed_json, validity FROM cross_signing_key WHERE user_nid = ? AND usage = ?" }
+    static let one: some StoreQuery<Parameters<UserNid, CrossSigningRole>, CrossSigningRow> = E2EEModule.query(
+        "SELECT public_key, signed_json, validity FROM cross_signing_key WHERE user_nid = ? AND usage = ?"
+    )
 }
 
 /// Stores one key.
-private enum CrossSigningWrite: E2EEStatement {
+private enum CrossSigningWrite {
     /// Insert or replace by user and role.
-    case upsert
-
     /// User, role, public key, signed bytes and validity.
-    typealias Bindings = Parameters<UserNid, CrossSigningRole, [UInt8], [UInt8], KeyValidity>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<UserNid, CrossSigningRole, [UInt8], [UInt8], KeyValidity>> = E2EEModule.statement(
         """
         INSERT INTO cross_signing_key (user_nid, usage, public_key, signed_json, validity) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (user_nid, usage) DO UPDATE SET
           public_key = excluded.public_key, signed_json = excluded.signed_json, validity = excluded.validity
         """
-    }
+    )
 }
 
 /// Removes one key.
-private enum CrossSigningDelete: E2EEStatement {
-    /// By user and role.
-    case role
-
+private enum CrossSigningDelete {
     /// User and role.
-    typealias Bindings = Parameters<UserNid, CrossSigningRole>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM cross_signing_key WHERE user_nid = ? AND usage = ?" }
+    static let role: some StoreStatement<Parameters<UserNid, CrossSigningRole>> = E2EEModule.statement(
+        "DELETE FROM cross_signing_key WHERE user_nid = ? AND usage = ?"
+    )
 }

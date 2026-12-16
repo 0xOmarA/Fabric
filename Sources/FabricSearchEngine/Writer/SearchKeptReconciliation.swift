@@ -66,45 +66,29 @@ package enum SearchKeptReconciliation {
 }
 
 /// The next conversation with kept rows.
-enum KeptRoomQuery: StoreQuery, SearchStatement {
+enum KeptRoomQuery {
     /// After a room's integer.
-    case after
-
-    /// The integer.
-    typealias Bindings = Int64
-    /// The next one.
-    typealias Row = Int64
-
-    /// The SQL, through `search_kept_room`.
-    var sql: StaticString { "SELECT room_nid FROM search_kept WHERE room_nid > ? ORDER BY room_nid LIMIT 1" }
+    /// Binds the integer.
+    /// Through `search_kept_room`.
+    static let after: some StoreQuery<Int64, Int64> = SearchModule.query(
+        "SELECT room_nid FROM search_kept WHERE room_nid > ? ORDER BY room_nid LIMIT 1"
+    )
 }
 
 /// A chunk of one conversation's kept keys in key order.
-enum KeptKeysQuery: StoreQuery, SearchStatement {
+enum KeptKeysQuery {
     /// After a key.
-    case ofRoom
-
-    /// The room, the last key seen, the limit.
-    typealias Bindings = Parameters<RoomNid, [UInt8], Int64>
-    /// A key.
-    typealias Row = [UInt8]
-
-    /// The SQL, through `search_kept_room` (whose entries carry the primary key in order).
-    var sql: StaticString {
+    /// Binds the room, the last key seen, the limit.
+    /// Through `search_kept_room` (whose entries carry the primary key in order).
+    static let ofRoom: some StoreQuery<Parameters<RoomNid, [UInt8], Int64>, [UInt8]> = SearchModule.query(
         "SELECT event_key FROM search_kept WHERE room_nid = ? AND event_key > ? ORDER BY event_key LIMIT ?"
-    }
+    )
 }
 
 /// Deletes one kept row.
-enum KeptDelete: SearchStatement {
-    /// By key.
-    case byKey
-
-    /// The key.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM search_kept WHERE event_key = ?" }
+enum KeptDelete {
+    /// Binds the key.
+    static let byKey: some StoreStatement<[UInt8]> = SearchModule.statement("DELETE FROM search_kept WHERE event_key = ?")
 }
 
 /// One record's key and event as the reconciliation reads them.
@@ -122,15 +106,11 @@ struct RecordEventRow: SQLRowDecodable, Sendable {
 }
 
 /// A chunk of one conversation's records in key order.
-enum RoomRecordEventsQuery: StoreQuery, SearchFileStatement {
+enum RoomRecordEventsQuery {
     /// After a key.
-    case ofRoom
-
-    /// The room, the last key seen, the limit.
-    typealias Bindings = Parameters<RoomId, Int64, Int64>
-    /// A record's key and event.
-    typealias Row = RecordEventRow
-
-    /// The SQL, through `search_record_room`.
-    var sql: StaticString { "SELECT doc_id, event_id FROM search_record WHERE room_id = ? AND doc_id > ? ORDER BY doc_id LIMIT ?" }
+    /// Binds the room, the last key seen, the limit.
+    /// Through `search_record_room`.
+    static let ofRoom: some StoreQuery<Parameters<RoomId, Int64, Int64>, RecordEventRow> = SearchFileModule.query(
+        "SELECT doc_id, event_id FROM search_record WHERE room_id = ? AND doc_id > ? ORDER BY doc_id LIMIT ?"
+    )
 }

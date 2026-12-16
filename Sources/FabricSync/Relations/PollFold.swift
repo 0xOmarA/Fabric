@@ -177,17 +177,9 @@ extension PollFold {
 }
 
 /// Whether the account ignores one user (`ignored_user`, its primary key).
-private enum IgnoredMemberQuery: StoreQuery, SyncStatement {
-    /// One user.
-    case ofUser
-
-    /// The user.
-    typealias Bindings = UserNid
-    /// A row when ignored.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1 FROM ignored_user WHERE user_nid = ?1" }
+private enum IgnoredMemberQuery {
+    /// Binds the user.
+    static let ofUser: some StoreQuery<UserNid, Int64> = SyncModule.query("SELECT 1 FROM ignored_user WHERE user_nid = ?1")
 }
 
 /// What the poll fold found.
@@ -412,22 +404,15 @@ private enum PollEventKind: Equatable {
 /// The valid references of one event, each with whether its sender is in `ignored_user` (hot: per displayed poll; the
 /// primary key of `ignored_user`).
 /// Runs per displayed poll.
-private enum PollReferenceQuery: StoreQuery, SyncStatement, HotStatement {
+private enum PollReferenceQuery {
     /// The referencing events.
-    case ofTarget
-
-    /// The poll start.
-    typealias Bindings = EventNid
-    /// A referencing event.
-    typealias Row = PollReferenceRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the poll start.
+    static let ofTarget: some HotQuery<EventNid, PollReferenceRow> = SyncModule.hotQuery(
         """
         SELECT r.relating_nid, EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
         FROM event_relation AS r WHERE r.target_nid = ? AND r.rel_type = 4 AND r.validity = 1 ORDER BY r.relating_nid
         """
-    }
+    )
 }
 
 /// One valid reference of a poll.
@@ -447,23 +432,15 @@ private struct PollReferenceRow: SQLRowDecodable {
 /// The account's newest queued response to one poll (hot: per displayed poll; `outgoing_room` narrows to the room's few
 /// queued items). Withdrawn items (phase 8) are notices of cancelled uploads and never responses.
 /// Runs per displayed poll.
-private enum OwnQueuedResponseQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The newest.
-    case newest
-
-    /// The room and the poll start.
-    typealias Bindings = Parameters<RoomNid, EventNid>
-    /// The queued response.
-    typealias Row = QueuedResponseRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum OwnQueuedResponseQuery {
+    /// Binds the room and the poll start.
+    static let newest: some HotQuery<Parameters<RoomNid, EventNid>, QueuedResponseRow> = SyncModule.hotQuery(
         """
         SELECT txn_id, phase, content FROM outgoing
         WHERE room_nid = ? AND target_event_nid = ? AND kind = 12 AND phase <> 8
         ORDER BY lane_seq DESC LIMIT 1
         """
-    }
+    )
 }
 
 /// One queued response.

@@ -226,93 +226,64 @@ extension DeviceListState {
 }
 
 /// Reads one session's records.
-private enum WithheldShareQuery: StoreQuery, E2EEStatement {
-    /// By session.
-    case ofSession
-
-    /// The session ID.
-    typealias Bindings = String
-    /// One record.
-    typealias Row = WithheldShare
-
-    /// The SQL; the primary key's prefix serves it.
-    var sql: StaticString {
+private enum WithheldShareQuery {
+    /// Binds the session ID.
+    /// The primary key's prefix serves it.
+    static let ofSession: some StoreQuery<String, WithheldShare> = E2EEModule.query(
         """
         SELECT user_nid, device_id, withheld_code, from_index, reason, readable_from FROM withheld_share
         WHERE session_id = ? ORDER BY user_nid, device_id
         """
-    }
+    )
 }
 
 /// Records one withheld device.
-private enum WithheldShareWrite: E2EEStatement {
+private enum WithheldShareWrite {
     /// Insert, or replace the code, index and reason.
-    case upsert
-
     /// Session, user, device ('' for all), code, first index and reason.
-    typealias Bindings = Parameters<String, UserNid, String, String, Int64, KeyRefusalReason>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, UserNid, String, String, Int64, KeyRefusalReason>> = E2EEModule.statement(
         """
         INSERT INTO withheld_share (session_id, user_nid, device_id, withheld_code, from_index, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
         ON CONFLICT (session_id, user_nid, device_id) DO UPDATE
         SET withheld_code = excluded.withheld_code, from_index = excluded.from_index, reason = excluded.reason
         """
-    }
+    )
 }
 
 /// Writes one row unless the device already has one, which keeps the first message it missed.
-private enum WithheldShareFirst: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum WithheldShareFirst {
     /// Session, user, device, code, first index, reason.
-    typealias Bindings = Parameters<String, UserNid, String, String, Int64, KeyRefusalReason>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<String, UserNid, String, String, Int64, KeyRefusalReason>> = E2EEModule.statement(
         """
         INSERT INTO withheld_share (session_id, user_nid, device_id, withheld_code, from_index, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
         ON CONFLICT (session_id, user_nid, device_id) DO NOTHING
         """
-    }
+    )
 }
 
 /// Removes one record.
-private enum WithheldShareDelete: E2EEStatement {
+private enum WithheldShareDelete {
     /// One device of one session ('' for a deferred user's row).
-    case one
-
     /// Session, user and device.
-    typealias Bindings = Parameters<String, UserNid, String>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM withheld_share WHERE session_id = ? AND user_nid = ? AND device_id = ?" }
+    static let one: some StoreStatement<Parameters<String, UserNid, String>> = E2EEModule.statement(
+        "DELETE FROM withheld_share WHERE session_id = ? AND user_nid = ? AND device_id = ?"
+    )
 }
 
 /// Removes a record whose device got the key from at or before the first index it was owed.
-private enum WithheldShareDeleteCovered: E2EEStatement {
+private enum WithheldShareDeleteCovered {
     /// One device of one session.
-    case covered
-
     /// Session, user, device and the index the key goes from.
-    typealias Bindings = Parameters<String, UserNid, String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM withheld_share WHERE session_id = ?1 AND user_nid = ?2 AND device_id = ?3 AND from_index >= ?4" }
+    static let covered: some StoreStatement<Parameters<String, UserNid, String, Int64>> = E2EEModule.statement(
+        "DELETE FROM withheld_share WHERE session_id = ?1 AND user_nid = ?2 AND device_id = ?3 AND from_index >= ?4"
+    )
 }
 
 /// Marks from which index a recorded device got the key, when that is after the first index it was owed.
-private enum WithheldShareReadable: E2EEStatement {
+private enum WithheldShareReadable {
     /// One device of one session.
-    case from
-
     /// Session, user, device and the index the key goes from.
-    typealias Bindings = Parameters<String, UserNid, String, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let from: some StoreStatement<Parameters<String, UserNid, String, Int64>> = E2EEModule.statement(
         "UPDATE withheld_share SET readable_from = ?4 WHERE session_id = ?1 AND user_nid = ?2 AND device_id = ?3 AND from_index < ?4"
-    }
+    )
 }

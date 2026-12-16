@@ -200,27 +200,17 @@ package struct BackupFetches: Sendable {
 
 /// Whether a fetch of one session was started against one version.
 /// Runs per undecryptable message.
-private enum AskedProbe: StoreQuery, E2EEStatement, HotStatement {
-    /// The probe.
-    case probe
-
-    /// The session and the version.
-    typealias Bindings = Parameters<String, String>
-    /// One when it was.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1 FROM backup_fetch_asked WHERE session_id = ? AND version = ?" }
+private enum AskedProbe {
+    /// Binds the session and the version.
+    static let probe: some HotQuery<Parameters<String, String>, Int64> = E2EEModule.hotQuery(
+        "SELECT 1 FROM backup_fetch_asked WHERE session_id = ? AND version = ?"
+    )
 }
 
 /// Records that a fetch of one session was started against one version.
-private enum AskedInsert: E2EEStatement {
-    /// Insert.
-    case insert
-
-    /// The session and the version.
-    typealias Bindings = Parameters<String, String>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR IGNORE INTO backup_fetch_asked (session_id, version) VALUES (?, ?)" }
+private enum AskedInsert {
+    /// Binds the session and the version.
+    static let insert: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
+        "INSERT OR IGNORE INTO backup_fetch_asked (session_id, version) VALUES (?, ?)"
+    )
 }

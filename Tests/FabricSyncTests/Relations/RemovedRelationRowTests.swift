@@ -141,20 +141,13 @@ struct KeptRelationRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the relation row of an event by ID.
-private enum KeptRelationProbe: StoreQuery, SyncStatement {
+private enum KeptRelationProbe {
     /// By the relating event's ID.
-    case ofRelating
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = KeptRelationRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the event ID.
+    static let ofRelating: some StoreQuery<String, KeptRelationRow> = SyncModule.query(
         """
         SELECT r.rel_type, r.raw_rel_type, r.key, r.key_norm, r.validity, t.event_id, r.order_ts FROM event_relation AS r
         JOIN event_ref AS f ON f.event_nid = r.relating_nid JOIN event_ref AS t ON t.event_nid = r.target_nid WHERE f.event_id = ?
         """
-    }
+    )
 }

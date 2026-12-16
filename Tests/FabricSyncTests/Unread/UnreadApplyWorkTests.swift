@@ -584,22 +584,14 @@ extension UnreadFixture {
 }
 
 /// The major of the newest key of a room's main sequence.
-private enum WorkNewestKeyQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The key.
-    typealias Row = WorkKeyRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum WorkNewestKeyQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, WorkKeyRow> = SyncModule.query(
         """
         SELECT ti.order_key FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
         WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key DESC LIMIT 1
         """
-    }
+    )
 }
 
 /// A key without a fraction, as its major.
@@ -618,49 +610,29 @@ private struct WorkKeyRow: Sendable, SQLRowDecodable {
 }
 
 /// The greatest event integer.
-private enum WorkLastEventQuery: StoreQuery, SyncStatement {
-    /// One row.
-    case nid
-
-    /// None.
-    typealias Bindings = NoBindings
+private enum WorkLastEventQuery {
     /// The integer.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT coalesce(max(event_nid), 0) FROM event_ref" }
+    static let nid: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT coalesce(max(event_nid), 0) FROM event_ref")
 }
 
 /// The `event_ref` rows of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i`, named `?5` and `i` in five digits
 /// (`UnreadWorkStore.copy`), in the first message's (`?1`) room.
-private enum WorkReferenceCopies: SyncStatement {
-    /// The rows.
-    case rows
-
-    /// The first message, the integer before copy 1's, the first and the last copy and the ID prefix.
-    typealias Bindings = Parameters<EventNid, Int64, Int64, Int64, String>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum WorkReferenceCopies {
+    /// Binds the first message, the integer before copy 1's, the first and the last copy and the ID prefix.
+    static let rows: some StoreStatement<Parameters<EventNid, Int64, Int64, Int64, String>> = SyncModule.statement(
         """
         WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
         INSERT INTO event_ref (event_nid, event_id, room_nid)
         SELECT ?2 + copy.i, ?5 || printf('%05d', copy.i), r.room_nid FROM copy, event_ref AS r WHERE r.event_nid = ?1
         """
-    }
+    )
 }
 
 /// The `event` rows of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i` with the first message's (`?1`)
 /// columns.
-private enum WorkEventCopies: SyncStatement {
-    /// The rows.
-    case rows
-
-    /// The first message, the integer before copy 1's and the first and the last copy.
-    typealias Bindings = Parameters<EventNid, Int64, Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum WorkEventCopies {
+    /// Binds the first message, the integer before copy 1's and the first and the last copy.
+    static let rows: some StoreStatement<Parameters<EventNid, Int64, Int64, Int64>> = SyncModule.statement(
         """
         WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by, raw,
@@ -669,41 +641,30 @@ private enum WorkEventCopies: SyncStatement {
                e.raw, e.raw_size, e.first_arrival, e.first_commit, e.timeline_entry
         FROM copy, event AS e WHERE e.event_nid = ?1
         """
-    }
+    )
 }
 
 /// The main-sequence items of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i` at major `?5 + i`, in the first
 /// message's (`?1`) sequence.
-private enum WorkItemCopies: SyncStatement {
-    /// The rows.
-    case rows
-
-    /// The first message, the integer before copy 1's, the first and the last copy and the major before copy 1's.
-    typealias Bindings = Parameters<EventNid, Int64, Int64, Int64, Int64>
-
-    /// The SQL; a major from 0 to 2^56 is stored as `8` and fifteen hex digits once its sign bit is flipped
+private enum WorkItemCopies {
+    /// Binds the first message, the integer before copy 1's, the first and the last copy and the major before copy 1's.
+    /// A major from 0 to 2^56 is stored as `8` and fifteen hex digits once its sign bit is flipped
     /// (`OrderKey.bytes`).
-    var sql: StaticString {
+    static let rows: some StoreStatement<Parameters<EventNid, Int64, Int64, Int64, Int64>> = SyncModule.statement(
         """
         WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
         INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit)
         SELECT t.sequence_id, unhex('8' || printf('%015X', ?5 + copy.i)), 1, ?2 + copy.i, NULL, NULL, t.inserted_commit
         FROM copy, timeline_item AS t WHERE t.event_nid = ?1
         """
-    }
+    )
 }
 
 /// The count rows of the template room (`?1`) copied to an alike room (`?2`), the main row's oldest gap after the
 /// position (`StoredCertainty`, bits 32 to 62) replaced by the room's own one gap.
-private enum WorkRowCopies: SyncStatement {
-    /// The rows.
-    case rows
-
-    /// The template room and the room.
-    typealias Bindings = Parameters<RoomNid, RoomNid>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum WorkRowCopies {
+    /// Binds the template room and the room.
+    static let rows: some StoreStatement<Parameters<RoomNid, RoomNid>> = SyncModule.statement(
         """
         INSERT INTO room_unread (room_nid, thread, root_nid, unread, notify, highlight, certainty, marked_unread)
         SELECT ?2, u.thread, u.root_nid, u.unread, u.notify, u.highlight,
@@ -716,7 +677,7 @@ private enum WorkRowCopies: SyncStatement {
           unread = excluded.unread, notify = excluded.notify, highlight = excluded.highlight, certainty = excluded.certainty,
           marked_unread = excluded.marked_unread
         """
-    }
+    )
 }
 
 /// What finding where unread starts cost in one snapshot.

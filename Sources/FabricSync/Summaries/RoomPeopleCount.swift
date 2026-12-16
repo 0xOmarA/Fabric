@@ -18,17 +18,11 @@ package enum RoomPeopleCount {
 }
 
 /// A room's server counts.
-private enum ServerPeopleCountQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The counts.
-    typealias Row = ServerPeopleCounts
-
-    /// The SQL.
-    var sql: StaticString { "SELECT joined_count, invited_count FROM server_hint WHERE room_nid = ?1" }
+private enum ServerPeopleCountQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, ServerPeopleCounts> = SyncModule.query(
+        "SELECT joined_count, invited_count FROM server_hint WHERE room_nid = ?1"
+    )
 }
 
 /// `m.joined_member_count` and `m.invited_member_count`, when sent.

@@ -550,52 +550,33 @@ struct YieldingGuestOwner: Sendable {
 }
 
 /// The guest outbox's public read receipt at an event.
-private enum HeldReadPositionQuery: StoreQuery, SyncStatement {
-    /// By event ID.
-    case atEvent
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = HeldReadPosition
-
-    /// The SQL: kind 1 is a public read receipt.
-    var sql: StaticString {
+private enum HeldReadPositionQuery {
+    /// Binds the event ID.
+    /// Kind 1 is a public read receipt.
+    static let atEvent: some StoreQuery<String, HeldReadPosition> = SyncModule.query(
         """
         SELECT o.event_nid, o.desired_key FROM receipt_outbox AS o JOIN event_ref AS e ON e.event_nid = o.event_nid
         WHERE e.event_id = ?1 AND o.kind = 1
         """
-    }
+    )
 }
 
 /// Sets a room's held read position.
-private enum HeldReadPositionMove: SyncStatement {
+private enum HeldReadPositionMove {
     /// To an event at its key.
-    case move
-
-    /// The event's integer, its key and the room ID.
-    typealias Bindings = Parameters<Int64, [UInt8], String>
-
-    /// The SQL: kind 1 is a public read receipt.
-    var sql: StaticString {
+    /// Binds the event's integer, its key and the room ID.
+    /// Kind 1 is a public read receipt.
+    static let move: some StoreStatement<Parameters<Int64, [UInt8], String>> = SyncModule.statement(
         """
         UPDATE receipt_outbox SET event_nid = ?1, desired_key = ?2
         WHERE kind = 1 AND room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?3)
         """
-    }
+    )
 }
 
 /// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
-private enum CarriedFromKeys: StoreQuery, SyncStatement {
+private enum CarriedFromKeys {
     /// Every one.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One account key.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT account_key FROM carried_from ORDER BY account_key" }
+    static let all: some StoreQuery<NoBindings, String> = SyncModule.query("SELECT account_key FROM carried_from ORDER BY account_key")
 }
 

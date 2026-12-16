@@ -551,20 +551,15 @@ private enum SearchMetaStatement: SearchFileStatement {
 
 /// Adds the file layer's sealed writes since the last report to the search file's `search_meta.sealedWrites`
 /// (DC 2.8.4), on the checkpoint connection that has the file attached.
-private enum SealedWritesStatement: SearchFileStatement {
+private enum SealedWritesStatement {
     /// Adds the bound count.
-    case add
-
-    /// The count to add.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the count to add.
+    static let add: some StoreStatement<Int64> = SearchFileModule.statement(
         """
         INSERT INTO search.search_meta (key, value) VALUES ('sealedWrites', ?1)
         ON CONFLICT (key) DO UPDATE SET value = value + excluded.value
         """
-    }
+    )
 }
 
 /// The row `PRAGMA wal_checkpoint` returns.

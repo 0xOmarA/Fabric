@@ -206,86 +206,54 @@ private struct ClearFileRow: Sendable, SQLRowDecodable {
 }
 
 /// The rows a store before version 15 left clear.
-private enum ClearFileQuery: StoreQuery, E2EEStatement {
+private enum ClearFileQuery {
     /// All of them.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = ClearFileRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, inviter_nid, file FROM pending_bundle WHERE file_form = 1" }
+    static let all: some StoreQuery<NoBindings, ClearFileRow> = E2EEModule.query(
+        "SELECT room_nid, inviter_nid, file FROM pending_bundle WHERE file_form = 1"
+    )
 }
 
 /// Seals one clear file.
-private enum FileSeal: E2EEStatement {
-    /// The update.
-    case seal
-
-    /// The sealed file, room and inviter.
-    typealias Bindings = Parameters<SealedBlob, RoomNid, UserNid>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE pending_bundle SET file = ?1, file_form = 2 WHERE room_nid = ?2 AND inviter_nid = ?3 AND file_form = 1" }
+private enum FileSeal {
+    /// Binds the sealed file, room and inviter.
+    static let seal: some StoreStatement<Parameters<SealedBlob, RoomNid, UserNid>> = E2EEModule.statement(
+        "UPDATE pending_bundle SET file = ?1, file_form = 2 WHERE room_nid = ?2 AND inviter_nid = ?3 AND file_form = 1"
+    )
 }
 
 /// Stores or replaces a bundle.
-private enum BundleUpsert: E2EEStatement {
-    /// The upsert.
-    case upsert
-
+private enum BundleUpsert {
     /// Room, inviter, sealed file, received at.
-    typealias Bindings = Parameters<RoomNid, UserNid, SealedBlob, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<RoomNid, UserNid, SealedBlob, Int64>> = E2EEModule.statement(
         """
         INSERT INTO pending_bundle (room_nid, inviter_nid, file, received_at, state, file_form) VALUES (?1, ?2, ?3, ?4, 1, 2)
         ON CONFLICT (room_nid, inviter_nid) DO UPDATE SET file = excluded.file, received_at = excluded.received_at, state = 1, file_form = 2
         """
-    }
+    )
 }
 
 /// Reads one bundle.
-private enum BundleQuery: StoreQuery, E2EEStatement {
-    /// The read.
-    case one
-
+private enum BundleQuery {
     /// Room and inviter.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-    /// The bundle.
-    typealias Row = StoredBundleRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let one: some StoreQuery<Parameters<RoomNid, UserNid>, StoredBundleRow> = E2EEModule.query(
         """
         SELECT b.room_nid, r.room_id, b.inviter_nid, u.user_id, b.file, b.received_at, b.state, b.file_form FROM pending_bundle AS b
         JOIN room_ref AS r ON r.room_nid = b.room_nid JOIN user_ref AS u ON u.user_nid = b.inviter_nid
         WHERE b.room_nid = ?1 AND b.inviter_nid = ?2
         """
-    }
+    )
 }
 
 /// The importing bundles, oldest first.
-private enum ImportingQuery: StoreQuery, E2EEStatement {
+private enum ImportingQuery {
     /// All of them.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The bundle.
-    typealias Row = StoredBundleRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, StoredBundleRow> = E2EEModule.query(
         """
         SELECT b.room_nid, r.room_id, b.inviter_nid, u.user_id, b.file, b.received_at, b.state, b.file_form FROM pending_bundle AS b
         JOIN room_ref AS r ON r.room_nid = b.room_nid JOIN user_ref AS u ON u.user_nid = b.inviter_nid
         WHERE b.state = 2 ORDER BY b.received_at
         """
-    }
+    )
 }
 
 /// Sets a bundle's state.

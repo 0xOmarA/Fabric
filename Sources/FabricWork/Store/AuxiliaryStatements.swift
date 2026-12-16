@@ -1,43 +1,24 @@
 internal import FabricStore
 
 /// Writes `intent_watch` rows.
-enum WatchStatement: WorkStatement {
+enum WatchStatement {
     /// Inserts one watch.
-    case insert
-
     /// Intent ID, scope text, input kind name.
-    typealias Bindings = Parameters<[UInt8], String, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<[UInt8], String, String>> = WorkModule.statement(
         "INSERT INTO intent_watch (intent_id, scope, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING"
-    }
+    )
 }
 
 /// Deletes an intent's watches.
-enum WatchDeleteStatement: WorkStatement {
-    /// By intent.
-    case ofIntent
-
-    /// The intent ID.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM intent_watch WHERE intent_id = ?" }
+enum WatchDeleteStatement {
+    /// Binds the intent ID.
+    static let ofIntent: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent_watch WHERE intent_id = ?")
 }
 
 /// Reads every watch.
-enum WatchAllQuery: StoreQuery, WorkStatement {
+enum WatchAllQuery {
     /// All rows.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One watch.
-    typealias Row = WatchRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id, scope, kind FROM intent_watch" }
+    static let all: some StoreQuery<NoBindings, WatchRow> = WorkModule.query("SELECT intent_id, scope, kind FROM intent_watch")
 }
 
 /// One `intent_watch` row.
@@ -87,86 +68,52 @@ enum TombstoneStatement: WorkStatement {
 }
 
 /// Reads tombstones.
-enum TombstoneQuery: StoreQuery, WorkStatement {
+enum TombstoneQuery {
     /// Every tombstoned command ID.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One command ID.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT command_id FROM imported_command" }
+    static let all: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query("SELECT command_id FROM imported_command")
 }
 
 /// Whether a command was imported.
-enum TombstonePresenceQuery: StoreQuery, WorkStatement {
+enum TombstonePresenceQuery {
     /// The number of tombstones of one command (0 or 1).
-    case count
-
-    /// The command ID.
-    typealias Bindings = [UInt8]
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM imported_command WHERE command_id = ?" }
+    /// Binds the command ID.
+    static let count: some StoreQuery<[UInt8], Int64> = WorkModule.query("SELECT count(*) FROM imported_command WHERE command_id = ?")
 }
 
 /// Reads the failure class an intent's last failed attempt recorded (`intent.last_failure`).
-enum IntentLastFailureQuery: StoreQuery, WorkStatement {
+enum IntentLastFailureQuery {
     /// The recorded class name of one intent, absent when its current step has not failed.
-    case byID
-
-    /// The intent ID.
-    typealias Bindings = [UInt8]
-    /// The class name as stored.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT last_failure FROM intent WHERE intent_id = ? AND last_failure IS NOT NULL" }
+    /// Binds the intent ID.
+    static let byID: some StoreQuery<[UInt8], String> = WorkModule.query(
+        "SELECT last_failure FROM intent WHERE intent_id = ? AND last_failure IS NOT NULL"
+    )
 }
 
 /// Writes `job_mark` rows (DC 5.1).
-enum JobMarkStatement: WorkStatement {
+enum JobMarkStatement {
     /// Inserts a mark, keeping the more urgent priority of an existing one.
-    case upsert
-
     /// Job, item, priority.
-    typealias Bindings = Parameters<String, [UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, [UInt8], Int64>> = WorkModule.statement(
         """
         INSERT INTO job_mark (job, item, priority) VALUES (?, ?, ?)
         ON CONFLICT (job, item) DO UPDATE SET priority = min(priority, excluded.priority)
         """
-    }
+    )
 }
 
 /// Deletes one `job_mark` row.
-enum JobMarkDeleteStatement: WorkStatement {
-    /// By job and item.
-    case delete
-
+enum JobMarkDeleteStatement {
     /// Job, item.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM job_mark WHERE job = ? AND item = ?" }
+    static let delete: some StoreStatement<Parameters<String, [UInt8]>> = WorkModule.statement(
+        "DELETE FROM job_mark WHERE job = ? AND item = ?"
+    )
 }
 
 /// Reads the most urgent marks of a job.
-enum JobMarkQuery: StoreQuery, WorkStatement {
+enum JobMarkQuery {
     /// Marks in priority order, limited.
-    case next
-
     /// Job, limit.
-    typealias Bindings = Parameters<String, Int64>
-    /// One mark.
-    typealias Row = JobMark
-
-    /// The SQL.
-    var sql: StaticString { "SELECT item, priority FROM job_mark WHERE job = ? ORDER BY priority, item LIMIT ?" }
+    static let next: some StoreQuery<Parameters<String, Int64>, JobMark> = WorkModule.query(
+        "SELECT item, priority FROM job_mark WHERE job = ? ORDER BY priority, item LIMIT ?"
+    )
 }

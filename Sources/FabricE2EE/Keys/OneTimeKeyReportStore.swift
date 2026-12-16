@@ -88,29 +88,17 @@ private struct ReportRow: SQLRowDecodable, Sendable {
 
 /// Reads the report.
 /// Runs per sync batch.
-private enum ReportQuery: StoreQuery, E2EEStatement, HotStatement {
+private enum ReportQuery {
     /// The one row.
-    case read
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = ReportRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT signed_count, source, observed_seq, confirm_state FROM otk_report WHERE id = 1" }
+    static let read: some HotQuery<NoBindings, ReportRow> = E2EEModule.hotQuery(
+        "SELECT signed_count, source, observed_seq, confirm_state FROM otk_report WHERE id = 1"
+    )
 }
 
 /// Inserts or replaces the report, observed in this commit.
-private enum ReportUpsert: E2EEStatement {
-    /// The upsert.
-    case upsert
-
+private enum ReportUpsert {
     /// Count, source and confirmation.
-    typealias Bindings = Parameters<Int64, CountSource, CountConfirmation>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<Int64, CountSource, CountConfirmation>> = E2EEModule.statement(
         """
         INSERT INTO otk_report (id, signed_count, source, observed_seq, confirm_state)
         VALUES (1, ?1, ?2, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), ?3)
@@ -118,17 +106,13 @@ private enum ReportUpsert: E2EEStatement {
           signed_count = excluded.signed_count, source = excluded.source, observed_seq = excluded.observed_seq,
           confirm_state = excluded.confirm_state
         """
-    }
+    )
 }
 
 /// Sets the confirmation state.
-private enum ConfirmationUpdate: E2EEStatement {
-    /// The update.
-    case set
-
-    /// The new state.
-    typealias Bindings = CountConfirmation
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE otk_report SET confirm_state = ? WHERE id = 1" }
+private enum ConfirmationUpdate {
+    /// Binds the new state.
+    static let set: some StoreStatement<CountConfirmation> = E2EEModule.statement(
+        "UPDATE otk_report SET confirm_state = ? WHERE id = 1"
+    )
 }

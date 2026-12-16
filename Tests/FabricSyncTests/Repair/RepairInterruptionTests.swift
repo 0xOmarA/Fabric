@@ -104,45 +104,23 @@ enum RepairInterruption: Sendable, Equatable {
 }
 
 /// The state keys of the scripted snapshot's members.
-enum SnapshotMemberKeys: StoreQuery, SyncStatement {
+enum SnapshotMemberKeys {
     /// Every `m.room.member` key of a `@u<i>:server.example` user.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The state key.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
         "SELECT state_key FROM room_state WHERE type = 'm.room.member' AND state_key LIKE '@u%:server.example'"
-    }
+    )
 }
 
 /// The scripted snapshot's members the room's member index holds as joined.
-enum JoinedSnapshotMembers: StoreQuery, SyncStatement {
+enum JoinedSnapshotMembers {
     /// Every joined `@u<i>:server.example` member.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The user ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT user_id FROM room_member WHERE membership = 1 AND user_id LIKE '@u%:server.example'" }
+    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
+        "SELECT user_id FROM room_member WHERE membership = 1 AND user_id LIKE '@u%:server.example'"
+    )
 }
 
 /// Counts the stored `m.room.name` keys.
-enum RoomNameKeys: StoreQuery, SyncStatement {
+enum RoomNameKeys {
     /// Every room's.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM room_state WHERE type = 'm.room.name'" }
+    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM room_state WHERE type = 'm.room.name'")
 }

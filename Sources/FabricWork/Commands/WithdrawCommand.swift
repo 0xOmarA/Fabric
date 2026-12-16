@@ -54,51 +54,36 @@ package enum WithdrawnCommands {
 }
 
 /// Inserts a `withdrawn_command` marker.
-enum WithdrawnStatement: WorkStatement {
+enum WithdrawnStatement {
     /// Inserts a marker stamped with the writing commit (a repeated withdrawal keeps the first).
-    case insert
-
-    /// The command ID.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the command ID.
+    static let insert: some StoreStatement<[UInt8]> = WorkModule.statement(
         """
         INSERT OR IGNORE INTO withdrawn_command (command_id, withdrawn_commit)
         VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }
 
 /// Keeps only the newest `withdrawn_command` markers.
-enum WithdrawnTrim: WorkStatement {
+enum WithdrawnTrim {
     /// Deletes all but the newest markers.
-    case keepNewest
-
     /// How many are kept.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let keepNewest: some StoreStatement<Int64> = WorkModule.statement(
         """
         DELETE FROM withdrawn_command WHERE command_id NOT IN (
           SELECT command_id FROM withdrawn_command ORDER BY withdrawn_commit DESC, command_id LIMIT ?)
         """
-    }
+    )
 }
 
 /// Reads of `withdrawn_command`.
-enum WithdrawnQuery: StoreQuery, WorkStatement {
+enum WithdrawnQuery {
     /// The marker of one command.
-    case byID
-
-    /// The command ID.
-    typealias Bindings = [UInt8]
-    /// One column.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT withdrawn_commit FROM withdrawn_command WHERE command_id = ?" }
+    /// Binds the command ID.
+    static let byID: some StoreQuery<[UInt8], Int64> = WorkModule.query(
+        "SELECT withdrawn_commit FROM withdrawn_command WHERE command_id = ?"
+    )
 }
 
 /// The withdrawal's registration (agent access 6.3): a `.cancellation` value only the gateway's cancel route builds. It

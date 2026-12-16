@@ -100,65 +100,40 @@ struct StoredCoverage: SQLRowDecodable, Sendable, Equatable {
 
 /// Reads coverage rows.
 /// Once per room a transaction touches.
-enum CoverageQuery: StoreQuery, SearchStatement, HotStatement {
+enum CoverageQuery {
     /// The row of one room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = StoredCoverage
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, StoredCoverage> = SearchModule.hotQuery(
         "SELECT room_nid, indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage WHERE room_nid = ?"
-    }
+    )
 }
 
 /// Reads every coverage row (account-scoped queries).
-enum AllCoverageQuery: StoreQuery, SearchStatement {
+enum AllCoverageQuery {
     /// Every room.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The rows.
-    typealias Row = StoredCoverage
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, StoredCoverage> = SearchModule.query(
         "SELECT room_nid, indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage ORDER BY room_nid"
-    }
+    )
 }
 
 /// Writes one room's coverage row with absolute values.
-enum CoverageWrite: SearchStatement {
+enum CoverageWrite {
     /// Insert or replace.
-    case upsert
-
     /// room, indexed, pending, undecryptable, unindexable, reach, commit.
-    typealias Bindings = Parameters<RoomNid, Int64, Int64, Int64, Int64, HistoryReach, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<RoomNid, Int64, Int64, Int64, Int64, HistoryReach, Int64>> = SearchModule.statement(
         """
         INSERT INTO search_coverage (room_nid, indexed, pending, undecryptable, unindexable, reaches_start, updated_commit)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
         ON CONFLICT (room_nid) DO UPDATE SET indexed = ?2, pending = ?3, undecryptable = ?4, unindexable = ?5,
           reaches_start = ?6, updated_commit = ?7
         """
-    }
+    )
 }
 
 /// Deletes one room's coverage row (rebuild of a room with nothing left).
-enum CoverageDelete: SearchStatement {
-    /// By room.
-    case ofRoom
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM search_coverage WHERE room_nid = ?" }
+enum CoverageDelete {
+    /// Binds the room.
+    static let ofRoom: some StoreStatement<RoomNid> = SearchModule.statement("DELETE FROM search_coverage WHERE room_nid = ?")
 }
 
 /// Reads the commit this transaction will become (`commit_seq + 1`), for `updated_commit`.

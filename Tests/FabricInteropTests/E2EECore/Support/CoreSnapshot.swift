@@ -58,36 +58,20 @@ struct StoreCounts: Sendable, Equatable {
 }
 
 /// Counts the crypto tables.
-private enum CoreSnapshotProbe: StoreQuery, E2EEStatement {
+private enum CoreSnapshotProbe {
     /// One row of counts.
-    case tables
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The counts.
-    typealias Row = CoreSnapshot
-
-    /// The SQL.
-    var sql: StaticString {
+    static let tables: some StoreQuery<NoBindings, CoreSnapshot> = E2EEModule.query(
         """
         SELECT (SELECT count(*) FROM olm_session), (SELECT coalesce(sum(row_version), 0) FROM olm_session),
                (SELECT count(*) FROM inbound_megolm), (SELECT coalesce(sum(row_version), 0) FROM inbound_megolm),
                (SELECT count(*) FROM prekey), (SELECT count(*) FROM olm_seen), (SELECT count(*) FROM tracked_user),
                (SELECT count(*) FROM incoming_request WHERE state = 1), (SELECT count(*) FROM incoming_request WHERE state = 4)
         """
-    }
+    )
 }
 
 /// Counts intents.
-private enum CoreIntentCount: StoreQuery, WorkStatement {
+private enum CoreIntentCount {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM intent" }
+    static let all: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent")
 }

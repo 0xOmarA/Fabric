@@ -294,19 +294,12 @@ enum AppendedItems: Equatable {
 
 /// One placed event by ID within a room, with its slot's sequence and role.
 /// Runs per marked event.
-enum PlacedEventQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By event ID and room.
-    case byID
-
-    /// The event ID and the room.
-    typealias Bindings = Parameters<EventId, RoomNid>
-    /// The event with its slot.
-    typealias Row = PlacedEventRow
-
-    /// The SQL; the first thirteen columns match `MainItemsNewestQuery`. `ti.event_nid IS NOT NULL` lets SQLite
+enum PlacedEventQuery {
+    /// Binds the event ID and the room.
+    /// The first thirteen columns match `MainItemsNewestQuery`. `ti.event_nid IS NOT NULL` lets SQLite
     /// use the partial index `timeline_item_event` without reading the bound value, so the statement is never
     /// re-prepared at rebinding.
-    var sql: StaticString {
+    static let byID: some HotQuery<Parameters<EventId, RoomNid>, PlacedEventRow> = SyncModule.hotQuery(
         """
         SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
                e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode, s.role, ti.sequence_id
@@ -317,7 +310,7 @@ enum PlacedEventQuery: StoreQuery, SyncStatement, HotStatement {
         LEFT JOIN event_thread AS et ON et.event_nid = r.event_nid
         WHERE r.event_id = ?1 AND s.room_nid = ?2
         """
-    }
+    )
 }
 
 /// A placed event with its slot.
@@ -339,64 +332,43 @@ struct PlacedEventRow: Sendable, SQLRowDecodable {
 
 /// Whether a sequence holds, after a key, an item an earlier transaction inserted: the first such item in key order.
 /// Runs per batch that placed events.
-enum EarlierItemAfterQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The first one.
-    case first
-
-    /// The sequence, the key, the commit being built.
-    typealias Bindings = Parameters<SequenceID, OrderKey, Int64>
-    /// A marker column.
-    typealias Row = Int64
-
-    /// The SQL; a range of the sequence's key index from the key, stopping at the first item of another commit.
-    var sql: StaticString {
+enum EarlierItemAfterQuery {
+    /// Binds the sequence, the key, the commit being built.
+    /// A range of the sequence's key index from the key, stopping at the first item of another commit.
+    static let first: some HotQuery<Parameters<SequenceID, OrderKey, Int64>, Int64> = SyncModule.hotQuery(
         """
         SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key > ?2 AND inserted_commit <> ?3 ORDER BY order_key LIMIT 1
         """
-    }
+    )
 }
 
 /// The newest event of a sequence older than a key that an earlier transaction placed, if any: whether events lie
 /// below every event stored before (`HistoryPage`).
 /// Runs per page placed in a room over the cap.
-enum EarlierEventBeforeQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The first one.
-    case first
-
-    /// The sequence, the key, the commit being built.
-    typealias Bindings = Parameters<SequenceID, OrderKey, Int64>
-    /// A marker column.
-    typealias Row = Int64
-
-    /// The SQL; a range of the sequence's key index down from the key, passing the page's own items and gaps only.
-    var sql: StaticString {
+enum EarlierEventBeforeQuery {
+    /// Binds the sequence, the key, the commit being built.
+    /// A range of the sequence's key index down from the key, passing the page's own items and gaps only.
+    static let first: some HotQuery<Parameters<SequenceID, OrderKey, Int64>, Int64> = SyncModule.hotQuery(
         """
         SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2 AND kind = 1 AND inserted_commit <> ?3
         ORDER BY order_key DESC LIMIT 1
         """
-    }
+    )
 }
 
 /// The items of a sequence from the item just before a key to the end, oldest first.
 /// Runs per batch that placed events.
-enum TailItemsQuery: StoreQuery, SyncStatement, HotStatement {
+enum TailItemsQuery {
     /// From the newest item older than the key on (from the key itself when nothing is older).
-    case fromItemBefore
-
-    /// The sequence and the key.
-    typealias Bindings = Parameters<SequenceID, OrderKey>
-    /// One item.
-    typealias Row = TailItemRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the sequence and the key.
+    static let fromItemBefore: some HotQuery<Parameters<SequenceID, OrderKey>, TailItemRow> = SyncModule.hotQuery(
         """
         SELECT kind, inserted_commit, gap_id FROM timeline_item
         WHERE sequence_id = ?1
           AND order_key >= coalesce((SELECT max(order_key) FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2), ?2)
         ORDER BY order_key
         """
-    }
+    )
 }
 
 /// One item of a sequence's tail.
@@ -418,17 +390,11 @@ struct TailItemRow: Sendable, SQLRowDecodable {
 
 /// Reads the thread assignment of one event.
 /// Runs per changed event.
-enum EventThreadQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The assignment.
-    typealias Row = EventThreadRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT thread, root_nid FROM event_thread WHERE event_nid = ?1" }
+enum EventThreadQuery {
+    /// Binds the event.
+    static let ofEvent: some HotQuery<EventNid, EventThreadRow> = SyncModule.hotQuery(
+        "SELECT thread, root_nid FROM event_thread WHERE event_nid = ?1"
+    )
 }
 
 /// One thread assignment.

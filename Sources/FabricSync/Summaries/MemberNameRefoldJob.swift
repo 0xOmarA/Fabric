@@ -74,53 +74,30 @@ package struct MemberNameRefoldJob: DeferredJob {
 }
 
 /// The next rooms to refold, in room order.
-enum RefoldRoomsQuery: StoreQuery, SyncStatement {
+enum RefoldRoomsQuery {
     /// The first rooms.
-    case next
-
-    /// The limit.
-    typealias Bindings = Int64
-    /// One room.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid FROM member_name_refold ORDER BY room_nid LIMIT ?" }
+    /// Binds the limit.
+    static let next: some StoreQuery<Int64, RoomNid> = SyncModule.query(
+        "SELECT room_nid FROM member_name_refold ORDER BY room_nid LIMIT ?"
+    )
 }
 
 /// Whether a room is still named.
-enum RefoldRoomQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case named
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The room.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid FROM member_name_refold WHERE room_nid = ?" }
+enum RefoldRoomQuery {
+    /// Binds the room.
+    static let named: some StoreQuery<RoomNid, RoomNid> = SyncModule.query("SELECT room_nid FROM member_name_refold WHERE room_nid = ?")
 }
 
 /// Removes a refolded room's name.
-enum RefoldRoomDelete: SyncStatement {
-    /// One room.
-    case named
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM member_name_refold WHERE room_nid = ?" }
+enum RefoldRoomDelete {
+    /// Binds the room.
+    static let named: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM member_name_refold WHERE room_nid = ?")
 }
 
 /// Writes one member's look-alike key.
-enum MemberFoldWrite: SyncStatement {
-    /// By room and user.
-    case byUser
-
-    /// The room, the member and the key (none for a name with nothing visible in it).
-    typealias Bindings = Parameters<RoomNid, UserNid, String?>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE room_member SET name_fold = ?3 WHERE room_nid = ?1 AND user_nid = ?2" }
+enum MemberFoldWrite {
+    /// Binds the room, the member and the key (none for a name with nothing visible in it).
+    static let byUser: some StoreStatement<Parameters<RoomNid, UserNid, String?>> = SyncModule.statement(
+        "UPDATE room_member SET name_fold = ?3 WHERE room_nid = ?1 AND user_nid = ?2"
+    )
 }

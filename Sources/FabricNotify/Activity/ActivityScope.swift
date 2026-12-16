@@ -121,12 +121,8 @@ private enum ActivityScopedRoomsQuery: StoreQuery, NotifyStatement {
 }
 
 /// Reads available room identities before resolving their labels.
-private enum ActivityScopeCatalogQuery: StoreQuery, NotifyStatement {
-    case available
-    typealias Bindings = NoBindings
-    typealias Row = ActivityScopeCatalogRow
-
-    var sql: StaticString {
+private enum ActivityScopeCatalogQuery {
+    static let available: some StoreQuery<NoBindings, ActivityScopeCatalogRow> = NotifyModule.query(
         """
         SELECT r.room_nid, coalesce(s.kind, 1) = 2 FROM room_ref AS r
         JOIN room_meta AS m USING (room_nid)
@@ -134,7 +130,7 @@ private enum ActivityScopeCatalogQuery: StoreQuery, NotifyStatement {
         WHERE m.own_membership IN (1, 2)
         ORDER BY r.room_id
         """
-    }
+    )
 }
 
 /// One accessible conversation or space in the chooser.

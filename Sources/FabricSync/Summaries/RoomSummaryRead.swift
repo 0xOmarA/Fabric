@@ -190,52 +190,36 @@ enum LastMemberProfile {
 /// Whether a member other than one user, joined or invited now, has a display name that looks like a given one (hot:
 /// per sender of a page the members do not name), through `room_member_by_fold`.
 /// Per sender of a page the members do not name.
-enum PresentLookAlikeQuery: StoreQuery, SyncStatement, HotStatement {
+enum PresentLookAlikeQuery {
     /// Any one such member.
-    case sharing
-
-    /// The room, the look-alike key (`DisplayNames.key`, as `name_fold` stores it) and the user left out.
-    typealias Bindings = Parameters<RoomNid, String, UserNid>
-    /// The member.
-    typealias Row = Int64
-
-    /// The SQL; `membership` codes 1 and 2 are `join` and `invite`.
-    var sql: StaticString {
+    /// Binds the room, the look-alike key (`DisplayNames.key`, as `name_fold` stores it) and the user left out.
+    /// `membership` codes 1 and 2 are `join` and `invite`.
+    static let sharing: some HotQuery<Parameters<RoomNid, String, UserNid>, Int64> = SyncModule.hotQuery(
         """
         SELECT user_nid FROM room_member WHERE room_nid = ?1 AND name_fold = ?2 AND membership IN (1, 2) AND user_nid <> ?3
         LIMIT 1
         """
-    }
+    )
 }
 
 /// The content of the member event stored for display of a person (`member_profile_seen`).
 /// Per sender of a page the members do not name.
-enum SeenMemberProfileQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room and user.
-    case content
-
-    /// The room and the person.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-    /// The content's bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL; `member_profile_seen`'s primary key.
-    var sql: StaticString { "SELECT content FROM member_profile_seen WHERE room_nid = ? AND user_nid = ?" }
+enum SeenMemberProfileQuery {
+    /// Binds the room and the person.
+    /// `member_profile_seen`'s primary key.
+    static let content: some HotQuery<Parameters<RoomNid, UserNid>, [UInt8]> = SyncModule.hotQuery(
+        "SELECT content FROM member_profile_seen WHERE room_nid = ? AND user_nid = ?"
+    )
 }
 
 /// The stored avatar of one member (hot: per sender of a timeline page), seeking `room_member`'s primary key.
 /// Per sender of a page.
-enum MemberAvatarQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room and user.
-    case avatar
-
-    /// The room and the member.
-    typealias Bindings = Parameters<RoomNid, UserNid>
+enum MemberAvatarQuery {
+    /// Binds the room and the member.
     /// The `mxc:` text.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT avatar_mxc FROM room_member WHERE room_nid = ? AND user_nid = ? AND avatar_mxc IS NOT NULL" }
+    static let avatar: some HotQuery<Parameters<RoomNid, UserNid>, String> = SyncModule.hotQuery(
+        "SELECT avatar_mxc FROM room_member WHERE room_nid = ? AND user_nid = ? AND avatar_mxc IS NOT NULL"
+    )
 }
 
 /// Whether a room has a summary.

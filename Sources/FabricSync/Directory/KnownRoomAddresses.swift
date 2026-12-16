@@ -45,25 +45,18 @@ package enum KnownRoomAddresses {
 }
 
 /// Every room's current `m.room.canonical_alias` with the bytes of the event in effect.
-private enum CanonicalAliasStateQuery: StoreQuery, SyncStatement {
+private enum CanonicalAliasStateQuery {
     /// Every room the store knows.
-    case everyRoom
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A room and its event.
-    typealias Row = CanonicalAliasRow
-
-    /// The SQL: `room_meta` holds one row per room, a small table, and each room's state row is reached by its primary
+    /// `room_meta` holds one row per room, a small table, and each room's state row is reached by its primary
     /// key.
-    var sql: StaticString {
+    static let everyRoom: some StoreQuery<NoBindings, CanonicalAliasRow> = SyncModule.query(
         """
         SELECT m.room_nid, e.raw FROM room_meta AS m
         JOIN room_state AS s ON s.room_nid = m.room_nid AND s.type = 'm.room.canonical_alias' AND s.state_key = ''
         JOIN event AS e ON e.event_nid = s.event_nid
         ORDER BY m.room_nid
         """
-    }
+    )
 }
 
 /// One room's canonical-alias event.

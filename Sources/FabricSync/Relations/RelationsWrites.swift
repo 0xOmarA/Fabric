@@ -147,18 +147,12 @@ extension RelationTargetKey {
 
 /// Writes or replaces an `event_relation` row (hot).
 /// Runs per changed relation.
-private enum RelationRowWrite: SyncStatement, HotStatement {
-    /// The upsert.
-    case upsert
-
+private enum RelationRowWrite {
     /// relating, room, target, type, raw type, sender, key, normalised key, validity, reason, order timestamp.
-    typealias Bindings = Parameters<
+    static let upsert: some HotStatement<Parameters<
         EventNid, RoomNid, EventNid, FabricStore.RelationType, String, UserNid, String?, String?, RelationValidity,
         RelationInvalidReason?, Int64
-    >
-
-    /// The SQL.
-    var sql: StaticString {
+    >> = SyncModule.hotStatement(
         """
         INSERT INTO event_relation (relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key,
                                     key_norm, validity, validity_reason, order_ts)
@@ -169,39 +163,27 @@ private enum RelationRowWrite: SyncStatement, HotStatement {
           key_norm = excluded.key_norm, validity = excluded.validity, validity_reason = excluded.validity_reason,
           order_ts = excluded.order_ts
         """
-    }
+    )
 }
 
 /// Writes or replaces an `event_thread` row (hot).
 /// Runs per stored event.
-private enum AssignmentWrite: SyncStatement, HotStatement {
-    /// The upsert.
-    case upsert
-
+private enum AssignmentWrite {
     /// event, kind, root, waited-on event.
-    typealias Bindings = Parameters<EventNid, ThreadAssignmentKind, EventNid?, EventNid?>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some HotStatement<Parameters<EventNid, ThreadAssignmentKind, EventNid?, EventNid?>> = SyncModule.hotStatement(
         """
         INSERT INTO event_thread (event_nid, thread, root_nid, waits_on) VALUES (?, ?, ?, ?)
         ON CONFLICT (event_nid) DO UPDATE SET
           thread = excluded.thread, root_nid = excluded.root_nid, waits_on = excluded.waits_on
         """
-    }
+    )
 }
 
 /// Writes or replaces an `event_effective` row (hot).
 /// Runs per stored event.
-private enum EffectiveWrite: SyncStatement, HotStatement {
-    /// The upsert.
-    case upsert
-
+private enum EffectiveWrite {
     /// event, edit, queued edit, edit count, content version.
-    typealias Bindings = Parameters<EventNid, EventNid?, String?, Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some HotStatement<Parameters<EventNid, EventNid?, String?, Int64, [UInt8]>> = SyncModule.hotStatement(
         """
         INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version)
         VALUES (?, ?, ?, ?, ?)
@@ -209,38 +191,28 @@ private enum EffectiveWrite: SyncStatement, HotStatement {
           edit_nid = excluded.edit_nid, pending_edit_txn = excluded.pending_edit_txn,
           edit_count = excluded.edit_count, content_version = excluded.content_version
         """
-    }
+    )
 }
 
 /// Inserts a `reaction_aggregate` row (hot).
 /// Runs per touched target.
-private enum AggregateWrite: SyncStatement, HotStatement {
-    /// The insert.
-    case insert
-
+private enum AggregateWrite {
     /// target, grouping key, home room, count, own annotation, own outgoing reaction, first order.
-    typealias Bindings = Parameters<EventNid, String, RoomNid, Int64, EventNid?, String?, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some HotStatement<Parameters<EventNid, String, RoomNid, Int64, EventNid?, String?, Int64>> = SyncModule.hotStatement(
         """
         INSERT INTO reaction_aggregate (target_nid, key_norm, room_nid, count, own_relating_nid, own_txn, first_order)
         VALUES (?, ?, ?, ?, ?, ?, ?)
         """
-    }
+    )
 }
 
 /// Writes or replaces a `thread_summary` row (hot).
 /// Runs per touched root.
-private enum SummaryWrite: SyncStatement, HotStatement {
-    /// The upsert.
-    case upsert
-
+private enum SummaryWrite {
     /// root, room, reply count, server count, latest reply, participation, activity commit.
-    typealias Bindings = Parameters<EventNid, RoomNid, Int64, Int64?, EventNid, Participation, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some HotStatement<
+        Parameters<EventNid, RoomNid, Int64, Int64?, EventNid, Participation, Int64>
+    > = SyncModule.hotStatement(
         """
         INSERT INTO thread_summary (root_nid, room_nid, reply_count, server_count, latest_nid, participated,
                                     activity_commit)
@@ -250,7 +222,7 @@ private enum SummaryWrite: SyncStatement, HotStatement {
           latest_nid = excluded.latest_nid, participated = excluded.participated,
           activity_commit = excluded.activity_commit
         """
-    }
+    )
 }
 
 /// Deletes one output row by its key (hot).

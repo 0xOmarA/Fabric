@@ -195,17 +195,9 @@ struct JoinedConversationRow: SQLRowDecodable, Sendable {
 
 /// Every joined conversation (spaces left out) with its latest activity and the origin time of its creation event,
 /// through `room_state`'s primary key.
-enum JoinedConversationsQuery: StoreQuery, SyncStatement {
+enum JoinedConversationsQuery {
     /// All of them.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One conversation.
-    typealias Row = JoinedConversationRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, JoinedConversationRow> = SyncModule.query(
         """
         SELECT m.room_nid, r.room_id, y.bump_ts, ce.origin_ts
         FROM room_meta AS m
@@ -215,7 +207,7 @@ enum JoinedConversationsQuery: StoreQuery, SyncStatement {
         LEFT JOIN event AS ce ON ce.event_nid = cs.event_nid
         WHERE m.own_membership = 1 AND COALESCE(y.kind, 1) != 2
         """
-    }
+    )
 }
 
 /// One room's counted messages.
@@ -233,15 +225,9 @@ struct CoverageCountsRow: SQLRowDecodable, Sendable {
 }
 
 /// Search's counters of every room: every counted message stored has exactly one standing (DC 14.4).
-enum CoverageCountsQuery: StoreQuery, SearchStatement {
+enum CoverageCountsQuery {
     /// All rooms.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One room.
-    typealias Row = CoverageCountsRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, indexed + pending + undecryptable + unindexable FROM search_coverage" }
+    static let all: some StoreQuery<NoBindings, CoverageCountsRow> = SearchModule.query(
+        "SELECT room_nid, indexed + pending + undecryptable + unindexable FROM search_coverage"
+    )
 }

@@ -235,16 +235,14 @@ private struct Templates: Sendable {
 }
 
 /// Index rows of every position in a range that is not written in full, in one statement.
-private enum FillerInsert: SearchStatement {
+private enum FillerInsert {
     /// Positions `?1 ..< ?2`, with the template columns `?3` and room tokens `?4`; the quiet room starts at `?5`, every
     /// `?6`th document of `?7`; positions from `?8` are written in full elsewhere.
-    case positions
-
     /// first, end, templates, rooms, quiet start, quiet stride, quiet count, first newest written in full.
-    typealias Bindings = Parameters<Int64, Int64, String, String, Int64, Int64, Int64, Int64>
-
-    /// The SQL: the template and room of a position follow `SeededIndex.template(at:)` and `room(at:)`.
-    var sql: StaticString {
+    /// The template and room of a position follow `SeededIndex.template(at:)` and `room(at:)`.
+    static let positions: some StoreStatement<
+        Parameters<Int64, Int64, String, String, Int64, Int64, Int64, Int64>
+    > = SearchModule.statement(
         """
         WITH RECURSIVE
           position(p) AS (SELECT ?1 UNION ALL SELECT p + 1 FROM position WHERE p + 1 < ?2),
@@ -262,5 +260,5 @@ private enum FillerInsert: SearchStatement {
         JOIN room ON room.id = CASE WHEN mixed.quiet THEN 200 ELSE mixed.p % 200 END
         WHERE NOT mixed.quiet AND mixed.p < ?8
         """
-    }
+    )
 }

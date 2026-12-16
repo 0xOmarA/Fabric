@@ -26,29 +26,23 @@ package struct ActivityHistoryMigration: DataMigration {
     }
 }
 
-private enum ActivityHistoryCount: StoreQuery, NotifyStatement {
-    case all
-    typealias Bindings = NoBindings
-    typealias Row = Int64
-    var sql: StaticString {
+private enum ActivityHistoryCount {
+    static let all: some StoreQuery<NoBindings, Int64> = NotifyModule.query(
         """
         SELECT count(*) FROM notify_history AS h WHERE kind = 1
           AND NOT EXISTS (SELECT 1 FROM activity_occurrence AS a WHERE a.occurrence_id = h.event_id)
         """
-    }
+    )
 }
 
-private enum ActivityHistoryPage: StoreQuery, NotifyStatement {
-    case next
-    typealias Bindings = Parameters<Int64, Int64>
-    typealias Row = Int64
-    var sql: StaticString {
+private enum ActivityHistoryPage {
+    static let next: some StoreQuery<Parameters<Int64, Int64>, Int64> = NotifyModule.query(
         """
         SELECT record_id FROM notify_history AS h WHERE record_id > ?1 AND kind = 1
           AND NOT EXISTS (SELECT 1 FROM activity_occurrence AS a WHERE a.occurrence_id = h.event_id)
         ORDER BY record_id LIMIT ?2
         """
-    }
+    )
 }
 
 enum ActivityHistoryImport: NotifyStatement {

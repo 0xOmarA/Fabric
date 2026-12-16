@@ -99,67 +99,43 @@ package enum PageBoundarySpacingError: Error, Sendable, Equatable {
 
 /// Writes one boundary.
 /// Runs per page and per spaced sync batch.
-enum PageBoundaryWrite: SyncStatement, HotStatement {
+enum PageBoundaryWrite {
     /// Inserts or replaces the token on an item.
-    case upsert
-
-    /// The sequence, the item's key and the token.
-    typealias Bindings = Parameters<SequenceID, OrderKey, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the sequence, the item's key and the token.
+    static let upsert: some HotStatement<Parameters<SequenceID, OrderKey, String>> = SyncModule.hotStatement(
         """
         INSERT INTO timeline_page_boundary (sequence_id, order_key, token) VALUES (?1, ?2, ?3)
         ON CONFLICT (sequence_id, order_key) DO UPDATE SET token = excluded.token
         """
-    }
+    )
 }
 
 /// The newest boundary key below an item.
 /// Runs per sync batch.
-enum PageBoundaryNewestQuery: StoreQuery, SyncStatement, HotStatement {
+enum PageBoundaryNewestQuery {
     /// Below a key.
-    case below
-
-    /// The sequence and the key.
-    typealias Bindings = Parameters<SequenceID, OrderKey>
-    /// The boundary's key.
-    typealias Row = OrderKey
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the sequence and the key.
+    static let below: some HotQuery<Parameters<SequenceID, OrderKey>, OrderKey> = SyncModule.hotQuery(
         "SELECT order_key FROM timeline_page_boundary WHERE sequence_id = ?1 AND order_key < ?2 ORDER BY order_key DESC LIMIT 1"
-    }
+    )
 }
 
 /// Counts the items from a boundary's item up to an item, up to a limit.
 /// Runs per sync batch; bounded by the limit.
-enum PageBoundarySpanQuery: StoreQuery, SyncStatement, HotStatement {
+enum PageBoundarySpanQuery {
     /// From the lower key (included) to the upper key (excluded).
-    case between
-
-    /// The sequence, the lower key, the upper key and the limit.
-    typealias Bindings = Parameters<SequenceID, OrderKey, OrderKey, Int64>
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the sequence, the lower key, the upper key and the limit.
+    static let between: some HotQuery<Parameters<SequenceID, OrderKey, OrderKey, Int64>, Int64> = SyncModule.hotQuery(
         """
         SELECT count(*) FROM (SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key >= ?2 AND order_key < ?3 LIMIT ?4)
         """
-    }
+    )
 }
 
 /// Drops a sequence's boundaries.
 /// Runs per folded island.
-enum PageBoundaryDropSequence: SyncStatement, HotStatement {
+enum PageBoundaryDropSequence {
     /// Every boundary of one sequence.
-    case all
-
-    /// The sequence.
-    typealias Bindings = SequenceID
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM timeline_page_boundary WHERE sequence_id = ?1" }
+    /// Binds the sequence.
+    static let all: some HotStatement<SequenceID> = SyncModule.hotStatement("DELETE FROM timeline_page_boundary WHERE sequence_id = ?1")
 }

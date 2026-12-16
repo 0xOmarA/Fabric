@@ -252,33 +252,25 @@ struct BenchBatch: Sendable {
 
 /// Marks the staged events as placed by the transaction being built, so the projection pass treats them as
 /// the batch's new events.
-enum BenchRestage: SyncStatement {
+enum BenchRestage {
     /// By the contiguous range of their integers.
-    case events
-
-    /// The first and last integer.
-    typealias Bindings = Parameters<EventNid, EventNid>
-
-    /// The SQL; served by the partial index `timeline_item_event`.
-    var sql: StaticString {
+    /// Binds the first and last integer.
+    /// Served by the partial index `timeline_item_event`.
+    static let events: some StoreStatement<Parameters<EventNid, EventNid>> = SyncModule.statement(
         """
         UPDATE timeline_item SET inserted_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         WHERE event_nid BETWEEN ?1 AND ?2
         """
-    }
+    )
 }
 
 /// Stands for the batch's foreign receipts: a write that changes nothing and marks `othersReceipts`, which
 /// no projection reads.
-enum BenchForeignReceipts: SyncStatement {
+enum BenchForeignReceipts {
     /// Every room.
-    case rooms
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE receipt SET updated_commit = updated_commit WHERE 0" }
+    static let rooms: some StoreStatement<NoBindings> = SyncModule.statement(
+        "UPDATE receipt SET updated_commit = updated_commit WHERE 0"
+    )
 }
 
 /// The scenario's users and account key.

@@ -236,17 +236,9 @@ private final class AuditedStores: Sendable {
 }
 
 /// Every room the store has interned: each one any projection may hold rows for.
-private enum InternedRooms: StoreQuery, CoreStatement {
+private enum InternedRooms {
     /// All of them, in interning order.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The room ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_id FROM room_ref ORDER BY room_nid" }
+    static let all: some StoreQuery<NoBindings, String> = CoreModule.query("SELECT room_id FROM room_ref ORDER BY room_nid")
 }
 
 /// The rooms whose `recount` job mark (`UnreadRecountJob`) is still queued: a push-rule change flagged their counts

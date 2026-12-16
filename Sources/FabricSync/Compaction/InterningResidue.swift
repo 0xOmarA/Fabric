@@ -106,17 +106,12 @@ private enum ResidueStanding {
 
 /// Reads the residue marks after a cursor, in item order (a seek on `job_mark`'s primary key).
 /// Reads FabricWork's table.
-enum InterningResidueQuery: StoreQuery, SyncStatement {
+enum InterningResidueQuery {
     /// The marks after an item.
-    case after
-
-    /// The job, the cursor item and the most marks.
-    typealias Bindings = Parameters<String, [UInt8], Int64>
-    /// A mark's item.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT item FROM job_mark WHERE job = ?1 AND item > ?2 ORDER BY item LIMIT ?3" }
+    /// Binds the job, the cursor item and the most marks.
+    static let after: some StoreQuery<Parameters<String, [UInt8], Int64>, [UInt8]> = SyncModule.query(
+        "SELECT item FROM job_mark WHERE job = ?1 AND item > ?2 ORDER BY item LIMIT ?3"
+    )
 }
 
 /// Reads one residue integer's `event_ref` room and whether its event row is stored.

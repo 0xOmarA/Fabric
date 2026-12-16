@@ -165,34 +165,25 @@ private struct CustodyRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the custody columns.
-private enum CustodyQuery: StoreQuery, AccountStatement {
-    /// The one row.
-    case read
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum CustodyQuery {
     /// The custody columns.
-    typealias Row = CustodyRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT store_id, host_uuid, key_check, watermark FROM identity_binding WHERE id = 1" }
+    static let read: some StoreQuery<NoBindings, CustodyRow> = AccountModule.query(
+        "SELECT store_id, host_uuid, key_check, watermark FROM identity_binding WHERE id = 1"
+    )
 }
 
 /// Writes a new store's binding row.
-private enum CreationStatement: AccountStatement {
+private enum CreationStatement {
     /// The row at watermark 0 with no first-sync instant yet.
-    case insert
-
     /// Store ID, user, device, host, key check, boot session, gate code, build, gate basis.
-    typealias Bindings = Parameters<[UInt8], UserNid, String, [UInt8], [UInt8], [UInt8], Int64, Int64, GateBasis>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<
+        Parameters<[UInt8], UserNid, String, [UInt8], [UInt8], [UInt8], Int64, Int64, GateBasis>
+    > = AccountModule.statement(
         """
         INSERT INTO identity_binding
           (id, store_id, user_nid, device_id, host_uuid, key_check, watermark, watermark_commit, boot_session, gate,
            device_since, created_build, gate_basis)
         VALUES (1, ?, ?, ?, ?, ?, 0, NULL, ?, ?, NULL, ?, ?)
         """
-    }
+    )
 }

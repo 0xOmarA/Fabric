@@ -90,32 +90,21 @@ package struct OpenActivity: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// The rows still waiting for their operation.
-enum AccessActivityOpenQuery: StoreQuery, AgentStatement {
+enum AccessActivityOpenQuery {
     /// Every one, oldest first.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// A row.
-    typealias Row = OpenActivity
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, OpenActivity> = AgentModule.query(
         """
         SELECT seq, client_key, account_key, tool, outcome, operation, detail FROM access_activity
         WHERE operation IS NOT NULL AND outcome IN ('in_progress', 'asked') ORDER BY seq
         """
-    }
+    )
 }
 
 /// Settles one row's outcome.
-enum AccessActivitySettle: AgentStatement {
+enum AccessActivitySettle {
     /// From the outcome it was read with to the new one.
-    case outcome
-
-    /// The new outcome, the seq, the outcome it must still hold.
-    typealias Bindings = Parameters<String, Int64, String>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE access_activity SET outcome = ? WHERE seq = ? AND outcome = ?" }
+    /// Binds the new outcome, the seq, the outcome it must still hold.
+    static let outcome: some StoreStatement<Parameters<String, Int64, String>> = AgentModule.statement(
+        "UPDATE access_activity SET outcome = ? WHERE seq = ? AND outcome = ?"
+    )
 }

@@ -51,13 +51,8 @@ package enum UserTagReads {
 }
 
 /// A tag's position inside one space, restricted before the limit is applied.
-enum UserTagSpaceRoomsQuery: StoreQuery, SyncStatement, HotStatement {
-    case first
-
-    typealias Bindings = Parameters<String, RoomNid, Int64>
-    typealias Row = RoomListRow
-
-    var sql: StaticString {
+enum UserTagSpaceRoomsQuery {
+    static let first: some HotQuery<Parameters<String, RoomNid, Int64>, RoomListRow> = SyncModule.hotQuery(
         """
         SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
                u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
@@ -72,37 +67,25 @@ enum UserTagSpaceRoomsQuery: StoreQuery, SyncStatement, HotStatement {
         ORDER BY t.sort_key
         LIMIT ?3
         """
-    }
+    )
 }
 
 /// The distinct user-tag names (hot: the Filter menu reads them at frames that concern it).
 /// Per frame of the Filter menu.
-enum UserTagNamesQuery: StoreQuery, SyncStatement, HotStatement {
+enum UserTagNamesQuery {
     /// Every name.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One name.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT DISTINCT tag_name FROM room_user_tag ORDER BY tag_name" }
+    static let all: some HotQuery<NoBindings, String> = SyncModule.hotQuery(
+        "SELECT DISTINCT tag_name FROM room_user_tag ORDER BY tag_name"
+    )
 }
 
 /// The first rows under one tag (hot).
 /// The list waits for it at every frame of the Tags filter.
-enum UserTagRoomsQuery: StoreQuery, SyncStatement, HotStatement {
+enum UserTagRoomsQuery {
     /// The page.
-    case first
-
-    /// The tag name and the probe limit.
-    typealias Bindings = Parameters<String, Int64>
+    /// Binds the tag name and the probe limit.
     /// One row; its cursor is the room's position under the tag.
-    typealias Row = RoomListRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let first: some HotQuery<Parameters<String, Int64>, RoomListRow> = SyncModule.hotQuery(
         """
         SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
                u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
@@ -116,22 +99,15 @@ enum UserTagRoomsQuery: StoreQuery, SyncStatement, HotStatement {
         ORDER BY t.sort_key
         LIMIT ?2
         """
-    }
+    )
 }
 
 /// The rows under one tag after a position (hot).
 /// Scrolling the Tags filter waits for it.
-enum UserTagRoomsAfterQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The page.
-    case page
-
-    /// The tag name, the cursor's key and the probe limit.
-    typealias Bindings = Parameters<String, [UInt8], Int64>
+enum UserTagRoomsAfterQuery {
+    /// Binds the tag name, the cursor's key and the probe limit.
     /// One row; its cursor is the room's position under the tag.
-    typealias Row = RoomListRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let page: some HotQuery<Parameters<String, [UInt8], Int64>, RoomListRow> = SyncModule.hotQuery(
         """
         SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
                u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
@@ -145,5 +121,5 @@ enum UserTagRoomsAfterQuery: StoreQuery, SyncStatement, HotStatement {
         ORDER BY t.sort_key
         LIMIT ?3
         """
-    }
+    )
 }

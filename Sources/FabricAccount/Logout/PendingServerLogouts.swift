@@ -222,62 +222,38 @@ struct PendingLogoutRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one row.
-enum PendingLogoutQuery: StoreQuery, RegistryStatement {
-    /// The row of one account.
-    case byKey
-
-    /// The account key.
-    typealias Bindings = String
-    /// The decoded row.
-    typealias Row = PendingLogoutRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum PendingLogoutQuery {
+    /// Binds the account key.
+    static let byKey: some StoreQuery<String, PendingLogoutRow> = RegistryModule.query(
         "SELECT homeserver, auth_api, attempts, last_failure, begun_at FROM pending_server_logout WHERE account_key = ?"
-    }
+    )
 }
 
 /// Writes one row with no attempt made.
-enum PendingLogoutWrite: RegistryStatement {
+enum PendingLogoutWrite {
     /// Insert or replace.
-    case upsert
-
     /// Key, homeserver, API code, Mac clock ms of the sign-out.
-    typealias Bindings = Parameters<String, String, Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, String, Int64, Int64>> = RegistryModule.statement(
         """
         INSERT OR REPLACE INTO pending_server_logout (account_key, homeserver, auth_api, attempts, last_failure, begun_at)
         VALUES (?, ?, ?, 0, NULL, ?)
         """
-    }
+    )
 }
 
 /// Counts a failed attempt.
-enum PendingLogoutAttempt: RegistryStatement {
+enum PendingLogoutAttempt {
     /// `attempts + 1` and the failure class.
-    case failed
-
     /// Failure class name, Mac clock ms now, key.
-    typealias Bindings = Parameters<String, Int64, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let failed: some StoreStatement<Parameters<String, Int64, String>> = RegistryModule.statement(
         "UPDATE pending_server_logout SET attempts = attempts + 1, last_failure = ?, begun_at = COALESCE(begun_at, ?) WHERE account_key = ?"
-    }
+    )
 }
 
 /// Deletes one row.
-enum PendingLogoutDelete: RegistryStatement {
-    /// The row of one account.
-    case byKey
-
-    /// The account key.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM pending_server_logout WHERE account_key = ?" }
+enum PendingLogoutDelete {
+    /// Binds the account key.
+    static let byKey: some StoreStatement<String> = RegistryModule.statement("DELETE FROM pending_server_logout WHERE account_key = ?")
 }
 
 /// What Settings says about one account's server sign-out (EI 1.11, H-4).
@@ -330,39 +306,25 @@ struct SignOutNoticeRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads every notice.
-enum SignOutNoticeQuery: StoreQuery, RegistryStatement {
+enum SignOutNoticeQuery {
     /// Every row, by user.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The decoded row.
-    typealias Row = SignOutNoticeRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT account_key, user_id, kind FROM server_logout_notice ORDER BY user_id" }
+    static let all: some StoreQuery<NoBindings, SignOutNoticeRow> = RegistryModule.query(
+        "SELECT account_key, user_id, kind FROM server_logout_notice ORDER BY user_id"
+    )
 }
 
 /// Writes one notice.
-enum SignOutNoticeWrite: RegistryStatement {
+enum SignOutNoticeWrite {
     /// Insert or replace.
-    case upsert
-
     /// Key, user, kind code.
-    typealias Bindings = Parameters<String, String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO server_logout_notice (account_key, user_id, kind) VALUES (?, ?, ?)" }
+    static let upsert: some StoreStatement<Parameters<String, String, Int64>> = RegistryModule.statement(
+        "INSERT OR REPLACE INTO server_logout_notice (account_key, user_id, kind) VALUES (?, ?, ?)"
+    )
 }
 
 /// Deletes one notice.
-enum SignOutNoticeDelete: RegistryStatement {
+enum SignOutNoticeDelete {
     /// The notice of one account.
-    case byKey
-
-    /// The account key.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM server_logout_notice WHERE account_key = ?" }
+    /// Binds the account key.
+    static let byKey: some StoreStatement<String> = RegistryModule.statement("DELETE FROM server_logout_notice WHERE account_key = ?")
 }

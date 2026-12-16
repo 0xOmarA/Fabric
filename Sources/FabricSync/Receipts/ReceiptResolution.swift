@@ -144,35 +144,26 @@ enum MarkedUnreadClearStatement: SyncStatement, HotStatement {
 
 /// Reads whether a room's `m.marked_unread` flag was cleared only locally; one row when it was.
 /// Per marked-unread command (each room opening).
-enum MarkedUnreadClearQuery: StoreQuery, SyncStatement, HotStatement {
+enum MarkedUnreadClearQuery {
     /// For one room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
+    /// Binds the room.
     /// The room, echoed.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid FROM marked_unread_clear WHERE room_nid = ?1" }
+    static let ofRoom: some HotQuery<RoomNid, RoomNid> = SyncModule.hotQuery(
+        "SELECT room_nid FROM marked_unread_clear WHERE room_nid = ?1"
+    )
 }
 
 /// Writes one room account-data document.
 /// Per flag change.
-enum AccountDataUpsert: SyncStatement, HotStatement {
+enum AccountDataUpsert {
     /// A room document, decoded as valid (Fabric wrote it).
-    case roomDocument
-
     /// Room, type, content bytes.
-    typealias Bindings = Parameters<Int64, String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let roomDocument: some HotStatement<Parameters<Int64, String, [UInt8]>> = SyncModule.hotStatement(
         """
         INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit)
         VALUES (2, ?1, ?2, ?3, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET
           content = excluded.content, decode = excluded.decode, updated_commit = excluded.updated_commit
         """
-    }
+    )
 }

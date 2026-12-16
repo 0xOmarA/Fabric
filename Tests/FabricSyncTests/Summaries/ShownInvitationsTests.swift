@@ -58,13 +58,10 @@ private enum OlderRows: SyncStatement {
 }
 
 /// A user on the ignore list, as the account data's writer records one.
-private enum IgnoredRow: SyncStatement {
+private enum IgnoredRow {
     /// Ignores the user.
-    case ignore
-
-    /// The user.
-    typealias Bindings = UserNid
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO ignored_user (user_nid, since_commit) VALUES (?1, 0)" }
+    /// Binds the user.
+    static let ignore: some StoreStatement<UserNid> = SyncModule.statement(
+        "INSERT INTO ignored_user (user_nid, since_commit) VALUES (?1, 0)"
+    )
 }

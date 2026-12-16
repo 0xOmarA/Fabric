@@ -588,13 +588,9 @@ enum OwnEcho {
 }
 
 /// Links a transaction ID to an own event.
-enum OwnEchoLink: SyncStatement {
-    /// The insert.
-    case insert
-
+enum OwnEchoLink {
     /// Transaction ID and event.
-    typealias Bindings = Parameters<String, EventNid>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO event_txn (txn_id, event_nid, intent_id) VALUES (?1, ?2, NULL)" }
+    static let insert: some StoreStatement<Parameters<String, EventNid>> = SyncModule.statement(
+        "INSERT INTO event_txn (txn_id, event_nid, intent_id) VALUES (?1, ?2, NULL)"
+    )
 }

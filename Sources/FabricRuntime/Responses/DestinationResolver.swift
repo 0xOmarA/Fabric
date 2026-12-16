@@ -234,29 +234,15 @@ struct RingingCallRow: Sendable, SQLRowDecodable {
 }
 
 /// The call an invite event started (ES's `call` table, read by nid).
-enum RingingCallQuery: StoreQuery, VoIPStatement {
-    /// By invite.
-    case byInvite
-
-    /// The invite's event nid.
-    typealias Bindings = Int64
-    /// The call.
-    typealias Row = RingingCallRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT call_id, level FROM call WHERE invite_event_nid = ?" }
+enum RingingCallQuery {
+    /// Binds the invite's event nid.
+    static let byInvite: some StoreQuery<Int64, RingingCallRow> = VoIPModule.query(
+        "SELECT call_id, level FROM call WHERE invite_event_nid = ?"
+    )
 }
 
 /// The keys of the verification alerts the ledger holds.
-enum VerificationAlertKeysQuery: StoreQuery, NotifyStatement {
+enum VerificationAlertKeysQuery {
     /// Every one.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The key bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT alert_key FROM notify_alert WHERE kind = 1" }
+    static let all: some StoreQuery<NoBindings, [UInt8]> = NotifyModule.query("SELECT alert_key FROM notify_alert WHERE kind = 1")
 }

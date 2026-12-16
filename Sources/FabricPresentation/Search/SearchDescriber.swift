@@ -318,18 +318,13 @@ nonisolated enum SpaceChildTally {
 }
 
 /// Counts a space's child events.
-nonisolated enum SpaceChildCountQuery: StoreQuery, SyncStatement {
-    /// Of one room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL: the room's current `m.space.child` state whose content is valid (an empty content is a removed child and
+nonisolated enum SpaceChildCountQuery {
+    /// Binds the room.
+    /// The room's current `m.space.child` state whose content is valid (an empty content is a removed child and
     /// reads as absent).
-    var sql: StaticString { "SELECT count(*) FROM room_state WHERE room_nid = ?1 AND type = 'm.space.child' AND validity = 1" }
+    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+        "SELECT count(*) FROM room_state WHERE room_nid = ?1 AND type = 'm.space.child' AND validity = 1"
+    )
 }
 
 /// The names a search card's pills read: its message's people, named as the store holds them.

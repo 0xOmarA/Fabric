@@ -199,44 +199,28 @@ struct AccessQuotaRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one quota row.
-enum AccessQuotaQuery: StoreQuery, AgentStatement {
+enum AccessQuotaQuery {
     /// The row of one client, account and quota.
-    case one
-
     /// Client, account, quota.
-    typealias Bindings = Parameters<[UInt8], [UInt8], String>
-    /// The day and use.
-    typealias Row = AccessQuotaRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT day, used FROM access_quota WHERE client_key = ? AND account_key = ? AND class = ?" }
+    static let one: some StoreQuery<Parameters<[UInt8], [UInt8], String>, AccessQuotaRow> = AgentModule.query(
+        "SELECT day, used FROM access_quota WHERE client_key = ? AND account_key = ? AND class = ?"
+    )
 }
 
 /// Writes one quota row.
-enum AccessQuotaStatement: AgentStatement {
+enum AccessQuotaStatement {
     /// Inserts or replaces the row.
-    case upsert
-
     /// Client, account, quota, day, use.
-    typealias Bindings = Parameters<[UInt8], [UInt8], String, Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<[UInt8], [UInt8], String, Int64, Int64>> = AgentModule.statement(
         """
         INSERT INTO access_quota (client_key, account_key, class, day, used) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (client_key, account_key, class) DO UPDATE SET day = excluded.day, used = excluded.used
         """
-    }
+    )
 }
 
 /// Deletes every quota row (Forget All Apps).
-enum AccessQuotaClear: AgentStatement {
+enum AccessQuotaClear {
     /// The delete.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM access_quota" }
+    static let all: some StoreStatement<NoBindings> = AgentModule.statement("DELETE FROM access_quota")
 }

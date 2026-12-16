@@ -177,16 +177,8 @@ private enum GuestCryptoCount: StoreQuery, E2EEStatement {
 }
 
 /// The intents of one kind in a store, in any state.
-private enum GuestIntentCount: StoreQuery, WorkStatement {
-    /// By kind.
-    case ofKind
-
-    /// The kind.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ?1" }
+private enum GuestIntentCount {
+    /// Binds the kind.
+    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query("SELECT count(*) FROM intent WHERE kind = ?1")
 }
 

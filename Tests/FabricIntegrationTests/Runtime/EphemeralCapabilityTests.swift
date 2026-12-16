@@ -105,31 +105,17 @@ struct EphemeralCapabilityTests {
 }
 
 /// How many timeline items place an event, by event ID.
-private enum StoredEventProbe: StoreQuery, SyncStatement {
-    /// By event ID.
-    case byID
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum StoredEventProbe {
+    /// Binds the event ID.
+    static let byID: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT count(*) FROM timeline_item AS t JOIN event_ref AS e ON e.event_nid = t.event_nid WHERE e.event_id = ?1 AND t.kind = 1"
-    }
+    )
 }
 
 /// Whether the server acknowledged the newest presence choice: 1 when it did.
-private enum AcknowledgedPresenceProbe: StoreQuery, SyncStatement {
-    /// The one row.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum AcknowledgedPresenceProbe {
     /// 1 or 0.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT sent_revision IS NOT NULL AND sent_revision = revision FROM presence_outbox WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+        "SELECT sent_revision IS NOT NULL AND sent_revision = revision FROM presence_outbox WHERE id = 1"
+    )
 }

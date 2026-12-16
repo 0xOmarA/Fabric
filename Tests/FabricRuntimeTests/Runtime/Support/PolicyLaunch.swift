@@ -151,18 +151,12 @@ enum PolicyLaunchError: Error {
 }
 
 /// Inserts a listed device of another user with placeholder signed bytes, as an applied query lists one.
-private enum PolicyDeviceInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum PolicyDeviceInsert {
     /// User, device ID, Ed25519 and Curve25519 bytes.
-    typealias Bindings = Parameters<UserNid, String, [UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<UserNid, String, [UInt8], [UInt8]>> = E2EEModule.statement(
         """
         INSERT INTO device (user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq)
         VALUES (?, ?, ?, ?, CAST('{}' AS BLOB), 1, 1, 1)
         """
-    }
+    )
 }

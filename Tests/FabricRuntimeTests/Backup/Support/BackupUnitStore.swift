@@ -57,15 +57,9 @@ struct BackupUnitStore {
 }
 
 /// Plants sessions with a recursive select.
-private enum PlantedSessions: E2EEStatement {
-    /// The insert.
-    case insert
-
-    /// The count and the generation they are held by.
-    typealias Bindings = Parameters<Int64, Int64?>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum PlantedSessions {
+    /// Binds the count and the generation they are held by.
+    static let insert: some StoreStatement<Parameters<Int64, Int64?>> = E2EEModule.statement(
         """
         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
         INSERT INTO inbound_megolm
@@ -75,33 +69,17 @@ private enum PlantedSessions: E2EEStatement {
                X'7B7D', 2, ?2, 1
         FROM n
         """
-    }
+    )
 }
 
 /// The connection's change counter.
-private enum TotalChanges: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum TotalChanges {
     /// The counter.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT total_changes()" }
+    static let read: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT total_changes()")
 }
 
 /// The sum of `backed_up_gen`.
-private enum GenerationSum: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum GenerationSum {
     /// The sum.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT coalesce(sum(backed_up_gen), 0) FROM inbound_megolm" }
+    static let read: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT coalesce(sum(backed_up_gen), 0) FROM inbound_megolm")
 }

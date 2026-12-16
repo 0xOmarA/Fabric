@@ -104,15 +104,9 @@ struct InviteRow: Sendable, SQLRowDecodable {
 /// Reads a room's invite.
 /// Reads DC's table.
 /// Runs per invited room in a sync segment.
-enum InviteRowQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = InviteRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT stripped, inviter_nid FROM room_invite WHERE room_nid = ?1" }
+enum InviteRowQuery {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, InviteRow> = NotifyModule.hotQuery(
+        "SELECT stripped, inviter_nid FROM room_invite WHERE room_nid = ?1"
+    )
 }

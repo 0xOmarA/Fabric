@@ -36,102 +36,58 @@ extension EngineProbes {
 }
 
 /// A thread's reply count.
-private enum ThreadSummaryProbe: StoreQuery, SyncStatement {
-    /// By root event ID.
-    case replies
-
-    /// The root's event ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum ThreadSummaryProbe {
+    /// Binds the root's event ID.
+    static let replies: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT t.reply_count FROM thread_summary AS t JOIN event_ref AS er ON er.event_nid = t.root_nid WHERE er.event_id = ?1"
-    }
+    )
 }
 
 /// An event's thread root.
-private enum ThreadAssignmentProbe: StoreQuery, SyncStatement {
-    /// By event ID.
-    case root
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The root's event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum ThreadAssignmentProbe {
+    /// Binds the event ID.
+    static let root: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT root.event_id FROM event_thread AS t JOIN event_ref AS er ON er.event_nid = t.event_nid
         JOIN event_ref AS root ON root.event_nid = t.root_nid WHERE er.event_id = ?1 AND t.thread = 2
         """
-    }
+    )
 }
 
 /// A thread's events in order.
-private enum ThreadOrderProbe: StoreQuery, SyncStatement {
-    /// By root event ID.
-    case events
-
-    /// The root's event ID.
-    typealias Bindings = String
-    /// An event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum ThreadOrderProbe {
+    /// Binds the root's event ID.
+    static let events: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT er.event_id FROM thread_item AS ti JOIN event_ref AS er ON er.event_nid = ti.event_nid
         JOIN event_ref AS root ON root.event_nid = ti.root_nid WHERE root.event_id = ?1 AND ti.kind = 1 ORDER BY ti.order_key
         """
-    }
+    )
 }
 
 /// An event's redaction state.
-private enum RedactionProbe: StoreQuery, SyncStatement {
-    /// By event ID.
-    case state
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT e.redaction FROM event AS e JOIN event_ref AS er ON er.event_nid = e.event_nid WHERE er.event_id = ?1" }
+private enum RedactionProbe {
+    /// Binds the event ID.
+    static let state: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT e.redaction FROM event AS e JOIN event_ref AS er ON er.event_nid = e.event_nid WHERE er.event_id = ?1"
+    )
 }
 
 /// An event's effective edit.
-private enum EffectiveEditProbe: StoreQuery, SyncStatement {
-    /// By event ID.
-    case edit
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The edit's event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum EffectiveEditProbe {
+    /// Binds the event ID.
+    static let edit: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT edit.event_id FROM event_effective AS ef JOIN event_ref AS er ON er.event_nid = ef.event_nid
         JOIN event_ref AS edit ON edit.event_nid = ef.edit_nid WHERE er.event_id = ?1
         """
-    }
+    )
 }
 
 /// A room's encryption state.
-private enum EncryptionStateProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT e.state FROM room_encryption AS e JOIN room_ref AS r ON r.room_nid = e.room_nid WHERE r.room_id = ?1" }
+private enum EncryptionStateProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT e.state FROM room_encryption AS e JOIN room_ref AS r ON r.room_nid = e.room_nid WHERE r.room_id = ?1"
+    )
 }

@@ -613,17 +613,11 @@ nonisolated package struct ThreadListOutput: Sendable {
 /// committed later than the newer one before it and a commit order put last year's threads at the top. A live reply carries
 /// the server's present time, so its thread still moves to the top.
 /// Runs at every thread-list update.
-nonisolated enum ThreadRootsQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum ThreadRootsQuery {
     /// One room's roots.
-    case ofRoom
-
-    /// The room integer, the limit and the offset.
-    typealias Bindings = Parameters<Int64, Int64, Int64>
-    /// One root.
-    typealias Row = ThreadRootRow
-
-    /// The SQL; the sender probe seeks the primary key of `ignored_user`.
-    var sql: StaticString {
+    /// Binds the room integer, the limit and the offset.
+    /// The sender probe seeks the primary key of `ignored_user`.
+    static let ofRoom: some HotQuery<Parameters<Int64, Int64, Int64>, ThreadRootRow> = SyncModule.hotQuery(
         """
         SELECT er.event_id, s.activity_commit, s.root_nid, COALESCE(l.origin_ts, e.origin_ts, 0) AS activity_ts, le.event_id
         FROM thread_summary AS s
@@ -636,7 +630,7 @@ nonisolated enum ThreadRootsQuery: StoreQuery, SyncStatement, HotStatement {
         ORDER BY activity_ts DESC, s.activity_commit DESC, s.root_nid DESC
         LIMIT ?2 OFFSET ?3
         """
-    }
+    )
 }
 
 /// One root of the thread list's read.
@@ -671,17 +665,11 @@ nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
 /// Threads the account took part in or that hold an unread highlight, across its rooms. The latter includes threads
 /// that matched a keyword before the user took part. Skips invitations and roots sent by ignored users.
 /// Runs at every update of the account's threads.
-nonisolated enum ParticipatedThreadRootsQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum ParticipatedThreadRootsQuery {
     /// The account's roots across its rooms.
-    case acrossRooms
-
-    /// The limit and the offset.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// One root and its room.
-    typealias Row = ParticipatedThreadRootRow
-
-    /// The SQL; the room list and the references seek their primary keys, as the events and the sender probe do.
-    var sql: StaticString {
+    /// Binds the limit and the offset.
+    /// The room list and the references seek their primary keys, as the events and the sender probe do.
+    static let acrossRooms: some HotQuery<Parameters<Int64, Int64>, ParticipatedThreadRootRow> = SyncModule.hotQuery(
         """
         SELECT er.event_id, s.activity_commit, s.root_nid, COALESCE(l.origin_ts, e.origin_ts, 0) AS activity_ts, le.event_id, rr.room_id
         FROM thread_summary AS s
@@ -697,7 +685,7 @@ nonisolated enum ParticipatedThreadRootsQuery: StoreQuery, SyncStatement, HotSta
         ORDER BY activity_ts DESC, s.activity_commit DESC, s.root_nid DESC
         LIMIT ?1 OFFSET ?2
         """
-    }
+    )
 }
 
 /// One root of a thread list's read with the room it is in.
@@ -725,19 +713,12 @@ nonisolated struct ParticipatedThreadRootRow: SQLRowDecodable, Sendable {
 
 /// The server time of one stored event (hot: per listed thread whose newest reply an ignored user sent).
 /// Runs at a thread-list update.
-nonisolated enum EventTimeQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum EventTimeQuery {
     /// One event's time.
-    case ofEvent
-
-    /// The event integer.
-    typealias Bindings = Int64
+    /// Binds the event integer.
     /// `origin_ts`.
-    typealias Row = Int64
-
-    /// The SQL; seeks the primary key of `event`.
-    var sql: StaticString {
-        "SELECT origin_ts FROM event WHERE event_nid = ?1"
-    }
+    /// Seeks the primary key of `event`.
+    static let ofEvent: some HotQuery<Int64, Int64> = SyncModule.hotQuery("SELECT origin_ts FROM event WHERE event_nid = ?1")
 }
 
 /// How a thread list's fetch of the server's threads stands.

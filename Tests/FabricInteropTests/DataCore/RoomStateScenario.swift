@@ -199,22 +199,14 @@ final class InteropKeys: SealingKeyProvider {
 }
 
 /// Reads a room's state rows with their event IDs.
-enum InteropStateRows: StoreQuery, SyncStatement {
-    /// By room ID.
-    case byRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// One row.
-    typealias Row = InteropStateRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum InteropStateRows {
+    /// Binds the room ID.
+    static let byRoom: some StoreQuery<String, InteropStateRow> = SyncModule.query(
         """
         SELECT s.type, s.state_key, e.event_id, s.validity FROM room_state AS s JOIN event_ref AS e ON e.event_nid = s.event_nid
         JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?
         """
-    }
+    )
 }
 
 /// One state row.

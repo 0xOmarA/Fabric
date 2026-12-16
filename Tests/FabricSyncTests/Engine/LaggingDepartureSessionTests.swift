@@ -150,33 +150,23 @@ struct LaggingDepartureSessionTests {
 }
 
 /// Writes a room's outbound session row with placeholder sealed columns, which nothing here opens.
-private enum DepartureSessionInsert: E2EEStatement {
+private enum DepartureSessionInsert {
     /// An active session with no message encrypted.
-    case active
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let active: some StoreStatement<RoomNid> = E2EEModule.statement(
         """
         INSERT INTO outbound_megolm
           (room_nid, session_id, state, initial_key, created_at, messages, rotation, retirement, shared_history, row_version)
         VALUES (?1, 'departure-session', x'00', x'00', 1700000000000, 0, x'00', 1, 0, 1)
         """
-    }
+    )
 }
 
 /// Reads a room's outbound session's retirement code.
-private enum DepartureSessionQuery: StoreQuery, E2EEStatement {
-    /// By room.
-    case retirement
-
-    /// The room.
-    typealias Bindings = RoomNid
+private enum DepartureSessionQuery {
+    /// Binds the room.
     /// `SessionRetirement`'s code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT retirement FROM outbound_megolm WHERE room_nid = ?1" }
+    static let retirement: some StoreQuery<RoomNid, Int64> = E2EEModule.query(
+        "SELECT retirement FROM outbound_megolm WHERE room_nid = ?1"
+    )
 }

@@ -167,23 +167,16 @@ enum RoomEvents {
 }
 
 /// Reads a room's state rows with their event IDs, by room ID.
-enum StateRowsProbe: StoreQuery, SyncStatement {
+enum StateRowsProbe {
     /// Every row of the room, ordered by key.
-    case byRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// One row.
-    typealias Row = StateRowLine
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room ID.
+    static let byRoom: some StoreQuery<String, StateRowLine> = SyncModule.query(
         """
         SELECT s.type, s.state_key, e.event_id, s.validity, s.source FROM room_state AS s
         JOIN event_ref AS e ON e.event_nid = s.event_nid JOIN room_ref AS r ON r.room_nid = s.room_nid
         WHERE r.room_id = ? ORDER BY s.type, s.state_key
         """
-    }
+    )
 }
 
 /// One state row as text.

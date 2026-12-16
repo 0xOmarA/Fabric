@@ -203,61 +203,35 @@ struct StoredRecord: SQLRowDecodable, Sendable, Equatable {
 }
 
 /// The tests' reads of the search file.
-enum SearchFileProbe: StoreQuery, SearchFileStatement {
+enum SearchFileProbe {
     /// Every record in key order.
-    case records
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A record.
-    typealias Row = StoredRecord
-
-    /// The SQL.
-    var sql: StaticString {
+    static let records: some StoreQuery<NoBindings, StoredRecord> = SearchFileModule.query(
         "SELECT doc_id, event_id, room_id, sender_id, thread_root_id, kinds, content_version, text, analysis FROM search_record ORDER BY doc_id"
-    }
+    )
 }
 
 /// The FTS5 rows that hold a token.
-enum SearchFileMatch: StoreQuery, SearchFileStatement {
+enum SearchFileMatch {
     /// Rowids whose column matches the query.
-    case rowids
-
     /// An FTS5 query.
-    typealias Bindings = String
-    /// A rowid.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT rowid FROM search_text WHERE search_text MATCH ? ORDER BY rowid" }
+    static let rowids: some StoreQuery<String, Int64> = SearchFileModule.query(
+        "SELECT rowid FROM search_text WHERE search_text MATCH ? ORDER BY rowid"
+    )
 }
 
 /// One `search_meta` value.
-enum SearchFileMeta: StoreQuery, SearchFileStatement {
-    /// By key.
-    case value
-
-    /// The key.
-    typealias Bindings = String
-    /// The integer.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT value FROM search_meta WHERE key = ?" }
+enum SearchFileMeta {
+    /// Binds the key.
+    static let value: some StoreQuery<String, Int64> = SearchFileModule.query("SELECT value FROM search_meta WHERE key = ?")
 }
 
 /// The outbox rows in the account store.
-enum OutboxProbe: StoreQuery, SearchStatement {
+enum OutboxProbe {
     /// The message (or the removed conversation) of every row, in the order written.
-    case rows
-
-    /// No parameters.
-    typealias Bindings = NoBindings
     /// The event ID, or the room ID of a conversation's removal.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT coalesce(event_id, room_id) FROM search_outbox ORDER BY seq" }
+    static let rows: some StoreQuery<NoBindings, String> = SearchModule.query(
+        "SELECT coalesce(event_id, room_id) FROM search_outbox ORDER BY seq"
+    )
 }
 
 /// An account store whose registry runs `SearchFileStage`, with a plain search file beside it and the live index over
@@ -677,15 +651,11 @@ func threadReply(_ name: String, to root: TestEvent, body: String, at timestamp:
 
 /// FTS5's vocabulary of `search_text`, one row per token instance (`detail=full`), in the connection's temporary
 /// schema.
-enum VocabularyTable: SearchFileStatement {
+enum VocabularyTable {
     /// Creates it once per connection.
-    case create
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_vocabulary USING fts5vocab(main, search_text, instance)" }
+    static let create: some StoreStatement<NoBindings> = SearchFileModule.statement(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_vocabulary USING fts5vocab(main, search_text, instance)"
+    )
 }
 
 /// One token instance of the index.
@@ -706,31 +676,17 @@ struct VocabularyInstance: SQLRowDecodable, Sendable {
 }
 
 /// Every token instance.
-enum VocabularyInstances: StoreQuery, SearchFileStatement {
+enum VocabularyInstances {
     /// All of them.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One instance.
-    typealias Row = VocabularyInstance
-
-    /// The SQL.
-    var sql: StaticString { "SELECT doc, col, term FROM temp.search_vocabulary" }
+    static let all: some StoreQuery<NoBindings, VocabularyInstance> = SearchFileModule.query(
+        "SELECT doc, col, term FROM temp.search_vocabulary"
+    )
 }
 
 /// An event's `redaction` code (1: not redacted).
-enum RedactionProbe: StoreQuery, SyncStatement {
-    /// By event.
-    case state
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT redaction FROM event WHERE event_nid = ?" }
+enum RedactionProbe {
+    /// Binds the event.
+    static let state: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT redaction FROM event WHERE event_nid = ?")
 }
 
 /// One use row as a test reads it.
@@ -802,25 +758,17 @@ enum TableCount: StoreQuery, SearchFileStatement {
 }
 
 /// A compaction job's mark (FabricWork's `job_mark`).
-enum JobMarkWrite: SearchStatement {
-    /// The insert.
-    case insert
-
-    /// The job and the item.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR IGNORE INTO job_mark (job, item, priority) VALUES (?, ?, 0)" }
+enum JobMarkWrite {
+    /// Binds the job and the item.
+    static let insert: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
+        "INSERT OR IGNORE INTO job_mark (job, item, priority) VALUES (?, ?, 0)"
+    )
 }
 
 /// A statement that changes nothing, for a write whose only effect is its marks.
-enum MarkOnly: CoreStatement {
+enum MarkOnly {
     /// The statement.
-    case noop
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE store_meta SET commit_seq = commit_seq WHERE id = -1" }
+    static let noop: some StoreStatement<NoBindings> = CoreModule.statement(
+        "UPDATE store_meta SET commit_seq = commit_seq WHERE id = -1"
+    )
 }

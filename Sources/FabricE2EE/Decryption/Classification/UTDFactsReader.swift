@@ -73,15 +73,9 @@ private enum DeviceSinceQuery: StoreQuery {
 }
 
 /// Whether a repair is in flight for one peer.
-private enum RepairInFlightQuery: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The peer's identity key bytes.
-    typealias Bindings = [UInt8]
-    /// A constant.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1 FROM olm_repair WHERE peer_curve = ? AND intent_id IS NOT NULL" }
+private enum RepairInFlightQuery {
+    /// Binds the peer's identity key bytes.
+    static let read: some StoreQuery<[UInt8], Int64> = E2EEModule.query(
+        "SELECT 1 FROM olm_repair WHERE peer_curve = ? AND intent_id IS NOT NULL"
+    )
 }

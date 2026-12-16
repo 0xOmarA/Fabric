@@ -106,67 +106,40 @@ package enum PruneWork: Sendable, Hashable {
 }
 
 /// The number of published one-time keys.
-enum PublishedOneTimeKeysQuery: StoreQuery, E2EEStatement {
+enum PublishedOneTimeKeysQuery {
     /// The count.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL; kind 1 is a one-time key, state 3 published.
-    var sql: StaticString { "SELECT count(*) FROM prekey WHERE kind = 1 AND state = 3" }
+    /// Kind 1 is a one-time key, state 3 published.
+    static let count: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM prekey WHERE kind = 1 AND state = 3")
 }
 
 /// The number of `olm_seen` digests recorded before a commit.
-enum OldSeenDigestsQuery: StoreQuery, E2EEStatement {
-    /// The count.
-    case count
-
-    /// The cutoff commit.
-    typealias Bindings = Int64
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM olm_seen WHERE seen_seq < ?" }
+enum OldSeenDigestsQuery {
+    /// Binds the cutoff commit.
+    static let count: some StoreQuery<Int64, Int64> = E2EEModule.query("SELECT count(*) FROM olm_seen WHERE seen_seq < ?")
 }
 
 /// Deletes one chunk of old `olm_seen` digests.
-enum OldSeenDigestsPrune: E2EEStatement {
+enum OldSeenDigestsPrune {
     /// The bounded delete.
-    case chunk
-
-    /// The cutoff commit and the chunk size.
-    typealias Bindings = Parameters<Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM olm_seen WHERE digest IN (SELECT digest FROM olm_seen WHERE seen_seq < ? LIMIT ?)" }
+    /// Binds the cutoff commit and the chunk size.
+    static let chunk: some StoreStatement<Parameters<Int64, Int64>> = E2EEModule.statement(
+        "DELETE FROM olm_seen WHERE digest IN (SELECT digest FROM olm_seen WHERE seen_seq < ? LIMIT ?)"
+    )
 }
 
 /// The number of verification flows that ended before an instant.
-enum EndedFlowsQuery: StoreQuery, E2EEStatement {
-    /// The count.
-    case count
-
-    /// The cutoff in homeserver milliseconds.
-    typealias Bindings = Int64
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL; a flow with an outcome is terminal.
-    var sql: StaticString { "SELECT count(*) FROM verification_flow WHERE outcome IS NOT NULL AND expires_at < ?" }
+enum EndedFlowsQuery {
+    /// Binds the cutoff in homeserver milliseconds.
+    /// A flow with an outcome is terminal.
+    static let count: some StoreQuery<Int64, Int64> = E2EEModule.query(
+        "SELECT count(*) FROM verification_flow WHERE outcome IS NOT NULL AND expires_at < ?"
+    )
 }
 
 /// Deletes the verification flows that ended before an instant.
-enum EndedFlowsPrune: E2EEStatement {
-    /// The delete.
-    case prune
-
-    /// The cutoff in homeserver milliseconds.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM verification_flow WHERE outcome IS NOT NULL AND expires_at < ?" }
+enum EndedFlowsPrune {
+    /// Binds the cutoff in homeserver milliseconds.
+    static let prune: some StoreStatement<Int64> = E2EEModule.statement(
+        "DELETE FROM verification_flow WHERE outcome IS NOT NULL AND expires_at < ?"
+    )
 }

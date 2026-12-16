@@ -503,38 +503,26 @@ struct SenderCandidate: Sendable, SQLRowDecodable {
 }
 
 /// Reads the open invite candidates of every room.
-enum OpenInviteCandidatesQuery: StoreQuery, NotifyStatement {
+enum OpenInviteCandidatesQuery {
     /// All of them.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One candidate.
-    typealias Row = SenderCandidate
-
-    /// The SQL; walks the open candidates (`notify_candidate_open`), of which a user has at most one invite per
+    /// Walks the open candidates (`notify_candidate_open`), of which a user has at most one invite per
     /// invited room.
-    var sql: StaticString { "SELECT room_nid, subject_nid FROM notify_candidate WHERE state IN (1, 2, 3, 4, 5, 6) AND source = 2" }
+    static let all: some StoreQuery<NoBindings, SenderCandidate> = NotifyModule.query(
+        "SELECT room_nid, subject_nid FROM notify_candidate WHERE state IN (1, 2, 3, 4, 5, 6) AND source = 2"
+    )
 }
 
 /// Reads the open timeline candidates of one sender.
 /// Reads DC's `event`.
-enum OpenCandidatesBySenderQuery: StoreQuery, NotifyStatement {
-    /// By sender.
-    case ofSender
-
-    /// The sender.
-    typealias Bindings = UserNid
-    /// One candidate.
-    typealias Row = SenderCandidate
-
-    /// The SQL; walks the open candidates (`notify_candidate_open`) and each one's event by primary key.
-    var sql: StaticString {
+enum OpenCandidatesBySenderQuery {
+    /// Binds the sender.
+    /// Walks the open candidates (`notify_candidate_open`) and each one's event by primary key.
+    static let ofSender: some StoreQuery<UserNid, SenderCandidate> = NotifyModule.query(
         """
         SELECT c.room_nid, c.subject_nid FROM notify_candidate AS c JOIN event AS e ON e.event_nid = c.subject_nid
         WHERE c.state IN (1, 2, 3, 4, 5, 6) AND c.source = 1 AND e.sender_nid = ?1
         """
-    }
+    )
 }
 
 /// Whether a placeholder's update may wait for its sender's device list (PN 1.7.6).

@@ -82,15 +82,7 @@ struct BackupSendIntegrationTests {
 }
 
 /// Counts every inbound session.
-private enum HeldSessionCount: StoreQuery, E2EEStatement {
+private enum HeldSessionCount {
     /// The count.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM inbound_megolm" }
+    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM inbound_megolm")
 }

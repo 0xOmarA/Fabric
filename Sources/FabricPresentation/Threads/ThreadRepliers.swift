@@ -66,17 +66,10 @@ extension RoomNames {
 /// in the root's home (a relation row of another room can still say valid until that room is recomputed, as
 /// `ShownThreadReplyQuery` says), from senders the account has not blocked.
 /// Runs per thread root of a timeline update.
-nonisolated enum ThreadRepliersQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum ThreadRepliersQuery {
     /// The repliers of one root.
-    case ofRoot
-
-    /// The root's event integer and how many repliers to read.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// One replier.
-    typealias Row = ThreadReplierRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the root's event integer and how many repliers to read.
+    static let ofRoot: some HotQuery<Parameters<Int64, Int64>, ThreadReplierRow> = SyncModule.hotQuery(
         """
         SELECT ur.user_id, MAX(e.origin_ts) AS latest_ts, MAX(e.first_commit) AS latest_commit
         FROM event_relation AS r
@@ -91,7 +84,7 @@ nonisolated enum ThreadRepliersQuery: StoreQuery, SyncStatement, HotStatement {
         ORDER BY latest_commit DESC, latest_ts DESC
         LIMIT ?2
         """
-    }
+    )
 }
 
 /// One replier's row.

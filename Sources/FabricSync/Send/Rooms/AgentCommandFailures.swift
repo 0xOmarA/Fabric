@@ -68,33 +68,22 @@ package enum InviteDismissals {
 
 /// The digest of a room's stored invitation.
 /// Once per refused answer to an invitation.
-enum InviteDigestQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case byRoom
-
-    /// The room.
-    typealias Bindings = Parameters<RoomNid>
-    /// The digest.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT digest FROM room_invite WHERE room_nid = ?" }
+enum InviteDigestQuery {
+    /// Binds the room.
+    static let byRoom: some StoreQuery<Parameters<RoomNid>, [UInt8]> = SyncModule.query(
+        "SELECT digest FROM room_invite WHERE room_nid = ?"
+    )
 }
 
 /// Records a local dismissal of a room's invitation, replacing an earlier one.
 /// Once per dismissal.
-enum InviteDismissalUpsert: SyncStatement {
+enum InviteDismissalUpsert {
     /// Insert or replace.
-    case upsert
-
-    /// The room, the invitation's digest and the reason.
-    typealias Bindings = Parameters<RoomNid, [UInt8], DismissReason>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room, the invitation's digest and the reason.
+    static let upsert: some StoreStatement<Parameters<RoomNid, [UInt8], DismissReason>> = SyncModule.statement(
         """
         INSERT INTO invite_dismissal (room_nid, digest, reason) VALUES (?, ?, ?)
         ON CONFLICT(room_nid) DO UPDATE SET digest = excluded.digest, reason = excluded.reason
         """
-    }
+    )
 }

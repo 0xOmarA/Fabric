@@ -241,22 +241,15 @@ extension KeyShareRow: SQLRowDecodable {
 
 /// Reads one session's shares.
 /// Runs per encrypted send.
-private enum ShareRowsQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// By session.
-    case ofSession
-
-    /// The session ID.
-    typealias Bindings = String
-    /// One share.
-    typealias Row = KeyShareRow
-
-    /// The SQL; the primary key's prefix serves it.
-    var sql: StaticString {
+private enum ShareRowsQuery {
+    /// Binds the session ID.
+    /// The primary key's prefix serves it.
+    static let ofSession: some HotQuery<String, KeyShareRow> = E2EEModule.hotQuery(
         """
         SELECT user_nid, device_id, state, from_index, batch_id, withheld_code
         FROM key_share WHERE session_id = ? ORDER BY user_nid, device_id
         """
-    }
+    )
 }
 
 /// Writes one share.
@@ -287,25 +280,17 @@ private enum ShareWrite: E2EEStatement {
 }
 
 /// Removes one share.
-private enum ShareDelete: E2EEStatement {
+private enum ShareDelete {
     /// One share.
-    case one
-
     /// Session, user and device.
-    typealias Bindings = Parameters<String, UserNid, String>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM key_share WHERE session_id = ? AND user_nid = ? AND device_id = ?" }
+    static let one: some StoreStatement<Parameters<String, UserNid, String>> = E2EEModule.statement(
+        "DELETE FROM key_share WHERE session_id = ? AND user_nid = ? AND device_id = ?"
+    )
 }
 
 /// Removes every share of a session.
-private enum SessionSharesDelete: E2EEStatement {
+private enum SessionSharesDelete {
     /// Every share.
-    case all
-
-    /// The session ID.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM key_share WHERE session_id = ?" }
+    /// Binds the session ID.
+    static let all: some StoreStatement<String> = E2EEModule.statement("DELETE FROM key_share WHERE session_id = ?")
 }

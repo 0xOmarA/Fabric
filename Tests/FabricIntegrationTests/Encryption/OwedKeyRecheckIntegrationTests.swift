@@ -259,20 +259,12 @@ struct OwedShare: Sendable, SQLRowDecodable {
 }
 
 /// A device's shares, every session.
-private enum CarolShares: StoreQuery, E2EEStatement {
-    /// By device ID.
-    case ofDevice
-
-    /// The device ID.
-    typealias Bindings = String
-    /// One share.
-    typealias Row = OwedShare
-
-    /// The SQL.
-    var sql: StaticString {
+private enum CarolShares {
+    /// Binds the device ID.
+    static let ofDevice: some StoreQuery<String, OwedShare> = E2EEModule.query(
         """
         SELECT s.state, EXISTS (SELECT 1 FROM retired_outbound AS r WHERE r.session_id = s.session_id) FROM key_share AS s
         WHERE s.device_id = ?1 ORDER BY s.session_id
         """
-    }
+    )
 }

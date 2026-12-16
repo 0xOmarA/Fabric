@@ -72,17 +72,9 @@ nonisolated package struct DockAccountRead: Sendable, Equatable {
 /// unread, and its room ID, by which the account's push rules say whether its alerts are hidden. It reads the room
 /// list's own rows, the rows the window's badges come from. The list's invitations section also holds the user's own
 /// knocks (DC 10.5), which are no invite: only pending invites count.
-nonisolated enum DockBadgeQuery: StoreQuery, SyncStatement {
+nonisolated enum DockBadgeQuery {
     /// Every listed room.
-    case rooms
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One room.
-    typealias Row = DockBadgeRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let rooms: some StoreQuery<NoBindings, DockBadgeRow> = SyncModule.query(
         """
         SELECT e.section, m.own_membership, u.notify, u.highlight, h.kind, s.directness, u.marked_unread, r.room_id
         FROM room_list_entry AS e
@@ -92,7 +84,7 @@ nonisolated enum DockBadgeQuery: StoreQuery, SyncStatement {
         LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
         LEFT JOIN room_summary AS s ON s.room_nid = e.room_nid
         """
-    }
+    )
 }
 
 /// One room of `DockBadgeQuery`.

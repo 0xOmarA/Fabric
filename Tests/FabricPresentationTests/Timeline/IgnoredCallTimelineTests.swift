@@ -110,18 +110,14 @@ struct IgnoredCallTimelineTests {
 }
 
 /// Writes the account's global push rules as DC's account-data writer does.
-enum TimelineRulesWrite: SyncStatement {
+enum TimelineRulesWrite {
     /// The `m.push_rules` document.
-    case global
-
-    /// The content bytes.
-    typealias Bindings = [UInt8]
-
-    /// The SQL; `updated_commit` is the pending commit.
-    var sql: StaticString {
+    /// Binds the content bytes.
+    /// `updated_commit` is the pending commit.
+    static let global: some StoreStatement<[UInt8]> = SyncModule.statement(
         """
         INSERT OR REPLACE INTO account_data (scope, room_nid, type, content, decode, updated_commit)
         VALUES (1, -1, 'm.push_rules', ?1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }

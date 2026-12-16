@@ -341,48 +341,36 @@ package struct StoredRelation: Sendable, Equatable {
 /// the annotations of the target's home only, the ones its aggregate counts (`AnnotationInputQuery`), so a stale
 /// valid row of another room never names the group; an ignored sender's annotation never names it either (DC 9.9).
 /// Runs per displayed group.
-private enum DisplayKeyQuery: StoreQuery, SyncStatement, HotStatement {
+private enum DisplayKeyQuery {
     /// The key.
-    case first
-
     /// target, its home, grouping key.
-    typealias Bindings = Parameters<EventNid, RoomNid, String>
-    /// The key as sent.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let first: some HotQuery<Parameters<EventNid, RoomNid, String>, String> = SyncModule.hotQuery(
         """
         SELECT key FROM event_relation
         WHERE target_nid = ?1 AND rel_type = 2 AND validity = 1 AND room_nid = ?2 AND key_norm = ?3
           AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = sender_nid)
         ORDER BY relating_nid LIMIT 1
         """
-    }
+    )
 }
 
 /// The distinct ignored senders among a target's counted annotations, per grouping key (hot: per event with reactions
 /// in a timeline read): the same rows `AnnotationInputQuery` folds (valid, in the target's home), restricted to
 /// senders in `ignored_user`, so subtracting them from the stored count gives the count without them (DC 9.9).
 /// Runs per event with reactions in a read.
-private enum IgnoredAnnotationQuery: StoreQuery, SyncStatement, HotStatement {
+private enum IgnoredAnnotationQuery {
     /// The counts.
-    case sendersPerKey
-
     /// Target, its home.
-    typealias Bindings = Parameters<EventNid, RoomNid>
     /// One grouping key and its ignored senders.
-    typealias Row = IgnoredAnnotationCount
-
-    /// The SQL; seeks `event_relation_target` and the primary key of `ignored_user`.
-    var sql: StaticString {
+    /// Seeks `event_relation_target` and the primary key of `ignored_user`.
+    static let sendersPerKey: some HotQuery<Parameters<EventNid, RoomNid>, IgnoredAnnotationCount> = SyncModule.hotQuery(
         """
         SELECT r.key_norm, COUNT(DISTINCT r.sender_nid) FROM event_relation AS r
         WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1 AND r.room_nid = ?2
           AND EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
         GROUP BY r.key_norm
         """
-    }
+    )
 }
 
 /// What a thread shows once ignored senders' replies are left out (DC 9.9).
@@ -399,34 +387,21 @@ private struct ShownThread {
 /// sent by users in `ignored_user` (hot: per thread root in a timeline or thread-list read; seeks `event_relation_target`
 /// and the primary key of `ignored_user`).
 /// Runs per thread root in a read.
-private enum IgnoredThreadReplyQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The count.
-    case count
-
-    /// The root, its home.
-    typealias Bindings = Parameters<EventNid, RoomNid>
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum IgnoredThreadReplyQuery {
+    /// Binds the root, its home.
+    static let count: some HotQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.hotQuery(
         """
         SELECT COUNT(*) FROM event_relation AS r
         WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
           AND EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
         """
-    }
+    )
 }
 
 /// Scan the replies of this root and look up their main timeline positions, even in a room with a long history.
 /// Order by the room's sequence, never by sender clocks. Use the same visibility rules as the thread summary.
-private enum PreviewReplyQuery: StoreQuery, SyncStatement {
-    case newest
-
-    typealias Bindings = Parameters<EventNid, Int64>
-    typealias Row = EventNid
-
-    var sql: StaticString {
+private enum PreviewReplyQuery {
+    static let newest: some StoreQuery<Parameters<EventNid, Int64>, EventNid> = SyncModule.query(
         """
         SELECT r.relating_nid FROM event_relation AS r
         CROSS JOIN timeline_item AS i ON i.event_nid = r.relating_nid
@@ -435,30 +410,23 @@ private enum PreviewReplyQuery: StoreQuery, SyncStatement {
           AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
         ORDER BY i.order_key DESC LIMIT ?2
         """
-    }
+    )
 }
 
 /// A root's counted thread replies whose senders are not ignored, as `ThreadReplyInputQuery` reads them (hot: per thread
 /// root with an ignored reply in a read).
 /// Runs per thread root with an ignored reply in a read.
-private enum ShownThreadReplyQuery: StoreQuery, SyncStatement, HotStatement {
+private enum ShownThreadReplyQuery {
     /// The replies.
-    case ofRoot
-
-    /// The root and its home.
-    typealias Bindings = Parameters<EventNid, RoomNid>
-    /// One reply.
-    typealias Row = ThreadReplyRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the root and its home.
+    static let ofRoot: some HotQuery<Parameters<EventNid, RoomNid>, ThreadReplyRow> = SyncModule.hotQuery(
         """
         SELECT r.relating_nid, r.room_nid, r.sender_nid, e.first_commit
         FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
         WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
           AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
         """
-    }
+    )
 }
 
 /// The ignored senders of one grouping key.

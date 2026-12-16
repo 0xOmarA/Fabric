@@ -233,15 +233,10 @@ final class LateSheet: UIAResponder {
 }
 
 /// The live intents of one kind.
-enum LiveIntentsOfKind: StoreQuery, WorkStatement {
+enum LiveIntentsOfKind {
     /// Pending, awaiting, parked or failed rows of the kind.
-    case all
-
-    /// The kind ID.
-    typealias Bindings = String
-    /// The intent ID.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? AND state IN (1, 2, 3, 5)" }
+    /// Binds the kind ID.
+    static let all: some StoreQuery<String, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = ? AND state IN (1, 2, 3, 5)"
+    )
 }

@@ -144,15 +144,11 @@ struct WaitingEvent: SQLRowDecodable, Sendable, Hashable {
 }
 
 /// Replaces one row's reason.
-private enum ReasonUpdate: E2EEStatement {
-    /// The update.
-    case update
-
+private enum ReasonUpdate {
     /// Reason, detail and event.
-    typealias Bindings = Parameters<Int64, [UInt8]?, EventNid>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE undecryptable SET reason = ?1, reason_detail = ?2 WHERE event_nid = ?3" }
+    static let update: some StoreStatement<Parameters<Int64, [UInt8]?, EventNid>> = E2EEModule.statement(
+        "UPDATE undecryptable SET reason = ?1, reason_detail = ?2 WHERE event_nid = ?3"
+    )
 }
 
 /// One row's reason columns, with the code of its sender's withheld notice about its session.
@@ -178,15 +174,12 @@ private struct ReasonRow: SQLRowDecodable, Sendable {
 }
 
 /// Inserts or updates one row.
-private enum UndecryptableUpsert: E2EEStatement {
+private enum UndecryptableUpsert {
     /// The upsert at this commit.
-    case upsert
-
     /// Event, room, session, sender, reason, detail and priority.
-    typealias Bindings = Parameters<EventNid, RoomNid, String?, UserNid, Int64, [UInt8]?, RedecryptPriority>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<
+        Parameters<EventNid, RoomNid, String?, UserNid, Int64, [UInt8]?, RedecryptPriority>
+    > = E2EEModule.statement(
         """
         INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, reason_detail, priority, first_seq)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
@@ -194,123 +187,79 @@ private enum UndecryptableUpsert: E2EEStatement {
           room_nid = excluded.room_nid, session_id = excluded.session_id, sender_nid = excluded.sender_nid,
           reason = excluded.reason, reason_detail = excluded.reason_detail, priority = min(priority, excluded.priority)
         """
-    }
+    )
 }
 
 /// Reads one event's reason.
 /// Read for every rendered undecryptable event.
-private enum UndecryptableByEvent: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The reason columns.
-    typealias Row = ReasonRow
-
-    /// The SQL: the notice is the one `WithheldNoticeStore` reads for the row's session and sender. Both are seeks: the event
+private enum UndecryptableByEvent {
+    /// Binds the event.
+    /// The notice is the one `WithheldNoticeStore` reads for the row's session and sender. Both are seeks: the event
     /// by its row id, the notice by its primary key's first two columns, at most one row per channel.
-    var sql: StaticString {
+    static let read: some HotQuery<EventNid, ReasonRow> = E2EEModule.hotQuery(
         """
         SELECT u.reason, u.reason_detail,
           (SELECT w.code FROM withheld_notice AS w WHERE w.session_id = u.session_id AND w.sender_nid = u.sender_nid
            ORDER BY w.via DESC LIMIT 1)
         FROM undecryptable AS u WHERE u.event_nid = ?
         """
-    }
+    )
 }
 
 /// Sets every row of one session back to waiting for its key.
-private enum AwaitAgain: E2EEStatement {
-    /// By session.
-    case bySession
-
-    /// The session.
-    typealias Bindings = String
-
-    /// The SQL; 1 is `keyNotYetReceived`.
-    var sql: StaticString { "UPDATE undecryptable SET reason = 1, reason_detail = NULL WHERE session_id = ?" }
+private enum AwaitAgain {
+    /// Binds the session.
+    /// 1 is `keyNotYetReceived`.
+    static let bySession: some StoreStatement<String> = E2EEModule.statement(
+        "UPDATE undecryptable SET reason = 1, reason_detail = NULL WHERE session_id = ?"
+    )
 }
 
 /// Deletes one row.
-private enum UndecryptableDelete: E2EEStatement {
-    /// The deletion.
-    case one
-
-    /// The event.
-    typealias Bindings = EventNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM undecryptable WHERE event_nid = ?" }
+private enum UndecryptableDelete {
+    /// Binds the event.
+    static let one: some StoreStatement<EventNid> = E2EEModule.statement("DELETE FROM undecryptable WHERE event_nid = ?")
 }
 
 /// The waiting events of one session a copy can change.
 /// Runs on every delivery of a session key.
-private enum WaitingQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// By session.
-    case bySession
-
+private enum WaitingQuery {
     /// Session, the copy's first index as four big-endian bytes, the `ratchetedPastIndex` code and the limit.
-    typealias Bindings = Parameters<String, [UInt8], Int64, Int64>
-    /// The events.
-    typealias Row = WaitingEvent
-
-    /// The SQL; `reason_detail` of `ratchetedPastIndex` is the recorded first index, big-endian, so blob order
+    /// `reason_detail` of `ratchetedPastIndex` is the recorded first index, big-endian, so blob order
     /// is index order.
-    var sql: StaticString {
+    static let bySession: some HotQuery<Parameters<String, [UInt8], Int64, Int64>, WaitingEvent> = E2EEModule.hotQuery(
         """
         SELECT event_nid, room_nid, priority, first_seq FROM undecryptable
         WHERE session_id = ?1
           AND (reason IN (1, 2, 3, 4, 5, 6, 8, 12) OR (reason = ?3 AND reason_detail > ?2))
         ORDER BY priority, first_seq, event_nid LIMIT ?4
         """
-    }
+    )
 }
 
 /// The events of one session from one sender waiting for its key.
-private enum AwaitingKeyQuery: StoreQuery, E2EEStatement {
-    /// By session and sender.
-    case bySessionAndSender
-
-    /// The session and the sender's integer.
-    typealias Bindings = Parameters<String, UserNid>
-    /// The events.
-    typealias Row = WaitingEvent
-
-    /// The SQL.
-    var sql: StaticString {
+private enum AwaitingKeyQuery {
+    /// Binds the session and the sender's integer.
+    static let bySessionAndSender: some StoreQuery<Parameters<String, UserNid>, WaitingEvent> = E2EEModule.query(
         """
         SELECT event_nid, room_nid, priority, first_seq FROM undecryptable
         WHERE session_id = ?1 AND sender_nid = ?2 AND reason IN (1, 2, 3, 4, 5, 6, 8, 12)
         ORDER BY priority, first_seq, event_nid
         """
-    }
+    )
 }
 
 /// Counts one session's rows.
-private enum CountQuery: StoreQuery, E2EEStatement {
-    /// By session.
-    case bySession
-
-    /// The session.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM undecryptable WHERE session_id = ?" }
+private enum CountQuery {
+    /// Binds the session.
+    static let bySession: some StoreQuery<String, Int64> = E2EEModule.query("SELECT count(*) FROM undecryptable WHERE session_id = ?")
 }
 
 /// Whether another sender has a row of one session.
-private enum OtherSenderQuery: StoreQuery, E2EEStatement {
+private enum OtherSenderQuery {
     /// By session and the sender to leave out.
-    case bySession
-
-    /// The session and the sender.
-    typealias Bindings = Parameters<String, UserNid>
-    /// A one.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1 FROM undecryptable WHERE session_id = ?1 AND sender_nid <> ?2 LIMIT 1" }
+    /// Binds the session and the sender.
+    static let bySession: some StoreQuery<Parameters<String, UserNid>, Int64> = E2EEModule.query(
+        "SELECT 1 FROM undecryptable WHERE session_id = ?1 AND sender_nid <> ?2 LIMIT 1"
+    )
 }

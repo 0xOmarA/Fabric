@@ -168,74 +168,41 @@ package struct RestoreSummary: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Creates the pending rows.
-private enum SeedStatement: E2EEStatement {
-    /// The seed.
-    case seed
-
-    /// The version.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum SeedStatement {
+    /// Binds the version.
+    static let seed: some StoreStatement<String> = E2EEModule.statement(
         """
         INSERT OR IGNORE INTO restore_progress (version, room_nid, state, imported, rejected)
         SELECT ?1, room_nid, 1, 0, 0 FROM room_ref
         """
-    }
+    )
 }
 
 /// Drops every row of a version.
-private enum VersionRowsDelete: E2EEStatement {
-    /// The delete.
-    case delete
-
-    /// The version.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM restore_progress WHERE version = ?1" }
+private enum VersionRowsDelete {
+    /// Binds the version.
+    static let delete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM restore_progress WHERE version = ?1")
 }
 
 /// Whether the store knows any room.
-private enum KnownRoomProbe: StoreQuery, E2EEStatement {
+private enum KnownRoomProbe {
     /// The probe.
-    case probe
-
-    /// No bindings.
-    typealias Bindings = NoBindings
-    /// 1 when a room is known.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT EXISTS (SELECT 1 FROM room_ref)" }
+    static let probe: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT EXISTS (SELECT 1 FROM room_ref)")
 }
 
 /// Whether any row exists for a version.
-private enum SeededProbe: StoreQuery, E2EEStatement {
-    /// The probe.
-    case probe
-
-    /// The version.
-    typealias Bindings = String
-    /// 1 when seeded.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT EXISTS (SELECT 1 FROM restore_progress WHERE version = ?)" }
+private enum SeededProbe {
+    /// Binds the version.
+    static let probe: some StoreQuery<String, Int64> = E2EEModule.query(
+        "SELECT EXISTS (SELECT 1 FROM restore_progress WHERE version = ?)"
+    )
 }
 
 /// The pending room with the newest activity.
-private enum NextPendingQuery: StoreQuery, E2EEStatement {
+private enum NextPendingQuery {
     /// The next room.
-    case next
-
-    /// The version.
-    typealias Bindings = String
-    /// The room.
-    typealias Row = PendingRestoreRoom
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the version.
+    static let next: some StoreQuery<String, PendingRestoreRoom> = E2EEModule.query(
         """
         SELECT p.room_nid, r.room_id, p.imported, p.rejected FROM restore_progress AS p
         JOIN room_ref AS r ON r.room_nid = p.room_nid
@@ -243,90 +210,58 @@ private enum NextPendingQuery: StoreQuery, E2EEStatement {
         WHERE p.version = ?1 AND p.state = 1
         ORDER BY s.bump_ts IS NULL, s.bump_ts DESC, p.room_nid DESC LIMIT 1
         """
-    }
+    )
 }
 
 /// One room's state.
 /// Runs per undecryptable event while a backup is usable.
-private enum RoomStateQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
-    /// The version and the room.
-    typealias Bindings = Parameters<String, RoomNid>
-    /// The state.
-    typealias Row = RestoreRoomState
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state FROM restore_progress WHERE version = ?1 AND room_nid = ?2" }
+private enum RoomStateQuery {
+    /// Binds the version and the room.
+    static let read: some HotQuery<Parameters<String, RoomNid>, RestoreRoomState> = E2EEModule.hotQuery(
+        "SELECT state FROM restore_progress WHERE version = ?1 AND room_nid = ?2"
+    )
 }
 
 /// One room's counts.
-private enum RoomCountsQuery: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The version and the room.
-    typealias Bindings = Parameters<String, RoomNid>
-    /// The counts.
-    typealias Row = RestoreRoomCounts
-
-    /// The SQL.
-    var sql: StaticString { "SELECT imported, rejected FROM restore_progress WHERE version = ?1 AND room_nid = ?2" }
+private enum RoomCountsQuery {
+    /// Binds the version and the room.
+    static let read: some StoreQuery<Parameters<String, RoomNid>, RestoreRoomCounts> = E2EEModule.query(
+        "SELECT imported, rejected FROM restore_progress WHERE version = ?1 AND room_nid = ?2"
+    )
 }
 
 /// Adds counts and sets the state.
-private enum ProgressUpdate: E2EEStatement {
-    /// The update.
-    case update
-
+private enum ProgressUpdate {
     /// Imported, rejected, state, version, room.
-    typealias Bindings = Parameters<Int64, Int64, RestoreRoomState, String, RoomNid>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let update: some StoreStatement<Parameters<Int64, Int64, RestoreRoomState, String, RoomNid>> = E2EEModule.statement(
         """
         UPDATE restore_progress SET imported = imported + ?1, rejected = rejected + ?2, state = ?3
         WHERE version = ?4 AND room_nid = ?5
         """
-    }
+    )
 }
 
 /// Marks one room restored, creating its row.
-private enum RoomDoneUpsert: E2EEStatement {
-    /// The upsert.
-    case upsert
-
+private enum RoomDoneUpsert {
     /// Version, room, imported, rejected.
-    typealias Bindings = Parameters<String, RoomNid, Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, RoomNid, Int64, Int64>> = E2EEModule.statement(
         """
         INSERT INTO restore_progress (version, room_nid, state, imported, rejected) VALUES (?1, ?2, 2, ?3, ?4)
         ON CONFLICT (version, room_nid) DO UPDATE SET state = 2, imported = imported + ?3, rejected = rejected + ?4
         """
-    }
+    )
 }
 
 /// The totals of a version.
-private enum SummaryQuery: StoreQuery, E2EEStatement {
-    /// The totals.
-    case totals
-
-    /// The version.
-    typealias Bindings = String
-    /// The totals.
-    typealias Row = RestoreSummary
-
-    /// The SQL.
-    var sql: StaticString {
+private enum SummaryQuery {
+    /// Binds the version.
+    static let totals: some StoreQuery<String, RestoreSummary> = E2EEModule.query(
         """
         SELECT coalesce(sum(state = 1), 0), coalesce(sum(state = 2), 0), coalesce(sum(state = 3), 0),
                coalesce(sum(imported), 0), coalesce(sum(rejected), 0)
         FROM restore_progress WHERE version = ?
         """
-    }
+    )
 }
 
 /// A restore room state decodes from its one column.

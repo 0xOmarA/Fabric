@@ -54,37 +54,25 @@ enum WithheldVia: Int64, PersistedCode, CaseIterable, Sendable, Hashable {
 }
 
 /// Records one notice.
-private enum NoticeUpsert: E2EEStatement {
+private enum NoticeUpsert {
     /// The upsert at this commit.
-    case upsert
-
     /// Session, sender, channel and code.
-    typealias Bindings = Parameters<String, UserNid, WithheldVia, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, UserNid, WithheldVia, String>> = E2EEModule.statement(
         """
         INSERT INTO withheld_notice (session_id, sender_nid, via, code, received_seq)
         VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (session_id, sender_nid, via) DO UPDATE SET code = excluded.code, received_seq = excluded.received_seq
         WHERE code IS NOT excluded.code
         """
-    }
+    )
 }
 
 /// The weightiest notice of one session from one user.
-private enum NoticeQuery: StoreQuery, E2EEStatement {
-    /// By session and user.
-    case bySession
-
-    /// The session and the user.
-    typealias Bindings = Parameters<String, UserNid>
-    /// The code.
-    typealias Row = String
-
-    /// The SQL: the creating device's notice first (`via` 2); the primary key leaves one row per channel, so nothing else
+private enum NoticeQuery {
+    /// Binds the session and the user.
+    /// The creating device's notice first (`via` 2); the primary key leaves one row per channel, so nothing else
     /// orders.
-    var sql: StaticString {
+    static let bySession: some StoreQuery<Parameters<String, UserNid>, String> = E2EEModule.query(
         "SELECT code FROM withheld_notice WHERE session_id = ?1 AND sender_nid = ?2 ORDER BY via DESC LIMIT 1"
-    }
+    )
 }

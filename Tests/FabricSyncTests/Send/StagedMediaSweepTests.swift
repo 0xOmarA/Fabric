@@ -357,15 +357,9 @@ struct StagedMediaSweepTests {
 }
 
 /// The hold rows these tests delete.
-private enum SweepTestStatement: WorkStatement {
+private enum SweepTestStatement {
     /// Deletes every hold.
-    case endHolds
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM intent WHERE kind = 'sync.stagedMedia'" }
+    static let endHolds: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent WHERE kind = 'sync.stagedMedia'")
 }
 
 /// The intent rows these tests read.

@@ -813,18 +813,16 @@ struct IgnoredMemberLoading: MemberListLoading {
 }
 
 /// Seeds only the projected occurrence so this test measures the rail's first-frame scheduling.
-private enum SeedActivityInvite: NotifyStatement {
-    /// The invited room and reason bit.
-    typealias Bindings = Parameters<Int64, Int64>
+private enum SeedActivityInvite {
     /// The seed statement.
-    case one
+    /// Binds the invited room and reason bit.
     /// Gives the seed the invitation's real membership epoch.
-    var sql: StaticString {
+    static let one: some StoreStatement<Parameters<Int64, Int64>> = NotifyModule.statement(
         """
         INSERT INTO activity_occurrence
           (occurrence_id, room_nid, reasons, origin_ts, group_key, membership_epoch, initially_unread)
         SELECT 'invite', room_nid, ?2, 1, 'invite', membership_epoch, 1 FROM room_meta
         WHERE room_nid = ?1
         """
-    }
+    )
 }

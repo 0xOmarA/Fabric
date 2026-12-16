@@ -251,40 +251,31 @@ private enum MemberStateKey {
 }
 
 /// A content-only member answer as display knowledge (a sender's lookup, a search result's sender asked for).
-enum ContentOnlyProfile: SyncStatement {
+enum ContentOnlyProfile {
     /// The upsert, with no event.
-    case upsert
-
     /// Room, user, content bytes.
-    typealias Bindings = Parameters<RoomNid, UserNid, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
         VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (room_nid, user_nid) DO UPDATE SET content = excluded.content, event_nid = NULL, seen_commit = excluded.seen_commit
         """
-    }
+    )
 }
 
 /// A name-only profile can never overwrite a room member's display knowledge.
-private enum LocalMentionProfileWrite: SyncStatement {
+private enum LocalMentionProfileWrite {
     /// Inserts the local profile if there is no member record.
-    case insert
-
     /// Room, user and name-only profile content.
-    typealias Bindings = Parameters<RoomNid, UserNid, [UInt8]>
-
     /// Inserts only when the store has neither membership nor display knowledge for the user.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
         SELECT ?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         WHERE NOT EXISTS (SELECT 1 FROM room_member WHERE room_nid = ?1 AND user_nid = ?2)
         ON CONFLICT (room_nid, user_nid) DO NOTHING
         """
-    }
+    )
 }
 
 /// A room's joined-count hint, when the server sent one.
@@ -299,15 +290,9 @@ private struct SenderJoinedHint: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's joined-count hint.
-private enum SenderJoinedHintQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The hint.
-    typealias Row = SenderJoinedHint
-
-    /// The SQL.
-    var sql: StaticString { "SELECT joined_count FROM server_hint WHERE room_nid = ?1" }
+private enum SenderJoinedHintQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, SenderJoinedHint> = SyncModule.query(
+        "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
+    )
 }

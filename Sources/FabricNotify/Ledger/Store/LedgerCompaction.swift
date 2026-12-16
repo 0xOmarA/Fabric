@@ -79,27 +79,20 @@ enum CandidateReferenceProbe: StoreQuery, NotifyStatement, CaseIterable {
 }
 
 /// Reads a forgotten room's history records.
-enum ForgottenRoomHistoryQuery: StoreQuery, NotifyStatement {
+enum ForgottenRoomHistoryQuery {
     /// At most a count of the room's records, of either kind.
-    case ofRoom
-
-    /// The room and the count.
-    typealias Bindings = Parameters<RoomNid, Int64>
-    /// The record.
-    typealias Row = Int64
-
-    /// The SQL; through `notify_history_room`, one seek per kind.
-    var sql: StaticString { "SELECT record_id FROM notify_history WHERE kind IN (1, 2) AND room_nid = ?1 LIMIT ?2" }
+    /// Binds the room and the count.
+    /// Through `notify_history_room`, one seek per kind.
+    static let ofRoom: some StoreQuery<Parameters<RoomNid, Int64>, Int64> = NotifyModule.query(
+        "SELECT record_id FROM notify_history WHERE kind IN (1, 2) AND room_nid = ?1 LIMIT ?2"
+    )
 }
 
 /// Deletes the suppressed-ring row of a forgotten room's deleted event.
-enum ForgottenRingDelete: NotifyStatement {
-    /// By invite.
-    case ofEvent
-
-    /// The room and the event.
-    typealias Bindings = Parameters<RoomNid, EventNid>
-
-    /// The SQL; through `notify_ring_ignored`'s primary key.
-    var sql: StaticString { "DELETE FROM notify_ring_ignored WHERE invite_nid = ?2 AND room_nid = ?1" }
+enum ForgottenRingDelete {
+    /// Binds the room and the event.
+    /// Through `notify_ring_ignored`'s primary key.
+    static let ofEvent: some StoreStatement<Parameters<RoomNid, EventNid>> = NotifyModule.statement(
+        "DELETE FROM notify_ring_ignored WHERE invite_nid = ?2 AND room_nid = ?1"
+    )
 }

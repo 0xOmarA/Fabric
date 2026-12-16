@@ -331,23 +331,17 @@ struct SetMarkedUnreadHandler: CommandHandler {
 }
 
 /// Reads the newest event item of a sequence that a given user did not send.
-enum NewestOthersEventQuery: StoreQuery, SyncStatement {
+enum NewestOthersEventQuery {
     /// By sequence, the excluded sender, and the latest commit read by the caller.
-    case ofSequence
-
-    /// The sequence and the account's user.
-    typealias Bindings = Parameters<SequenceID, UserNid?, Int64>
-    /// The event and its key.
-    typealias Row = NewestEventRow
-
-    /// The SQL; walks the sequence back from its newest item past the user's own events.
-    var sql: StaticString {
+    /// Binds the sequence and the account's user.
+    /// Walks the sequence back from its newest item past the user's own events.
+    static let ofSequence: some StoreQuery<Parameters<SequenceID, UserNid?, Int64>, NewestEventRow> = SyncModule.query(
         """
         SELECT ti.event_nid, ti.order_key FROM timeline_item AS ti JOIN event AS e ON e.event_nid = ti.event_nid
         WHERE ti.sequence_id = ?1 AND ti.kind = 1 AND (?2 IS NULL OR e.sender_nid <> ?2) AND e.first_commit <= ?3
         ORDER BY ti.order_key DESC LIMIT 1
         """
-    }
+    )
 }
 
 /// Whether a marker command's target lies after the account's stored position of the same marker, read in the

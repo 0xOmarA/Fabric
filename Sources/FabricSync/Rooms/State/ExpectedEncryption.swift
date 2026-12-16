@@ -86,72 +86,50 @@ package enum PendingEncryption: Sendable, Equatable {
 }
 
 /// Records a room as expected encrypted; the first source stays.
-private enum ExpectationInsert: SyncStatement {
+private enum ExpectationInsert {
     /// Inserts the row unless one exists.
-    case insert
-
     /// Room and source.
-    typealias Bindings = Parameters<RoomNid, ExpectedEncryptionSource>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO room_expected_encryption (room_nid, source) VALUES (?, ?) ON CONFLICT (room_nid) DO NOTHING" }
+    static let insert: some StoreStatement<Parameters<RoomNid, ExpectedEncryptionSource>> = SyncModule.statement(
+        "INSERT INTO room_expected_encryption (room_nid, source) VALUES (?, ?) ON CONFLICT (room_nid) DO NOTHING"
+    )
 }
 
 /// Forgets a room's expectation (a change of its encryption refused or kept off).
-private enum ExpectationDelete: SyncStatement {
+private enum ExpectationDelete {
     /// The room's row.
-    case byRoom
-
-    /// The room.
-    typealias Bindings = Parameters<RoomNid>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM room_expected_encryption WHERE room_nid = ?" }
+    /// Binds the room.
+    static let byRoom: some StoreStatement<Parameters<RoomNid>> = SyncModule.statement(
+        "DELETE FROM room_expected_encryption WHERE room_nid = ?"
+    )
 }
 
 /// Records a user a room's creation invited.
-private enum InviteeInsert: SyncStatement {
+private enum InviteeInsert {
     /// Inserts the row unless one exists.
-    case insert
-
     /// Room and user.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO room_creation_invitee (room_nid, user_nid) VALUES (?, ?) ON CONFLICT DO NOTHING" }
+    static let insert: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
+        "INSERT INTO room_creation_invitee (room_nid, user_nid) VALUES (?, ?) ON CONFLICT DO NOTHING"
+    )
 }
 
 /// Whether a room is expected encrypted.
 /// Per send and per encryption observation.
-private enum ExpectationQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case byRoom
-
-    /// The room.
-    typealias Bindings = Parameters<RoomNid>
-    /// The source code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT source FROM room_expected_encryption WHERE room_nid = ?" }
+private enum ExpectationQuery {
+    /// Binds the room.
+    static let byRoom: some HotQuery<Parameters<RoomNid>, Int64> = SyncModule.hotQuery(
+        "SELECT source FROM room_expected_encryption WHERE room_nid = ?"
+    )
 }
 
 /// The users a room's creation invited who have no member event in the room yet.
 /// Per send into an expected room.
-private enum MissingInviteeQuery: StoreQuery, SyncStatement, HotStatement {
+private enum MissingInviteeQuery {
     /// Counted.
-    case count
-
-    /// The room.
-    typealias Bindings = Parameters<RoomNid>
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let count: some HotQuery<Parameters<RoomNid>, Int64> = SyncModule.hotQuery(
         """
         SELECT count(*) FROM room_creation_invitee AS i
         WHERE i.room_nid = ?1 AND NOT EXISTS (SELECT 1 FROM room_member AS m WHERE m.room_nid = i.room_nid AND m.user_nid = i.user_nid)
         """
-    }
+    )
 }

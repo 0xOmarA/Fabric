@@ -164,99 +164,71 @@ enum CandidateQuery: StoreQuery, NotifyStatement, HotStatement {
 
 /// Reads the open candidates of a room.
 /// Runs per dirty room.
-enum OpenCandidatesQuery: StoreQuery, NotifyStatement, HotStatement {
+enum OpenCandidatesQuery {
     /// Every open candidate of the room, in stream order.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = CandidateRow
-
-    /// The SQL; served by `notify_candidate_open`.
-    var sql: StaticString {
+    /// Binds the room.
+    /// Served by `notify_candidate_open`.
+    static let ofRoom: some HotQuery<RoomNid, CandidateRow> = NotifyModule.hotQuery(
         """
         SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,
                age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
         FROM notify_candidate WHERE room_nid = ?1 AND state IN (1, 2, 3, 4, 5, 6) ORDER BY stream_order
         """
-    }
+    )
 }
 
 /// Counts an episode's individual grants in one room (per-room catch-up limit).
 /// Runs per ranked room.
-enum EpisodeRoomGrantsQuery: StoreQuery, NotifyStatement, HotStatement {
+enum EpisodeRoomGrantsQuery {
     /// Individual and placeholder presentations of an episode in a room, and the individual grants held for their
     /// senders' device lists (PN 1.7.6).
-    case count
-
     /// Episode and room.
-    typealias Bindings = Parameters<Int64, RoomNid>
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL; served by `notify_candidate_episode`. A row with an episode is a catch-up candidate, and a catch-up
+    /// Served by `notify_candidate_episode`. A row with an episode is a catch-up candidate, and a catch-up
     /// candidate is `awaitingContext` (2) only while it holds an individual grant for its sender's device list.
-    var sql: StaticString {
+    static let count: some HotQuery<Parameters<Int64, RoomNid>, Int64> = NotifyModule.hotQuery(
         "SELECT count(*) FROM notify_candidate WHERE episode = ?1 AND room_nid = ?2 AND (state = 2 OR (state IN (4, 5) AND presentation IN (1, 2)))"
-    }
+    )
 }
 
 /// Counts a room's live candidates waiting for decryption (the per-room cap of 50, PN 1.7.6).
 /// Runs when a live undecryptable candidate is added.
-enum AwaitingDecryptionQuery: StoreQuery, NotifyStatement, HotStatement {
+enum AwaitingDecryptionQuery {
     /// The waiting live candidates of a room, newest first, as subjects.
-    case liveOfRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The subject.
-    typealias Row = Int64
-
-    /// The SQL; served by `notify_candidate_open`.
-    var sql: StaticString {
+    /// Binds the room.
+    /// Served by `notify_candidate_open`.
+    static let liveOfRoom: some HotQuery<RoomNid, Int64> = NotifyModule.hotQuery(
         "SELECT subject_nid FROM notify_candidate WHERE room_nid = ?1 AND state = 1 AND arrival = 1 ORDER BY stream_order DESC"
-    }
+    )
 }
 
 /// Writes candidates.
 /// Runs per candidate.
-enum CandidateWrite: NotifyStatement, HotStatement {
+enum CandidateWrite {
     /// Inserts a new candidate; a second placement of one subject is a broken invariant and fails the insert.
-    case insert
-
     /// Every column.
-    typealias Bindings = Parameters<
+    static let insert: some HotStatement<Parameters<
         RoomNid, Int64, CandidateSource, PlacementSource, ThreadKind, Int64?, [UInt8], Int64, ArrivalClass, Int64?, AgeKnowledge, Int64?, Int64,
         Int64?, Int64?, Int64?, Int64?
-    >
-
-    /// The SQL.
-    var sql: StaticString {
+    >> = NotifyModule.hotStatement(
         """
         INSERT INTO notify_candidate (room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit,
                                       arrival, episode, age_known, age_ms, state, presentation, summary_gen, summary_rev, reason)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
         """
-    }
+    )
 }
 
 /// Changes a candidate's state.
 /// Runs per decision.
-enum CandidateStateWrite: NotifyStatement, HotStatement {
+enum CandidateStateWrite {
     /// State, presentation, summary membership and reason of one candidate.
-    case update
-
     /// State columns, then room and subject.
-    typealias Bindings = Parameters<Int64, Int64?, Int64?, Int64?, Int64?, RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let update: some HotStatement<Parameters<Int64, Int64?, Int64?, Int64?, Int64?, RoomNid, Int64>> = NotifyModule.hotStatement(
         """
         UPDATE notify_candidate SET state = ?1, presentation = ?2, summary_gen = ?3, summary_rev = ?4, reason = ?5
         WHERE room_nid = ?6 AND subject_nid = ?7
         """
-    }
+    )
 }
 
 /// Stores a candidate row with the effect every ledger write has.

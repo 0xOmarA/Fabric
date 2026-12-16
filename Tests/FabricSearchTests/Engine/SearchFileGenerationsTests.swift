@@ -127,27 +127,19 @@ struct SearchFileGenerationsTests {
 }
 
 /// One blob value of `search_state`.
-private enum GenerationsBlobWrite: SearchStatement {
-    /// By key.
-    case value
-
-    /// The key and the value.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
+private enum GenerationsBlobWrite {
+    /// Binds the key and the value.
+    static let value: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
+        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+    )
 }
 
 /// One integer value of `search_state`.
-private enum GenerationsIntegerWrite: SearchStatement {
-    /// By key.
-    case value
-
-    /// The key and the value.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
+private enum GenerationsIntegerWrite {
+    /// Binds the key and the value.
+    static let value: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
+        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+    )
 }
 
 /// One `search_state` row, its value as text.
@@ -165,17 +157,9 @@ private struct GenerationsStateRow: SQLRowDecodable, Sendable {
 }
 
 /// Every `search_state` row.
-private enum GenerationsStateDump: StoreQuery, SearchStatement {
+private enum GenerationsStateDump {
     /// All rows.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = GenerationsStateRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, GenerationsStateRow> = SearchModule.query(
         "SELECT key, CASE typeof(value) WHEN 'blob' THEN hex(value) ELSE CAST(value AS TEXT) END FROM search_state ORDER BY key"
-    }
+    )
 }

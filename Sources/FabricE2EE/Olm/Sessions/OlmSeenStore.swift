@@ -63,41 +63,23 @@ package enum SeenLookup: Sendable, Equatable {
 
 /// Reads one digest.
 /// Runs per to-device message.
-private enum SeenQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
-    /// The digest.
-    typealias Bindings = [UInt8]
+private enum SeenQuery {
+    /// Binds the digest.
     /// The commit that recorded it.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT seen_seq FROM olm_seen WHERE digest = ?" }
+    static let read: some HotQuery<[UInt8], Int64> = E2EEModule.hotQuery("SELECT seen_seq FROM olm_seen WHERE digest = ?")
 }
 
 /// Records one digest.
-private enum SeenInsert: E2EEStatement {
+private enum SeenInsert {
     /// The insert, at this commit.
-    case insert
-
-    /// The digest.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the digest.
+    static let insert: some StoreStatement<[UInt8]> = E2EEModule.statement(
         "INSERT INTO olm_seen (digest, seen_seq) VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)) ON CONFLICT DO NOTHING"
-    }
+    )
 }
 
 /// Removes old digests.
-private enum SeenPrune: E2EEStatement {
-    /// The prune.
-    case prune
-
-    /// The oldest commit kept.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM olm_seen WHERE seen_seq < ?" }
+private enum SeenPrune {
+    /// Binds the oldest commit kept.
+    static let prune: some StoreStatement<Int64> = E2EEModule.statement("DELETE FROM olm_seen WHERE seen_seq < ?")
 }

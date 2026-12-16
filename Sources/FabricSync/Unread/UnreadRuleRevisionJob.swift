@@ -105,15 +105,10 @@ package struct UnreadRuleRevisionJob: DeferredJob {
 
 /// The rooms whose counts are stored: one room-total row each.
 /// Runs once per counting rule revision.
-enum UnreadCountedRoomsQuery: StoreQuery, SyncStatement {
+enum UnreadCountedRoomsQuery {
     /// Every counted room.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The room.
-    typealias Row = RoomNid
-
-    /// The SQL; `room_unread` holds one total row per joined room, never a large table.
-    var sql: StaticString { "SELECT room_nid FROM room_unread WHERE thread = 1 ORDER BY room_nid" }
+    /// `room_unread` holds one total row per joined room, never a large table.
+    static let all: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
+        "SELECT room_nid FROM room_unread WHERE thread = 1 ORDER BY room_nid"
+    )
 }

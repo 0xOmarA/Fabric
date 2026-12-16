@@ -130,69 +130,42 @@ private struct IdentitySessionRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the row of one server.
-private enum IdentitySessionQuery: StoreQuery, AccountStatement {
-    /// By server text.
-    case ofServer
-
-    /// The server text.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = IdentitySessionRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT server, token, unhashed FROM identity_session WHERE server = ?1" }
+private enum IdentitySessionQuery {
+    /// Binds the server text.
+    static let ofServer: some StoreQuery<String, IdentitySessionRow> = AccountModule.query(
+        "SELECT server, token, unhashed FROM identity_session WHERE server = ?1"
+    )
 }
 
 /// Reads every row that holds a token.
-private enum IdentityTokensQuery: StoreQuery, AccountStatement {
+private enum IdentityTokensQuery {
     /// In server order.
-    case held
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = IdentitySessionRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT server, token, unhashed FROM identity_session WHERE token IS NOT NULL ORDER BY server" }
+    static let held: some StoreQuery<NoBindings, IdentitySessionRow> = AccountModule.query(
+        "SELECT server, token, unhashed FROM identity_session WHERE token IS NOT NULL ORDER BY server"
+    )
 }
 
 /// Writes a token, creating the row when the server has none.
-private enum IdentityTokenWrite: AccountStatement {
-    /// The token.
-    case token
-
-    /// The server text and the sealed token.
-    typealias Bindings = Parameters<String, SealedBlob>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum IdentityTokenWrite {
+    /// Binds the server text and the sealed token.
+    static let token: some StoreStatement<Parameters<String, SealedBlob>> = AccountModule.statement(
         "INSERT INTO identity_session (server, token) VALUES (?1, ?2) ON CONFLICT (server) DO UPDATE SET token = excluded.token"
-    }
+    )
 }
 
 /// Writes the consent, creating the row when the server has none.
-private enum IdentityConsentWrite: AccountStatement {
-    /// The consent.
-    case consent
-
-    /// The server text and the consent.
-    typealias Bindings = Parameters<String, UnhashedLookupConsent>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum IdentityConsentWrite {
+    /// Binds the server text and the consent.
+    static let consent: some StoreStatement<Parameters<String, UnhashedLookupConsent>> = AccountModule.statement(
         "INSERT INTO identity_session (server, unhashed) VALUES (?1, ?2) ON CONFLICT (server) DO UPDATE SET unhashed = excluded.unhashed"
-    }
+    )
 }
 
 /// Clears a token.
-private enum IdentitySessionClear: AccountStatement {
+private enum IdentitySessionClear {
     /// The token of one server.
-    case token
-
-    /// The server text.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE identity_session SET token = NULL WHERE server = ?1" }
+    /// Binds the server text.
+    static let token: some StoreStatement<String> = AccountModule.statement(
+        "UPDATE identity_session SET token = NULL WHERE server = ?1"
+    )
 }

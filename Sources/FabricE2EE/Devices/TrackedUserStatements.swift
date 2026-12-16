@@ -59,60 +59,37 @@ struct TrackedUserRow: SQLRowDecodable, Sendable {
 
 /// Reads one user's row.
 /// Runs per to-device sender and per membership change.
-enum TrackedUserQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// By user.
-    case byUser
-
-    /// The user.
-    typealias Bindings = UserNid
-    /// The row.
-    typealias Row = TrackedUserRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum TrackedUserQuery {
+    /// Binds the user.
+    static let byUser: some HotQuery<UserNid, TrackedUserRow> = E2EEModule.hotQuery(
         """
         SELECT user_nid, tracking, list_state, dirty_gen, fresh_seq, validated_at, failures, applied_gen
         FROM tracked_user WHERE user_nid = ?
         """
-    }
+    )
 }
 
 /// Reads the users a query should cover.
-enum PendingQueryQuery: StoreQuery, E2EEStatement {
+enum PendingQueryQuery {
     /// Up to the bound limit, in user order.
-    case batch
-
-    /// The limit.
-    typealias Bindings = Int64
-    /// The users.
-    typealias Row = PendingQuery
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the limit.
+    static let batch: some StoreQuery<Int64, PendingQuery> = E2EEModule.query(
         """
         SELECT t.user_nid, u.user_id, t.dirty_gen FROM tracked_user t JOIN user_ref u ON u.user_nid = t.user_nid
         WHERE t.tracking = 1 AND t.list_state IN (1, 3) ORDER BY t.user_nid LIMIT ?
         """
-    }
+    )
 }
 
 /// Whether any user waits for a query.
-enum PendingQueryProbe: StoreQuery, E2EEStatement {
+enum PendingQueryProbe {
     /// One pending user, if any.
-    case any
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The user.
-    typealias Row = PendingQuery
-
-    /// The SQL.
-    var sql: StaticString {
+    static let any: some StoreQuery<NoBindings, PendingQuery> = E2EEModule.query(
         """
         SELECT t.user_nid, u.user_id, t.dirty_gen FROM tracked_user t JOIN user_ref u ON u.user_nid = t.user_nid
         WHERE t.tracking = 1 AND t.list_state IN (1, 3) LIMIT 1
         """
-    }
+    )
 }
 
 /// Writes of one user's row.
@@ -151,76 +128,53 @@ enum TrackedUserWrite: E2EEStatement {
 }
 
 /// Marks every tracked user dirty.
-enum TrackedUserBulkWrite: E2EEStatement {
+enum TrackedUserBulkWrite {
     /// Every tracked user.
-    case markAllDirty
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let markAllDirty: some StoreStatement<NoBindings> = E2EEModule.statement(
         """
         UPDATE tracked_user SET dirty_gen = dirty_gen + 1, list_state = CASE list_state WHEN 1 THEN 1 ELSE 3 END
         WHERE tracking = 1
         """
-    }
+    )
 }
 
 /// Records an applied query.
-enum TrackedUserFreshWrite: E2EEStatement {
+enum TrackedUserFreshWrite {
     /// Fresh at this commit if the generation is unchanged.
-    case fresh
-
-    /// The generation at issue, the server instant (or nothing) and the user.
-    typealias Bindings = Parameters<Int64, Int64?, UserNid>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the generation at issue, the server instant (or nothing) and the user.
+    static let fresh: some StoreStatement<Parameters<Int64, Int64?, UserNid>> = E2EEModule.statement(
         """
         UPDATE tracked_user
         SET list_state = 2, applied_gen = ?1, fresh_seq = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1),
             validated_at = coalesce(?2, validated_at), failures = 0
         WHERE user_nid = ?3 AND dirty_gen = ?1
         """
-    }
+    )
 }
 
 /// Records a failed query.
-enum TrackedUserFailureWrite: E2EEStatement {
+enum TrackedUserFailureWrite {
     /// One more failure.
-    case failure
-
-    /// The generation at issue and the user.
-    typealias Bindings = Parameters<Int64, UserNid>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the generation at issue and the user.
+    static let failure: some StoreStatement<Parameters<Int64, UserNid>> = E2EEModule.statement(
         """
         UPDATE tracked_user
         SET failures = failures + 1, list_state = CASE WHEN dirty_gen = ?1 THEN 4 ELSE 3 END
         WHERE user_nid = ?2
         """
-    }
+    )
 }
 
 /// Whether a list the sync's changed list marked dirty, and whose read was held back, is now due: a tracked dirty list,
 /// not failing, last answered at or before the given time (or never dated).
-enum HeldBackQueryProbe: StoreQuery, E2EEStatement {
+enum HeldBackQueryProbe {
     /// One such user, if any.
-    case due
-
-    /// The time at or before which an answer is old enough, ServerInstant ms.
-    typealias Bindings = Int64
-    /// The user.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the time at or before which an answer is old enough, ServerInstant ms.
+    static let due: some StoreQuery<Int64, Int64> = E2EEModule.query(
         """
         SELECT user_nid FROM tracked_user
         WHERE tracking = 1 AND list_state = 3 AND failures = 0 AND (validated_at IS NULL OR validated_at <= ?1) LIMIT 1
         """
-    }
+    )
 }
 

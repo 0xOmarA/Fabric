@@ -149,23 +149,15 @@ struct EvictionPages: Sendable {
 }
 
 /// The room's newest gap in its main sequence.
-enum EvictionTestGap: StoreQuery, SyncStatement {
-    /// By room ID.
-    case newestOfMain
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The gap ID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+enum EvictionTestGap {
+    /// Binds the room ID.
+    static let newestOfMain: some StoreQuery<String, Int64> = SyncModule.query(
         """
         SELECT i.gap_id FROM timeline_sequence AS s JOIN timeline_item AS i ON i.sequence_id = s.sequence_id
         JOIN room_ref AS r ON r.room_nid = s.room_nid
         WHERE r.room_id = ?1 AND s.role = 1 AND i.kind = 2 ORDER BY i.order_key DESC LIMIT 1
         """
-    }
+    )
 }
 
 /// Counts the test compares across a compaction run.

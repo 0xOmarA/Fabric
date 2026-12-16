@@ -37,17 +37,11 @@ struct RollbackMarkerSyncTests {
 }
 
 /// The identity-document edits.
-private enum IdentityEditKeyQuery: StoreQuery, WorkStatement {
+private enum IdentityEditKeyQuery {
     /// Every one, oldest first.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One key.
-    typealias Row = IdentityEditKey
-
-    /// The SQL.
-    var sql: StaticString { "SELECT idempotency_key FROM intent WHERE kind = 'sync.identityDocumentEdit' ORDER BY created_commit, rowid" }
+    static let all: some StoreQuery<NoBindings, IdentityEditKey> = WorkModule.query(
+        "SELECT idempotency_key FROM intent WHERE kind = 'sync.identityDocumentEdit' ORDER BY created_commit, rowid"
+    )
 }
 
 /// One edit's natural key.

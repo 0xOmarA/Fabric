@@ -88,20 +88,16 @@ private struct StoredServedEvent: Sendable {
 }
 
 /// Inserts one served event the way DC's writers store it: the served bytes, unless the event is stored.
-private enum ServedEventInsert: SyncStatement {
-    /// The insert.
-    case ifAbsent
-
+private enum ServedEventInsert {
     /// event, room, sender, type, state key, timestamp, bytes, size, first commit.
-    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, String, String?, Int64, [UInt8], Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ifAbsent: some StoreStatement<
+        Parameters<EventNid, RoomNid, UserNid, String, String?, Int64, [UInt8], Int64, Int64>
+    > = SyncModule.statement(
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
                            raw, raw_size, first_arrival, first_commit, timeline_entry)
         VALUES (?, ?, ?, ?, ?, ?, 1, 1, NULL, ?, ?, 1, ?, 2)
         ON CONFLICT (event_nid) DO NOTHING
         """
-    }
+    )
 }

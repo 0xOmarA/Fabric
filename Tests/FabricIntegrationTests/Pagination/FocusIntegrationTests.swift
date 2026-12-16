@@ -316,19 +316,13 @@ private struct FocusNoEchoes: EchoSource {
 }
 
 /// Stores a streaming sync position with a token, as the sync engine's final segment does.
-private enum FocusSyncPosition: SyncStatement {
-    /// The row.
-    case streaming
-
-    /// The token.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum FocusSyncPosition {
+    /// Binds the token.
+    static let streaming: some StoreStatement<String> = SyncModule.statement(
         """
         INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest)
         VALUES (1, 2, ?1, 1, x'ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB')
         ON CONFLICT (id) DO UPDATE SET stream_phase = 2, token = excluded.token
         """
-    }
+    )
 }

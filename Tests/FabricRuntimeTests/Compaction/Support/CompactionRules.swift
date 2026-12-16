@@ -126,29 +126,20 @@ enum ForgottenRoomPresence: Sendable, Equatable {
 }
 
 /// Writes the account's own membership of a room.
-enum TestMembershipWrite: SyncStatement {
+enum TestMembershipWrite {
     /// `room_meta.own_membership`.
-    case own
-
-    /// The membership and the room.
-    typealias Bindings = Parameters<OwnMembership, RoomNid>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE room_meta SET own_membership = ?1 WHERE room_nid = ?2" }
+    /// Binds the membership and the room.
+    static let own: some StoreStatement<Parameters<OwnMembership, RoomNid>> = SyncModule.statement(
+        "UPDATE room_meta SET own_membership = ?1 WHERE room_nid = ?2"
+    )
 }
 
 /// Writes a cached hierarchy page.
-enum TestHierarchyWrite: SyncStatement {
-    /// One page.
-    case page
-
-    /// The space's ID and the page number.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+enum TestHierarchyWrite {
+    /// Binds the space's ID and the page number.
+    static let page: some StoreStatement<Parameters<String, Int64>> = SyncModule.statement(
         "INSERT INTO space_hierarchy_cache (space_room_id, page, body, fetched_commit) VALUES (?1, ?2, x'7b7d', 0)"
-    }
+    )
 }
 
 /// Counts and lookups of the rule tests.
@@ -173,22 +164,15 @@ enum RuleProbe: StoreQuery, SyncStatement {
 }
 
 /// Resolves an event's `redacted_by` through `event_ref`.
-enum RedactorProbe: StoreQuery, SyncStatement {
+enum RedactorProbe {
     /// By the redacted event's ID.
-    case ofEvent
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The redaction's event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the event ID.
+    static let ofEvent: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT b.event_id FROM event AS e JOIN event_ref AS t ON t.event_nid = e.event_nid JOIN event_ref AS b ON b.event_nid = e.redacted_by
         WHERE t.event_id = ?1
         """
-    }
+    )
 }
 
 /// One unread row of a room.
@@ -215,36 +199,20 @@ struct UnreadProbeRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads a room's unread rows.
-enum UnreadProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// One row.
-    typealias Row = UnreadProbeRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum UnreadProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, UnreadProbeRow> = SyncModule.query(
         """
         SELECT u.thread, u.unread, u.notify, u.highlight, u.certainty FROM room_unread AS u JOIN room_ref AS r ON r.room_nid = u.room_nid
         WHERE r.room_id = ?1 ORDER BY u.thread, u.root_nid
         """
-    }
+    )
 }
 
 /// Reads the events holding a page boundary in a room's main sequence.
-enum BoundaryEventsProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// An event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+enum BoundaryEventsProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT e.event_id FROM timeline_page_boundary AS b
         JOIN timeline_sequence AS s ON s.sequence_id = b.sequence_id
@@ -253,5 +221,5 @@ enum BoundaryEventsProbe: StoreQuery, SyncStatement {
         JOIN event_ref AS e ON e.event_nid = i.event_nid
         WHERE r.room_id = ?1 AND s.role = 1 ORDER BY b.order_key
         """
-    }
+    )
 }

@@ -54,41 +54,22 @@ package enum KnockRefusals {
 }
 
 /// A room's recorded refusal.
-enum RefusedKnockQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
+enum RefusedKnockQuery {
+    /// Binds the room.
     /// The commit that recorded it.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT refused_commit FROM refused_knock WHERE room_nid = ?" }
+    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT refused_commit FROM refused_knock WHERE room_nid = ?")
 }
 
 /// Records or replaces a room's refusal.
-enum RefusedKnockUpsert: SyncStatement {
-    /// The upsert.
-    case row
-
+enum RefusedKnockUpsert {
     /// Room, commit.
-    typealias Bindings = Parameters<RoomNid, CommitSeq>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some StoreStatement<Parameters<RoomNid, CommitSeq>> = SyncModule.statement(
         "INSERT INTO refused_knock (room_nid, refused_commit) VALUES (?, ?) ON CONFLICT (room_nid) DO UPDATE SET refused_commit = excluded.refused_commit"
-    }
+    )
 }
 
 /// Ends a room's refusal.
-enum RefusedKnockDelete: SyncStatement {
-    /// The delete.
-    case row
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM refused_knock WHERE room_nid = ?" }
+enum RefusedKnockDelete {
+    /// Binds the room.
+    static let row: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM refused_knock WHERE room_nid = ?")
 }

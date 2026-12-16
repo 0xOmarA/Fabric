@@ -87,15 +87,9 @@ enum ForwardRefusal: Sendable, Equatable {
 }
 
 /// The sender of an event waiting for one session.
-private enum WaitingSenderQuery: StoreQuery, E2EEStatement {
-    /// By session.
-    case bySession
-
-    /// The session.
-    typealias Bindings = String
-    /// The sender's integer.
-    typealias Row = UserNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT sender_nid FROM undecryptable WHERE session_id = ? ORDER BY first_seq LIMIT 1" }
+private enum WaitingSenderQuery {
+    /// Binds the session.
+    static let bySession: some StoreQuery<String, UserNid> = E2EEModule.query(
+        "SELECT sender_nid FROM undecryptable WHERE session_id = ? ORDER BY first_seq LIMIT 1"
+    )
 }

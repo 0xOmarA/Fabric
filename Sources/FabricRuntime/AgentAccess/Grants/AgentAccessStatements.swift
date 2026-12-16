@@ -2,32 +2,20 @@ internal import FabricCore
 internal import FabricStore
 
 /// The module generation (agent access 4.3): one indexed read per request.
-enum AccessGenerationQuery: StoreQuery, AgentAccessStatement {
+enum AccessGenerationQuery {
     /// The one row's generation.
-    case current
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The generation.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT generation FROM access_module WHERE singleton = 1" }
+    static let current: some StoreQuery<NoBindings, Int64> = AgentAccessModule.query(
+        "SELECT generation FROM access_module WHERE singleton = 1"
+    )
 }
 
 /// Bumps the module generation inside the writing transaction, which `BEGIN IMMEDIATE` serialises against every other
 /// writer, so two app windows that race each get their own generation.
-enum AccessGenerationStatement: AgentAccessStatement {
+enum AccessGenerationStatement {
     /// Writes generation 1, or adds one to the stored generation.
-    case bump
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let bump: some StoreStatement<NoBindings> = AgentAccessModule.statement(
         "INSERT INTO access_module (singleton, generation) VALUES (1, 1) ON CONFLICT (singleton) DO UPDATE SET generation = generation + 1"
-    }
+    )
 }
 
 /// One `access_client` row as stored.
@@ -60,37 +48,26 @@ struct AccessClientRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads of `access_client`.
-enum AccessClientQuery: StoreQuery, AgentAccessStatement {
+enum AccessClientQuery {
     /// Every row.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = AccessClientRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, AccessClientRow> = AgentAccessModule.query(
         "SELECT client_key, code, host_kind, display_name, icon_path, state, generation FROM access_client ORDER BY client_key"
-    }
+    )
 }
 
 /// Writes of `access_client`.
-enum AccessClientStatement: AgentAccessStatement {
+enum AccessClientStatement {
     /// Inserts or replaces one client's row.
-    case upsert
-
     /// Key, code, host kind, display name, icon path, state, generation.
-    typealias Bindings = Parameters<[UInt8], String, String, String, String?, Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<
+        Parameters<[UInt8], String, String, String, String?, Int64, Int64>
+    > = AgentAccessModule.statement(
         """
         INSERT INTO access_client (client_key, code, host_kind, display_name, icon_path, state, generation) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (client_key) DO UPDATE SET code = excluded.code, host_kind = excluded.host_kind, display_name = excluded.display_name,
         icon_path = excluded.icon_path, state = excluded.state, generation = excluded.generation
         """
-    }
+    )
 }
 
 /// Deletes of one client's rows.
@@ -151,48 +128,32 @@ struct AccessGrantStoredRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads of `access_grant`.
-enum AccessGrantQuery: StoreQuery, AgentAccessStatement {
+enum AccessGrantQuery {
     /// Every row.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = AccessGrantStoredRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT client_key, account_key, generation, body FROM access_grant ORDER BY client_key, account_key" }
+    static let all: some StoreQuery<NoBindings, AccessGrantStoredRow> = AgentAccessModule.query(
+        "SELECT client_key, account_key, generation, body FROM access_grant ORDER BY client_key, account_key"
+    )
 }
 
 /// Whether any grant row names an account (the arrival journal's switch, 8.2).
-enum AccessGrantPresenceQuery: StoreQuery, AgentAccessStatement {
+enum AccessGrantPresenceQuery {
     /// The count of one account's rows.
-    case rows
-
-    /// The account key's bytes.
-    typealias Bindings = [UInt8]
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM access_grant WHERE account_key = ?" }
+    /// Binds the account key's bytes.
+    static let rows: some StoreQuery<[UInt8], Int64> = AgentAccessModule.query(
+        "SELECT count(*) FROM access_grant WHERE account_key = ?"
+    )
 }
 
 /// Writes of `access_grant`.
-enum AccessGrantStatement: AgentAccessStatement {
+enum AccessGrantStatement {
     /// Inserts or replaces one grant.
-    case upsert
-
     /// Client, account, generation, sealed body.
-    typealias Bindings = Parameters<[UInt8], [UInt8], Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<[UInt8], [UInt8], Int64, [UInt8]>> = AgentAccessModule.statement(
         """
         INSERT INTO access_grant (client_key, account_key, generation, body) VALUES (?, ?, ?, ?)
         ON CONFLICT (client_key, account_key) DO UPDATE SET generation = excluded.generation, body = excluded.body
         """
-    }
+    )
 }
 
 /// One `access_control` row as stored, with one of its MACs (a row per MAC, or one with none).
@@ -234,72 +195,50 @@ struct AccessControlStoredRow: Sendable, SQLRowDecodable {
 }
 
 /// The rows answering one step, with their MACs, newest first.
-enum AccessControlAnswerQuery: StoreQuery, AgentAccessStatement {
-    /// The query.
-    case byStep
-
-    /// The step id.
-    typealias Bindings = [UInt8]
-    /// One row per MAC.
-    typealias Row = AccessControlStoredRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum AccessControlAnswerQuery {
+    /// Binds the step id.
+    static let byStep: some StoreQuery<[UInt8], AccessControlStoredRow> = AgentAccessModule.query(
         """
         SELECT c.request_id, c.kind, c.generation, c.step_id, c.answer, c.agent_file, c.before_seq, c.client_key, m.account_key, m.mac
         FROM access_control c LEFT JOIN access_control_mac m ON m.request_id = c.request_id
         WHERE c.kind = 1 AND c.step_id = ? ORDER BY c.rowid DESC
         """
-    }
+    )
 }
 
 /// Every clear and forget request with its MACs, oldest first.
-enum AccessControlRequestQuery: StoreQuery, AgentAccessStatement {
-    /// The query.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
+enum AccessControlRequestQuery {
     /// One row per MAC.
-    typealias Row = AccessControlStoredRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, AccessControlStoredRow> = AgentAccessModule.query(
         """
         SELECT c.request_id, c.kind, c.generation, c.step_id, c.answer, c.agent_file, c.before_seq, c.client_key, m.account_key, m.mac
         FROM access_control c LEFT JOIN access_control_mac m ON m.request_id = c.request_id
         WHERE c.kind <> 1 ORDER BY c.rowid
         """
-    }
+    )
 }
 
 /// Writes of `access_control`.
-enum AccessControlStatement: AgentAccessStatement {
+enum AccessControlStatement {
     /// Inserts one control row.
-    case insert
-
     /// Request id, kind, generation, step, answer, agent file, bound, client.
-    typealias Bindings = Parameters<[UInt8], Int64, Int64, [UInt8]?, Int64?, [UInt8]?, Int64?, [UInt8]?>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<
+        Parameters<[UInt8], Int64, Int64, [UInt8]?, Int64?, [UInt8]?, Int64?, [UInt8]?>
+    > = AgentAccessModule.statement(
         """
         INSERT INTO access_control (request_id, kind, generation, step_id, answer, agent_file, before_seq, client_key)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
-    }
+    )
 }
 
 /// Writes of `access_control_mac`.
-enum AccessControlMACStatement: AgentAccessStatement {
+enum AccessControlMACStatement {
     /// Inserts one MAC.
-    case insert
-
     /// Request id, account, MAC.
-    typealias Bindings = Parameters<[UInt8], [UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO access_control_mac (request_id, account_key, mac) VALUES (?, ?, ?)" }
+    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8], [UInt8]>> = AgentAccessModule.statement(
+        "INSERT INTO access_control_mac (request_id, account_key, mac) VALUES (?, ?, ?)"
+    )
 }
 
 /// Keeps the control rows bounded: the newest step answers and only the newest request of each other kind.
@@ -361,13 +300,9 @@ enum AccessControlForgetTrimBindings: SQLBindable {
 }
 
 /// Deletes the MACs whose control row is gone.
-enum AccessControlOrphans: AgentAccessStatement {
+enum AccessControlOrphans {
     /// The delete.
-    case macs
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM access_control_mac WHERE request_id NOT IN (SELECT request_id FROM access_control)" }
+    static let macs: some StoreStatement<NoBindings> = AgentAccessModule.statement(
+        "DELETE FROM access_control_mac WHERE request_id NOT IN (SELECT request_id FROM access_control)"
+    )
 }

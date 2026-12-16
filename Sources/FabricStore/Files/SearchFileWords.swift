@@ -56,35 +56,24 @@ struct SearchVocabularyRow: SQLRowDecodable, Sendable {
 }
 
 /// The vocabulary's word list.
-enum SearchVocabularyQuery: StoreQuery, SearchFileStatement {
+enum SearchVocabularyQuery {
     /// The words of column `t` by length, the most held first.
-    case words
-
-    /// The shortest and longest length in characters, and the most words.
-    typealias Bindings = Parameters<Int64, Int64, Int64>
-    /// A term and its documents.
-    typealias Row = SearchVocabularyRow
-
-    /// The SQL: the term list of `fts5vocab`, which reads the index and stores nothing.
-    var sql: StaticString {
+    /// Binds the shortest and longest length in characters, and the most words.
+    /// The term list of `fts5vocab`, which reads the index and stores nothing.
+    static let words: some StoreQuery<Parameters<Int64, Int64, Int64>, SearchVocabularyRow> = SearchFileModule.query(
         """
         SELECT term, doc FROM temp.search_vocab
         WHERE col = 't' AND term >= ' ' AND length(term) BETWEEN ?1 AND ?2
         ORDER BY doc DESC, term LIMIT ?3
         """
-    }
+    )
 }
 
 /// The search file's `appliedCommit`.
-enum SearchAppliedCommitQuery: StoreQuery, SearchFileStatement {
-    /// The value.
-    case value
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+enum SearchAppliedCommitQuery {
     /// The commit.
-    typealias Row = Int64
-
-    /// The SQL; a seek on the key.
-    var sql: StaticString { "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'" }
+    /// A seek on the key.
+    static let value: some StoreQuery<NoBindings, Int64> = SearchFileModule.query(
+        "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'"
+    )
 }

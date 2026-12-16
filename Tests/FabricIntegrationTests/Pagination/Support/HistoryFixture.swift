@@ -361,17 +361,9 @@ struct StoredItemRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's items.
-enum StoredItemsQuery: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// One item.
-    typealias Row = StoredItemRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum StoredItemsQuery {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, StoredItemRow> = SyncModule.query(
         """
         SELECT ts.sequence_id, ts.role, ti.kind, er.event_id, ti.gap_id, g.cause, ti.boundary
         FROM timeline_sequence AS ts
@@ -381,7 +373,7 @@ enum StoredItemsQuery: StoreQuery, SyncStatement {
         WHERE ts.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)
         ORDER BY ts.role, ts.sequence_id, ti.order_key
         """
-    }
+    )
 }
 
 /// PN's `notify_gap_work`, faked with PN's rules: a row names a gap until the gap is closed or `unavailable`.
@@ -422,17 +414,9 @@ private struct IntegrationWorkRow: Sendable {
 }
 
 /// Reads a gap's fill code.
-enum GapFillCodeQuery: StoreQuery, SyncStatement {
-    /// By ID.
-    case byID
-
-    /// The gap.
-    typealias Bindings = Int64
-    /// The code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT fill FROM timeline_gap WHERE gap_id = ?1" }
+enum GapFillCodeQuery {
+    /// Binds the gap.
+    static let byID: some StoreQuery<Int64, Int64> = SyncModule.query("SELECT fill FROM timeline_gap WHERE gap_id = ?1")
 }
 
 /// Gap IDs from stored-order items.

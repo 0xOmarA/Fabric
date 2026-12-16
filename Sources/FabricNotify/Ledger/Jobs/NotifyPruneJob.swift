@@ -170,19 +170,13 @@ enum PruneStateQuery: StoreQuery, NotifyStatement {
 }
 
 /// Reads terminal presented rows old enough to prune.
-enum PrunePresentedQuery: StoreQuery, NotifyStatement {
+enum PrunePresentedQuery {
     /// Below a decision, at most a count.
-    case terminal
-
     /// Decision bound and limit.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// The identifier.
-    typealias Row = String
-
-    /// The SQL; served by `notify_presented_terminal`.
-    var sql: StaticString {
+    /// Served by `notify_presented_terminal`.
+    static let terminal: some StoreQuery<Parameters<Int64, Int64>, String> = NotifyModule.query(
         "SELECT identifier FROM notify_presented WHERE state IN (3, 4, 5) AND decision_seq < ?1 ORDER BY decision_seq LIMIT ?2"
-    }
+    )
 }
 
 /// One terminal candidate's key.
@@ -200,86 +194,50 @@ struct PrunedCandidate: Sendable, SQLRowDecodable {
 }
 
 /// Reads terminal candidates old enough to prune.
-enum PruneCandidatesQuery: StoreQuery, NotifyStatement {
+enum PruneCandidatesQuery {
     /// At or before a commit, at most a count.
-    case terminal
-
     /// Commit bound and limit.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// The key.
-    typealias Row = PrunedCandidate
-
-    /// The SQL; served by `notify_candidate_terminal`.
-    var sql: StaticString {
+    /// Served by `notify_candidate_terminal`.
+    static let terminal: some StoreQuery<Parameters<Int64, Int64>, PrunedCandidate> = NotifyModule.query(
         "SELECT room_nid, subject_nid FROM notify_candidate WHERE state IN (7, 8) AND arrival_commit <= ?1 ORDER BY arrival_commit LIMIT ?2"
-    }
+    )
 }
 
 /// Reads the alerts that may go with their presented row.
-enum PruneAlertsQuery: StoreQuery, NotifyStatement {
+enum PruneAlertsQuery {
     /// Withdrawn or dismissed verification and failed-reply alerts.
-    case ended
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = AlertRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ended: some StoreQuery<NoBindings, AlertRow> = NotifyModule.query(
         "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE kind IN (1, 2) AND state IN (2, 3)"
-    }
+    )
 }
 
 /// Deletes a pruned presented row.
-enum PrunePresentedDelete: NotifyStatement {
-    /// By identifier.
-    case row
-
-    /// The identifier.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM notify_presented WHERE identifier = ?1" }
+enum PrunePresentedDelete {
+    /// Binds the identifier.
+    static let row: some StoreStatement<String> = NotifyModule.statement("DELETE FROM notify_presented WHERE identifier = ?1")
 }
 
 /// Deletes a pruned alert.
-enum PruneAlertDelete: NotifyStatement {
-    /// By key.
-    case row
-
-    /// The key bytes.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM notify_alert WHERE alert_key = ?1" }
+enum PruneAlertDelete {
+    /// Binds the key bytes.
+    static let row: some StoreStatement<[UInt8]> = NotifyModule.statement("DELETE FROM notify_alert WHERE alert_key = ?1")
 }
 
 /// Deletes one candidate.
-enum PruneCandidateDelete: NotifyStatement {
-    /// By key.
-    case row
-
+enum PruneCandidateDelete {
     /// Room and subject.
-    typealias Bindings = Parameters<Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2" }
+    static let row: some StoreStatement<Parameters<Int64, Int64>> = NotifyModule.statement(
+        "DELETE FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2"
+    )
 }
 
 /// Deletes ended rings whose invite candidate is gone.
-enum PruneRingsDelete: NotifyStatement {
+enum PruneRingsDelete {
     /// Every such ring.
-    case orphaned
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let orphaned: some StoreStatement<NoBindings> = NotifyModule.statement(
         """
         DELETE FROM notify_ring WHERE state = 3
           AND NOT EXISTS (SELECT 1 FROM notify_candidate AS c WHERE c.room_nid = notify_ring.room_nid AND c.subject_nid = notify_ring.invite_nid)
         """
-    }
+    )
 }

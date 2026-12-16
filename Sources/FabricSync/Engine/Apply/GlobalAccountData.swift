@@ -63,17 +63,12 @@ enum InviteBlocking {
 }
 
 /// Every room with a stored invite.
-private enum InvitedRoomsQuery: StoreQuery, SyncStatement {
+private enum InvitedRoomsQuery {
     /// All of them.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A room ID.
-    typealias Row = String
-
-    /// The SQL; one row per pending invite or knock.
-    var sql: StaticString { "SELECT r.room_id FROM room_invite AS i JOIN room_ref AS r ON r.room_nid = i.room_nid" }
+    /// One row per pending invite or knock.
+    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
+        "SELECT r.room_id FROM room_invite AS i JOIN room_ref AS r ON r.room_nid = i.room_nid"
+    )
 }
 
 /// `direct_entry`, decoded from `m.direct` (DC 9.5, 13.3): one row per (user key, room value) with malformed
@@ -227,22 +222,16 @@ enum IgnoredUserList {
 /// Whether the account's `m.ignored_user_list` was written by the running transaction (hot: once per summarised room;
 /// a primary-key lookup of `account_data`).
 /// Per summarised room.
-private enum IgnoreListWrittenQuery: StoreQuery, SyncStatement, HotStatement {
+private enum IgnoreListWrittenQuery {
     /// Against the pending commit.
-    case inPendingCommit
-
-    /// No parameters.
-    typealias Bindings = NoBindings
     /// A row exists when the document was written in the pending commit.
-    typealias Row = Int64
-
-    /// The SQL; the global document upsert stamps `updated_commit` with the pending commit.
-    var sql: StaticString {
+    /// The global document upsert stamps `updated_commit` with the pending commit.
+    static let inPendingCommit: some HotQuery<NoBindings, Int64> = SyncModule.hotQuery(
         """
         SELECT 1 FROM account_data
         WHERE scope = 1 AND room_nid = -1 AND type = 'm.ignored_user_list' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         """
-    }
+    )
 }
 
 /// The rooms whose display depends on one user whose ignored state changes.
@@ -319,36 +308,26 @@ struct DirectEntryRow: Sendable, Hashable, SQLRowDecodable {
 }
 
 /// Upserts one global account-data document.
-private enum GlobalDocumentUpsert: SyncStatement {
+private enum GlobalDocumentUpsert {
     /// The document of one type.
-    case document
-
     /// Type and content bytes.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let document: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit)
         VALUES (1, -1, ?1, ?2, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET
           content = excluded.content, decode = excluded.decode, updated_commit = excluded.updated_commit
         """
-    }
+    )
 }
 
 /// Reads every `direct_entry` row.
-private enum DirectEntryRowsQuery: StoreQuery, SyncStatement {
+private enum DirectEntryRowsQuery {
     /// All rows.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = DirectEntryRow
-
-    /// The SQL; the table holds one row per DM entry.
-    var sql: StaticString { "SELECT user_key, room_key, validity FROM direct_entry" }
+    /// The table holds one row per DM entry.
+    static let all: some StoreQuery<NoBindings, DirectEntryRow> = SyncModule.query(
+        "SELECT user_key, room_key, validity FROM direct_entry"
+    )
 }
 
 /// Removes or adds one `direct_entry` row.
@@ -371,62 +350,34 @@ private enum DirectEntryWrite: SyncStatement {
 }
 
 /// Reads every ignored user.
-private enum IgnoredUserRowsQuery: StoreQuery, SyncStatement {
+private enum IgnoredUserRowsQuery {
     /// All rows.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One user.
-    typealias Row = UserNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT user_nid FROM ignored_user" }
+    static let all: some StoreQuery<NoBindings, UserNid> = SyncModule.query("SELECT user_nid FROM ignored_user")
 }
 
 /// When the account began to ignore a user.
-private enum IgnoredSinceQuery: StoreQuery, SyncStatement {
+private enum IgnoredSinceQuery {
     /// One user's row.
-    case ofUser
-
-    /// The user.
-    typealias Bindings = UserNid
+    /// Binds the user.
     /// `since_commit`.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT since_commit FROM ignored_user WHERE user_nid = ?1" }
+    static let ofUser: some StoreQuery<UserNid, Int64> = SyncModule.query("SELECT since_commit FROM ignored_user WHERE user_nid = ?1")
 }
 
 /// The joined rooms whose member list the store holds only in part.
-private enum RefetchRoomsQuery: StoreQuery, SyncStatement {
+private enum RefetchRoomsQuery {
     /// All of them.
-    case partialMembers
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A room ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let partialMembers: some StoreQuery<NoBindings, String> = SyncModule.query(
         "SELECT r.room_id FROM room_meta AS rm JOIN room_ref AS r ON r.room_nid = rm.room_nid WHERE rm.own_membership = 1 AND rm.member_coverage = 1"
-    }
+    )
 }
 
 /// The event a refetch pages back to: the oldest event of a room's main sequence placed at or after a commit (one scan of
 /// the room's main items, which the refetch pages through anyway).
-private enum RefetchStopQuery: StoreQuery, SyncStatement {
+private enum RefetchStopQuery {
     /// The oldest one.
-    case oldestPlacedSince
-
-    /// The room and the commit.
-    typealias Bindings = Parameters<RoomNid, Int64>
-    /// An event ID.
-    typealias Row = String
-
-    /// The SQL; main is `role = 1`, an event item `kind = 1`.
-    var sql: StaticString {
+    /// Binds the room and the commit.
+    /// Main is `role = 1`, an event item `kind = 1`.
+    static let oldestPlacedSince: some StoreQuery<Parameters<RoomNid, Int64>, String> = SyncModule.query(
         """
         SELECT r.event_id FROM timeline_sequence AS s
         JOIN timeline_item AS i ON i.sequence_id = s.sequence_id
@@ -434,21 +385,14 @@ private enum RefetchStopQuery: StoreQuery, SyncStatement {
         WHERE s.room_nid = ?1 AND s.role = 1 AND i.kind = 1 AND i.inserted_commit >= ?2
         ORDER BY i.order_key LIMIT 1
         """
-    }
+    )
 }
 
 /// The newest event of a room's main sequence.
-private enum RefetchNewestQuery: StoreQuery, SyncStatement {
-    /// Of one room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// An event ID.
-    typealias Row = String
-
-    /// The SQL; main is `role = 1`, an event item `kind = 1`.
-    var sql: StaticString {
+private enum RefetchNewestQuery {
+    /// Binds the room.
+    /// Main is `role = 1`, an event item `kind = 1`.
+    static let ofRoom: some StoreQuery<RoomNid, String> = SyncModule.query(
         """
         SELECT r.event_id FROM timeline_sequence AS s
         JOIN timeline_item AS i ON i.sequence_id = s.sequence_id
@@ -456,7 +400,7 @@ private enum RefetchNewestQuery: StoreQuery, SyncStatement {
         WHERE s.room_nid = ?1 AND s.role = 1 AND i.kind = 1
         ORDER BY i.order_key DESC LIMIT 1
         """
-    }
+    )
 }
 
 /// Removes or adds one ignored user.

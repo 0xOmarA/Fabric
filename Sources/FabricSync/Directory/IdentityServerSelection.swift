@@ -87,31 +87,19 @@ package enum IdentityServerSelection: Sendable, Equatable {
 }
 
 /// Whether the stream has a token: the skeleton sync, which delivers every global account-data event, has finished.
-private enum StreamingPosition: StoreQuery, SyncStatement {
+private enum StreamingPosition {
     /// The count of streaming rows: 0 or 1.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM sync_position WHERE id = 1 AND token IS NOT NULL" }
+    static let count: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+        "SELECT count(*) FROM sync_position WHERE id = 1 AND token IS NOT NULL"
+    )
 }
 
 /// The stored content of `m.identity_server`.
-private enum IdentityServerDocument: StoreQuery, SyncStatement {
+private enum IdentityServerDocument {
     /// The content bytes.
-    case content
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.identity_server'" }
+    static let content: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query(
+        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.identity_server'"
+    )
 }
 
 /// The policy URLs the user accepted at identity servers (`m.accepted_terms.accepted`), with the account's own pending
@@ -141,15 +129,9 @@ package enum AcceptedTermsDocument {
 }
 
 /// The stored content of `m.accepted_terms`.
-private enum AcceptedTermsContentQuery: StoreQuery, SyncStatement {
+private enum AcceptedTermsContentQuery {
     /// The content bytes.
-    case content
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.accepted_terms'" }
+    static let content: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query(
+        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.accepted_terms'"
+    )
 }

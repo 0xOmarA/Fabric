@@ -69,32 +69,21 @@ private struct SalvageRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one source's row.
-private enum SalvageRowQuery: StoreQuery, E2EEStatement {
-    /// By source.
-    case bySource
-
-    /// The source's account key.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = SalvageRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT after_session, state, merged FROM retired_salvage WHERE source_key = ?" }
+private enum SalvageRowQuery {
+    /// Binds the source's account key.
+    static let bySource: some StoreQuery<String, SalvageRow> = E2EEModule.query(
+        "SELECT after_session, state, merged FROM retired_salvage WHERE source_key = ?"
+    )
 }
 
 /// Writes one source's row.
-private enum SalvageUpsert: E2EEStatement {
+private enum SalvageUpsert {
     /// Insert or advance.
-    case upsert
-
     /// Source, cursor, state, merged in this chunk.
-    typealias Bindings = Parameters<String, Int64, SalvageState, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, Int64, SalvageState, Int64>> = E2EEModule.statement(
         """
         INSERT INTO retired_salvage (source_key, after_session, state, merged) VALUES (?1, ?2, ?3, ?4)
         ON CONFLICT (source_key) DO UPDATE SET after_session = ?2, state = ?3, merged = merged + ?4
         """
-    }
+    )
 }

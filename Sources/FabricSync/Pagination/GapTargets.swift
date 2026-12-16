@@ -236,24 +236,16 @@ private struct GapTargetRow: Sendable, SQLRowDecodable {
 
 /// Reads a gap with its room and role.
 /// Once per page.
-private enum GapTargetQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By gap ID.
-    case byID
-
-    /// The gap.
-    typealias Bindings = GapID
-    /// The row.
-    typealias Row = GapTargetRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum GapTargetQuery {
+    /// Binds the gap.
+    static let byID: some HotQuery<GapID, GapTargetRow> = SyncModule.hotQuery(
         """
         SELECT g.gap_id, g.sequence_id, g.backward_token, g.forward_token, g.cause, g.fill, g.attempts, g.last_failure,
                g.created_commit, s.room_nid, s.role
         FROM timeline_gap g JOIN timeline_sequence s ON s.sequence_id = g.sequence_id
         WHERE g.gap_id = ?1
         """
-    }
+    )
 }
 
 /// Finds the newest or oldest gap item of a room's main sequence.
@@ -287,28 +279,17 @@ private enum GapEdgeQuery: StoreQuery, SyncStatement {
 
 /// The room ID of an interned room.
 /// Once per page.
-private enum RoomIDQuery: StoreQuery, DataCoreStatement, HotStatement {
+private enum RoomIDQuery {
     /// By integer.
-    case byNid
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The ID text.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_id FROM room_ref WHERE room_nid = ?1" }
+    /// Binds the room.
+    static let byNid: some HotQuery<RoomNid, String> = DataCoreModule.hotQuery("SELECT room_id FROM room_ref WHERE room_nid = ?1")
 }
 
 /// Writes a gap's fill state.
 /// Once per page.
-private enum GapFillUpdate: SyncStatement, HotStatement {
-    /// By gap ID.
-    case byID
-
+private enum GapFillUpdate {
     /// Gap, fill, attempts, last failure.
-    typealias Bindings = Parameters<GapID, GapFill, Int64, String?>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE timeline_gap SET fill = ?2, attempts = ?3, last_failure = ?4 WHERE gap_id = ?1" }
+    static let byID: some HotStatement<Parameters<GapID, GapFill, Int64, String?>> = SyncModule.hotStatement(
+        "UPDATE timeline_gap SET fill = ?2, attempts = ?3, last_failure = ?4 WHERE gap_id = ?1"
+    )
 }

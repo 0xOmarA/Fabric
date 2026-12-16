@@ -6,42 +6,26 @@ internal import FabricStore
 
 /// A room's state events of one space type with their content and timestamp (hot: per dirty space room).
 /// Per dirty space room.
-enum SpaceStateQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room and type.
-    case ofType
-
-    /// The room and the type (`m.space.child` or `m.space.parent`).
-    typealias Bindings = Parameters<RoomNid, String>
-    /// One state key.
-    typealias Row = SpaceStateRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum SpaceStateQuery {
+    /// Binds the room and the type (`m.space.child` or `m.space.parent`).
+    static let ofType: some HotQuery<Parameters<RoomNid, String>, SpaceStateRow> = SyncModule.hotQuery(
         """
         SELECT s.state_key, s.validity, e.raw, e.origin_ts, e.sender_nid FROM room_state AS s
         JOIN event AS e ON e.event_nid = s.event_nid WHERE s.room_nid = ? AND s.type = ?
         """
-    }
+    )
 }
 
 /// One space state key of a room (hot).
 /// Per edge recomputed.
-enum SpaceStateKeyQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room, type and state key.
-    case byKey
-
-    /// The room, the type and the state key.
-    typealias Bindings = Parameters<RoomNid, String, String>
-    /// The state key.
-    typealias Row = SpaceStateRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum SpaceStateKeyQuery {
+    /// Binds the room, the type and the state key.
+    static let byKey: some HotQuery<Parameters<RoomNid, String, String>, SpaceStateRow> = SyncModule.hotQuery(
         """
         SELECT s.state_key, s.validity, e.raw, e.origin_ts, e.sender_nid FROM room_state AS s
         JOIN event AS e ON e.event_nid = s.event_nid WHERE s.room_nid = ? AND s.type = ? AND s.state_key = ?
         """
-    }
+    )
 }
 
 /// Stored edges of the graph.
@@ -66,107 +50,65 @@ enum SpaceEdgeQuery: StoreQuery, SyncStatement {
 }
 
 /// The joined spaces whose closure holds a room.
-enum SpaceAncestorQuery: StoreQuery, SyncStatement {
-    /// By member room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One space.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT space_nid FROM space_closure WHERE room_nid = ?" }
+enum SpaceAncestorQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, RoomNid> = SyncModule.query("SELECT space_nid FROM space_closure WHERE room_nid = ?")
 }
 
 /// The stored closure of one space.
-enum SpaceClosureQuery: StoreQuery, SyncStatement {
-    /// By space.
-    case ofSpace
-
-    /// The space.
-    typealias Bindings = RoomNid
-    /// One member.
-    typealias Row = ClosureRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, depth FROM space_closure WHERE space_nid = ?" }
+enum SpaceClosureQuery {
+    /// Binds the space.
+    static let ofSpace: some StoreQuery<RoomNid, ClosureRow> = SyncModule.query(
+        "SELECT room_nid, depth FROM space_closure WHERE space_nid = ?"
+    )
 }
 
 /// A room's kind and own membership as the graph reads them (hot).
 /// Per room the graph touches.
-enum SpaceRoomQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The kind and membership.
-    typealias Row = SpaceRoomRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum SpaceRoomQuery {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, SpaceRoomRow> = SyncModule.hotQuery(
         "SELECT s.kind, m.own_membership FROM room_summary AS s JOIN room_meta AS m ON m.room_nid = s.room_nid WHERE s.room_nid = ?"
-    }
+    )
 }
 
 /// Writes or replaces one edge.
-enum SpaceEdgeUpsert: SyncStatement {
-    /// The upsert.
-    case row
-
+enum SpaceEdgeUpsert {
     /// Parent, child, origin, order, timestamp.
-    typealias Bindings = Parameters<RoomNid, RoomNid, EdgeOrigin, String?, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some StoreStatement<Parameters<RoomNid, RoomNid, EdgeOrigin, String?, Int64>> = SyncModule.statement(
         """
         INSERT INTO space_edge (parent_nid, child_nid, origin, order_str, edge_ts) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (parent_nid, child_nid) DO UPDATE SET
           origin = excluded.origin, order_str = excluded.order_str, edge_ts = excluded.edge_ts
         """
-    }
+    )
 }
 
 /// Deletes one edge.
-enum SpaceEdgeDelete: SyncStatement {
-    /// The delete.
-    case row
-
+enum SpaceEdgeDelete {
     /// Parent and child.
-    typealias Bindings = Parameters<RoomNid, RoomNid>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM space_edge WHERE parent_nid = ? AND child_nid = ?" }
+    static let row: some StoreStatement<Parameters<RoomNid, RoomNid>> = SyncModule.statement(
+        "DELETE FROM space_edge WHERE parent_nid = ? AND child_nid = ?"
+    )
 }
 
 /// Writes or replaces one closure row.
-enum SpaceClosureUpsert: SyncStatement {
-    /// The upsert.
-    case row
-
+enum SpaceClosureUpsert {
     /// Space, room, depth.
-    typealias Bindings = Parameters<RoomNid, RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some StoreStatement<Parameters<RoomNid, RoomNid, Int64>> = SyncModule.statement(
         """
         INSERT INTO space_closure (space_nid, room_nid, depth) VALUES (?, ?, ?)
         ON CONFLICT (space_nid, room_nid) DO UPDATE SET depth = excluded.depth
         """
-    }
+    )
 }
 
 /// Deletes one closure row.
-enum SpaceClosureDelete: SyncStatement {
-    /// The delete.
-    case row
-
+enum SpaceClosureDelete {
     /// Space and room.
-    typealias Bindings = Parameters<RoomNid, RoomNid>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM space_closure WHERE space_nid = ? AND room_nid = ?" }
+    static let row: some StoreStatement<Parameters<RoomNid, RoomNid>> = SyncModule.statement(
+        "DELETE FROM space_closure WHERE space_nid = ? AND room_nid = ?"
+    )
 }
 
 /// One space state key with its event.

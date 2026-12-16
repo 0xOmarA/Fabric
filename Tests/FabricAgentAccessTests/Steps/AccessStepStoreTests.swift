@@ -204,15 +204,12 @@ private enum StepWriteFailure: Error {
 }
 
 /// Writes one index row of a version 2 file.
-private enum VersionTwoIndexRow: AgentStatement {
+private enum VersionTwoIndexRow {
     /// Inserts the row.
-    case insert
-
     /// Command, account, tool.
-    typealias Bindings = Parameters<[UInt8], [UInt8], String>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO access_operation (operation_id, account_key, tool) VALUES (?, ?, ?)" }
+    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8], String>> = AgentModule.statement(
+        "INSERT INTO access_operation (operation_id, account_key, tool) VALUES (?, ?, ?)"
+    )
 }
 
 /// The agent module as version 2 created it, before the step table.

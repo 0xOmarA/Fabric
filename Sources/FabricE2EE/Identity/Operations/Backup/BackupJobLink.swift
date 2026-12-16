@@ -232,71 +232,42 @@ private struct RestoreCountRow: SQLRowDecodable, Sendable {
 }
 
 /// Counts one version's restore rows.
-private enum RestoreCounts: StoreQuery, E2EEStatement {
-    /// By version.
-    case ofVersion
-
-    /// The version.
-    typealias Bindings = String
-    /// The counts.
-    typealias Row = RestoreCountRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum RestoreCounts {
+    /// Binds the version.
+    static let ofVersion: some StoreQuery<String, RestoreCountRow> = E2EEModule.query(
         "SELECT count(*), coalesce(sum(state = 1), 0) FROM restore_progress WHERE version = ?1"
-    }
+    )
 }
 
 /// Counts the sessions waiting for upload.
-private enum EligibleCount: StoreQuery, E2EEStatement {
+private enum EligibleCount {
     /// Every eligible session.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query(
         """
         SELECT count(*) FROM inbound_megolm, backup_state
         WHERE backup_state.id = 1 AND backup_state.read_state = 2
           AND (inbound_megolm.backed_up_gen IS NULL OR inbound_megolm.backed_up_gen < backup_state.generation)
         """
-    }
+    )
 }
 
 /// Whether `backup_state` names a version as current.
-private enum CurrentVersionProbe: StoreQuery, E2EEStatement {
-    /// The probe.
-    case probe
-
-    /// The version.
-    typealias Bindings = String
-    /// 1 when it is current.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT EXISTS (SELECT 1 FROM backup_state WHERE id = 1 AND read_state = 2 AND version = ?1)" }
+private enum CurrentVersionProbe {
+    /// Binds the version.
+    static let probe: some StoreQuery<String, Int64> = E2EEModule.query(
+        "SELECT EXISTS (SELECT 1 FROM backup_state WHERE id = 1 AND read_state = 2 AND version = ?1)"
+    )
 }
 
 /// Counts the stored sessions known to be in the current version.
-private enum HeldInVersionCount: StoreQuery, E2EEStatement {
+private enum HeldInVersionCount {
     /// Every such session.
-    case all
-
-    /// The version.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the version.
+    static let all: some StoreQuery<String, Int64> = E2EEModule.query(
         """
         SELECT count(*) FROM inbound_megolm, backup_state
         WHERE backup_state.id = 1 AND backup_state.read_state = 2 AND backup_state.version = ?1
           AND inbound_megolm.backed_up_gen = backup_state.generation
         """
-    }
+    )
 }

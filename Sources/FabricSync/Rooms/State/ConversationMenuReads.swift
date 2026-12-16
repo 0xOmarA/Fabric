@@ -354,21 +354,14 @@ package enum StoredRoomAccess: Sendable, Equatable {
 }
 
 /// Every room's stored `m.tag` room account data, with the room's ID.
-enum TagDocumentsQuery: StoreQuery, SyncStatement {
+enum TagDocumentsQuery {
     /// Every room with an `m.tag` document.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
     /// The room and its document.
-    typealias Row = TagDocumentRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, TagDocumentRow> = SyncModule.query(
         """
         SELECT r.room_id, d.content FROM account_data AS d JOIN room_ref AS r ON r.room_nid = d.room_nid WHERE d.scope = 2 AND d.type = 'm.tag'
         """
-    }
+    )
 }
 
 /// One room's `m.tag` document.
@@ -430,31 +423,19 @@ package enum CallPlacingRefusal: Sendable, Equatable {
 }
 
 /// A room's joined members other than one user, at most two, through the member index by membership.
-private enum OtherJoinedQuery: StoreQuery, SyncStatement {
-    /// The first two.
-    case firstTwo
-
-    /// The room and the user left out.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// A member's user ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT user_id FROM room_member WHERE room_nid = ?1 AND membership = 1 AND user_id != ?2 ORDER BY user_id LIMIT 2" }
+private enum OtherJoinedQuery {
+    /// Binds the room and the user left out.
+    static let firstTwo: some StoreQuery<Parameters<RoomNid, String>, String> = SyncModule.query(
+        "SELECT user_id FROM room_member WHERE room_nid = ?1 AND membership = 1 AND user_id != ?2 ORDER BY user_id LIMIT 2"
+    )
 }
 
 /// The server's summary of a room: `m.heroes` and `m.joined_member_count`, as last sent (`soleOtherJoined`).
-private enum PeerHintQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The summary.
-    typealias Row = PeerHint
-
-    /// The SQL.
-    var sql: StaticString { "SELECT heroes, joined_count FROM server_hint WHERE room_nid = ?1" }
+private enum PeerHintQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, PeerHint> = SyncModule.query(
+        "SELECT heroes, joined_count FROM server_hint WHERE room_nid = ?1"
+    )
 }
 
 /// `m.heroes` and `m.joined_member_count` as the server last sent them.
@@ -472,15 +453,9 @@ private struct PeerHint: Sendable, SQLRowDecodable {
 }
 
 /// The rooms the store holds as joined.
-private enum JoinedRoomIDsQuery: StoreQuery, SyncStatement {
+private enum JoinedRoomIDsQuery {
     /// Every joined room.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A room ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1" }
+    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
+        "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1"
+    )
 }

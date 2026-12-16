@@ -64,17 +64,9 @@ struct OwnJoinWithoutUnsignedTests {
 }
 
 /// Reads a room's main-timeline unread count (`room_unread`, `thread` 2 is the main timeline).
-private enum MainUnreadQuery: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum MainUnreadQuery {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT u.unread FROM room_unread AS u JOIN room_ref AS r ON r.room_nid = u.room_nid WHERE r.room_id = ?1 AND u.thread = 2"
-    }
+    )
 }

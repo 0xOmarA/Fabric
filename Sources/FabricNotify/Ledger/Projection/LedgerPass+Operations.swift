@@ -222,17 +222,11 @@ extension LedgerPass {
 }
 
 /// Reads every alert (a handful of rows: one per open flow or intent and one per quarantined room).
-enum AlertsQuery: StoreQuery, NotifyStatement {
+enum AlertsQuery {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = AlertRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert" }
+    static let all: some StoreQuery<NoBindings, AlertRow> = NotifyModule.query(
+        "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert"
+    )
 }
 
 /// Whether the owner deciding a candidate saw it arrive (PN 1.7.6).

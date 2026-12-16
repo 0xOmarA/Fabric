@@ -33,39 +33,26 @@ package enum ShownInvitations {
 }
 
 /// The pending invitation of a notification's room, using its primary key.
-private enum PendingInvitationByRoom: StoreQuery, SyncStatement {
+private enum PendingInvitationByRoom {
     /// By room.
-    case query
-
-    /// The room nid.
-    typealias Bindings = RoomNid
     /// The pending invitation and its inviter.
-    typealias Row = PendingInvitationRow
-
     /// Matches the sidebar's membership and dismissal rules.
-    var sql: StaticString {
+    static let query: some StoreQuery<RoomNid, PendingInvitationRow> = SyncModule.query(
         """
         SELECT i.room_nid, i.inviter_nid FROM room_invite AS i
         JOIN room_meta AS m ON m.room_nid = i.room_nid AND m.own_membership = 2
         LEFT JOIN invite_dismissal AS d ON d.room_nid = i.room_nid AND d.digest = i.digest
         WHERE i.room_nid = ?1 AND i.kind = 1 AND d.room_nid IS NULL
         """
-    }
+    )
 }
 
 /// The rooms whose own membership is `invite` with an invitation row this Mac has not dismissed, with their inviters.
-private enum PendingInvitationQuery: StoreQuery, SyncStatement {
+private enum PendingInvitationQuery {
     /// Every one.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One invitation.
-    typealias Row = PendingInvitationRow
-
-    /// The SQL: `room_meta.own_membership` 2 is `invite`, `room_invite.kind` 1 an invitation; a dismissal counts only
+    /// `room_meta.own_membership` 2 is `invite`, `room_invite.kind` 1 an invitation; a dismissal counts only
     /// while its digest names this invitation (DC 9.2).
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, PendingInvitationRow> = SyncModule.query(
         """
         SELECT i.room_nid, i.inviter_nid FROM room_invite AS i
         JOIN room_meta AS m ON m.room_nid = i.room_nid AND m.own_membership = 2
@@ -73,7 +60,7 @@ private enum PendingInvitationQuery: StoreQuery, SyncStatement {
         WHERE i.kind = 1 AND d.room_nid IS NULL
         ORDER BY i.room_nid
         """
-    }
+    )
 }
 
 /// One pending invitation.

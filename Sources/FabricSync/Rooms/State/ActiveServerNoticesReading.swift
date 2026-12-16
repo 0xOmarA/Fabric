@@ -101,20 +101,13 @@ struct TaggedRoomRow: SQLRowDecodable, Sendable {
 }
 
 /// Every joined room's `m.tag` document, for the rooms tagged `m.server_notice`.
-enum JoinedTaggedRoomsQuery: StoreQuery, SyncStatement {
+enum JoinedTaggedRoomsQuery {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One room's tags.
-    typealias Row = TaggedRoomRow
-
-    /// The SQL: the rooms with room account data of type `m.tag` whose own membership is joined.
-    var sql: StaticString {
+    /// The rooms with room account data of type `m.tag` whose own membership is joined.
+    static let all: some StoreQuery<NoBindings, TaggedRoomRow> = SyncModule.query(
         """
         SELECT a.room_nid, a.content FROM account_data AS a JOIN room_meta AS m ON m.room_nid = a.room_nid
         WHERE a.scope = 2 AND a.type = 'm.tag' AND m.own_membership = 1
         """
-    }
+    )
 }

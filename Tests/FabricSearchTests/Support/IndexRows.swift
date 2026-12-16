@@ -61,29 +61,17 @@ struct CoverageRow: SQLRowDecodable, Sendable, Equatable {
 }
 
 /// Reads one room's coverage row.
-enum CoverageRowQuery: StoreQuery, SearchStatement {
-    /// By room.
-    case ofRoom
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = CoverageRow
-    /// The SQL.
-    var sql: StaticString {
+enum CoverageRowQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, CoverageRow> = SearchModule.query(
         "SELECT indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage WHERE room_nid = ?"
-    }
+    )
 }
 
 /// Counts rows.
-enum RowCountQuery: StoreQuery, SearchStatement {
+enum RowCountQuery {
     /// `search_doc` rows.
-    case documents
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM search_doc" }
+    static let documents: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT count(*) FROM search_doc")
 }
 
 /// One reason's pending count.
@@ -101,26 +89,16 @@ struct PendingCount: SQLRowDecodable, Sendable {
 }
 
 /// Counts pending rows by reason.
-enum PendingCountQuery: StoreQuery, SearchStatement {
+enum PendingCountQuery {
     /// Grouped.
-    case byReason
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The counts.
-    typealias Row = PendingCount
-    /// The SQL.
-    var sql: StaticString { "SELECT reason, count(*) FROM search_pending GROUP BY reason ORDER BY reason" }
+    static let byReason: some StoreQuery<NoBindings, PendingCount> = SearchModule.query(
+        "SELECT reason, count(*) FROM search_pending GROUP BY reason ORDER BY reason"
+    )
 }
 
 /// Counts the `search_fts` rows an FTS5 query matches as it is written: a plain word matches only an index that holds the
 /// word itself rather than its blind token.
-enum PlainMatchQuery: StoreQuery, SearchStatement {
+enum PlainMatchQuery {
     /// One FTS5 query string.
-    case count
-    /// The query.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM search_fts WHERE search_fts MATCH ?" }
+    static let count: some StoreQuery<String, Int64> = SearchModule.query("SELECT count(*) FROM search_fts WHERE search_fts MATCH ?")
 }

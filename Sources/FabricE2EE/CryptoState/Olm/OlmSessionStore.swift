@@ -163,71 +163,43 @@ private struct SessionRow: SQLRowDecodable, Sendable {
 
 /// Reads one session.
 /// Runs per to-device message.
-private enum SessionByIdQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
-    /// The session ID text.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = SessionRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum SessionByIdQuery {
+    /// Binds the session ID text.
+    static let read: some HotQuery<String, SessionRow> = E2EEModule.hotQuery(
         "SELECT session_id, peer_curve, state, origin, last_used_seq, row_version FROM olm_session WHERE session_id = ?"
-    }
+    )
 }
 
 /// Reads a peer's sessions, most recently used first.
 /// Runs per to-device message and per recipient device of a share.
-private enum SessionsByPeerQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
-    /// The peer identity key bytes.
-    typealias Bindings = [UInt8]
-    /// The rows.
-    typealias Row = SessionRow
-
-    /// The SQL; the session ID breaks ties so the order is total.
-    var sql: StaticString {
+private enum SessionsByPeerQuery {
+    /// Binds the peer identity key bytes.
+    /// The session ID breaks ties so the order is total.
+    static let read: some HotQuery<[UInt8], SessionRow> = E2EEModule.hotQuery(
         """
         SELECT session_id, peer_curve, state, origin, last_used_seq, row_version FROM olm_session
         WHERE peer_curve = ? ORDER BY last_used_seq DESC, session_id
         """
-    }
+    )
 }
 
 /// Reads whether a session exists, without opening its state.
 /// Runs per encryption and decryption.
-private enum SessionVersionQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
-    /// The session ID text.
-    typealias Bindings = String
-    /// The row version.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT row_version FROM olm_session WHERE session_id = ?" }
+private enum SessionVersionQuery {
+    /// Binds the session ID text.
+    static let read: some HotQuery<String, Int64> = E2EEModule.hotQuery("SELECT row_version FROM olm_session WHERE session_id = ?")
 }
 
 /// Inserts a session.
-private enum SessionInsert: E2EEStatement {
+private enum SessionInsert {
     /// The insert, with this commit as the last use and row version 1.
-    case insert
-
     /// Session ID, peer identity key, sealed state and origin.
-    typealias Bindings = Parameters<String, [UInt8], SealedBlob, OlmOrigin>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<String, [UInt8], SealedBlob, OlmOrigin>> = E2EEModule.statement(
         """
         INSERT INTO olm_session (session_id, peer_curve, state, origin, last_used_seq, row_version)
         VALUES (?, ?, ?, ?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), 1)
         """
-    }
+    )
 }
 
 /// Replaces a session's state.

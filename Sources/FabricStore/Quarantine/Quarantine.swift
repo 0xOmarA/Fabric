@@ -202,40 +202,32 @@ private struct QuarantineItemRow: Sendable, SQLRowDecodable {
 }
 
 /// Upserts a quarantined delta.
-private enum QuarantineStatement: CoreStatement {
+private enum QuarantineStatement {
     /// Creates the scope's row or counts one more delta.
-    case upsertDelta
-
     /// Scope, failure name and tagged raw bytes.
-    typealias Bindings = Parameters<String, String, [UInt8]>
-
-    /// The SQL; this transaction commits as `commit_seq + 1`.
-    var sql: StaticString {
+    /// This transaction commits as `commit_seq + 1`.
+    static let upsertDelta: some StoreStatement<Parameters<String, String, [UInt8]>> = CoreModule.statement(
         """
         INSERT INTO quarantine (scope, first_commit, last_commit, deltas, failure, first_raw)
         VALUES (?1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), (SELECT commit_seq + 1 FROM store_meta WHERE id = 1),
                 1, ?2, ?3)
         ON CONFLICT (scope) DO UPDATE SET last_commit = excluded.last_commit, deltas = deltas + 1
         """
-    }
+    )
 }
 
 /// Upserts a residue item.
-private enum QuarantineItemStatement: CoreStatement {
+private enum QuarantineItemStatement {
     /// Keeps the latest value per key.
-    case upsert
-
     /// Scope, key and tagged raw bytes.
-    typealias Bindings = Parameters<String, String, [UInt8]>
-
-    /// The SQL; this transaction commits as `commit_seq + 1`.
-    var sql: StaticString {
+    /// This transaction commits as `commit_seq + 1`.
+    static let upsert: some StoreStatement<Parameters<String, String, [UInt8]>> = CoreModule.statement(
         """
         INSERT INTO quarantine_item (scope, item_key, raw, commit_seq)
         VALUES (?1, ?2, ?3, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (scope, item_key) DO UPDATE SET raw = excluded.raw, commit_seq = excluded.commit_seq
         """
-    }
+    )
 }
 
 /// Deletes a scope's quarantine rows.
@@ -258,29 +250,18 @@ private enum QuarantineClearStatement: CoreStatement {
 }
 
 /// Reads a scope's quarantine row.
-private enum QuarantineRecordQuery: StoreQuery, CoreStatement {
-    /// By scope.
-    case byScope
-
-    /// The scope.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = QuarantineRecord
-
-    /// The SQL.
-    var sql: StaticString { "SELECT first_commit, last_commit, deltas, failure FROM quarantine WHERE scope = ?" }
+private enum QuarantineRecordQuery {
+    /// Binds the scope.
+    static let byScope: some StoreQuery<String, QuarantineRecord> = CoreModule.query(
+        "SELECT first_commit, last_commit, deltas, failure FROM quarantine WHERE scope = ?"
+    )
 }
 
 /// Reads a scope's residue items.
-private enum QuarantineItemQuery: StoreQuery, CoreStatement {
+private enum QuarantineItemQuery {
     /// By scope, in key order.
-    case byScope
-
-    /// The scope.
-    typealias Bindings = String
-    /// One item row.
-    typealias Row = QuarantineItemRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT item_key, raw, commit_seq FROM quarantine_item WHERE scope = ? ORDER BY item_key" }
+    /// Binds the scope.
+    static let byScope: some StoreQuery<String, QuarantineItemRow> = CoreModule.query(
+        "SELECT item_key, raw, commit_seq FROM quarantine_item WHERE scope = ? ORDER BY item_key"
+    )
 }

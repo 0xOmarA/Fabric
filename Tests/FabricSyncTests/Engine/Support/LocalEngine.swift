@@ -352,19 +352,13 @@ extension LocalEngine {
 }
 
 /// Writes a streaming `sync_position` row.
-enum LocalPositionWrite: SyncStatement {
-    /// The row.
-    case streaming
-
+enum LocalPositionWrite {
     /// Token, epoch, digest.
-    typealias Bindings = Parameters<String, Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let streaming: some StoreStatement<Parameters<String, Int64, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, ?1, ?2, ?3)
         ON CONFLICT (id) DO UPDATE SET stream_phase = 2, token = excluded.token, continuity_epoch = excluded.continuity_epoch,
           filter_digest = excluded.filter_digest
         """
-    }
+    )
 }

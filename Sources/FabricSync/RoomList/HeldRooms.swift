@@ -158,47 +158,27 @@ package enum HeldRoomDrop: Sendable, Equatable {
 
 /// A room's hold (hot: per listed left or banned room).
 /// Per listed left or banned room.
-enum HeldRoomRowQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The hold.
-    typealias Row = HeldRoom
-
-    /// The SQL.
-    var sql: StaticString {
+enum HeldRoomRowQuery {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, HeldRoom> = SyncModule.hotQuery(
         "SELECT h.kind, u.user_id, h.reason FROM held_room AS h JOIN user_ref AS u ON u.user_nid = h.sender_nid WHERE h.room_nid = ?"
-    }
+    )
 }
 
 /// Writes or replaces a room's hold.
-enum HeldRoomUpsert: SyncStatement {
-    /// The upsert.
-    case row
-
+enum HeldRoomUpsert {
     /// Room, kind, sender, reason, commit.
-    typealias Bindings = Parameters<RoomNid, HeldKind, UserNid, String?, CommitSeq>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some StoreStatement<Parameters<RoomNid, HeldKind, UserNid, String?, CommitSeq>> = SyncModule.statement(
         """
         INSERT INTO held_room (room_nid, kind, sender_nid, reason, held_commit) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (room_nid) DO UPDATE SET kind = excluded.kind, sender_nid = excluded.sender_nid, reason = excluded.reason,
           held_commit = excluded.held_commit
         """
-    }
+    )
 }
 
 /// Deletes a room's hold.
-enum HeldRoomDelete: SyncStatement {
-    /// The delete.
-    case row
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM held_room WHERE room_nid = ?" }
+enum HeldRoomDelete {
+    /// Binds the room.
+    static let row: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM held_room WHERE room_nid = ?")
 }

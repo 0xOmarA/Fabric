@@ -318,46 +318,31 @@ struct IntentBoundRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads `intent_bound`.
-enum IntentBoundQuery: StoreQuery, WorkStatement {
+enum IntentBoundQuery {
     /// The instant of one intent's row.
-    case byID
-
-    /// The intent ID.
-    typealias Bindings = [UInt8]
-    /// The mark.
-    typealias Row = IntentBoundRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT since_ms, waited_ms, boot, mono_ms, read_ms FROM intent_bound WHERE intent_id = ?" }
+    /// Binds the intent ID.
+    static let byID: some StoreQuery<[UInt8], IntentBoundRow> = WorkModule.query(
+        "SELECT since_ms, waited_ms, boot, mono_ms, read_ms FROM intent_bound WHERE intent_id = ?"
+    )
 }
 
 /// Writes one row of `intent_bound`.
-enum IntentBoundStatement: WorkStatement {
+enum IntentBoundStatement {
     /// Inserts or replaces one intent's row.
-    case upsert
-
-    /// The intent ID and the mark's columns.
-    typealias Bindings = Parameters<[UInt8], Int64, Int64?, [UInt8]?, Int64?, Int64?>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the intent ID and the mark's columns.
+    static let upsert: some StoreStatement<Parameters<[UInt8], Int64, Int64?, [UInt8]?, Int64?, Int64?>> = WorkModule.statement(
         """
         INSERT INTO intent_bound (intent_id, since_ms, waited_ms, boot, mono_ms, read_ms) VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT (intent_id) DO UPDATE SET
           since_ms = excluded.since_ms, waited_ms = excluded.waited_ms, boot = excluded.boot, mono_ms = excluded.mono_ms,
           read_ms = excluded.read_ms
         """
-    }
+    )
 }
 
 /// Deletes one row of `intent_bound`.
-enum IntentBoundDeleteStatement: WorkStatement {
+enum IntentBoundDeleteStatement {
     /// Deletes one intent's row.
-    case byID
-
-    /// The intent ID.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM intent_bound WHERE intent_id = ?" }
+    /// Binds the intent ID.
+    static let byID: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent_bound WHERE intent_id = ?")
 }

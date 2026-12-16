@@ -4,13 +4,8 @@ internal import FabricSync
 
 /// Confirmed and local edits that can turn an ordinary message into a gallery candidate.
 /// Stay within the current timeline range, with one primary-key probe per item in SQLite.
-nonisolated enum GalleryEditsQuery: StoreQuery, SyncStatement, HotStatement {
-    case inWindow
-
-    typealias Bindings = Parameters<SequenceID, OrderKey, OrderKey>
-    typealias Row = EventNid
-
-    var sql: StaticString {
+nonisolated enum GalleryEditsQuery {
+    static let inWindow: some HotQuery<Parameters<SequenceID, OrderKey, OrderKey>, EventNid> = SyncModule.hotQuery(
         """
         SELECT ti.event_nid
         FROM timeline_item AS ti
@@ -18,7 +13,7 @@ nonisolated enum GalleryEditsQuery: StoreQuery, SyncStatement, HotStatement {
         WHERE ti.sequence_id = ?1 AND ti.order_key BETWEEN ?2 AND ?3
           AND (f.edit_nid IS NOT NULL OR f.pending_edit_txn IS NOT NULL)
         """
-    }
+    )
 }
 
 /// A room's main sequence and live end.
@@ -55,17 +50,10 @@ nonisolated enum TimelinePositionQuery: StoreQuery, SyncStatement, HotStatement 
 /// store wherever the event is placed. An event of another room is not found, so a link naming the wrong room never
 /// shows that room's rows.
 /// Runs when a focused window reads.
-nonisolated enum FocusPositionQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum FocusPositionQuery {
     /// The position of an event (`?1` is the event integer) placed in a room's sequence (`?2` is the room integer).
-    case ofEventInRoom
-
-    /// The event integer, then the room integer.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// The sequence and key.
-    typealias Row = SequencePosition
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the event integer, then the room integer.
+    static let ofEventInRoom: some HotQuery<Parameters<Int64, Int64>, SequencePosition> = SyncModule.hotQuery(
         """
         SELECT ti.sequence_id, ti.order_key, m.live_state
         FROM timeline_item AS ti
@@ -73,22 +61,15 @@ nonisolated enum FocusPositionQuery: StoreQuery, SyncStatement, HotStatement {
         JOIN room_meta AS m ON m.room_nid = ts.room_nid
         WHERE ti.event_nid = ?1 AND ts.room_nid = ?2
         """
-    }
+    )
 }
 
 /// The rows of one thread's order (DC 8.5 `thread_item`), with the same event columns as a main window.
 /// Runs at every thread view update.
-nonisolated enum ThreadRowsQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum ThreadRowsQuery {
     /// The newest rows of a thread, newest first.
-    case latest
-
     /// Root integer, limit.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// One row.
-    typealias Row = ThreadRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let latest: some HotQuery<Parameters<Int64, Int64>, ThreadRow> = SyncModule.hotQuery(
         """
         SELECT t.order_key, t.kind, t.event_nid, t.gap_id,
                er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.fill
@@ -101,22 +82,17 @@ nonisolated enum ThreadRowsQuery: StoreQuery, SyncStatement, HotStatement {
           AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
         ORDER BY t.order_key DESC LIMIT ?2
         """
-    }
+    )
 }
 
 /// The position of a stored reply in the thread being restored.
 /// Runs when a saved thread window is read.
-nonisolated enum ThreadReadingOrder: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum ThreadReadingOrder {
     /// The saved event's position.
-    case ofEvent
-
     /// Thread root and saved event.
-    typealias Bindings = Parameters<Int64, EventNid>
-    /// The event's order key.
-    typealias Row = OrderKey
-
-    /// The SQL.
-    var sql: StaticString { "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND event_nid = ?2" }
+    static let ofEvent: some HotQuery<Parameters<Int64, EventNid>, OrderKey> = SyncModule.hotQuery(
+        "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND event_nid = ?2"
+    )
 }
 
 /// The rows of one thread's order on either side of a key (DC 8.5 `thread_item`), for a thread window moved back from
@@ -285,17 +261,10 @@ nonisolated struct StoredEnvelope: Sendable {
 /// stored root or an edit's envelope, read by integer in the view's own snapshot, and whether the account blocked its
 /// sender (`ignored_user`, DC 9.9), whose rows the timeline hides and whose words a quote never shows.
 /// Runs per reply row and per edited row of a timeline update, and per root of a thread-list update.
-nonisolated enum ReferencedEventQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum ReferencedEventQuery {
     /// One event.
-    case byNid
-
-    /// The event integer.
-    typealias Bindings = Int64
-    /// The event's columns.
-    typealias Row = ReferencedEventRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the event integer.
+    static let byNid: some HotQuery<Int64, ReferencedEventRow> = SyncModule.hotQuery(
         """
         SELECT ur.user_id, e.origin_ts, e.type, e.decode, e.redaction, e.raw,
           EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
@@ -303,7 +272,7 @@ nonisolated enum ReferencedEventQuery: StoreQuery, SyncStatement, HotStatement {
         JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
         WHERE e.event_nid = ?1
         """
-    }
+    )
 }
 
 /// A referenced event's columns.

@@ -159,121 +159,80 @@ private struct DeviceRow: SQLRowDecodable, Sendable {
 
 /// Reads the devices of one user.
 /// Runs per recipient list and per query response.
-private enum DeviceByUserQuery: StoreQuery, E2EEStatement, HotStatement {
+private enum DeviceByUserQuery {
     /// Every device of one user.
-    case byUser
-
-    /// The user.
-    typealias Bindings = UserNid
-    /// The rows.
-    typealias Row = DeviceRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the user.
+    static let byUser: some HotQuery<UserNid, DeviceRow> = E2EEModule.hotQuery(
         """
         SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
         FROM device WHERE user_nid = ? ORDER BY device_id
         """
-    }
+    )
 }
 
 /// Reads the devices with one identity key.
 /// Runs per to-device sender.
-private enum DeviceByCurveQuery: StoreQuery, E2EEStatement, HotStatement {
+private enum DeviceByCurveQuery {
     /// Every device with one identity key.
-    case byCurve
-
-    /// The key bytes.
-    typealias Bindings = [UInt8]
-    /// The rows.
-    typealias Row = DeviceRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the key bytes.
+    static let byCurve: some HotQuery<[UInt8], DeviceRow> = E2EEModule.hotQuery(
         """
         SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
         FROM device WHERE curve25519 = ? ORDER BY user_nid, device_id
         """
-    }
+    )
 }
 
 /// Reads one device.
 /// Runs per listed device of a query response.
-private enum DeviceByIdQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// By user and ID.
-    case one
-
-    /// The user and the device ID.
-    typealias Bindings = Parameters<UserNid, String>
-    /// The row.
-    typealias Row = DeviceRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum DeviceByIdQuery {
+    /// Binds the user and the device ID.
+    static let one: some HotQuery<Parameters<UserNid, String>, DeviceRow> = E2EEModule.hotQuery(
         """
         SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq
         FROM device WHERE user_nid = ? AND device_id = ?
         """
-    }
+    )
 }
 
 /// Inserts a listed device.
-private enum DeviceInsert: E2EEStatement {
+private enum DeviceInsert {
     /// The insert, first seen in this commit.
-    case insert
-
     /// User, device ID, keys and signed bytes.
-    typealias Bindings = Parameters<UserNid, String, [UInt8], [UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<UserNid, String, [UInt8], [UInt8], [UInt8]>> = E2EEModule.statement(
         """
         INSERT INTO device (user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq)
         VALUES (?, ?, ?, ?, ?, 1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }
 
 /// Lists a known device again with its newest signed bytes.
-private enum DeviceRelist: E2EEStatement {
-    /// The update.
-    case relist
-
+private enum DeviceRelist {
     /// Signed bytes, user and device ID.
-    typealias Bindings = Parameters<[UInt8], UserNid, String>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE device SET signed_json = ?, listing = 1 WHERE user_nid = ? AND device_id = ?" }
+    static let relist: some StoreStatement<Parameters<[UInt8], UserNid, String>> = E2EEModule.statement(
+        "UPDATE device SET signed_json = ?, listing = 1 WHERE user_nid = ? AND device_id = ?"
+    )
 }
 
 /// Gives a deleted device's ID the keys of the new device listed under it, listed and with no conflict, first seen now.
-private enum DeviceReplace: E2EEStatement {
-    /// The update.
-    case replace
-
-    /// The new keys and signed bytes, the user and the device ID.
-    typealias Bindings = Parameters<[UInt8], [UInt8], [UInt8], UserNid, String>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum DeviceReplace {
+    /// Binds the new keys and signed bytes, the user and the device ID.
+    static let replace: some StoreStatement<Parameters<[UInt8], [UInt8], [UInt8], UserNid, String>> = E2EEModule.statement(
         """
         UPDATE device SET ed25519 = ?, curve25519 = ?, signed_json = ?, listing = 1, conflict = 1,
           first_seen_seq = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         WHERE user_nid = ? AND device_id = ?
         """
-    }
+    )
 }
 
 /// Forgets every share of one device ID, so a new device under it is planned as new.
-private enum DeviceSharesForget: E2EEStatement {
-    /// The delete.
-    case forget
-
-    /// The user and the device ID.
-    typealias Bindings = Parameters<UserNid, String>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM key_share WHERE user_nid = ? AND device_id = ?" }
+private enum DeviceSharesForget {
+    /// Binds the user and the device ID.
+    static let forget: some StoreStatement<Parameters<UserNid, String>> = E2EEModule.statement(
+        "DELETE FROM key_share WHERE user_nid = ? AND device_id = ?"
+    )
 }
 
 /// Marks one device.

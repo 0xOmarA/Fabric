@@ -80,17 +80,9 @@ struct SyncEngineHostileRepeatTests {
 }
 
 /// The event IDs of a room's main sequence, oldest first.
-private enum MainEventsQuery: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// One event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum MainEventsQuery {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT er.event_id FROM timeline_sequence AS ts
         JOIN timeline_item AS ti ON ti.sequence_id = ts.sequence_id
@@ -98,5 +90,5 @@ private enum MainEventsQuery: StoreQuery, SyncStatement {
         WHERE ts.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1) AND ts.role = 1
         ORDER BY ti.order_key
         """
-    }
+    )
 }

@@ -186,20 +186,12 @@ private struct StoredEventRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads one stored event by ID.
-private enum StoredEventProbe: StoreQuery, SyncStatement {
-    /// By event ID.
-    case byID
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = StoredEventRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum StoredEventProbe {
+    /// Binds the event ID.
+    static let byID: some StoreQuery<String, StoredEventRow> = SyncModule.query(
         """
         SELECT e.redaction, b.event_id, e.raw FROM event AS e JOIN event_ref AS t ON t.event_nid = e.event_nid
         LEFT JOIN event_ref AS b ON b.event_nid = e.redacted_by WHERE t.event_id = ?
         """
-    }
+    )
 }

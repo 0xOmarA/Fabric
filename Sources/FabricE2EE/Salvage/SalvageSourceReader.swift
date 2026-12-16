@@ -107,37 +107,22 @@ struct SalvagePageRow: Sendable, SQLRowDecodable {
 }
 
 /// One page of a source's sessions in `session_nid` order after a cursor; the primary key serves the range.
-private enum SalvagePageQuery: StoreQuery, E2EEStatement {
+private enum SalvagePageQuery {
     /// The next page.
-    case next
-
-    /// The cursor and the page size.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// One session.
-    typealias Row = SalvagePageRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the cursor and the page size.
+    static let next: some StoreQuery<Parameters<Int64, Int64>, SalvagePageRow> = E2EEModule.query(
         """
         SELECT m.session_nid, m.session_id, r.room_id, u.user_id FROM inbound_megolm AS m
         JOIN room_ref AS r ON r.room_nid = m.room_nid JOIN user_ref AS u ON u.user_nid = m.sender_user_nid
         WHERE m.session_nid > ?1 ORDER BY m.session_nid LIMIT ?2
         """
-    }
+    )
 }
 
 /// A source's verified pins.
-private enum SalvagePinQuery: StoreQuery, E2EEStatement {
+private enum SalvagePinQuery {
     /// Every one (state 2 is `PinState.verified`).
-    case verified
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One pin.
-    typealias Row = SalvagedPin
-
-    /// The SQL.
-    var sql: StaticString {
+    static let verified: some StoreQuery<NoBindings, SalvagedPin> = E2EEModule.query(
         "SELECT u.user_id, p.master_key FROM identity_pin AS p JOIN user_ref AS u ON u.user_nid = p.user_nid WHERE p.state = 2 ORDER BY p.user_nid"
-    }
+    )
 }

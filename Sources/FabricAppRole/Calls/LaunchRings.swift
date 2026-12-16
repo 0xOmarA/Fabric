@@ -249,15 +249,9 @@ nonisolated package struct LaunchSyncMark: Sendable, Equatable, SQLRowDecodable 
 }
 
 /// The stored sync position.
-nonisolated private enum SyncReceiptQuery: StoreQuery, SyncStatement {
-    /// The one row.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+nonisolated private enum SyncReceiptQuery {
     /// The position.
-    typealias Row = LaunchSyncMark
-
-    /// The SQL.
-    var sql: StaticString { "SELECT token, continuity_epoch, received_boot, received_ns FROM sync_position WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, LaunchSyncMark> = SyncModule.query(
+        "SELECT token, continuity_epoch, received_boot, received_ns FROM sync_position WHERE id = 1"
+    )
 }

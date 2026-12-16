@@ -104,97 +104,60 @@ extension ReadTransaction: SharedDocumentReading {}
 extension WriteTransaction: SharedDocumentReading {}
 
 /// Inserts one echo row.
-private enum PendingInsert: SyncStatement {
-    /// One row.
-    case row
-
-    /// The intent ID, the document key text and the sealed patch.
-    typealias Bindings = Parameters<[UInt8], String, SealedBlob>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO shared_document_pending (intent_id, doc_key, patch) VALUES (?1, ?2, ?3)" }
+private enum PendingInsert {
+    /// Binds the intent ID, the document key text and the sealed patch.
+    static let row: some StoreStatement<Parameters<[UInt8], String, SealedBlob>> = SyncModule.statement(
+        "INSERT INTO shared_document_pending (intent_id, doc_key, patch) VALUES (?1, ?2, ?3)"
+    )
 }
 
 /// Deletes the echo row of one intent.
-private enum PendingDelete: SyncStatement {
-    /// By intent.
-    case ofIntent
-
-    /// The intent ID.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM shared_document_pending WHERE intent_id = ?1" }
+private enum PendingDelete {
+    /// Binds the intent ID.
+    static let ofIntent: some StoreStatement<[UInt8]> = SyncModule.statement("DELETE FROM shared_document_pending WHERE intent_id = ?1")
 }
 
 /// Deletes the echo rows of one document whose intents are no longer live (failed by the engine, cancelled,
 /// or settled by a build that left its row).
-private enum PendingSettledDelete: SyncStatement {
-    /// By document.
-    case ofDocument
-
-    /// The document key text.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum PendingSettledDelete {
+    /// Binds the document key text.
+    static let ofDocument: some StoreStatement<String> = SyncModule.statement(
         """
         DELETE FROM shared_document_pending WHERE doc_key = ?1 AND NOT EXISTS (
           SELECT 1 FROM intent WHERE intent.intent_id = shared_document_pending.intent_id AND intent.state IN (1, 2, 3))
         """
-    }
+    )
 }
 
 /// Whether one intent's echo row exists.
-private enum PendingOfIntentQuery: StoreQuery, SyncStatement {
-    /// By intent.
-    case byIntent
-
-    /// The intent ID.
-    typealias Bindings = [UInt8]
-    /// A constant per row.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1 FROM shared_document_pending WHERE intent_id = ?1" }
+private enum PendingOfIntentQuery {
+    /// Binds the intent ID.
+    static let byIntent: some StoreQuery<[UInt8], Int64> = SyncModule.query(
+        "SELECT 1 FROM shared_document_pending WHERE intent_id = ?1"
+    )
 }
 
 /// Reads the echo rows of live intents.
-private enum PendingQuery: StoreQuery, SyncStatement {
+private enum PendingQuery {
     /// The rows of one document whose intents are pending, awaiting observation or parked, in lane order.
-    case liveOfDocument
-
-    /// The document key text.
-    typealias Bindings = String
-    /// One row.
-    typealias Row = PendingRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the document key text.
+    static let liveOfDocument: some StoreQuery<String, PendingRow> = SyncModule.query(
         """
         SELECT p.intent_id, p.patch FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
         WHERE p.doc_key = ?1 AND i.state IN (1, 2, 3) ORDER BY i.lane_seq, i.created_commit
         """
-    }
+    )
 }
 
 /// The documents with live edits.
-private enum PendingDocumentsQuery: StoreQuery, SyncStatement {
+private enum PendingDocumentsQuery {
     /// Each document key text once, of the rows whose intents are pending, awaiting observation or parked.
-    case live
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The document key text.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let live: some StoreQuery<NoBindings, String> = SyncModule.query(
         """
         SELECT DISTINCT p.doc_key FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
         WHERE i.state IN (1, 2, 3)
         """
-    }
+    )
 }
 
 /// One echo row.

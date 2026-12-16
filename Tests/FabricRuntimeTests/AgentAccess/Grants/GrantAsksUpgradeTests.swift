@@ -128,15 +128,9 @@ private enum AgentAccessModuleVersionTwo: SchemaModule {
 }
 
 /// The version `schema_module` records for `agent_access`.
-private enum ModuleVersionQuery: StoreQuery, AgentAccessStatement {
+private enum ModuleVersionQuery {
     /// Its version.
-    case agentAccess
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The version.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT version FROM schema_module WHERE module = 'agent_access'" }
+    static let agentAccess: some StoreQuery<NoBindings, Int64> = AgentAccessModule.query(
+        "SELECT version FROM schema_module WHERE module = 'agent_access'"
+    )
 }

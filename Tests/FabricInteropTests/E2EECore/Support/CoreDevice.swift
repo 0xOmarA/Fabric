@@ -214,17 +214,11 @@ struct CoreOnline: WorkConditions {
 }
 
 /// The live E2EE intents, oldest first.
-enum CoreLiveIntents: StoreQuery, WorkStatement {
+enum CoreLiveIntents {
     /// Pending or awaiting observation.
-    case live
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One intent.
-    typealias Row = CoreIntent
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id, kind FROM intent WHERE kind LIKE 'e2ee.%' AND state IN (1, 2) ORDER BY rowid" }
+    static let live: some StoreQuery<NoBindings, CoreIntent> = WorkModule.query(
+        "SELECT intent_id, kind FROM intent WHERE kind LIKE 'e2ee.%' AND state IN (1, 2) ORDER BY rowid"
+    )
 }
 
 /// One live intent.
@@ -246,32 +240,20 @@ struct CoreIntent: Sendable, SQLRowDecodable {
 }
 
 /// The identity binding login writes, at watermark 0 with a confirmed gate.
-enum CoreBinding: AccountStatement {
+enum CoreBinding {
     /// The insert.
-    case insert
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<NoBindings> = AccountModule.statement(
         """
         INSERT INTO identity_binding
           (id, store_id, user_nid, device_id, host_uuid, key_check, watermark, watermark_commit, boot_session, gate,
            device_since, created_build)
         VALUES (1, zeroblob(16), 1, 'ALICEDEVICE', zeroblob(16), zeroblob(32), 0, NULL, zeroblob(16), 2, NULL, 1)
         """
-    }
+    )
 }
 
 /// Removes every intent: the upload the account creation queued is published by hand here.
-enum CoreIntentWipe: WorkStatement {
+enum CoreIntentWipe {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM intent" }
+    static let all: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")
 }

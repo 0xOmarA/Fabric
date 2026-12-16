@@ -1,5 +1,5 @@
 internal import FabricCore
-package import FabricStore
+internal import FabricStore
 internal import FabricSync
 
 /// The event a window focused on an event centres (DC 7.5): the event itself, or, when it is an edit, the original it
@@ -54,20 +54,13 @@ nonisolated struct FocusCentre: Sendable {
 /// The original an edit replaces, by the edit's cleartext `m.replace` relation (`event_relation.rel_type` 1), when the
 /// original is an event of the room.
 /// Runs when a focused window reads.
-nonisolated private enum FocusEditOriginalQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated private enum FocusEditOriginalQuery {
     /// By the edit's integer (`?1`) and the room's (`?2`).
-    case ofEdit
-
-    /// The edit, then the room.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// The original's ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the edit, then the room.
+    static let ofEdit: some HotQuery<Parameters<Int64, Int64>, String> = SyncModule.hotQuery(
         """
         SELECT er.event_id FROM event_relation AS r JOIN event_ref AS er ON er.event_nid = r.target_nid
         WHERE r.relating_nid = ?1 AND r.rel_type = 1 AND er.room_nid = ?2
         """
-    }
+    )
 }

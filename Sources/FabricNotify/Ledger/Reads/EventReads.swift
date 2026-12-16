@@ -118,19 +118,11 @@ struct StoredEvent: Sendable, Equatable, SQLRowDecodable {
 /// Reads one event.
 /// Reads DC's table.
 /// Runs per candidate.
-enum StoredEventQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By nid.
-    case byNid
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The row.
-    typealias Row = StoredEvent
-
-    /// The SQL.
-    var sql: StaticString {
+enum StoredEventQuery {
+    /// Binds the event.
+    static let byNid: some HotQuery<EventNid, StoredEvent> = NotifyModule.hotQuery(
         "SELECT event_nid, room_nid, sender_nid, type, state_key, redaction, raw, first_arrival, origin_ts FROM event WHERE event_nid = ?1"
-    }
+    )
 }
 
 /// One `event_thread` row.
@@ -150,17 +142,11 @@ struct EventThreadRow: Sendable, Equatable, SQLRowDecodable {
 /// Reads an event's thread assignment.
 /// Reads DC's table.
 /// Runs per candidate.
-enum EventThreadQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The row.
-    typealias Row = EventThreadRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT thread, root_nid FROM event_thread WHERE event_nid = ?1" }
+enum EventThreadQuery {
+    /// Binds the event.
+    static let ofEvent: some HotQuery<EventNid, EventThreadRow> = NotifyModule.hotQuery(
+        "SELECT thread, root_nid FROM event_thread WHERE event_nid = ?1"
+    )
 }
 
 /// One relation row.
@@ -183,17 +169,11 @@ struct RelationOfEventRow: Sendable, Equatable, SQLRowDecodable {
 /// Reads an event's relation.
 /// Reads DC's table.
 /// Runs per placed event.
-enum RelationOfEventQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By relating event.
-    case ofRelating
-
-    /// The relating event.
-    typealias Bindings = EventNid
-    /// The row.
-    typealias Row = RelationOfEventRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT target_nid, rel_type, validity FROM event_relation WHERE relating_nid = ?1" }
+enum RelationOfEventQuery {
+    /// Binds the relating event.
+    static let ofRelating: some HotQuery<EventNid, RelationOfEventRow> = NotifyModule.hotQuery(
+        "SELECT target_nid, rel_type, validity FROM event_relation WHERE relating_nid = ?1"
+    )
 }
 
 /// One `event_effective` row's edit.
@@ -210,33 +190,21 @@ struct EffectiveEditRow: Sendable, Equatable, SQLRowDecodable {
 /// Reads an event's effective edit.
 /// Reads DC's table.
 /// Runs per presented message.
-enum EffectiveEditQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The row.
-    typealias Row = EffectiveEditRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT edit_nid FROM event_effective WHERE event_nid = ?1" }
+enum EffectiveEditQuery {
+    /// Binds the event.
+    static let ofEvent: some HotQuery<EventNid, EffectiveEditRow> = NotifyModule.hotQuery(
+        "SELECT edit_nid FROM event_effective WHERE event_nid = ?1"
+    )
 }
 
 /// Reads a sender lookup's outcome.
 /// Reads DC's table.
 /// Runs per presented message without a display name.
-enum SenderLookupQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By room and user.
-    case ofMember
-
+enum SenderLookupQuery {
     /// Room and user.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-    /// The outcome code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT outcome FROM sender_lookup WHERE room_nid = ?1 AND user_nid = ?2" }
+    static let ofMember: some HotQuery<Parameters<RoomNid, UserNid>, Int64> = NotifyModule.hotQuery(
+        "SELECT outcome FROM sender_lookup WHERE room_nid = ?1 AND user_nid = ?2"
+    )
 }
 
 /// A room summary's name and directness.
@@ -300,17 +268,11 @@ enum StoredRoomName {
 /// Reads a room summary's name.
 /// Reads DC's table.
 /// Runs per presented notification.
-enum SummaryNameQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = SummaryNameRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT display_name, directness FROM room_summary WHERE room_nid = ?1" }
+enum SummaryNameQuery {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, SummaryNameRow> = NotifyModule.hotQuery(
+        "SELECT display_name, directness FROM room_summary WHERE room_nid = ?1"
+    )
 }
 
 /// One state event's stored bytes.
@@ -330,20 +292,14 @@ struct StateEventRawRow: Sendable, Equatable, SQLRowDecodable {
 /// Reads a room's current state event.
 /// Reads DC's tables.
 /// Runs per evaluated room.
-enum StateEventRawQuery: StoreQuery, NotifyStatement, HotStatement {
+enum StateEventRawQuery {
     /// By room, type and key.
-    case byKey
-
     /// Room, type, key.
-    typealias Bindings = Parameters<RoomNid, String, String>
-    /// The row.
-    typealias Row = StateEventRawRow
-
-    /// The SQL; served by `room_state`'s primary key and `event`'s.
-    var sql: StaticString {
+    /// Served by `room_state`'s primary key and `event`'s.
+    static let byKey: some HotQuery<Parameters<RoomNid, String, String>, StateEventRawRow> = NotifyModule.hotQuery(
         """
         SELECT e.raw, s.validity FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
         WHERE s.room_nid = ?1 AND s.type = ?2 AND s.state_key = ?3
         """
-    }
+    )
 }

@@ -64,45 +64,26 @@ struct KeyRange: SQLRowDecodable, Sendable {
 }
 
 /// Reads the key range of `search_doc`.
-enum KeyRangeQuery: StoreQuery, SearchStatement {
+enum KeyRangeQuery {
     /// Every document.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The range.
-    typealias Row = KeyRange
-
-    /// The SQL; both ends come from the primary key.
-    var sql: StaticString { "SELECT min(doc_id), max(doc_id) FROM search_doc" }
+    /// Both ends come from the primary key.
+    static let all: some StoreQuery<NoBindings, KeyRange> = SearchModule.query("SELECT min(doc_id), max(doc_id) FROM search_doc")
 }
 
 /// Reads the first document at or above a key.
-enum DocumentAtOrAboveQuery: StoreQuery, SearchStatement {
+enum DocumentAtOrAboveQuery {
     /// From a position.
-    case position
-
-    /// The position.
-    typealias Bindings = Int64
-    /// The row.
-    typealias Row = StoredDocument
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the position.
+    static let position: some StoreQuery<Int64, StoredDocument> = SearchModule.query(
         "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE doc_id >= ? ORDER BY doc_id LIMIT 1"
-    }
+    )
 }
 
 /// Checks that a MATCH returns one document.
-enum SampleMatchQuery: StoreQuery, SearchStatement {
-    /// By key.
-    case byKey
-
-    /// The MATCH expression and the key.
-    typealias Bindings = Parameters<String, Int64>
+enum SampleMatchQuery {
+    /// Binds the MATCH expression and the key.
     /// The rowid, when found.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT rowid FROM search_fts WHERE search_fts MATCH ? AND rowid = ?" }
+    static let byKey: some StoreQuery<Parameters<String, Int64>, Int64> = SearchModule.query(
+        "SELECT rowid FROM search_fts WHERE search_fts MATCH ? AND rowid = ?"
+    )
 }

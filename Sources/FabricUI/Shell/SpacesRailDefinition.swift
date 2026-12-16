@@ -204,17 +204,9 @@ nonisolated struct SpaceUnreadRoomRow: Sendable, SQLRowDecodable {
 /// most the rail's 200 spaces, never the closures of their subspaces nor a scan of `space_closure`, which has no
 /// index on `room_nid`. `CROSS JOIN` keeps the spaces as the outer loop.
 /// The rail reads it at frames that concern it.
-nonisolated enum SpaceUnreadRoomsQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The rooms.
-    case rooms
-
-    /// The top-level spaces' room integers.
-    typealias Bindings = SpaceNidSet
-    /// One room in one space.
-    typealias Row = SpaceUnreadRoomRow
-
-    /// The SQL.
-    var sql: StaticString {
+nonisolated enum SpaceUnreadRoomsQuery {
+    /// Binds the top-level spaces' room integers.
+    static let rooms: some HotQuery<SpaceNidSet, SpaceUnreadRoomRow> = SyncModule.hotQuery(
         """
         SELECT c.space_nid, r.room_id, u.highlight
         FROM json_each(?1) AS n
@@ -224,7 +216,7 @@ nonisolated enum SpaceUnreadRoomsQuery: StoreQuery, SyncStatement, HotStatement 
         JOIN room_ref AS r ON r.room_nid = c.room_nid
         WHERE c.room_nid <> c.space_nid AND (u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
         """
-    }
+    )
 }
 
 /// A set of space room integers bound as one JSON array of numbers, which `json_each` reads back.
@@ -246,17 +238,9 @@ nonisolated struct SpaceNidSet: SQLBindable {
 /// The joined top-level spaces in list order: listed rooms whose summary kind is a space and that no other space's
 /// closure contains.
 /// The rail reads it at frames that concern it.
-nonisolated enum TopLevelSpacesQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The page.
-    case page
-
-    /// The limit.
-    typealias Bindings = Int64
-    /// One space.
-    typealias Row = TopLevelSpaceRow
-
-    /// The SQL.
-    var sql: StaticString {
+nonisolated enum TopLevelSpacesQuery {
+    /// Binds the limit.
+    static let page: some HotQuery<Int64, TopLevelSpaceRow> = SyncModule.hotQuery(
         """
         SELECT r.room_id, e.room_nid
         FROM room_list_entry AS e
@@ -268,5 +252,5 @@ nonisolated enum TopLevelSpacesQuery: StoreQuery, SyncStatement, HotStatement {
         ORDER BY e.sort_key
         LIMIT ?1
         """
-    }
+    )
 }

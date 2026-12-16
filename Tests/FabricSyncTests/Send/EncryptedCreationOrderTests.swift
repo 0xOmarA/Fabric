@@ -314,15 +314,9 @@ struct EncryptedCreationOrderTests {
 }
 
 /// The steps of the room sends, oldest first.
-private enum RoomSendStepsProbe: StoreQuery, WorkStatement {
+private enum RoomSendStepsProbe {
     /// All of them.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The step.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT step FROM intent WHERE kind = 'sync.sendRoomEvent' ORDER BY created_commit, rowid" }
+    static let all: some StoreQuery<NoBindings, String> = WorkModule.query(
+        "SELECT step FROM intent WHERE kind = 'sync.sendRoomEvent' ORDER BY created_commit, rowid"
+    )
 }

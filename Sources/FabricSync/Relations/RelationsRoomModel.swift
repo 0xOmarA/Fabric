@@ -159,147 +159,95 @@ extension MainPosition {
 }
 
 /// The stored events of one room, every column the formulas read (ordinary: rebuild and audit only).
-private enum RoomEventsQuery: StoreQuery, SyncStatement {
+private enum RoomEventsQuery {
     /// The events, by integer.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One event.
-    typealias Row = RelationEvent
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, RelationEvent> = SyncModule.query(
         """
         SELECT e.event_nid, r.event_id, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.redaction,
                e.redacted_by, e.raw, e.first_commit, e.timeline_entry
         FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid
         WHERE e.room_nid = ? ORDER BY e.event_nid
         """
-    }
+    )
 }
 
 /// The stored relation rows of one room (ordinary).
-private enum RoomStoredRelationsQuery: StoreQuery, SyncStatement {
+private enum RoomStoredRelationsQuery {
     /// The rows, by relating event.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One row.
-    typealias Row = RelationRowValue
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, RelationRowValue> = SyncModule.query(
         """
         SELECT relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key, key_norm, validity,
                validity_reason, order_ts
         FROM event_relation WHERE room_nid = ? ORDER BY relating_nid
         """
-    }
+    )
 }
 
 /// The stored thread assignments of one room's events (ordinary).
-private enum RoomStoredAssignmentsQuery: StoreQuery, SyncStatement {
+private enum RoomStoredAssignmentsQuery {
     /// The rows, by event.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One row.
-    typealias Row = StoredAssignment
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, StoredAssignment> = SyncModule.query(
         """
         SELECT t.event_nid, t.thread, t.root_nid, t.waits_on
         FROM event AS e JOIN event_thread AS t ON t.event_nid = e.event_nid
         WHERE e.room_nid = ? ORDER BY t.event_nid
         """
-    }
+    )
 }
 
 /// The stored effective content pointers of one room's events (ordinary).
-private enum RoomStoredEffectiveQuery: StoreQuery, SyncStatement {
+private enum RoomStoredEffectiveQuery {
     /// The rows, by event.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One row.
-    typealias Row = EffectiveContentValue
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, EffectiveContentValue> = SyncModule.query(
         """
         SELECT f.event_nid, f.edit_nid, f.pending_edit_txn, f.edit_count, f.content_version
         FROM event AS e JOIN event_effective AS f ON f.event_nid = e.event_nid
         WHERE e.room_nid = ? ORDER BY f.event_nid
         """
-    }
+    )
 }
 
 /// The stored aggregates of the targets whose home is one room, as their rows record it
 /// (`reaction_aggregate_room`; ordinary).
-private enum RoomStoredAggregatesQuery: StoreQuery, SyncStatement {
+private enum RoomStoredAggregatesQuery {
     /// The rows, by target then key.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One row.
-    typealias Row = ReactionAggregateValue
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, ReactionAggregateValue> = SyncModule.query(
         """
         SELECT target_nid, key_norm, count, own_relating_nid, own_txn, first_order FROM reaction_aggregate
         WHERE room_nid = ? ORDER BY target_nid, key_norm
         """
-    }
+    )
 }
 
 /// Every outgoing reaction and edit whose target is a stored event (ordinary: rebuild and audit only).
-enum AllOutgoingRelationsQuery: StoreQuery, SyncStatement {
+enum AllOutgoingRelationsQuery {
     /// The items, in queue order.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One item.
-    typealias Row = OutgoingRelationRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, OutgoingRelationRow> = SyncModule.query(
         """
         SELECT txn_id, room_nid, kind, target_event_nid, content, lane_seq, created_commit FROM outgoing
         WHERE target_kind = 2 AND kind IN (3, 4) ORDER BY room_nid, lane_seq
         """
-    }
+    )
 }
 
 /// The home room of an interned event: the room it is stored in, else the room it was first named from (hot:
 /// `apply` reads it per touched reaction target and thread root; two primary-key probes).
 /// Runs per touched target and root.
-enum EventHomeQuery: StoreQuery, SyncStatement, HotStatement {
+enum EventHomeQuery {
     /// The home.
-    case of
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The room.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the event.
+    static let of: some HotQuery<EventNid, RoomNid> = SyncModule.hotQuery(
         """
         SELECT coalesce(e.room_nid, f.room_nid) FROM event_ref AS f LEFT JOIN event AS e ON e.event_nid = f.event_nid
         WHERE f.event_nid = ?
         """
-    }
-}
+    )
 
-extension EventHomeQuery {
     /// The home of `event`, the one room whose relation rows may count for it (a valid annotation or reply lies
     /// in its target's home, `RelationFormulas`), so `apply`, the chunked rebuild and the whole-room rebuild all
     /// read a target's inputs from the same room. Every interned event has one (`event_ref.room_nid` is not
@@ -315,20 +263,13 @@ extension EventHomeQuery {
 }
 
 /// The stored summaries of one room's threads (ordinary).
-enum RoomStoredSummariesQuery: StoreQuery, SyncStatement {
+enum RoomStoredSummariesQuery {
     /// The rows, by root.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One row.
-    typealias Row = ThreadSummaryValue
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, ThreadSummaryValue> = SyncModule.query(
         """
         SELECT root_nid, room_nid, reply_count, server_count, latest_nid, participated, activity_commit
         FROM thread_summary WHERE room_nid = ? ORDER BY root_nid
         """
-    }
+    )
 }

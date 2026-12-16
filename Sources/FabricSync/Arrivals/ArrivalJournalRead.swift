@@ -108,17 +108,10 @@ private enum ArrivalReadScalar: StoreQuery, SyncStatement {
 }
 
 /// A range of rows.
-private enum ArrivalRowsQuery: StoreQuery, SyncStatement {
+private enum ArrivalRowsQuery {
     /// After a cursor, up to a watermark, at most a limit.
-    case range
-
     /// Cursor, watermark, limit.
-    typealias Bindings = Parameters<Int64, Int64, Int64>
-    /// One row.
-    typealias Row = ArrivalRecord
-
-    /// The SQL.
-    var sql: StaticString {
+    static let range: some StoreQuery<Parameters<Int64, Int64, Int64>, ArrivalRecord> = SyncModule.query(
         """
         SELECT a.seq, a.source, a.type, r.room_id, e.event_id, u.user_id, a.state_key, a.settles_seq, a.flags
         FROM access_arrival AS a
@@ -127,5 +120,5 @@ private enum ArrivalRowsQuery: StoreQuery, SyncStatement {
         LEFT JOIN user_ref AS u ON u.user_nid = a.sender_nid
         WHERE a.seq > ?1 AND a.seq <= ?2 ORDER BY a.seq LIMIT ?3
         """
-    }
+    )
 }

@@ -66,17 +66,9 @@ private enum FillIndex: AgentStatement {
 }
 
 /// Counts the index's rows.
-private enum IndexRowCount: StoreQuery, AgentStatement {
+private enum IndexRowCount {
     /// Every row.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = RowCount
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM access_operation" }
+    static let all: some StoreQuery<NoBindings, RowCount> = AgentModule.query("SELECT COUNT(*) FROM access_operation")
 }
 
 /// One count.

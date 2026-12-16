@@ -52,13 +52,10 @@ struct WithResolutionTests {
 }
 
 /// Writes one `m.direct` entry.
-enum DirectEntryWrite: SyncStatement {
+enum DirectEntryWrite {
     /// One entry.
-    case insert
-
-    /// The user, the room, the validity.
-    typealias Bindings = Parameters<String, String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?, ?, ?)" }
+    /// Binds the user, the room, the validity.
+    static let insert: some StoreStatement<Parameters<String, String, Int64>> = SyncModule.statement(
+        "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?, ?, ?)"
+    )
 }

@@ -56,22 +56,18 @@ enum ActivityReply {
 }
 
 /// Links exact events from one accepted send, leaving a replay's current delivery state alone.
-private enum ActivityReplyRecord: NotifyStatement {
-    case insert
-    typealias Bindings = Parameters<String, RoomNid, String>
-    var sql: StaticString {
+private enum ActivityReplyRecord {
+    static let insert: some StoreStatement<Parameters<String, RoomNid, String>> = NotifyModule.statement(
         """
         INSERT OR IGNORE INTO activity_reply (occurrence_id, txn_id, room_nid)
         SELECT requested.value, ?1, ?2 FROM json_each(?3) AS requested
         """
-    }
+    )
 }
 
 /// Resolves local response state from the ordinary queue and placement map.
-private enum ActivityReplyUpdate: NotifyStatement {
-    case forRoom
-    typealias Bindings = Parameters<RoomNid, OutgoingPhaseCode, OutgoingPhaseCode>
-    var sql: StaticString {
+private enum ActivityReplyUpdate {
+    static let forRoom: some StoreStatement<Parameters<RoomNid, OutgoingPhaseCode, OutgoingPhaseCode>> = NotifyModule.statement(
         """
         UPDATE activity_reply AS r SET delivery = CASE
           WHEN EXISTS (SELECT 1 FROM event_txn AS e WHERE e.txn_id = r.txn_id) THEN 2
@@ -80,31 +76,25 @@ private enum ActivityReplyUpdate: NotifyStatement {
           ELSE delivery END
         WHERE room_nid = ?1 AND delivery < 2
         """
-    }
+    )
 }
 
 /// The captured IDs that still belong to an accessible source in this room.
-private enum ActivityReplyEligible: StoreQuery, NotifyStatement {
-    case forRoom
-    typealias Bindings = Parameters<RoomNid, String>
-    typealias Row = String
-    var sql: StaticString {
+private enum ActivityReplyEligible {
+    static let forRoom: some StoreQuery<Parameters<RoomNid, String>, String> = NotifyModule.query(
         """
         SELECT a.occurrence_id FROM json_each(?2) AS requested
         JOIN activity_visible AS a ON a.occurrence_id = requested.value WHERE a.room_nid = ?1
         """
-    }
+    )
 }
 
 /// Whether a group has a recorded response that is not waiting for recovery after failure.
-private enum ActivityReplyShown: StoreQuery, NotifyStatement {
-    case any
-    typealias Bindings = String
-    typealias Row = Int64
-    var sql: StaticString {
+private enum ActivityReplyShown {
+    static let any: some StoreQuery<String, Int64> = NotifyModule.query(
         """
         SELECT 1 FROM json_each(?1) AS requested
         JOIN activity_reply AS r ON r.occurrence_id = requested.value WHERE r.delivery <> 1 LIMIT 1
         """
-    }
+    )
 }

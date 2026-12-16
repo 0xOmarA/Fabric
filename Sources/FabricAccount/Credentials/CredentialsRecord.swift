@@ -211,23 +211,15 @@ private struct CredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the whole row.
-private enum CredentialsRead: StoreQuery, AccountStatement {
-    /// The one row.
-    case row
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum CredentialsRead {
     /// The decoded columns.
-    typealias Row = CredentialsRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some StoreQuery<NoBindings, CredentialsRow> = AccountModule.query(
         """
         SELECT generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at,
           access
         FROM credentials WHERE id = 1
         """
-    }
+    )
 }
 
 /// Writes every column of the row.
@@ -259,53 +251,34 @@ private enum CredentialsWrite: AccountStatement {
 }
 
 /// Sets `refresh_state`.
-private enum CredentialsStateUpdate: AccountStatement {
+private enum CredentialsStateUpdate {
     /// The state column.
-    case state
-
-    /// The new state.
-    typealias Bindings = RefreshState
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE credentials SET refresh_state = ? WHERE id = 1" }
+    /// Binds the new state.
+    static let state: some StoreStatement<RefreshState> = AccountModule.statement(
+        "UPDATE credentials SET refresh_state = ? WHERE id = 1"
+    )
 }
 
 /// Clears `refresh_token` and sets `refresh_state`.
-private enum CredentialsRefreshForget: AccountStatement {
+private enum CredentialsRefreshForget {
     /// The refresh token and its state.
-    case forget
-
-    /// The new state.
-    typealias Bindings = RefreshState
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE credentials SET refresh_token = NULL, refresh_state = ? WHERE id = 1" }
+    /// Binds the new state.
+    static let forget: some StoreStatement<RefreshState> = AccountModule.statement(
+        "UPDATE credentials SET refresh_token = NULL, refresh_state = ? WHERE id = 1"
+    )
 }
 
 /// Sets `access`.
-private enum CredentialsAccessUpdate: AccountStatement {
+private enum CredentialsAccessUpdate {
     /// The access column.
-    case access
-
-    /// The access code.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE credentials SET access = ? WHERE id = 1" }
+    /// Binds the access code.
+    static let access: some StoreStatement<Int64> = AccountModule.statement("UPDATE credentials SET access = ? WHERE id = 1")
 }
 
 /// Counts the row without opening a sealed column.
-private enum CredentialsCount: StoreQuery, AccountStatement {
+private enum CredentialsCount {
     /// The number of rows: 0 or 1.
-    case rows
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM credentials WHERE id = 1" }
+    static let rows: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT count(*) FROM credentials WHERE id = 1")
 }
 
 /// Whether a store holds its `credentials` row.

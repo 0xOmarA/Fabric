@@ -85,21 +85,14 @@ struct StoreBinding: Sendable, SQLRowDecodable {
 }
 
 /// Reads the `store_identity` row (DC 3.1).
-enum StoreBindingQuery: StoreQuery, DataCoreStatement {
+enum StoreBindingQuery {
     /// The one row, if written.
-    case binding
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The decoded row.
-    typealias Row = StoreBinding
-
-    /// The SQL; the left join keeps a dangling `user_nid` visible as a `NULL` user ID.
-    var sql: StaticString {
+    /// The left join keeps a dangling `user_nid` visible as a `NULL` user ID.
+    static let binding: some StoreQuery<NoBindings, StoreBinding> = DataCoreModule.query(
         """
         SELECT u.user_id, i.device_id FROM store_identity AS i
         LEFT JOIN user_ref AS u ON u.user_nid = i.user_nid
         WHERE i.id = 1
         """
-    }
+    )
 }

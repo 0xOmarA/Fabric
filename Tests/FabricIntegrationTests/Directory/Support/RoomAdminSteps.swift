@@ -190,17 +190,11 @@ struct ServerRead: Sendable, Equatable {
 }
 
 /// The newest stored event of one type and state key in a room.
-private enum NewestEventProbe: StoreQuery, SyncStatement {
-    /// By room, type and state key.
-    case byKey
-
-    /// The room, the type and the state key.
-    typealias Bindings = Parameters<RoomNid, String, String>
-    /// The event NID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_nid FROM event WHERE room_nid = ? AND type = ? AND state_key = ? ORDER BY event_nid DESC LIMIT 1" }
+private enum NewestEventProbe {
+    /// Binds the room, the type and the state key.
+    static let byKey: some StoreQuery<Parameters<RoomNid, String, String>, Int64> = SyncModule.query(
+        "SELECT event_nid FROM event WHERE room_nid = ? AND type = ? AND state_key = ? ORDER BY event_nid DESC LIMIT 1"
+    )
 }
 
 /// Why a room administration step could not be taken.

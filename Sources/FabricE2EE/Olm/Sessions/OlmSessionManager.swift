@@ -207,20 +207,15 @@ package struct OlmOutboundSession: Sendable, Equatable {
 }
 
 /// Removes a peer's sessions beyond the newest eight.
-private enum SessionPrune: E2EEStatement {
-    /// The prune.
-    case prune
-
-    /// The peer identity key and the number kept.
-    typealias Bindings = Parameters<[UInt8], Int64>
-
-    /// The SQL; the order matches the selection order of `OlmSessionStore.sessions(with:)`.
-    var sql: StaticString {
+private enum SessionPrune {
+    /// Binds the peer identity key and the number kept.
+    /// The order matches the selection order of `OlmSessionStore.sessions(with:)`.
+    static let prune: some StoreStatement<Parameters<[UInt8], Int64>> = E2EEModule.statement(
         """
         DELETE FROM olm_session WHERE peer_curve = ?1 AND session_id NOT IN (
           SELECT session_id FROM olm_session WHERE peer_curve = ?1 ORDER BY last_used_seq DESC, session_id LIMIT ?2)
         """
-    }
+    )
 }
 
 /// Why an Olm message could not be decrypted.

@@ -232,17 +232,11 @@ struct AlwaysOnline: WorkConditions {
 }
 
 /// The states of every `sync.publishMarker` intent row.
-enum MarkerIntentsProbe: StoreQuery, WorkStatement {
+enum MarkerIntentsProbe {
     /// All rows by creation.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The state.
-    typealias Row = IntentStateRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state FROM intent WHERE kind = 'sync.publishMarker' ORDER BY created_commit, rowid" }
+    static let all: some StoreQuery<NoBindings, IntentStateRow> = WorkModule.query(
+        "SELECT state FROM intent WHERE kind = 'sync.publishMarker' ORDER BY created_commit, rowid"
+    )
 }
 
 /// One intent state.

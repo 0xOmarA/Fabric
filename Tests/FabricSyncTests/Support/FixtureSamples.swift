@@ -268,23 +268,15 @@ enum SampleScalarQuery: StoreQuery, CoreStatement {
 }
 
 /// The quarantine sample as text.
-enum SampleQuarantineQuery: StoreQuery, CoreStatement {
+enum SampleQuarantineQuery {
     /// One line per quarantined scope.
-    case rows
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The line.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let rows: some StoreQuery<NoBindings, String> = CoreModule.query(
         """
         SELECT 'quarantine ' || q.scope || ' deltas ' || q.deltas || ' items ' ||
                (SELECT count(*) FROM quarantine_item AS i WHERE i.scope = q.scope)
         FROM quarantine AS q ORDER BY q.scope
         """
-    }
+    )
 }
 
 /// Text samples.

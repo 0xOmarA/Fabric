@@ -180,47 +180,30 @@ extension Knowledge {
 
 /// Reads the user's member row name.
 /// Runs per counted room.
-enum OwnMemberNameQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room and user.
-    case ofMember
-
-    /// The room and the user.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-    /// The name column.
-    typealias Row = MemberNameRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2" }
+enum OwnMemberNameQuery {
+    /// Binds the room and the user.
+    static let ofMember: some HotQuery<Parameters<RoomNid, UserNid>, MemberNameRow> = SyncModule.hotQuery(
+        "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
+    )
 }
 
 /// Counts the joined members of a room.
 /// Runs per counted room with a complete member list.
-enum JoinedMemberCountQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL; served by the covering index `room_member_by_membership`.
-    var sql: StaticString { "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1" }
+enum JoinedMemberCountQuery {
+    /// Binds the room.
+    /// Served by the covering index `room_member_by_membership`.
+    static let ofRoom: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery(
+        "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
+    )
 }
 
 /// Reads a room's server hints.
 /// Runs per counted room.
-enum UnreadServerHintQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The hints.
-    typealias Row = UnreadServerHintRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT joined_count, notification_count, highlight_count FROM server_hint WHERE room_nid = ?1" }
+enum UnreadServerHintQuery {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, UnreadServerHintRow> = SyncModule.hotQuery(
+        "SELECT joined_count, notification_count, highlight_count FROM server_hint WHERE room_nid = ?1"
+    )
 }
 
 /// A member row's name.

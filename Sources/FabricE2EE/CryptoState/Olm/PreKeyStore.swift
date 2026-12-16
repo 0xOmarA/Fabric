@@ -225,78 +225,49 @@ extension PreKeyRecord {
 }
 
 /// Reads one pre-key by key ID, with its sealed private half.
-private enum PreKeyByIdQuery: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The key ID text.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = PreKeyRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum PreKeyByIdQuery {
+    /// Binds the key ID text.
+    static let read: some StoreQuery<String, PreKeyRow> = E2EEModule.query(
         """
         SELECT key_id, kind, public_key, state, batch_id, signed_json, superseded_at, created_seq, secret
         FROM prekey WHERE key_id = ?
         """
-    }
+    )
 }
 
 /// Reads one pre-key by public key (a pre-key message names the key by its public half), with its sealed
 /// private half.
-private enum PreKeyByPublicKeyQuery: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The public key bytes.
-    typealias Bindings = [UInt8]
-    /// The row.
-    typealias Row = PreKeyRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum PreKeyByPublicKeyQuery {
+    /// Binds the public key bytes.
+    static let read: some StoreQuery<[UInt8], PreKeyRow> = E2EEModule.query(
         """
         SELECT key_id, kind, public_key, state, batch_id, signed_json, superseded_at, created_seq, secret
         FROM prekey WHERE public_key = ?
         """
-    }
+    )
 }
 
 /// Lists the public facts of the keys of one kind in one state.
-private enum PreKeyListQuery: StoreQuery, E2EEStatement {
+private enum PreKeyListQuery {
     /// By kind and state, oldest first.
-    case byKindAndState
-
     /// Kind and state.
-    typealias Bindings = Parameters<PreKeyKind, PreKeyState>
-    /// The public facts.
-    typealias Row = PreKeyRecordRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let byKindAndState: some StoreQuery<Parameters<PreKeyKind, PreKeyState>, PreKeyRecordRow> = E2EEModule.query(
         """
         SELECT key_id, kind, public_key, state, batch_id, signed_json, superseded_at, created_seq
         FROM prekey WHERE kind = ? AND state = ? ORDER BY created_seq, key_id
         """
-    }
+    )
 }
 
 /// Inserts a generated key, with the transaction's commit as `created_seq`.
-private enum PreKeyInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum PreKeyInsert {
     /// Key ID, kind, public key, sealed private key, batch and signed JSON.
-    typealias Bindings = Parameters<String, PreKeyKind, [UInt8], SealedBlob, [UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<String, PreKeyKind, [UInt8], SealedBlob, [UInt8], [UInt8]>> = E2EEModule.statement(
         """
         INSERT INTO prekey (key_id, kind, public_key, secret, state, batch_id, signed_json, superseded_at, created_seq)
         VALUES (?, ?, ?, ?, 1, ?, ?, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }
 
 /// Moves one batch forward.
@@ -319,30 +290,19 @@ private enum BatchTransition: E2EEStatement {
 }
 
 /// Supersedes the published fallback keys when a batch publishes a newer one.
-private enum FallbackSupersession: E2EEStatement {
+private enum FallbackSupersession {
     /// The supersession.
-    case supersede
-
-    /// The server instant and the publishing batch.
-    typealias Bindings = Parameters<Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the server instant and the publishing batch.
+    static let supersede: some StoreStatement<Parameters<Int64, [UInt8]>> = E2EEModule.statement(
         """
         UPDATE prekey SET state = 4, superseded_at = ?1
         WHERE kind = 2 AND state = 3 AND EXISTS (SELECT 1 FROM prekey WHERE batch_id = ?2 AND kind = 2)
         """
-    }
+    )
 }
 
 /// Removes one key.
-private enum PreKeyDelete: E2EEStatement {
-    /// The delete.
-    case delete
-
-    /// The key ID text.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM prekey WHERE key_id = ?" }
+private enum PreKeyDelete {
+    /// Binds the key ID text.
+    static let delete: some StoreStatement<String> = E2EEModule.statement("DELETE FROM prekey WHERE key_id = ?")
 }

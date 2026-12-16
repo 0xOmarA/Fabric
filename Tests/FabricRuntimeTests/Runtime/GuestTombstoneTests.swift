@@ -122,20 +122,12 @@ enum GuestTombstoneError: Error {
 }
 
 /// A held direct chat's inviter.
-private enum GuestHeldDirectQuery: StoreQuery, SyncStatement {
-    /// By room ID.
-    case inviter
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The inviter's user ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum GuestHeldDirectQuery {
+    /// Binds the room ID.
+    static let inviter: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT u.user_id FROM direct_held AS d JOIN room_ref AS r ON r.room_nid = d.room_nid
         JOIN user_ref AS u ON u.user_nid = d.inviter_nid WHERE r.room_id = ?1
         """
-    }
+    )
 }

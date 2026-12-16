@@ -251,33 +251,21 @@ struct PosterState: Sendable {
 }
 
 /// Writes the user's unthreaded `m.read` receipt.
-enum PosterReceiptWrite: SyncStatement {
-    /// The row.
-    case unthreaded
-
+enum PosterReceiptWrite {
     /// Room, user, event, resolved key.
-    typealias Bindings = Parameters<RoomNid, UserNid, EventNid, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let unthreaded: some StoreStatement<Parameters<RoomNid, UserNid, EventNid, [UInt8]>> = SyncModule.statement(
         """
         INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts, resolved_key,
                                         updated_commit)
         VALUES (?1, ?2, 1, 'm.read', 1, -1, ?3, NULL, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }
 
 /// Reads an event's item key.
-enum PosterItemKeyQuery: StoreQuery, SyncStatement {
-    /// By event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The key.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT order_key FROM timeline_item WHERE event_nid = ?1" }
+enum PosterItemKeyQuery {
+    /// Binds the event.
+    static let ofEvent: some StoreQuery<EventNid, [UInt8]> = SyncModule.query(
+        "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
+    )
 }

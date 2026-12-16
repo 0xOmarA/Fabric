@@ -145,17 +145,10 @@ struct RoomReconcile {
 }
 
 /// A room's events of one type, by integer.
-enum RoomEventsByTypeQuery: StoreQuery, SyncStatement {
-    /// One page.
-    case page
-
+enum RoomEventsByTypeQuery {
     /// room, type, the integer to continue after, the page size.
-    typealias Bindings = Parameters<RoomNid, String, Int64, Int64>
-    /// The events.
-    typealias Row = EventNid
-
-    /// The SQL; `event_room_type` holds `(room_nid, type, event_nid)`, so this is a range seek.
-    var sql: StaticString {
+    /// `event_room_type` holds `(room_nid, type, event_nid)`, so this is a range seek.
+    static let page: some StoreQuery<Parameters<RoomNid, String, Int64, Int64>, EventNid> = SyncModule.query(
         "SELECT event_nid FROM event WHERE room_nid = ? AND type = ? AND event_nid > ? ORDER BY event_nid LIMIT ?"
-    }
+    )
 }

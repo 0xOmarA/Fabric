@@ -1,17 +1,10 @@
 import FabricStore
 
 /// The first arrival of a stored event.
-enum EventArrivalQuery: StoreQuery, SyncStatement {
-    /// By event ID.
-    case ofEvent
-
-    /// The event ID.
-    typealias Bindings = String
+enum EventArrivalQuery {
+    /// Binds the event ID.
     /// `event.first_arrival`.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?"
-    }
+    )
 }

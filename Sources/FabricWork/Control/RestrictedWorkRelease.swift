@@ -108,21 +108,14 @@ package enum ProbeVerdict: Sendable, Equatable {
 }
 
 /// The parked intents, oldest first.
-private enum RestrictedParkQuery: StoreQuery, WorkStatement {
+private enum RestrictedParkQuery {
     /// State 3 (parked).
-    case parked
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One header.
-    typealias Row = IntentHeader
-
-    /// The SQL; served by `intent_runnable`, whose first column is the state.
-    var sql: StaticString {
+    /// Served by `intent_runnable`, whose first column is the state.
+    static let parked: some StoreQuery<NoBindings, IntentHeader> = WorkModule.query(
         """
         SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
                park_reason, terminal_reason, created_commit, trace
         FROM intent WHERE state = 3 ORDER BY created_commit, intent_id
         """
-    }
+    )
 }

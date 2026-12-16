@@ -344,81 +344,57 @@ package enum AddingBuild: Sendable, Equatable {
 
 /// Reads every live row a page at a time in identifier order, the primary key's (no sort), binding the running
 /// build's ID so the addition column says whether this build made the last add.
-enum LivePage: StoreQuery, NotifyStatement {
+enum LivePage {
     /// The first page.
-    case first
-
-    /// The running build's `FabricBuildID`, and the page size.
-    typealias Bindings = Parameters<[UInt8], Int64>
-    /// One row.
-    typealias Row = LiveRowText
-
-    /// The SQL; the addition codes are those `LiveColumns.addition` decodes.
-    var sql: StaticString {
+    /// Binds the running build's `FabricBuildID`, and the page size.
+    /// The addition codes are those `LiveColumns.addition` decodes.
+    static let first: some StoreQuery<Parameters<[UInt8], Int64>, LiveRowText> = NotifyModule.query(
         """
         SELECT identifier, state, revision, CASE WHEN added_revision IS NULL THEN 0 WHEN added_build = ?1 THEN 1 ELSE 2 END
         FROM notify_presented WHERE state IN (1, 2) ORDER BY identifier LIMIT ?2
         """
-    }
+    )
 }
 
 /// The page of live rows after an identifier, in identifier order.
-enum LiveNextPage: StoreQuery, NotifyStatement {
+enum LiveNextPage {
     /// After an identifier.
-    case after
-
-    /// The running build's `FabricBuildID`, the previous page's last identifier, and the page size.
-    typealias Bindings = Parameters<[UInt8], String, Int64>
-    /// One row.
-    typealias Row = LiveRowText
-
-    /// The SQL, the columns of `LivePage`.
-    var sql: StaticString {
+    /// Binds the running build's `FabricBuildID`, the previous page's last identifier, and the page size.
+    /// The columns of `LivePage`.
+    static let after: some StoreQuery<Parameters<[UInt8], String, Int64>, LiveRowText> = NotifyModule.query(
         """
         SELECT identifier, state, revision, CASE WHEN added_revision IS NULL THEN 0 WHEN added_build = ?1 THEN 1 ELSE 2 END
         FROM notify_presented WHERE identifier > ?2 AND state IN (1, 2) ORDER BY identifier LIMIT ?3
         """
-    }
+    )
 }
 
 /// Reads one lane's pending rows a page at a time in decision order, through `notify_presented_pending` (no sort).
-enum PendingPage: StoreQuery, NotifyStatement {
+enum PendingPage {
     /// The lane's first page.
-    case first
-
-    /// The running build's `FabricBuildID`, the lane, and the page size.
-    typealias Bindings = Parameters<[UInt8], PresentLane, Int64>
-    /// One row.
-    typealias Row = PendingRowText
-
-    /// The SQL; the addition codes are those `LiveColumns.addition` decodes.
-    var sql: StaticString {
+    /// Binds the running build's `FabricBuildID`, the lane, and the page size.
+    /// The addition codes are those `LiveColumns.addition` decodes.
+    static let first: some StoreQuery<Parameters<[UInt8], PresentLane, Int64>, PendingRowText> = NotifyModule.query(
         """
         SELECT identifier, revision, CASE WHEN added_revision IS NULL THEN 0 WHEN added_build = ?1 THEN 1 ELSE 2 END, decision_seq
         FROM notify_presented WHERE state = 1 AND lane = ?2 ORDER BY decision_seq, identifier LIMIT ?3
         """
-    }
+    )
 }
 
 /// The page of one lane's pending rows after a row, in decision order.
-enum PendingNextPage: StoreQuery, NotifyStatement {
+enum PendingNextPage {
     /// After a row.
-    case after
-
-    /// The running build's `FabricBuildID`, the lane, the previous page's last decision and identifier, and the page
+    /// Binds the running build's `FabricBuildID`, the lane, the previous page's last decision and identifier, and the page
     /// size.
-    typealias Bindings = Parameters<[UInt8], PresentLane, Int64, String, Int64>
-    /// One row.
-    typealias Row = PendingRowText
-
-    /// The SQL, the columns of `PendingPage`.
-    var sql: StaticString {
+    /// The columns of `PendingPage`.
+    static let after: some StoreQuery<Parameters<[UInt8], PresentLane, Int64, String, Int64>, PendingRowText> = NotifyModule.query(
         """
         SELECT identifier, revision, CASE WHEN added_revision IS NULL THEN 0 WHEN added_build = ?1 THEN 1 ELSE 2 END, decision_seq
         FROM notify_presented WHERE state = 1 AND lane = ?2 AND (decision_seq, identifier) > (?3, ?4)
         ORDER BY decision_seq, identifier LIMIT ?5
         """
-    }
+    )
 }
 
 /// Column decoding shared by the live queries.

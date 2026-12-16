@@ -107,15 +107,9 @@ struct StoredStateIntegrityTests {
 }
 
 /// Overwrites one stored event's bytes with text that is not JSON, as store damage would.
-private enum StoredRawCorruption: SyncStatement {
-    /// By event ID.
-    case byEventID
-
-    /// The event ID.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum StoredRawCorruption {
+    /// Binds the event ID.
+    static let byEventID: some StoreStatement<String> = SyncModule.statement(
         "UPDATE event SET raw = CAST('{{not json' AS BLOB) WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?)"
-    }
+    )
 }

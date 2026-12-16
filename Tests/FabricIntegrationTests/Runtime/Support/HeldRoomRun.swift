@@ -169,29 +169,17 @@ struct StreamStanding: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the stream's standing.
-enum StreamStandingProbe: StoreQuery, SyncStatement {
-    /// The one row.
-    case current
-
-    /// None.
-    typealias Bindings = NoBindings
+enum StreamStandingProbe {
     /// The standing.
-    typealias Row = StreamStanding
-
-    /// The SQL.
-    var sql: StaticString { "SELECT stream_phase, continuity_epoch FROM sync_position" }
+    static let current: some StoreQuery<NoBindings, StreamStanding> = SyncModule.query(
+        "SELECT stream_phase, continuity_epoch FROM sync_position"
+    )
 }
 
 /// Overwrites the stored live-filter digest with one no build computes.
-private enum FilterDigestOverwrite: SyncStatement {
+private enum FilterDigestOverwrite {
     /// The overwrite.
-    case stale
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE sync_position SET filter_digest = x'00'" }
+    static let stale: some StoreStatement<NoBindings> = SyncModule.statement("UPDATE sync_position SET filter_digest = x'00'")
 }
 
 /// One listed room with its standing.
@@ -219,20 +207,12 @@ struct HeldListRow: Sendable, SQLRowDecodable {
 }
 
 /// Every listed room with its hold.
-enum HeldListProbe: StoreQuery, SyncStatement {
+enum HeldListProbe {
     /// Every row.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = HeldListRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, HeldListRow> = SyncModule.query(
         """
         SELECT r.room_id, h.kind FROM room_list_entry AS e JOIN room_ref AS r ON r.room_nid = e.room_nid
         LEFT JOIN held_room AS h ON h.room_nid = e.room_nid ORDER BY e.sort_key
         """
-    }
+    )
 }

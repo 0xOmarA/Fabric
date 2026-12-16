@@ -60,35 +60,22 @@ package struct KeyBackupStatus: SessionBackupStatus {
 
 /// The detail of one event of a session recorded as `backupCopyUnusable` (reason 6).
 /// Runs per undecryptable event.
-private enum UnusableProbe: StoreQuery, E2EEStatement, HotStatement {
-    /// The probe.
-    case probe
-
-    /// The session.
-    typealias Bindings = String
-    /// The stored failure code.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT reason_detail FROM undecryptable WHERE session_id = ? AND reason = 6 LIMIT 1" }
+private enum UnusableProbe {
+    /// Binds the session.
+    static let probe: some HotQuery<String, [UInt8]> = E2EEModule.hotQuery(
+        "SELECT reason_detail FROM undecryptable WHERE session_id = ? AND reason = 6 LIMIT 1"
+    )
 }
 
 /// Whether a fetch of the session is live and has not been answered yet.
 /// Runs per undecryptable event.
-private enum LiveFetchProbe: StoreQuery, WorkStatement, HotStatement {
-    /// The probe.
-    case probe
-
-    /// The fetch's idempotency key.
-    typealias Bindings = [UInt8]
-    /// 1 when live.
-    typealias Row = Int64
-
-    /// The SQL; the partial index `intent_live_key` serves the key among live rows.
-    var sql: StaticString {
+private enum LiveFetchProbe {
+    /// Binds the fetch's idempotency key.
+    /// The partial index `intent_live_key` serves the key among live rows.
+    static let probe: some HotQuery<[UInt8], Int64> = WorkModule.hotQuery(
         """
         SELECT count(*) FROM intent
         WHERE idempotency_key = ? AND state NOT IN (5, 6) AND state IN (1, 2, 3) AND step = 'fetch'
         """
-    }
+    )
 }

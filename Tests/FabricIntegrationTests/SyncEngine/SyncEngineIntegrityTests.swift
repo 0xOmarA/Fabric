@@ -170,36 +170,21 @@ enum PoisonBody {
 }
 
 /// A room's state keys with their validity code, `type|validity`.
-enum StateValidityProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
+enum StateValidityProbe {
+    /// Binds the room ID.
     /// `type|validity`.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
         "SELECT s.type || '|' || s.validity FROM room_state AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1 AND s.state_key = ''"
-    }
+    )
 }
 
 /// The event ID in effect for a room's state key `""` of one type.
-enum StateEventProbe: StoreQuery, SyncStatement {
-    /// By room ID and type.
-    case ofKey
-
-    /// The room ID and the type.
-    typealias Bindings = Parameters<String, String>
-    /// The event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+enum StateEventProbe {
+    /// Binds the room ID and the type.
+    static let ofKey: some StoreQuery<Parameters<String, String>, String> = SyncModule.query(
         """
         SELECT er.event_id FROM room_state AS s JOIN room_ref AS r ON r.room_nid = s.room_nid JOIN event_ref AS er ON er.event_nid = s.event_nid
         WHERE r.room_id = ?1 AND s.type = ?2 AND s.state_key = ''
         """
-    }
+    )
 }

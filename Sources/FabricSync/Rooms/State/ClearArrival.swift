@@ -166,17 +166,9 @@ package enum ClearArrivalRelation: Sendable, Equatable {
 
 /// The rooms expected encrypted, by ID: a scan of `room_expected_encryption`, which holds one row per room the account
 /// created or was invited to as encrypted, each joined to its ID by primary key (`CROSS JOIN` keeps that order: the walk never covers every room).
-enum ExpectedRoomsQuery: StoreQuery, SyncStatement {
+enum ExpectedRoomsQuery {
     /// Every expected room.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A room ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
         "SELECT r.room_id FROM room_expected_encryption AS x CROSS JOIN room_ref AS r ON r.room_nid = x.room_nid"
-    }
+    )
 }

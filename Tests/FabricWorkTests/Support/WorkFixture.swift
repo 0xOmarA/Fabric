@@ -157,51 +157,30 @@ struct Owner {
 }
 
 /// Every intent header of any state, in creation order.
-enum AllIntentsQuery: StoreQuery, WorkStatement {
+enum AllIntentsQuery {
     /// All rows.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One header.
-    typealias Row = IntentHeader
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, IntentHeader> = WorkModule.query(
         """
         SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
                park_reason, terminal_reason, created_commit, trace
         FROM intent ORDER BY created_commit, intent_id
         """
-    }
+    )
 }
 
 /// The `last_failure` of one intent when it is set.
-enum LastFailureQuery: StoreQuery, WorkStatement {
+enum LastFailureQuery {
     /// The column of the intent with the bound ID.
-    case ofIntent
-
-    /// The intent ID.
-    typealias Bindings = [UInt8]
-    /// The failure class name.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT last_failure FROM intent WHERE intent_id = ? AND last_failure IS NOT NULL" }
+    /// Binds the intent ID.
+    static let ofIntent: some StoreQuery<[UInt8], String> = WorkModule.query(
+        "SELECT last_failure FROM intent WHERE intent_id = ? AND last_failure IS NOT NULL"
+    )
 }
 
 /// The number of `imported_command` tombstones.
-enum TombstoneCountQuery: StoreQuery, WorkStatement {
+enum TombstoneCountQuery {
     /// The count.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM imported_command" }
+    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM imported_command")
 }
 
 /// Overwrites one counter column of an intent with a value Fabric itself never writes, so tests can show how

@@ -58,41 +58,25 @@ package struct PresentedAdd: Sendable, Equatable {
 
 /// Reads presented rows.
 /// Runs per decision.
-enum PresentedQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By identifier.
-    case byIdentifier
-
-    /// The identifier.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = PresentedRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum PresentedQuery {
+    /// Binds the identifier.
+    static let byIdentifier: some HotQuery<String, PresentedRow> = NotifyModule.hotQuery(
         """
         SELECT identifier, lane, state, decision_seq, revision, added_revision, added_build, payload, reason
         FROM notify_presented WHERE identifier = ?1
         """
-    }
+    )
 }
 
 /// Reads every row the OS should show (`pending` or `delivered`), ring lane first, then by decision.
-enum PresentedLiveQuery: StoreQuery, NotifyStatement {
+enum PresentedLiveQuery {
     /// Every live row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = PresentedRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, PresentedRow> = NotifyModule.query(
         """
         SELECT identifier, lane, state, decision_seq, revision, added_revision, added_build, payload, reason
         FROM notify_presented WHERE state IN (1, 2) ORDER BY lane DESC, decision_seq
         """
-    }
+    )
 }
 
 /// Writes presented rows.
@@ -146,34 +130,24 @@ enum PresentedEnd: NotifyStatement, HotStatement {
 }
 
 /// Records a rejection (the reconciler's record step, PN 1.8.3 step 6).
-enum PresentedReject: NotifyStatement {
+enum PresentedReject {
     /// A pending row becomes `rejected`.
-    case pending
-
     /// Identifier, decision seq, reason.
-    typealias Bindings = Parameters<String, Int64, RejectReason>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let pending: some StoreStatement<Parameters<String, Int64, RejectReason>> = NotifyModule.statement(
         "UPDATE notify_presented SET state = 5, payload = NULL, decision_seq = ?2, reason = ?3 WHERE identifier = ?1 AND state = 1"
-    }
+    )
 }
 
 /// Records a completed add (the reconciler's record step, PN 1.8.3 step 6).
-enum PresentedAdded: NotifyStatement {
+enum PresentedAdded {
     /// The row becomes `delivered` at the added revision, only while the revision is unchanged.
-    case record
-
     /// Identifier, revision, build.
-    typealias Bindings = Parameters<String, Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let record: some StoreStatement<Parameters<String, Int64, [UInt8]>> = NotifyModule.statement(
         """
         UPDATE notify_presented SET state = 2, added_revision = revision, added_build = ?3
         WHERE identifier = ?1 AND state = 1 AND revision = ?2
         """
-    }
+    )
 }
 
 /// The ledger's decisions on presented rows within one transaction (PN 1.8.2), each taking the next

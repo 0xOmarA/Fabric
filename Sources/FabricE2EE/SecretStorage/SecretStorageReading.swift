@@ -95,15 +95,9 @@ package enum BackupPreferenceRead: Sendable, Equatable {
 
 /// Reads one global account-data document's content (DC's `account_data`, scope 1).
 /// Reads DC's table.
-private enum GlobalAccountDataRead: StoreQuery, E2EEStatement {
-    /// By type.
-    case ofType
-
-    /// The event type.
-    typealias Bindings = String
-    /// The content bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
+private enum GlobalAccountDataRead {
+    /// Binds the event type.
+    static let ofType: some StoreQuery<String, [UInt8]> = E2EEModule.query(
+        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+    )
 }

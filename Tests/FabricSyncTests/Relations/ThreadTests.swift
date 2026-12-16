@@ -249,41 +249,27 @@ struct TestThreadGap: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// A thread's items in order.
-private enum TestThreadItems: StoreQuery, SyncStatement {
+private enum TestThreadItems {
     /// The items.
-    case ofRoot
-
-    /// The root's event ID.
-    typealias Bindings = String
-    /// One item.
-    typealias Row = TestThreadItem
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the root's event ID.
+    static let ofRoot: some StoreQuery<String, TestThreadItem> = SyncModule.query(
         """
         SELECT i.order_key, f.event_id FROM thread_item AS i
         JOIN event_ref AS r ON r.event_nid = i.root_nid
         LEFT JOIN event_ref AS f ON f.event_nid = i.event_nid
         WHERE r.event_id = ? ORDER BY i.order_key
         """
-    }
+    )
 }
 
 /// A thread's gaps in creation order.
-private enum TestThreadGaps: StoreQuery, SyncStatement {
+private enum TestThreadGaps {
     /// The gaps.
-    case ofRoot
-
-    /// The root's event ID.
-    typealias Bindings = String
-    /// One gap.
-    typealias Row = TestThreadGap
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the root's event ID.
+    static let ofRoot: some StoreQuery<String, TestThreadGap> = SyncModule.query(
         """
         SELECT g.from_token, g.to_token FROM thread_gap AS g JOIN event_ref AS r ON r.event_nid = g.root_nid
         WHERE r.event_id = ? ORDER BY g.gap_id
         """
-    }
+    )
 }

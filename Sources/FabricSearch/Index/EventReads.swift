@@ -113,32 +113,19 @@ struct StoredEditEvent: SQLRowDecodable, Sendable {
 
 /// Reads the winning edit of an event.
 /// Once per edited dirty event.
-enum StoredEditQuery: StoreQuery, SyncStatement, HotStatement {
+enum StoredEditQuery {
     /// By the edit's integer.
-    case byNid
-
-    /// The edit.
-    typealias Bindings = EventNid
-    /// Its type and bytes.
-    typealias Row = StoredEditEvent
-
-    /// The SQL.
-    var sql: StaticString { "SELECT type, raw FROM event WHERE event_nid = ?" }
+    /// Binds the edit.
+    static let byNid: some HotQuery<EventNid, StoredEditEvent> = SyncModule.hotQuery("SELECT type, raw FROM event WHERE event_nid = ?")
 }
 
 /// Reads only the content version of an event, for the fast path that skips unchanged documents.
 /// Once per dirty event.
-enum ContentVersionQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By event.
-    case byNid
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The version bytes.
-    typealias Row = ContentVersionRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content_version FROM event_effective WHERE event_nid = ?" }
+enum ContentVersionQuery {
+    /// Binds the event.
+    static let byNid: some HotQuery<EventNid, ContentVersionRow> = SyncModule.hotQuery(
+        "SELECT content_version FROM event_effective WHERE event_nid = ?"
+    )
 }
 
 /// One content version.
@@ -185,21 +172,13 @@ struct TopItemRow: SQLRowDecodable, Sendable {
 
 /// Reads the top item of a room's main sequence.
 /// Once per room a transaction touches.
-enum TopItemQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The item.
-    typealias Row = TopItemRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum TopItemQuery {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, TopItemRow> = SyncModule.hotQuery(
         """
         SELECT ti.kind, ti.boundary FROM timeline_sequence AS s
         JOIN timeline_item AS ti ON ti.sequence_id = s.sequence_id
         WHERE s.room_nid = ? AND s.role = 1 ORDER BY ti.order_key LIMIT 1
         """
-    }
+    )
 }

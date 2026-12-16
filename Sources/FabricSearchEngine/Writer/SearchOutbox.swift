@@ -188,47 +188,24 @@ struct NewestOutboxCommit: SQLRowDecodable, Sendable {
 }
 
 /// Reads the newest commit of the outbox.
-enum OutboxNewestQuery: StoreQuery, SearchStatement {
+enum OutboxNewestQuery {
     /// The newest.
-    case newest
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The commit and its rows.
-    typealias Row = NewestOutboxCommit
-
-    /// The SQL.
-    var sql: StaticString {
+    static let newest: some StoreQuery<NoBindings, NewestOutboxCommit> = SearchModule.query(
         "SELECT written_commit, count(*) FROM search_outbox WHERE written_commit = (SELECT max(written_commit) FROM search_outbox) GROUP BY written_commit"
-    }
+    )
 }
 
 /// Counts the rows after a commit.
-enum OutboxCountQuery: StoreQuery, SearchStatement {
+enum OutboxCountQuery {
     /// After a commit.
-    case after
-
-    /// The commit.
-    typealias Bindings = Int64
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM search_outbox WHERE written_commit > ?" }
+    /// Binds the commit.
+    static let after: some StoreQuery<Int64, Int64> = SearchModule.query("SELECT count(*) FROM search_outbox WHERE written_commit > ?")
 }
 
 /// The store's last commit (`store_meta.commit_seq`).
-enum StoreCommitQuery: StoreQuery, CoreStatement {
+enum StoreCommitQuery {
     /// The counter.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The commit.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT commit_seq FROM store_meta WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT commit_seq FROM store_meta WHERE id = 1")
 }
 
 /// What the search file holds, shared by the stage that deletes applied outbox rows and the drain that applies them.
@@ -353,17 +330,9 @@ enum StoreSeenApplied: SearchStatement {
 }
 
 /// Reads the store's copy of the applied commit.
-enum StoreSeenAppliedQuery: StoreQuery, SearchStatement {
-    /// The value.
-    case value
-
-    /// The key.
-    typealias Bindings = String
-    /// The commit.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT value FROM search_state WHERE key = ?" }
+enum StoreSeenAppliedQuery {
+    /// Binds the key.
+    static let value: some StoreQuery<String, Int64> = SearchModule.query("SELECT value FROM search_state WHERE key = ?")
 }
 
 /// The live path's first half, run inside the store's transaction (search engine options 4.4): for every message the
@@ -586,23 +555,18 @@ struct DurableMessage: SQLRowDecodable, Sendable {
 
 /// The messages of the durable write rows, for the edits' confirmation.
 /// Every transaction that deletes durable rows.
-enum DurableWritesQuery: StoreQuery, SearchStatement, HotStatement {
+enum DurableWritesQuery {
     /// Up to a commit.
-    case events
-
-    /// The commit.
-    typealias Bindings = Int64
+    /// Binds the commit.
     /// An event still in the store.
-    typealias Row = DurableMessage
-
     /// Resolve the durable rows together. An event that has itself been evicted cannot confirm an edit.
-    var sql: StaticString {
+    static let events: some HotQuery<Int64, DurableMessage> = SearchModule.hotQuery(
         """
         SELECT o.event_id, e.raw FROM search_outbox AS o
         JOIN event_ref AS r ON r.event_id = o.event_id JOIN event AS e ON e.event_nid = r.event_nid
         WHERE o.written_commit <= ? AND o.change = 1
         """
-    }
+    )
 }
 
 /// One event the transaction touched.
@@ -631,34 +595,21 @@ enum OutboxDecision: Equatable {
 /// the room ID (`ForgottenRooms.schedule`, written in the transaction that records the forget).
 /// Reads FabricWork's table.
 /// Once per room a transaction's membership or timeline touched.
-enum ForgottenConversationQuery: StoreQuery, SearchStatement, HotStatement {
-    /// The mark.
-    case mark
-
-    /// The job's name and the room ID's bytes.
-    typealias Bindings = Parameters<String, [UInt8]>
-    /// 1 when marked.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2" }
+enum ForgottenConversationQuery {
+    /// Binds the job's name and the room ID's bytes.
+    static let mark: some HotQuery<Parameters<String, [UInt8]>, Int64> = SearchModule.hotQuery(
+        "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2"
+    )
 }
 
 /// The message events of one room, for the stage's rebuild.
-enum RoomMessageEventsQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// An event's integer.
-    typealias Row = Int64
-
-    /// The SQL: the types `SearchClassifier` indexes, through `event_room_type`.
-    var sql: StaticString {
+enum RoomMessageEventsQuery {
+    /// Binds the room.
+    /// The types `SearchClassifier` indexes, through `event_room_type`.
+    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
         """
         SELECT event_nid FROM event WHERE room_nid = ?1 AND type IN
           ('m.room.message', 'm.sticker', 'm.poll.start', 'org.matrix.msc3381.poll.start', 'm.room.encrypted')
         """
-    }
+    )
 }

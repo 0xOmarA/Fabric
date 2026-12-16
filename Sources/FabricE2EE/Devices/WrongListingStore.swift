@@ -115,41 +115,25 @@ package enum ListingRefusal: Int64, PersistedCode, CaseIterable, Sendable {
 }
 
 /// A user's rows.
-private enum WrongListingQuery: StoreQuery, E2EEStatement {
+private enum WrongListingQuery {
     /// By user, in device order.
-    case ofUser
-
-    /// The user.
-    typealias Bindings = UserNid
-    /// One listing.
-    typealias Row = WrongListing
-
-    /// The SQL.
-    var sql: StaticString { "SELECT device_id, reason FROM wrong_listing WHERE user_nid = ?1 ORDER BY device_id, reason" }
+    /// Binds the user.
+    static let ofUser: some StoreQuery<UserNid, WrongListing> = E2EEModule.query(
+        "SELECT device_id, reason FROM wrong_listing WHERE user_nid = ?1 ORDER BY device_id, reason"
+    )
 }
 
 /// Removes a user's rows.
-private enum WrongListingDelete: E2EEStatement {
-    /// By user.
-    case ofUser
-
-    /// The user.
-    typealias Bindings = UserNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM wrong_listing WHERE user_nid = ?1" }
+private enum WrongListingDelete {
+    /// Binds the user.
+    static let ofUser: some StoreStatement<UserNid> = E2EEModule.statement("DELETE FROM wrong_listing WHERE user_nid = ?1")
 }
 
 /// Writes one row.
-private enum WrongListingWrite: E2EEStatement {
+private enum WrongListingWrite {
     /// The insert; a device listed twice keeps its first refusal.
-    case insert
-
-    /// The user, the device ID and the refusal.
-    typealias Bindings = Parameters<UserNid, String, ListingRefusal>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the user, the device ID and the refusal.
+    static let insert: some StoreStatement<Parameters<UserNid, String, ListingRefusal>> = E2EEModule.statement(
         "INSERT INTO wrong_listing (user_nid, device_id, reason) VALUES (?1, ?2, ?3) ON CONFLICT (user_nid, device_id) DO NOTHING"
-    }
+    )
 }

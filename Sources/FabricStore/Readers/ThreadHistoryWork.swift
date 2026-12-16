@@ -41,13 +41,8 @@ private struct ThreadHistoryWorkRow: SQLRowDecodable {
 }
 
 /// A scan of the thread summaries and open gaps, independent of the number of messages stored in a room.
-private enum ThreadHistoryWorkQuery: StoreQuery, SyncStatement {
-    case pending
-
-    typealias Bindings = RoomNid?
-    typealias Row = ThreadHistoryWorkRow
-
-    var sql: StaticString {
+private enum ThreadHistoryWorkQuery {
+    static let pending: some StoreQuery<RoomNid?, ThreadHistoryWorkRow> = SyncModule.query(
         """
         WITH joined_rooms(room_nid) AS (
             SELECT ?1 WHERE ?1 IS NOT NULL
@@ -73,5 +68,5 @@ private enum ThreadHistoryWorkQuery: StoreQuery, SyncStatement {
           )
         ORDER BY s.activity_commit DESC, s.root_nid DESC
         """
-    }
+    )
 }

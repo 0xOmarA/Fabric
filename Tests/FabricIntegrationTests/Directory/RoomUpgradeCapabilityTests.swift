@@ -347,31 +347,19 @@ enum UpgradeSteps {
 }
 
 /// A room's account-data document of one type.
-private enum RoomTagsProbe: StoreQuery, SyncStatement {
-    /// By room and type.
-    case content
-
-    /// The room and the type.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// The content bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?" }
+private enum RoomTagsProbe {
+    /// Binds the room and the type.
+    static let content: some StoreQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.query(
+        "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?"
+    )
 }
 
 /// A room's state key `""` of one type.
-private enum RoomStateTypeProbe: StoreQuery, SyncStatement {
-    /// By room and type.
-    case byKey
-
-    /// The room and the type.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// The type.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT type FROM room_state WHERE room_nid = ? AND type = ? AND state_key = ''" }
+private enum RoomStateTypeProbe {
+    /// Binds the room and the type.
+    static let byKey: some StoreQuery<Parameters<RoomNid, String>, String> = SyncModule.query(
+        "SELECT type FROM room_state WHERE room_nid = ? AND type = ? AND state_key = ''"
+    )
 }
 
 /// What the store holds of a settings migration: whether its intent is still there, and how many shared-document
@@ -400,17 +388,11 @@ private enum IntentLanesOfKindProbe: StoreQuery {
 }
 
 /// Whether the store recorded an opening of a room (`room_opened`, DC 16).
-private enum RoomOpenedProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The room's integer.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1" }
+private enum RoomOpenedProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1"
+    )
 }
 
 /// The kinds of the store's intents.

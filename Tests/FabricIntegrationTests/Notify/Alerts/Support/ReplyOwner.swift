@@ -109,15 +109,7 @@ enum ReplyOwner {
 }
 
 /// Whether the identity binding exists.
-private enum ReplyBindingProbe: StoreQuery, AccountStatement {
+private enum ReplyBindingProbe {
     /// Any row.
-    case any
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A row's ID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT id FROM identity_binding" }
+    static let any: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")
 }

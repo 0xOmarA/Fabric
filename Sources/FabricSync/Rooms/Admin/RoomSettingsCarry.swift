@@ -139,17 +139,11 @@ enum RoomSettingsToCarry {
 }
 
 /// The users whose `m.direct` entry lists one room.
-enum DirectUsersOfRoomQuery: StoreQuery, SyncStatement {
-    /// By room ID text.
-    case users
-
-    /// The room ID text.
-    typealias Bindings = String
-    /// One user key.
-    typealias Row = DirectUserKeyRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT user_key FROM direct_entry WHERE room_key = ?" }
+enum DirectUsersOfRoomQuery {
+    /// Binds the room ID text.
+    static let users: some StoreQuery<String, DirectUserKeyRow> = SyncModule.query(
+        "SELECT user_key FROM direct_entry WHERE room_key = ?"
+    )
 }
 
 /// One `direct_entry.user_key`.

@@ -366,45 +366,23 @@ enum TimelineRowsQuery: StoreQuery, SyncStatement {
 }
 
 /// Counts state keys.
-enum StateKeyCount: StoreQuery, SyncStatement {
+enum StateKeyCount {
     /// Every key.
-    case of
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM room_state" }
+    static let of: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM room_state")
 }
 
 /// The event ID behind a state type's empty key.
-enum StateEventQuery: StoreQuery, SyncStatement {
-    /// By type.
-    case ofType
-
-    /// The type.
-    typealias Bindings = String
-    /// The event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+enum StateEventQuery {
+    /// Binds the type.
+    static let ofType: some StoreQuery<String, String> = SyncModule.query(
         "SELECT r.event_id FROM room_state s JOIN event_ref r ON r.event_nid = s.event_nid WHERE s.type = ?1 AND s.state_key = ''"
-    }
+    )
 }
 
 /// Records an encrypted room whose encryption state went missing (a redacted `m.room.encryption`).
-enum DowngradedEncryption: SyncStatement {
-    /// The insert.
-    case insert
-
-    /// The room ID.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString {
+enum DowngradedEncryption {
+    /// Binds the room ID.
+    static let insert: some StoreStatement<String> = SyncModule.statement(
         """
         INSERT INTO room_encryption (room_nid, state, confirmed_by, confirmed_commit, algorithm, settings_event_nid, downgrade)
         VALUES ((SELECT room_nid FROM room_ref WHERE room_id = ?1), 2, 5, 1, 'm.megolm.v1.aes-sha2', 1, 2)
@@ -412,33 +390,19 @@ enum DowngradedEncryption: SyncStatement {
           state = excluded.state, confirmed_by = excluded.confirmed_by, confirmed_commit = excluded.confirmed_commit,
           algorithm = excluded.algorithm, settings_event_nid = excluded.settings_event_nid, downgrade = excluded.downgrade
         """
-    }
+    )
 }
 
 /// Reads a room account-data document as text.
-enum RoomAccountDataQuery: StoreQuery, SyncStatement {
-    /// By type.
-    case content
-
-    /// The type.
-    typealias Bindings = String
-    /// The content.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT CAST(content AS TEXT) FROM account_data WHERE scope = 2 AND type = ?1" }
+enum RoomAccountDataQuery {
+    /// Binds the type.
+    static let content: some StoreQuery<String, String> = SyncModule.query(
+        "SELECT CAST(content AS TEXT) FROM account_data WHERE scope = 2 AND type = ?1"
+    )
 }
 
 /// Counts `quarantine_item` rows.
-enum QuarantineItemCount: StoreQuery, CoreStatement {
+enum QuarantineItemCount {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM quarantine_item" }
+    static let all: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT COUNT(*) FROM quarantine_item")
 }

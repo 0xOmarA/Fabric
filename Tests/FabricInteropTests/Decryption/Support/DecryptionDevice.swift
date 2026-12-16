@@ -117,13 +117,7 @@ extension JSONValue {
 }
 
 /// Sets `identity_binding.device_since`.
-private enum DeviceSinceStatement: AccountStatement {
-    /// The update.
-    case set
-
+private enum DeviceSinceStatement {
     /// Milliseconds.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE identity_binding SET device_since = ? WHERE id = 1" }
+    static let set: some StoreStatement<Int64> = AccountModule.statement("UPDATE identity_binding SET device_since = ? WHERE id = 1")
 }

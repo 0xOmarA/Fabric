@@ -294,19 +294,15 @@ struct SeamResultsPageWindowTests {
 }
 
 /// Fills the Mentions tab's ledger past the old name-only fixture, without indexing any of the synthetic IDs.
-private enum SearchWindowMentionLedger: NotifyStatement {
+private enum SearchWindowMentionLedger {
     /// A full ledger with the given room and oldest timestamp.
-    case fill
-
-    /// The room and the first timestamp.
-    typealias Bindings = Parameters<RoomNid, Int64>
-
+    /// Binds the room and the first timestamp.
     /// Creates one highlight per timestamp, starting at the fixture's supplied floor.
-    var sql: StaticString {
+    static let fill: some StoreStatement<Parameters<RoomNid, Int64>> = NotifyModule.statement(
         """
         WITH RECURSIVE entries(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM entries WHERE n < 4999)
         INSERT INTO notify_history (room_nid, event_id, thread_kind, kind, origin_ts)
         SELECT ?1, '$older-ledger-' || n || ':example.org', 1, 1, ?2 + n FROM entries
         """
-    }
+    )
 }

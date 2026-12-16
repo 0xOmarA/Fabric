@@ -420,15 +420,9 @@ struct RoomNotificationsCompositionTests {
 }
 
 /// The content of the global `m.push_rules` document the store holds from sync, read straight from DC's table.
-enum StoredPushRulesProbe: StoreQuery, SyncStatement {
+enum StoredPushRulesProbe {
     /// The one document.
-    case content
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The content bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.push_rules'" }
+    static let content: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query(
+        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.push_rules'"
+    )
 }

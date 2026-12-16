@@ -188,33 +188,19 @@ private struct OwnRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's own membership and live state.
-private enum OwnRowQuery: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The codes.
-    typealias Row = OwnRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum OwnRowQuery {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, OwnRow> = SyncModule.query(
         "SELECT m.own_membership, m.live_state FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    }
+    )
 }
 
 /// Counts the live `sync.verifyOwnMembership` intents.
-private enum VerificationIntentsQuery: StoreQuery, WorkStatement {
+private enum VerificationIntentsQuery {
     /// Every live one.
-    case live
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)" }
+    static let live: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+        "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)"
+    )
 }
 
 /// The commit that placed a message and the commit that last wrote its room's own membership.
@@ -232,20 +218,12 @@ private struct JoinCommits: Sendable, SQLRowDecodable {
 }
 
 /// Reads the commits of `JoinCommits`.
-private enum JoinCommitQuery: StoreQuery, SyncStatement {
-    /// By message and room ID.
-    case ofMessage
-
-    /// The message's event ID and the room ID.
-    typealias Bindings = Parameters<String, String>
-    /// The commits.
-    typealias Row = JoinCommits
-
-    /// The SQL.
-    var sql: StaticString {
+private enum JoinCommitQuery {
+    /// Binds the message's event ID and the room ID.
+    static let ofMessage: some StoreQuery<Parameters<String, String>, JoinCommits> = SyncModule.query(
         """
         SELECT ti.inserted_commit, m.member_coverage_commit FROM event_ref AS e JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
         JOIN room_ref AS r ON r.room_id = ?2 JOIN room_meta AS m ON m.room_nid = r.room_nid WHERE e.event_id = ?1
         """
-    }
+    )
 }

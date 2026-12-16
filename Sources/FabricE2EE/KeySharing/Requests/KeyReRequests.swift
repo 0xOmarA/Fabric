@@ -211,94 +211,62 @@ struct UnaskedSession: SQLRowDecodable, Sendable {
 
 /// The pass's reads: unreadable sessions with a reason another device's answer can cure and no request row, newest
 /// first (by the latest `origin_ts` of their waiting events), at most the bound.
-private enum ReRequestQuery: StoreQuery, E2EEStatement {
+private enum ReRequestQuery {
     /// Of every room.
-    case unasked
-
-    /// The limit.
-    typealias Bindings = Int64
-    /// The session and a room.
-    typealias Row = UnaskedSession
-
-    /// The SQL: reasons 1 (key not yet received), 2 (sent before this device), 7 (ratcheted past the index).
-    var sql: StaticString {
+    /// Binds the limit.
+    /// Reasons 1 (key not yet received), 2 (sent before this device), 7 (ratcheted past the index).
+    static let unasked: some StoreQuery<Int64, UnaskedSession> = E2EEModule.query(
         """
         SELECT u.session_id, min(u.room_nid) FROM undecryptable AS u LEFT JOIN event AS e ON e.event_nid = u.event_nid
         WHERE u.session_id IS NOT NULL AND u.reason IN (1, 2, 7)
           AND NOT EXISTS (SELECT 1 FROM key_request AS k WHERE k.session_id = u.session_id)
         GROUP BY u.session_id ORDER BY max(e.origin_ts) DESC, u.session_id LIMIT ?
         """
-    }
+    )
 }
 
 /// The pass's read of one room: `ReRequestQuery.unasked` limited to the sessions with a waiting event in the room.
-private enum ReRequestRoomQuery: StoreQuery, E2EEStatement {
+private enum ReRequestRoomQuery {
     /// Of one room.
-    case unaskedIn
-
-    /// The room and the limit.
-    typealias Bindings = Parameters<RoomNid, Int64>
-    /// The session and a room.
-    typealias Row = UnaskedSession
-
-    /// The SQL, as `ReRequestQuery.unasked`'s.
-    var sql: StaticString {
+    /// Binds the room and the limit.
+    /// As `ReRequestQuery.unasked`'s.
+    static let unaskedIn: some StoreQuery<Parameters<RoomNid, Int64>, UnaskedSession> = E2EEModule.query(
         """
         SELECT u.session_id, min(u.room_nid) FROM undecryptable AS u LEFT JOIN event AS e ON e.event_nid = u.event_nid
         WHERE u.session_id IS NOT NULL AND u.reason IN (1, 2, 7) AND u.room_nid = ?1
           AND NOT EXISTS (SELECT 1 FROM key_request AS k WHERE k.session_id = u.session_id)
         GROUP BY u.session_id ORDER BY max(e.origin_ts) DESC, u.session_id LIMIT ?2
         """
-    }
+    )
 }
 
 /// How many requests wait unsent.
-private enum UnsentCount: StoreQuery, E2EEStatement {
+private enum UnsentCount {
     /// Pending requests.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM key_request WHERE state = 1" }
+    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM key_request WHERE state = 1")
 }
 
 /// The sessions whose sent request the pass clears while its intent still awaits the answer.
-private enum ReRequestAskingQuery: StoreQuery, E2EEStatement {
+private enum ReRequestAskingQuery {
     /// Sent, with an intent, and still unreadable.
-    case clearedWhileAsking
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The session ID.
-    typealias Row = String
-
-    /// The SQL: state 2 (sent); an intent that let go of its request cleared `intent_id`.
-    var sql: StaticString {
+    /// State 2 (sent); an intent that let go of its request cleared `intent_id`.
+    static let clearedWhileAsking: some StoreQuery<NoBindings, String> = E2EEModule.query(
         """
         SELECT session_id FROM key_request
         WHERE state = 2 AND intent_id IS NOT NULL
           AND session_id IN (SELECT session_id FROM undecryptable WHERE session_id IS NOT NULL)
         """
-    }
+    )
 }
 
 /// The pass's writes.
-private enum ReRequestStatement: E2EEStatement {
+private enum ReRequestStatement {
     /// Deletes the sent and cancelled requests of sessions still unreadable.
-    case clearAnswered
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL: states 2 (sent) and 4 (cancelled).
-    var sql: StaticString {
+    /// States 2 (sent) and 4 (cancelled).
+    static let clearAnswered: some StoreStatement<NoBindings> = E2EEModule.statement(
         """
         DELETE FROM key_request
         WHERE state IN (2, 4) AND session_id IN (SELECT session_id FROM undecryptable WHERE session_id IS NOT NULL)
         """
-    }
+    )
 }

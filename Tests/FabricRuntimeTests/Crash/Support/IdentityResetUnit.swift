@@ -433,17 +433,10 @@ enum IdentityResetUnitError: Error {
 }
 
 /// Counts the live intents.
-private enum LiveIntentCount: StoreQuery, WorkStatement {
+private enum LiveIntentCount {
     /// Every kind.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
     /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE state IN (1, 2, 3)" }
+    static let all: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent WHERE state IN (1, 2, 3)")
 }
 
 /// Mirrors account data into DC's table, as sync stores it.

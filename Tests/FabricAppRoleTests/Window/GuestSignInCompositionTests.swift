@@ -231,15 +231,9 @@ private enum GuestColumnQuery: StoreQuery, AccountStatement {
 }
 
 /// A store's queued profile edits.
-private enum GuestProfileEditQuery: StoreQuery, WorkStatement {
+private enum GuestProfileEditQuery {
     /// Their intent IDs, oldest first.
-    case ids
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// An intent ID.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = 'edge.profileEdit' ORDER BY created_commit" }
+    static let ids: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = 'edge.profileEdit' ORDER BY created_commit"
+    )
 }

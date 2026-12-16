@@ -162,13 +162,9 @@ struct WaitingMessages {
 }
 
 /// Records that a session was asked of a backup version (`backup_fetch_asked`), as an earlier on-demand fetch leaves it.
-private enum AskedRow: E2EEStatement {
-    /// The row.
-    case insert
-
-    /// The session and the version.
-    typealias Bindings = Parameters<String, String>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO backup_fetch_asked (session_id, version) VALUES (?1, ?2)" }
+private enum AskedRow {
+    /// Binds the session and the version.
+    static let insert: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
+        "INSERT INTO backup_fetch_asked (session_id, version) VALUES (?1, ?2)"
+    )
 }

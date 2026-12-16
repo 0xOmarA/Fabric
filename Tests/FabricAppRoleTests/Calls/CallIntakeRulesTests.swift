@@ -389,33 +389,23 @@ struct IntakeRig {
 }
 
 /// Negates the sender of every stored invite, making its row one the intake cannot decode, and back.
-enum InviteSenderFlip: SyncStatement {
+enum InviteSenderFlip {
     /// Negates `sender_nid`.
-    case flip
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE event SET sender_nid = -sender_nid WHERE type = 'm.call.invite'" }
+    static let flip: some StoreStatement<NoBindings> = SyncModule.statement(
+        "UPDATE event SET sender_nid = -sender_nid WHERE type = 'm.call.invite'"
+    )
 }
 
 /// Records the ring of every stored invite of the call room as suppressed by the push rules, as the notification ledger
 /// does in the commit that stores an invite of a muted room (`notify_ring_ignored`, reason 2).
-enum SilencedRingWrite: NotifyStatement {
+enum SilencedRingWrite {
     /// Reason `silentByRules`.
-    case silentByRules
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let silentByRules: some StoreStatement<NoBindings> = NotifyModule.statement(
         """
         INSERT INTO notify_ring_ignored (invite_nid, room_nid, reason)
         SELECT event_nid, room_nid, 2 FROM event WHERE type = 'm.call.invite'
         """
-    }
+    )
 }
 
 /// A signalling path that records every signal and reports nothing.

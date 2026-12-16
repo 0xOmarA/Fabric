@@ -77,15 +77,7 @@ struct IdentitySessionRecordTests {
 }
 
 /// The stored, still sealed, token bytes of one server.
-private enum SealedTokenBytes: StoreQuery, AccountStatement {
-    /// By server text.
-    case ofServer
-
-    /// The server text.
-    typealias Bindings = String
-    /// The bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT token FROM identity_session WHERE server = ?1" }
+private enum SealedTokenBytes {
+    /// Binds the server text.
+    static let ofServer: some StoreQuery<String, [UInt8]> = AccountModule.query("SELECT token FROM identity_session WHERE server = ?1")
 }

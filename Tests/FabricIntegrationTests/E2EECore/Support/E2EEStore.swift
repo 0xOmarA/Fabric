@@ -89,34 +89,20 @@ final class TestSealingKey: SealingKeyProvider {
 }
 
 /// The identity binding login writes.
-enum TestBinding: AccountStatement {
+enum TestBinding {
     /// Inserts the row at watermark 0 with a confirmed gate.
-    case insert
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<NoBindings> = AccountModule.statement(
         """
         INSERT INTO identity_binding
           (id, store_id, user_nid, device_id, host_uuid, key_check, watermark, watermark_commit, boot_session, gate,
            device_since, created_build)
         VALUES (1, zeroblob(16), 1, 'FIXTUREDEV', zeroblob(16), zeroblob(32), 0, NULL, zeroblob(16), 2, NULL, 1)
         """
-    }
+    )
 }
 
 /// Reads the commit counter.
-enum CommitProbe: StoreQuery, CoreStatement {
+enum CommitProbe {
     /// The current value.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The counter.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT commit_seq FROM store_meta WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT commit_seq FROM store_meta WHERE id = 1")
 }

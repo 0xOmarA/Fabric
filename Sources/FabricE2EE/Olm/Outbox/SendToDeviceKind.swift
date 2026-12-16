@@ -247,15 +247,12 @@ package struct ToDeviceDelivery: Sendable, Equatable {
 }
 
 /// Marks the key shares carried by one request as sent.
-private enum ShareSent: E2EEStatement {
-    /// The update.
-    case mark
-
-    /// The intent that carried them.
-    typealias Bindings = [UInt8]
-
-    /// The SQL: `encrypted` shares of the batch become `sent`.
-    var sql: StaticString { "UPDATE key_share SET state = 3 WHERE batch_id = ? AND state = 2" }
+private enum ShareSent {
+    /// Binds the intent that carried them.
+    /// `encrypted` shares of the batch become `sent`.
+    static let mark: some StoreStatement<[UInt8]> = E2EEModule.statement(
+        "UPDATE key_share SET state = 3 WHERE batch_id = ? AND state = 2"
+    )
 }
 
 extension FrozenToDevice {

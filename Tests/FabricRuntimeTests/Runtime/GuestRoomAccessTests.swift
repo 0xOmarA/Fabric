@@ -87,48 +87,31 @@ struct GuestRoomReading: Sendable, Equatable {
 }
 
 /// A current state event's raw bytes in the guest's store.
-private enum GuestStateQuery: StoreQuery, SyncStatement {
-    /// By room ID, type and state key.
-    case event
-
-    /// The room ID, the type and the state key.
-    typealias Bindings = Parameters<String, String, String>
-    /// The bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+private enum GuestStateQuery {
+    /// Binds the room ID, the type and the state key.
+    static let event: some StoreQuery<Parameters<String, String, String>, [UInt8]> = SyncModule.query(
         """
         SELECT e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid JOIN room_ref AS r ON r.room_nid = s.room_nid
         WHERE r.room_id = ?1 AND s.type = ?2 AND s.state_key = ?3
         """
-    }
+    )
 }
 
 /// A room's own membership in the guest's store.
-private enum GuestMembershipQuery: StoreQuery, SyncStatement {
+private enum GuestMembershipQuery {
     /// `room_meta.own_membership`, by room ID.
-    case own
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1" }
+    /// Binds the room ID.
+    static let own: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+    )
 }
 
 /// The membership intents waiting on a lane of the guest's store.
-private enum GuestLaneQuery: StoreQuery, WorkStatement {
+private enum GuestLaneQuery {
     /// The `sync.membership` intents pending, in flight or parked, by the lane's key.
-    case waitingMembership
-
-    /// The lane's key text.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL; states 1, 2 and 3 are pending, awaiting observation and parked.
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE state IN (1, 2, 3) AND lane = ?1 AND kind = 'sync.membership'" }
+    /// Binds the lane's key text.
+    /// States 1, 2 and 3 are pending, awaiting observation and parked.
+    static let waitingMembership: some StoreQuery<String, Int64> = WorkModule.query(
+        "SELECT count(*) FROM intent WHERE state IN (1, 2, 3) AND lane = ?1 AND kind = 'sync.membership'"
+    )
 }

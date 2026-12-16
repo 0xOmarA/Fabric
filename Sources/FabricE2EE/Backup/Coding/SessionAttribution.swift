@@ -104,29 +104,19 @@ private struct HeldSender: SQLRowDecodable, Sendable {
 }
 
 /// Reads a held session's owner.
-private enum HeldSenderQuery: StoreQuery, E2EEStatement {
-    /// By session.
-    case bySession
-
-    /// The session ID.
-    typealias Bindings = String
+private enum HeldSenderQuery {
+    /// Binds the session ID.
     /// The owner and claimed key.
-    typealias Row = HeldSender
-
-    /// The SQL.
-    var sql: StaticString { "SELECT sender_user_nid, claimed_ed25519 FROM inbound_megolm WHERE session_id = ?" }
+    static let bySession: some StoreQuery<String, HeldSender> = E2EEModule.query(
+        "SELECT sender_user_nid, claimed_ed25519 FROM inbound_megolm WHERE session_id = ?"
+    )
 }
 
 /// The sender of the oldest event waiting for one session.
-private enum WaitingSenderBySession: StoreQuery, E2EEStatement {
+private enum WaitingSenderBySession {
     /// The first waiting event.
-    case first
-
-    /// The session.
-    typealias Bindings = String
-    /// The sender's integer.
-    typealias Row = UserNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT sender_nid FROM undecryptable WHERE session_id = ? ORDER BY first_seq LIMIT 1" }
+    /// Binds the session.
+    static let first: some StoreQuery<String, UserNid> = E2EEModule.query(
+        "SELECT sender_nid FROM undecryptable WHERE session_id = ? ORDER BY first_seq LIMIT 1"
+    )
 }

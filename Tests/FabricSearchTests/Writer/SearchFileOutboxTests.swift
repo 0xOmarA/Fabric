@@ -189,15 +189,7 @@ struct SearchFileOutboxTests {
 }
 
 /// One `search_state` value of the account store.
-enum StoreStateProbe: StoreQuery, SearchStatement {
-    /// By key.
-    case value
-
-    /// The key.
-    typealias Bindings = String
-    /// The value.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT value FROM search_state WHERE key = ?" }
+enum StoreStateProbe {
+    /// Binds the key.
+    static let value: some StoreQuery<String, Int64> = SearchModule.query("SELECT value FROM search_state WHERE key = ?")
 }

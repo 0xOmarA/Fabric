@@ -59,23 +59,16 @@ nonisolated enum ThreadUnreadRead {
 
 /// One thread's counts in `room_unread` (`thread = 3`, the thread scope).
 /// Runs per thread root of a timeline update and per thread of the thread list.
-nonisolated enum ThreadUnreadQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum ThreadUnreadQuery {
     /// The counts of one thread.
-    case ofThread
-
-    /// The room's integer and the root's event integer.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// The counts.
-    typealias Row = ThreadUnreadRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room's integer and the root's event integer.
+    static let ofThread: some HotQuery<Parameters<Int64, Int64>, ThreadUnreadRow> = SyncModule.hotQuery(
         """
         SELECT u.unread, u.highlight, COALESCE(s.participated, 1)
         FROM room_unread AS u LEFT JOIN thread_summary AS s ON s.root_nid = u.root_nid
         WHERE u.room_nid = ?1 AND u.thread = 3 AND u.root_nid = ?2
         """
-    }
+    )
 }
 
 /// One thread's counts.

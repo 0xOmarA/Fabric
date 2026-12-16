@@ -117,47 +117,30 @@ private struct ThirdPartyInviteRow: SQLRowDecodable {
 }
 
 /// A room's `m.room.third_party_invite` keys with their events, through the `room_state` primary key prefix.
-private enum ThirdPartyInviteStateQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One invitation.
-    typealias Row = ThirdPartyInviteRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum ThirdPartyInviteStateQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, ThirdPartyInviteRow> = SyncModule.query(
         """
         SELECT s.state_key, s.validity, e.raw, u.user_id FROM room_state AS s
         JOIN event AS e ON e.event_nid = s.event_nid JOIN user_ref AS u ON u.user_nid = e.sender_nid
         WHERE s.room_nid = ?1 AND s.type = 'm.room.third_party_invite' ORDER BY s.state_key
         """
-    }
+    )
 }
 
 /// A room's accepted tokens.
-private enum AcceptedTokenQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// A token.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT token FROM accepted_invite_token WHERE room_nid = ?1" }
+private enum AcceptedTokenQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, String> = SyncModule.query(
+        "SELECT token FROM accepted_invite_token WHERE room_nid = ?1"
+    )
 }
 
 /// Records one accepted token.
-private enum AcceptedTokenInsert: SyncStatement {
+private enum AcceptedTokenInsert {
     /// The insert, kept when the token is already recorded.
-    case token
-
-    /// The room and the token.
-    typealias Bindings = Parameters<RoomNid, String>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO accepted_invite_token (room_nid, token) VALUES (?1, ?2) ON CONFLICT (room_nid, token) DO NOTHING" }
+    /// Binds the room and the token.
+    static let token: some StoreStatement<Parameters<RoomNid, String>> = SyncModule.statement(
+        "INSERT INTO accepted_invite_token (room_nid, token) VALUES (?1, ?2) ON CONFLICT (room_nid, token) DO NOTHING"
+    )
 }

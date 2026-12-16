@@ -597,31 +597,19 @@ private struct PeerIdentity {
 }
 
 /// Counts the live intents of one kind.
-private enum LiveUploads: StoreQuery, WorkStatement {
-    /// By kind.
-    case ofKind
-
-    /// The kind identifier.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
+private enum LiveUploads {
+    /// Binds the kind identifier.
     /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)" }
+    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query(
+        "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
+    )
 }
 
 /// Counts the live intents of every kind.
-private enum LiveIntents: StoreQuery, WorkStatement {
+private enum LiveIntents {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
     /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE state IN (1, 2, 3)" }
+    static let all: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent WHERE state IN (1, 2, 3)")
 }
 
 /// A held-verification unit and the signing server its kinds send to.
@@ -633,17 +621,9 @@ private struct HeldSigningParts {
 }
 
 /// Counts the recorded held-signature refusals.
-private enum RecordedRefusals: StoreQuery, E2EEStatement {
+private enum RecordedRefusals {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM held_signature_refusal" }
+    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM held_signature_refusal")
 }
 
 /// The homeserver clock of the release's share checks, which never read the time.

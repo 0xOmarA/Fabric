@@ -58,36 +58,24 @@ package enum DepartedMemberName {
 
 /// A member's membership in a room now (hot: per departed sender of a timeline page), seeking `room_member`'s key.
 /// Per sender of a page.
-enum MemberStandingQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room and user.
-    case membership
-
-    /// The room and the member.
-    typealias Bindings = Parameters<RoomNid, UserNid>
+enum MemberStandingQuery {
+    /// Binds the room and the member.
     /// The `Membership` code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2" }
+    static let membership: some HotQuery<Parameters<RoomNid, UserNid>, Int64> = SyncModule.hotQuery(
+        "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
+    )
 }
 
 /// A member's stored member events in a room, newest first (hot: per departed sender of a page), through the partial
 /// index on member events by state key.
 /// Per departed sender of a page.
-enum MemberEventsQuery: StoreQuery, SyncStatement, HotStatement {
+enum MemberEventsQuery {
     /// Newest first, up to a limit.
-    case newestFirst
-
-    /// The room, the member's user ID and the limit.
-    typealias Bindings = Parameters<RoomNid, String, Int64>
-    /// The stored envelope.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room, the member's user ID and the limit.
+    static let newestFirst: some HotQuery<Parameters<RoomNid, String, Int64>, [UInt8]> = SyncModule.hotQuery(
         """
         SELECT raw FROM event WHERE room_nid = ?1 AND type = 'm.room.member' AND state_key = ?2
         ORDER BY origin_ts DESC LIMIT ?3
         """
-    }
+    )
 }

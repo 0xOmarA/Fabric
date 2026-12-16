@@ -206,15 +206,8 @@ struct FetchClockTests {
 }
 
 /// The rowids of every thread gap, oldest first.
-private enum ThreadGapIDs: StoreQuery, SyncStatement {
+private enum ThreadGapIDs {
     /// Every gap.
-    case all
-
     /// Nothing.
-    typealias Bindings = NoBindings
-    /// One rowid.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT gap_id FROM thread_gap ORDER BY gap_id" }
+    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT gap_id FROM thread_gap ORDER BY gap_id")
 }

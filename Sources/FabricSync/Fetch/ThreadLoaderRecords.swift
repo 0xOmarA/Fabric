@@ -146,135 +146,86 @@ private struct ThreadSlot: Sendable, SQLRowDecodable {
 }
 
 /// Reads a thread gap row.
-private enum ThreadGapRowQuery: StoreQuery, SyncStatement {
-    /// By ID.
-    case byID
-
-    /// The gap.
-    typealias Bindings = Int64
-    /// The row.
-    typealias Row = ThreadGapRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT root_nid, from_token, to_token FROM thread_gap WHERE gap_id = ?1" }
+private enum ThreadGapRowQuery {
+    /// Binds the gap.
+    static let byID: some StoreQuery<Int64, ThreadGapRow> = SyncModule.query(
+        "SELECT root_nid, from_token, to_token FROM thread_gap WHERE gap_id = ?1"
+    )
 }
 
 /// Reads a thread gap item's key.
-private enum ThreadGapKeyQuery: StoreQuery, SyncStatement {
+private enum ThreadGapKeyQuery {
     /// Within its thread.
-    case of
-
     /// Root, gap.
-    typealias Bindings = Parameters<EventNid, Int64>
-    /// The key.
-    typealias Row = OrderKey
-
-    /// The SQL; the primary key's root prefix bounds the search to one thread.
-    var sql: StaticString { "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND gap_id = ?2" }
+    /// The primary key's root prefix bounds the search to one thread.
+    static let of: some StoreQuery<Parameters<EventNid, Int64>, OrderKey> = SyncModule.query(
+        "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND gap_id = ?2"
+    )
 }
 
 /// The key of the item after a key in a thread.
-private enum ThreadNextKeyQuery: StoreQuery, SyncStatement {
+private enum ThreadNextKeyQuery {
     /// The next item.
-    case after
-
     /// Root, key.
-    typealias Bindings = Parameters<EventNid, OrderKey>
-    /// The key.
-    typealias Row = OrderKey
-
-    /// The SQL.
-    var sql: StaticString { "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND order_key > ?2 ORDER BY order_key LIMIT 1" }
+    static let after: some StoreQuery<Parameters<EventNid, OrderKey>, OrderKey> = SyncModule.query(
+        "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND order_key > ?2 ORDER BY order_key LIMIT 1"
+    )
 }
 
 /// A reply's thread slot.
-private enum ThreadSlotByEventQuery: StoreQuery, SyncStatement {
-    /// By event.
-    case of
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The slot.
-    typealias Row = ThreadSlot
-
-    /// The SQL; the unique event index answers it.
-    var sql: StaticString { "SELECT root_nid, order_key FROM thread_item WHERE event_nid = ?1" }
+private enum ThreadSlotByEventQuery {
+    /// Binds the event.
+    /// The unique event index answers it.
+    static let of: some StoreQuery<EventNid, ThreadSlot> = SyncModule.query(
+        "SELECT root_nid, order_key FROM thread_item WHERE event_nid = ?1"
+    )
 }
 
 /// The ID of an interned event.
-private enum EventIDQuery: StoreQuery, DataCoreStatement {
+private enum EventIDQuery {
     /// By integer.
-    case byNid
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The ID text.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_id FROM event_ref WHERE event_nid = ?1" }
+    /// Binds the event.
+    static let byNid: some StoreQuery<EventNid, String> = DataCoreModule.query("SELECT event_id FROM event_ref WHERE event_nid = ?1")
 }
 
 /// The room an event was first received in.
-private enum EventRoomQuery: StoreQuery, DataCoreStatement {
+private enum EventRoomQuery {
     /// By integer.
-    case byNid
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The room ID text.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT r.room_id FROM event_ref e JOIN room_ref r ON r.room_nid = e.room_nid WHERE e.event_nid = ?1" }
+    /// Binds the event.
+    static let byNid: some StoreQuery<EventNid, String> = DataCoreModule.query(
+        "SELECT r.room_id FROM event_ref e JOIN room_ref r ON r.room_nid = e.room_nid WHERE e.event_nid = ?1"
+    )
 }
 
 /// Inserts a reply into a thread.
-private enum ThreadItemInsert: SyncStatement {
+private enum ThreadItemInsert {
     /// An event item.
-    case event
-
     /// Root, key, event.
-    typealias Bindings = Parameters<EventNid, OrderKey, EventNid>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO thread_item (root_nid, order_key, kind, event_nid, gap_id) VALUES (?1, ?2, 1, ?3, NULL)" }
+    static let event: some StoreStatement<Parameters<EventNid, OrderKey, EventNid>> = SyncModule.statement(
+        "INSERT INTO thread_item (root_nid, order_key, kind, event_nid, gap_id) VALUES (?1, ?2, 1, ?3, NULL)"
+    )
 }
 
 /// Deletes a closed thread gap's item.
-private enum ThreadGapItemDelete: SyncStatement {
-    /// By root and key.
-    case byGap
-
+private enum ThreadGapItemDelete {
     /// Root, key.
-    typealias Bindings = Parameters<EventNid, OrderKey>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM thread_item WHERE root_nid = ?1 AND order_key = ?2" }
+    static let byGap: some StoreStatement<Parameters<EventNid, OrderKey>> = SyncModule.statement(
+        "DELETE FROM thread_item WHERE root_nid = ?1 AND order_key = ?2"
+    )
 }
 
 /// Deletes a closed thread gap's row.
-private enum ThreadGapDelete: SyncStatement {
-    /// By ID.
-    case byID
-
-    /// The gap.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM thread_gap WHERE gap_id = ?1" }
+private enum ThreadGapDelete {
+    /// Binds the gap.
+    static let byID: some StoreStatement<Int64> = SyncModule.statement("DELETE FROM thread_gap WHERE gap_id = ?1")
 }
 
 /// Moves a thread gap's newer side.
-private enum ThreadGapFromUpdate: SyncStatement {
-    /// By ID.
-    case byID
-
+private enum ThreadGapFromUpdate {
     /// Token, gap.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE thread_gap SET from_token = ?1 WHERE gap_id = ?2" }
+    static let byID: some StoreStatement<Parameters<String, Int64>> = SyncModule.statement(
+        "UPDATE thread_gap SET from_token = ?1 WHERE gap_id = ?2"
+    )
 }
 
 /// Order keys decode from one-column rows.

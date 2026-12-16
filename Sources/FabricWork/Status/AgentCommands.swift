@@ -260,75 +260,55 @@ package enum IntentEnd: Sendable, Equatable, JSONCodable {
 }
 
 /// Records how a kept command's intent ended.
-private enum AgentCommandEndStatement: WorkStatement {
+private enum AgentCommandEndStatement {
     /// Sets `ending` of one command; no row when the intent is not an agent command's.
-    case record
-
-    /// The stored end and the command ID.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE agent_command SET ending = ? WHERE command_id = ?" }
+    /// Binds the stored end and the command ID.
+    static let record: some StoreStatement<Parameters<String, [UInt8]>> = WorkModule.statement(
+        "UPDATE agent_command SET ending = ? WHERE command_id = ?"
+    )
 }
 
 /// Records a kept command's success with its intent's last state.
-private enum AgentCommandSuccessStatement: WorkStatement {
+private enum AgentCommandSuccessStatement {
     /// Sets `ending` and `final_state` of one command.
-    case record
-
-    /// The stored end, the sealed state and the command ID.
-    typealias Bindings = Parameters<String, SealedBlob, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE agent_command SET ending = ?, final_state = ? WHERE command_id = ?" }
+    /// Binds the stored end, the sealed state and the command ID.
+    static let record: some StoreStatement<Parameters<String, SealedBlob, [UInt8]>> = WorkModule.statement(
+        "UPDATE agent_command SET ending = ?, final_state = ? WHERE command_id = ?"
+    )
 }
 
 /// Inserts an `agent_command` row.
-private enum AgentCommandStatement: WorkStatement {
+private enum AgentCommandStatement {
     /// Inserts a row stamped with the importing commit.
-    case insert
-
-    /// The command ID, the kind, the sealed payload and the sealed origin.
-    typealias Bindings = Parameters<[UInt8], String, SealedBlob, SealedBlob>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the command ID, the kind, the sealed payload and the sealed origin.
+    static let insert: some StoreStatement<Parameters<[UInt8], String, SealedBlob, SealedBlob>> = WorkModule.statement(
         """
         INSERT OR IGNORE INTO agent_command (command_id, kind, payload, origin, imported_commit)
         VALUES (?, ?, ?, ?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }
 
 /// Keeps only the newest `agent_command` rows.
-private enum AgentCommandTrim: WorkStatement {
+private enum AgentCommandTrim {
     /// Deletes all but the newest rows.
-    case keepNewest
-
     /// How many are kept.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let keepNewest: some StoreStatement<Int64> = WorkModule.statement(
         """
         DELETE FROM agent_command WHERE command_id NOT IN (
           SELECT command_id FROM agent_command ORDER BY imported_commit DESC, command_id LIMIT ?)
         """
-    }
+    )
 }
 
 /// Reads of `agent_command`.
-private enum AgentCommandQuery: StoreQuery, WorkStatement {
+private enum AgentCommandQuery {
     /// The row of one command.
-    case byID
-
-    /// The command ID.
-    typealias Bindings = [UInt8]
+    /// Binds the command ID.
     /// The kind and the sealed payload.
-    typealias Row = AgentCommandRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT kind, payload, origin, ending, final_state FROM agent_command WHERE command_id = ?" }
+    static let byID: some StoreQuery<[UInt8], AgentCommandRow> = WorkModule.query(
+        "SELECT kind, payload, origin, ending, final_state FROM agent_command WHERE command_id = ?"
+    )
 }
 
 /// One `agent_command` row.

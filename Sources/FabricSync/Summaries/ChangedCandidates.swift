@@ -114,23 +114,15 @@ struct QualifiedCandidate {
 
 /// Where a changed event is placed, with the commit that placed it and its timestamp (hot: per changed event).
 /// Per changed event.
-enum ChangedPlacementQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The placement.
-    typealias Row = PlacementRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum ChangedPlacementQuery {
+    /// Binds the event.
+    static let ofEvent: some HotQuery<EventNid, PlacementRow> = SyncModule.hotQuery(
         """
         SELECT ti.sequence_id, ti.order_key, ti.inserted_commit, e.origin_ts
         FROM timeline_item AS ti JOIN event AS e ON e.event_nid = ti.event_nid
         WHERE ti.event_nid = ?
         """
-    }
+    )
 }
 
 /// A placed event's row.

@@ -546,17 +546,10 @@ nonisolated package enum EventSourceReading: Sendable, Equatable {
 }
 
 /// The stored bytes of one event.
-nonisolated enum EventSourceQuery: StoreQuery, SyncStatement {
+nonisolated enum EventSourceQuery {
     /// By event integer.
-    case byEvent
-
-    /// The event.
-    typealias Bindings = Parameters<EventNid>
-    /// Its stored bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT raw FROM event WHERE event_nid = ?" }
+    /// Binds the event.
+    static let byEvent: some StoreQuery<Parameters<EventNid>, [UInt8]> = SyncModule.query("SELECT raw FROM event WHERE event_nid = ?")
 }
 
 /// A removal the window queued (`RoomActions.redact`): its command's intent, its room and its redaction's transaction,

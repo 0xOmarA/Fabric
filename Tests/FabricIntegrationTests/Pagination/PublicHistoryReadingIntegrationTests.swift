@@ -223,31 +223,15 @@ enum PublicHistoryTestFailure: Error {
 }
 
 /// A room's own membership code by its ID.
-enum OwnMembershipCodeQuery: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = Parameters<String>
-    /// The code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+enum OwnMembershipCodeQuery {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<Parameters<String>, Int64> = SyncModule.query(
         "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    }
+    )
 }
 
 /// How many rooms the room list holds.
-enum ListedRoomsQuery: StoreQuery, SyncStatement {
+enum ListedRoomsQuery {
     /// Every one.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM room_list_entry" }
+    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM room_list_entry")
 }

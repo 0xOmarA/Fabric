@@ -178,22 +178,14 @@ struct RoomStanding: SQLRowDecodable, Sendable {
 
 /// Reads a conversation's standing by its ID.
 /// Once per conversation of every page.
-enum RoomStandingQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room ID.
-    case byID
-
-    /// The room ID, the compaction job's name, the room ID's bytes (the mark's item).
-    typealias Bindings = Parameters<String, String, [UInt8]>
-    /// The standing.
-    typealias Row = RoomStanding
-
-    /// The SQL.
-    var sql: StaticString {
+enum RoomStandingQuery {
+    /// Binds the room ID, the compaction job's name, the room ID's bytes (the mark's item).
+    static let byID: some HotQuery<Parameters<String, String, [UInt8]>, RoomStanding> = SyncModule.hotQuery(
         """
         SELECT m.own_membership, EXISTS (SELECT 1 FROM job_mark WHERE job = ?2 AND item = ?3)
         FROM room_ref AS r JOIN room_meta AS m ON m.room_nid = r.room_nid WHERE r.room_id = ?1
         """
-    }
+    )
 }
 
 /// An event's conversation, redaction and content version, as far as the store still holds them.
@@ -215,24 +207,16 @@ struct EventStanding: SQLRowDecodable, Sendable {
 
 /// Reads an event's standing by its ID.
 /// Once per hit of every page.
-enum EventStandingQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By event ID.
-    case byID
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The standing.
-    typealias Row = EventStanding
-
-    /// The SQL.
-    var sql: StaticString {
+enum EventStandingQuery {
+    /// Binds the event ID.
+    static let byID: some HotQuery<String, EventStanding> = SyncModule.hotQuery(
         """
         SELECT rr.room_id, e.redaction, f.content_version
         FROM event_ref AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid
         LEFT JOIN event AS e ON e.event_nid = r.event_nid LEFT JOIN event_effective AS f ON f.event_nid = r.event_nid
         WHERE r.event_id = ?
         """
-    }
+    )
 }
 
 /// The store's kept word on an event whose row is gone.
@@ -254,20 +238,12 @@ struct KeptStanding: SQLRowDecodable, Sendable {
 
 /// Reads the kept word on an event by its key (`SearchModule.keptKey`).
 /// Once per evicted hit of every page.
-enum KeptStandingQuery: StoreQuery, SearchStatement, HotStatement {
-    /// By key.
-    case byKey
-
-    /// The key.
-    typealias Bindings = [UInt8]
-    /// The kept word.
-    typealias Row = KeptStanding
-
-    /// The SQL.
-    var sql: StaticString {
+enum KeptStandingQuery {
+    /// Binds the key.
+    static let byKey: some HotQuery<[UInt8], KeptStanding> = SearchModule.hotQuery(
         """
         SELECT k.content_version, k.state, r.room_id FROM search_kept AS k JOIN room_ref AS r ON r.room_nid = k.room_nid
         WHERE k.event_key = ?
         """
-    }
+    )
 }

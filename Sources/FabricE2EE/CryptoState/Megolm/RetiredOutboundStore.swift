@@ -138,64 +138,40 @@ private struct RetiredRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one retired session.
-private enum RetiredBySession: StoreQuery, E2EEStatement {
-    /// By session.
-    case read
-
-    /// The session ID.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = RetiredRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum RetiredBySession {
+    /// Binds the session ID.
+    static let read: some StoreQuery<String, RetiredRow> = E2EEModule.query(
         """
         SELECT session_id, room_nid, state, initial_key, created_at, messages, rotation, shared_history
         FROM retired_outbound WHERE session_id = ?
         """
-    }
+    )
 }
 
 /// Lists a room's retired sessions.
-private enum RetiredByRoom: StoreQuery, E2EEStatement {
-    /// By room.
-    case read
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One session.
-    typealias Row = RetiredSession
-
-    /// The SQL.
-    var sql: StaticString { "SELECT session_id, retired_at FROM retired_outbound WHERE room_nid = ? ORDER BY retired_at, session_id" }
+private enum RetiredByRoom {
+    /// Binds the room.
+    static let read: some StoreQuery<RoomNid, RetiredSession> = E2EEModule.query(
+        "SELECT session_id, retired_at FROM retired_outbound WHERE room_nid = ? ORDER BY retired_at, session_id"
+    )
 }
 
 /// Keeps one retired session.
-private enum RetiredInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum RetiredInsert {
     /// Session, room, sealed state, sealed initial key, created at, messages, rotation bytes, shared history, retired at.
-    typealias Bindings = Parameters<String, RoomNid, SealedBlob, SealedBlob, Int64, Int64, [UInt8], SharedHistory, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<
+        Parameters<String, RoomNid, SealedBlob, SealedBlob, Int64, Int64, [UInt8], SharedHistory, Int64>
+    > = E2EEModule.statement(
         """
         INSERT INTO retired_outbound
           (session_id, room_nid, state, initial_key, created_at, messages, rotation, shared_history, retired_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
-    }
+    )
 }
 
 /// Discards one retired session.
-private enum RetiredDelete: E2EEStatement {
-    /// By session.
-    case one
-
-    /// The session ID.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM retired_outbound WHERE session_id = ?" }
+private enum RetiredDelete {
+    /// Binds the session ID.
+    static let one: some StoreStatement<String> = E2EEModule.statement("DELETE FROM retired_outbound WHERE session_id = ?")
 }

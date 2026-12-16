@@ -134,15 +134,9 @@ struct RequestStates: Equatable {
 }
 
 /// The intent carrying the one answering request's answer.
-private enum AnswerBatch: StoreQuery, E2EEStatement {
-    /// The read.
-    case of
-
-    /// None.
-    typealias Bindings = NoBindings
+private enum AnswerBatch {
     /// The intent's ID bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL" }
+    static let of: some StoreQuery<NoBindings, [UInt8]> = E2EEModule.query(
+        "SELECT answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL"
+    )
 }

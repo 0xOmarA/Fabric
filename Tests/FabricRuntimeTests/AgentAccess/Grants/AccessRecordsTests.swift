@@ -295,18 +295,13 @@ private enum SeedActivity: AgentStatement {
 }
 
 /// Sets alice's insert count, as that many inserts would leave it.
-private enum SeedInserts: AgentStatement {
+private enum SeedInserts {
     /// Alice's count.
-    case alice
-
-    /// The count.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the count.
+    static let alice: some StoreStatement<Int64> = AgentModule.statement(
         """
         INSERT INTO access_activity_inserts (account_key, inserts) VALUES (CAST('11111111111111111111111111111111' AS BLOB), ?)
         ON CONFLICT (account_key) DO UPDATE SET inserts = excluded.inserts
         """
-    }
+    )
 }

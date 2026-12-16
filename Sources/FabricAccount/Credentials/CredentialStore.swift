@@ -375,15 +375,9 @@ private struct CredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the token and generation.
-private enum CredentialsQuery: StoreQuery, AccountStatement {
-    /// The one row.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum CredentialsQuery {
     /// The decoded columns.
-    typealias Row = CredentialsRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT generation, access_token, access FROM credentials WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, CredentialsRow> = AccountModule.query(
+        "SELECT generation, access_token, access FROM credentials WHERE id = 1"
+    )
 }

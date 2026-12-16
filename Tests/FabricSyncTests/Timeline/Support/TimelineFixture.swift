@@ -57,20 +57,15 @@ struct TimelineFixture {
 }
 
 /// Inserts a `room_meta` row.
-enum RoomMetaInsert: SyncStatement {
+enum RoomMetaInsert {
     /// A joined room, sealed, with partial members and summary-type state.
-    case sealed
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let sealed: some StoreStatement<RoomNid> = SyncModule.statement(
         """
         INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
                                state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit,
                                member_partial_reason, bootstrap, last_stream_commit, live_gap_seq)
         VALUES (?1, 1, 1, 1, 1, NULL, 1, NULL, 0, 1, 0, 1, 1, 0, 0)
         """
-    }
+    )
 }

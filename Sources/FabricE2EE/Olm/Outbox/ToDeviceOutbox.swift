@@ -85,21 +85,14 @@ package struct ToDeviceOutbox: Sendable {
 }
 
 /// The live to-device intents whose idempotency key starts with a prefix, oldest first.
-private enum OrderedSendsQuery: StoreQuery, WorkStatement {
+private enum OrderedSendsQuery {
     /// Pending, awaiting observation or parked.
-    case live
-
-    /// The prefix's length and bytes.
-    typealias Bindings = Parameters<Int64, [UInt8]>
-    /// One header.
-    typealias Row = IntentHeader
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the prefix's length and bytes.
+    static let live: some StoreQuery<Parameters<Int64, [UInt8]>, IntentHeader> = WorkModule.query(
         """
         SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
                park_reason, terminal_reason, created_commit, trace
         FROM intent WHERE substr(idempotency_key, 1, ?1) = ?2 AND state IN (1, 2, 3) ORDER BY created_commit, intent_id
         """
-    }
+    )
 }

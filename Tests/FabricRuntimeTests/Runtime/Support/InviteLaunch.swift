@@ -213,29 +213,17 @@ struct LaunchDependency: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// The intents of one kind, oldest first.
-private enum LaunchIntentQuery: StoreQuery, WorkStatement {
-    /// By kind.
-    case ofKind
-
-    /// The kind.
-    typealias Bindings = String
-    /// The intent ID's bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, intent_id" }
+private enum LaunchIntentQuery {
+    /// Binds the kind.
+    static let ofKind: some StoreQuery<String, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, intent_id"
+    )
 }
 
 /// The dependencies of one intent.
-private enum LaunchDependencyQuery: StoreQuery, WorkStatement {
-    /// By dependent.
-    case of
-
-    /// The dependent's ID bytes.
-    typealias Bindings = [UInt8]
-    /// One dependency.
-    typealias Row = LaunchDependency
-
-    /// The SQL.
-    var sql: StaticString { "SELECT depends_on, kind FROM intent_dependency WHERE intent_id = ? ORDER BY depends_on" }
+private enum LaunchDependencyQuery {
+    /// Binds the dependent's ID bytes.
+    static let of: some StoreQuery<[UInt8], LaunchDependency> = WorkModule.query(
+        "SELECT depends_on, kind FROM intent_dependency WHERE intent_id = ? ORDER BY depends_on"
+    )
 }

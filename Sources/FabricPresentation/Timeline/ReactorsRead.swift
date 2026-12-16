@@ -30,17 +30,11 @@ extension RoomNames {
 /// target's home, the subquery `ThreadRepliersQuery` uses), without the account and without ignored senders, each
 /// sender once at its earliest annotation, at most `?3` per key, the earliest first.
 /// Runs per event with reactions of a timeline read.
-nonisolated enum ReactorsQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum ReactorsQuery {
     /// The reactors of one target.
-    case ofTarget
-
-    /// The target's event integer, the account's user ID, how many reactors to read per key.
-    typealias Bindings = Parameters<Int64, String, Int64>
-    /// One reactor of one key.
-    typealias Row = ReactorRow
-
-    /// The SQL; seeks `event_relation_target`.
-    var sql: StaticString {
+    /// Binds the target's event integer, the account's user ID, how many reactors to read per key.
+    /// Seeks `event_relation_target`.
+    static let ofTarget: some HotQuery<Parameters<Int64, String, Int64>, ReactorRow> = SyncModule.hotQuery(
         """
         SELECT key_norm, user_id FROM (
           SELECT r.key_norm AS key_norm, ur.user_id AS user_id,
@@ -57,7 +51,7 @@ nonisolated enum ReactorsQuery: StoreQuery, SyncStatement, HotStatement {
         WHERE place <= ?3
         ORDER BY key_norm, place
         """
-    }
+    )
 }
 
 /// One reactor of one key.

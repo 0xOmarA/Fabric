@@ -67,21 +67,15 @@ struct VerificationLaneFailures {
 }
 
 /// The verification items of a room queued after a lane position (`outgoing_room`).
-private enum VerificationQueueQuery: StoreQuery, SyncStatement {
+private enum VerificationQueueQuery {
     /// After a position.
-    case after
-
-    /// The room and the position.
-    typealias Bindings = Parameters<RoomNid, Int64>
-    /// One row.
-    typealias Row = OutgoingRow
-
-    /// The SQL: kind 11 is `verification`.
-    var sql: StaticString {
+    /// Binds the room and the position.
+    /// Kind 11 is `verification`.
+    static let after: some StoreQuery<Parameters<RoomNid, Int64>, OutgoingRow> = SyncModule.query(
         """
         SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
                content, phase, progress, failure, event_nid, created_commit
         FROM outgoing WHERE room_nid = ?1 AND kind = 11 AND lane_seq > ?2 ORDER BY lane_seq
         """
-    }
+    )
 }

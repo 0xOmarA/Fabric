@@ -244,20 +244,18 @@ struct NoDamage: SearchDamageSink {
 }
 
 /// Inserts one event the way DC's timeline writers store it.
-enum SearchEventInsert: SyncStatement {
-    /// The insert.
-    case ifAbsent
+enum SearchEventInsert {
     /// event, room, sender, type, timestamp, decode, bytes, size.
-    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, String, Int64, Int64, [UInt8], Int64>
-    /// The SQL.
-    var sql: StaticString {
+    static let ifAbsent: some StoreStatement<
+        Parameters<EventNid, RoomNid, UserNid, String, Int64, Int64, [UInt8], Int64>
+    > = SyncModule.statement(
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
                            raw, raw_size, first_arrival, first_commit, timeline_entry)
         VALUES (?, ?, ?, ?, NULL, ?, ?, 1, NULL, ?, ?, 1, 1, 2)
         ON CONFLICT (event_nid) DO NOTHING
         """
-    }
+    )
 }
 
 extension BackupVersion {

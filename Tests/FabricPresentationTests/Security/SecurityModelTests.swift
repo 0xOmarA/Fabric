@@ -144,43 +144,27 @@ extension SecurityModel {
 }
 
 /// The `sync_position` row of a stream with a token, as the final segment of a sync batch writes it.
-enum SecurityPositionWrite: SyncStatement {
+enum SecurityPositionWrite {
     /// A streaming position.
-    case streaming
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let streaming: some StoreStatement<NoBindings> = SyncModule.statement(
         "INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, 's1', 1, x'00')"
-    }
+    )
 }
 
 /// One global account-data document, as a sync batch stores it.
-enum SecurityAccountDataWrite: SyncStatement {
+enum SecurityAccountDataWrite {
     /// A global document.
-    case global
-
-    /// The type and the content.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the type and the content.
+    static let global: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
         "INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 1)"
-    }
+    )
 }
 
 /// Replaces one global account-data document's content, as a later sync batch does.
-enum SecurityAccountDataUpdate: SyncStatement {
+enum SecurityAccountDataUpdate {
     /// A global document.
-    case global
-
-    /// The type and the content.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the type and the content.
+    static let global: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
         "UPDATE account_data SET content = ?2 WHERE scope = 1 AND room_nid = -1 AND type = ?1"
-    }
+    )
 }

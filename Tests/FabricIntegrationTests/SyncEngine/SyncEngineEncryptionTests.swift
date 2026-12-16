@@ -99,15 +99,9 @@ struct SyncEngineEncryptionTests {
 }
 
 /// Whether EI tracks a user.
-enum TrackedUserProbe: StoreQuery, E2EEStatement {
-    /// By user ID.
-    case byId
-
-    /// The user ID.
-    typealias Bindings = String
-    /// The user ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT u.user_id FROM tracked_user AS t JOIN user_ref AS u ON u.user_nid = t.user_nid WHERE u.user_id = ?1" }
+enum TrackedUserProbe {
+    /// Binds the user ID.
+    static let byId: some StoreQuery<String, String> = E2EEModule.query(
+        "SELECT u.user_id FROM tracked_user AS t JOIN user_ref AS u ON u.user_nid = t.user_nid WHERE u.user_id = ?1"
+    )
 }

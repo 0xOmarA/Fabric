@@ -179,15 +179,11 @@ struct SyncPresenceTests {
 }
 
 /// Writes the user's presence choice as the `sync.setPresence` import leaves it.
-private enum PresenceChoiceWrite: SyncStatement {
-    /// The one row.
-    case insert
-
-    /// The choice.
-    typealias Bindings = Parameters<OwnPresence>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, ?1, 1, NULL)" }
+private enum PresenceChoiceWrite {
+    /// Binds the choice.
+    static let insert: some StoreStatement<Parameters<OwnPresence>> = SyncModule.statement(
+        "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, ?1, 1, NULL)"
+    )
 }
 
 /// A session whose last input was `idle` ago, at every reading.

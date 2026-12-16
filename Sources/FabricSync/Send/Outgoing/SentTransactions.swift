@@ -40,15 +40,9 @@ package enum SentTransactions {
 
 /// Reads `event_txn` by its event.
 /// Runs per own event of a timeline page.
-private enum SentTransactionQuery: StoreQuery, SyncStatement, HotStatement {
+private enum SentTransactionQuery {
     /// The transaction of an event.
-    case byEvent
-
-    /// The event's integer.
-    typealias Bindings = EventNid
-    /// The transaction ID.
-    typealias Row = String
-
-    /// The SQL: `event_nid` is unique, so the lookup is one index probe.
-    var sql: StaticString { "SELECT txn_id FROM event_txn WHERE event_nid = ?1" }
+    /// Binds the event's integer.
+    /// `event_nid` is unique, so the lookup is one index probe.
+    static let byEvent: some HotQuery<EventNid, String> = SyncModule.hotQuery("SELECT txn_id FROM event_txn WHERE event_nid = ?1")
 }

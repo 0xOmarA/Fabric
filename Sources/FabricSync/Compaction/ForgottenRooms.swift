@@ -218,32 +218,20 @@ struct ForgottenItem: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's own membership.
-enum ForgottenMembershipQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
+enum ForgottenMembershipQuery {
+    /// Binds the room.
     /// The `OwnMembership` code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT own_membership FROM room_meta WHERE room_nid = ?1" }
+    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT own_membership FROM room_meta WHERE room_nid = ?1")
 }
 
 /// Reads whether one room's forget mark is stored.
 /// Reads FabricWork's table.
-enum ForgottenMarkQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The compaction job's name and the room ID's bytes, the mark's key.
-    typealias Bindings = Parameters<String, [UInt8]>
-    /// A hit.
-    typealias Row = Int64
-
-    /// The SQL; a seek on `job_mark`'s primary key.
-    var sql: StaticString { "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2" }
+enum ForgottenMarkQuery {
+    /// Binds the compaction job's name and the room ID's bytes, the mark's key.
+    /// A seek on `job_mark`'s primary key.
+    static let ofRoom: some StoreQuery<Parameters<String, [UInt8]>, Int64> = SyncModule.query(
+        "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2"
+    )
 }
 
 /// One row of a pass over a forgotten room's events.
@@ -265,70 +253,45 @@ struct ForgottenScanRow: Sendable, SQLRowDecodable {
 
 /// Reads a forgotten room's first events in `event_room_type` order, state rows included, so a chunk reads a bounded
 /// number of rows however much state the room keeps.
-enum ForgottenEventsQuery: StoreQuery, SyncStatement {
+enum ForgottenEventsQuery {
     /// At most a count.
-    case fromStart
-
-    /// The room and the count.
-    typealias Bindings = Parameters<RoomNid, Int64>
-    /// An event.
-    typealias Row = ForgottenScanRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room and the count.
+    static let fromStart: some StoreQuery<Parameters<RoomNid, Int64>, ForgottenScanRow> = SyncModule.query(
         "SELECT event_nid, type, state_key IS NULL FROM event WHERE room_nid = ?1 ORDER BY type, event_nid LIMIT ?2"
-    }
+    )
 }
 
 /// Reads a forgotten room's next events after a place in `event_room_type` order (a seek, then at most a count of
 /// rows).
-enum ForgottenEventsAfterQuery: StoreQuery, SyncStatement {
+enum ForgottenEventsAfterQuery {
     /// After a type and integer.
-    case after
-
-    /// The room, the place's type and integer, and the count.
-    typealias Bindings = Parameters<RoomNid, String, EventNid, Int64>
-    /// An event.
-    typealias Row = ForgottenScanRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room, the place's type and integer, and the count.
+    static let after: some StoreQuery<Parameters<RoomNid, String, EventNid, Int64>, ForgottenScanRow> = SyncModule.query(
         """
         SELECT event_nid, type, state_key IS NULL FROM event WHERE room_nid = ?1 AND (type, event_nid) > (?2, ?3)
         ORDER BY type, event_nid LIMIT ?4
         """
-    }
+    )
 }
 
 /// Reads a forgotten room's next timeline items.
-enum ForgottenItemsQuery: StoreQuery, SyncStatement {
+enum ForgottenItemsQuery {
     /// At most a count.
-    case next
-
-    /// The room and the count.
-    typealias Bindings = Parameters<RoomNid, Int64>
-    /// An item.
-    typealias Row = ForgottenItem
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room and the count.
+    static let next: some StoreQuery<Parameters<RoomNid, Int64>, ForgottenItem> = SyncModule.query(
         """
         SELECT i.sequence_id, i.order_key FROM timeline_sequence AS s JOIN timeline_item AS i ON i.sequence_id = s.sequence_id
         WHERE s.room_nid = ?1 LIMIT ?2
         """
-    }
+    )
 }
 
 /// Deletes one timeline item of a forgotten room.
-enum ForgottenItemDelete: SyncStatement {
-    /// By sequence and key.
-    case item
-
-    /// The sequence and the key.
-    typealias Bindings = Parameters<SequenceID, OrderKey>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM timeline_item WHERE sequence_id = ?1 AND order_key = ?2" }
+enum ForgottenItemDelete {
+    /// Binds the sequence and the key.
+    static let item: some StoreStatement<Parameters<SequenceID, OrderKey>> = SyncModule.statement(
+        "DELETE FROM timeline_item WHERE sequence_id = ?1 AND order_key = ?2"
+    )
 }
 
 /// The deletions of a forgotten room's timeline structure once its items are gone, in order.
@@ -356,13 +319,8 @@ enum ForgottenStructureDelete: SyncStatement, CaseIterable {
 
 /// Drops a forgotten room's accepted third-party invitation tokens with the rest of its history (DC 9.9): the only
 /// statement that removes a token.
-enum ForgottenTokensDelete: SyncStatement {
+enum ForgottenTokensDelete {
     /// Every token of the room.
-    case room
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM accepted_invite_token WHERE room_nid = ?1" }
+    /// Binds the room.
+    static let room: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM accepted_invite_token WHERE room_nid = ?1")
 }

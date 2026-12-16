@@ -5,35 +5,25 @@ internal import FabricStore
 
 /// Reads the rows of one room.
 /// Once per dirty room.
-enum UnreadRowsQuery: StoreQuery, SyncStatement, HotStatement {
+enum UnreadRowsQuery {
     /// Every row of a room, total first, then main, then threads by root.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One row.
-    typealias Row = StoredUnreadRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, StoredUnreadRow> = SyncModule.hotQuery(
         """
         SELECT thread, root_nid, unread, notify, highlight, certainty, marked_unread
         FROM room_unread WHERE room_nid = ?1 ORDER BY thread, root_nid
         """
-    }
+    )
 }
 
 /// Writes one row.
 /// Per changed scope.
-enum UnreadRowUpsert: SyncStatement, HotStatement {
+enum UnreadRowUpsert {
     /// Insert or replace by key.
-    case row
-
     /// Room, scope code, root placeholder or root, unread, notify, highlight, certainty, marked unread.
-    typealias Bindings = Parameters<RoomNid, UnreadScopeKind, Int64, Int64, Int64, Int64, Int64, MarkedUnread>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some HotStatement<
+        Parameters<RoomNid, UnreadScopeKind, Int64, Int64, Int64, Int64, Int64, MarkedUnread>
+    > = SyncModule.hotStatement(
         """
         INSERT INTO room_unread (room_nid, thread, root_nid, unread, notify, highlight, certainty, marked_unread)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
@@ -41,20 +31,17 @@ enum UnreadRowUpsert: SyncStatement, HotStatement {
           unread = excluded.unread, notify = excluded.notify, highlight = excluded.highlight,
           certainty = excluded.certainty, marked_unread = excluded.marked_unread
         """
-    }
+    )
 }
 
 /// Deletes one row.
 /// Per changed scope.
-enum UnreadRowDelete: SyncStatement, HotStatement {
+enum UnreadRowDelete {
     /// One row by key (a thread whose counts fell to zero).
-    case scope
-
     /// Room, scope code, root.
-    typealias Bindings = Parameters<RoomNid, UnreadScopeKind, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM room_unread WHERE room_nid = ?1 AND thread = ?2 AND root_nid = ?3" }
+    static let scope: some HotStatement<Parameters<RoomNid, UnreadScopeKind, Int64>> = SyncModule.hotStatement(
+        "DELETE FROM room_unread WHERE room_nid = ?1 AND thread = ?2 AND root_nid = ?3"
+    )
 }
 
 /// Deletes the rows of a room.
@@ -78,29 +65,19 @@ enum UnreadRoomRowsDelete: SyncStatement, HotStatement {
 }
 
 /// Finds rooms with unread activity, for the push-rule change of DC 4.2.
-enum UnreadActiveRoomsQuery: StoreQuery, SyncStatement {
+enum UnreadActiveRoomsQuery {
     /// Rooms whose total counts something.
-    case withActivity
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The room.
-    typealias Row = RoomNid
-
-    /// The SQL; `room_unread` holds one total row per joined room, never a large table.
-    var sql: StaticString {
+    /// `room_unread` holds one total row per joined room, never a large table.
+    static let withActivity: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
         "SELECT room_nid FROM room_unread WHERE thread = 1 AND (unread > 0 OR notify > 0 OR highlight > 0) ORDER BY room_nid"
-    }
+    )
 }
 
 /// Sets the `rulesChanged` flag on a room's rows (DC 4.2 "certainty |= rulesChanged").
-enum UnreadRulesChangedUpdate: SyncStatement {
+enum UnreadRulesChangedUpdate {
     /// Every row of a room.
-    case room
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE room_unread SET certainty = certainty | 8 WHERE room_nid = ?1" }
+    /// Binds the room.
+    static let room: some StoreStatement<RoomNid> = SyncModule.statement(
+        "UPDATE room_unread SET certainty = certainty | 8 WHERE room_nid = ?1"
+    )
 }

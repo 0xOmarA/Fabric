@@ -74,15 +74,13 @@ enum OutboxProgress: Sendable, Equatable {
 
 /// Moves a desired position forward.
 /// Per marker command.
-enum OutboxUpsert: SyncStatement, HotStatement {
+enum OutboxUpsert {
     /// Insert, or replace when the new key is greater.
-    case desire
-
     /// Room, kind, thread code, root placeholder or root, event, key.
-    typealias Bindings = Parameters<RoomNid, OwnMarkerKind, ReceiptThread, Int64, EventNid, [UInt8]>
-
-    /// The SQL; the `WHERE` of the update keeps the outbox from moving backwards.
-    var sql: StaticString {
+    /// The `WHERE` of the update keeps the outbox from moving backwards.
+    static let desire: some HotStatement<
+        Parameters<RoomNid, OwnMarkerKind, ReceiptThread, Int64, EventNid, [UInt8]>
+    > = SyncModule.hotStatement(
         """
         INSERT INTO receipt_outbox (room_nid, kind, thread, thread_root_nid, event_nid, desired_key, sent_key)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)
@@ -90,43 +88,31 @@ enum OutboxUpsert: SyncStatement, HotStatement {
           event_nid = excluded.event_nid, desired_key = excluded.desired_key
         WHERE excluded.desired_key > receipt_outbox.desired_key
         """
-    }
+    )
 }
 
 /// Reads one outbox row.
 /// Per intent step.
-enum OutboxQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By key.
-    case byKey
-
+enum OutboxQuery {
     /// Room, kind, thread code, root placeholder or root.
-    typealias Bindings = Parameters<RoomNid, OwnMarkerKind, ReceiptThread, Int64>
-    /// The row.
-    typealias Row = OutboxRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let byKey: some HotQuery<Parameters<RoomNid, OwnMarkerKind, ReceiptThread, Int64>, OutboxRow> = SyncModule.hotQuery(
         """
         SELECT event_nid, desired_key, sent_key FROM receipt_outbox
         WHERE room_nid = ?1 AND kind = ?2 AND thread = ?3 AND thread_root_nid = ?4
         """
-    }
+    )
 }
 
 /// Records an acknowledged position.
 /// Per acknowledged request.
-enum OutboxSent: SyncStatement, HotStatement {
+enum OutboxSent {
     /// Raise `sent_key`.
-    case acknowledge
-
     /// Key, then room, kind, thread code, root placeholder or root.
-    typealias Bindings = Parameters<[UInt8], RoomNid, OwnMarkerKind, ReceiptThread, Int64>
-
-    /// The SQL; an acknowledgement of an older position (a late retry) never lowers it.
-    var sql: StaticString {
+    /// An acknowledgement of an older position (a late retry) never lowers it.
+    static let acknowledge: some HotStatement<Parameters<[UInt8], RoomNid, OwnMarkerKind, ReceiptThread, Int64>> = SyncModule.hotStatement(
         """
         UPDATE receipt_outbox SET sent_key = ?1
         WHERE room_nid = ?2 AND kind = ?3 AND thread = ?4 AND thread_root_nid = ?5 AND (sent_key IS NULL OR sent_key < ?1)
         """
-    }
+    )
 }

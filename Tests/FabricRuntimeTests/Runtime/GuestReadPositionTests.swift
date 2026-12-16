@@ -122,48 +122,28 @@ enum GuestReadPositions {
 }
 
 /// The read positions of a store's outbox.
-private enum GuestOutboxProbe: StoreQuery, SyncStatement {
+private enum GuestOutboxProbe {
     /// `room event`, by room: `kind` 1 is the read receipt.
-    case rows
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A row.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let rows: some StoreQuery<NoBindings, String> = SyncModule.query(
         """
         SELECT r.room_id || ' ' || e.event_id FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
         JOIN event_ref AS e ON e.event_nid = o.event_nid WHERE o.kind = 1 ORDER BY r.room_id
         """
-    }
+    )
 }
 
 /// The outbox rows not sent yet.
-private enum GuestUnsentProbe: StoreQuery, SyncStatement {
+private enum GuestUnsentProbe {
     /// The count.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key" }
+    static let count: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+        "SELECT COUNT(*) FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key"
+    )
 }
 
 /// A store's marker publications.
-private enum GuestPublishingProbe: StoreQuery, WorkStatement {
+private enum GuestPublishingProbe {
     /// `sync.publishMarker` intents, in any state.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM intent WHERE kind = 'sync.publishMarker'" }
+    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+        "SELECT COUNT(*) FROM intent WHERE kind = 'sync.publishMarker'"
+    )
 }

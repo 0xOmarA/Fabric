@@ -288,20 +288,13 @@ private enum GuestThreadProbe: StoreQuery, SyncStatement {
 }
 
 /// A thread's events in thread order.
-private enum GuestThreadOrderProbe: StoreQuery, SyncStatement {
-    /// By the root's event ID.
-    case events
-
-    /// The root's event ID.
-    typealias Bindings = String
-    /// An event ID.
-    typealias Row = String
-
-    /// The SQL: `thread_item.kind` 1 is an event.
-    var sql: StaticString {
+private enum GuestThreadOrderProbe {
+    /// Binds the root's event ID.
+    /// `thread_item.kind` 1 is an event.
+    static let events: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT er.event_id FROM thread_item AS ti JOIN event_ref AS er ON er.event_nid = ti.event_nid
         JOIN event_ref AS root ON root.event_nid = ti.root_nid WHERE root.event_id = ?1 AND ti.kind = 1 ORDER BY ti.order_key
         """
-    }
+    )
 }

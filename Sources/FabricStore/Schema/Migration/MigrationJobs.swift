@@ -129,69 +129,42 @@ enum CrashSite {
 }
 
 /// Reads one `migration_job` row.
-private enum MigrationJobLookupQuery: StoreQuery, DataCoreStatement {
+private enum MigrationJobLookupQuery {
     /// The row of one job.
-    case one
-
-    /// The job identifier.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = MigrationJobProgress
-
-    /// The SQL.
-    var sql: StaticString { "SELECT job_id, cursor, processed, total FROM migration_job WHERE job_id = ?" }
+    /// Binds the job identifier.
+    static let one: some StoreQuery<String, MigrationJobProgress> = DataCoreModule.query(
+        "SELECT job_id, cursor, processed, total FROM migration_job WHERE job_id = ?"
+    )
 }
 
 /// Reads every `migration_job` row.
-private enum MigrationJobListQuery: StoreQuery, DataCoreStatement {
+private enum MigrationJobListQuery {
     /// Every running job.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = MigrationJobProgress
-
-    /// The SQL.
-    var sql: StaticString { "SELECT job_id, cursor, processed, total FROM migration_job ORDER BY job_id" }
+    static let all: some StoreQuery<NoBindings, MigrationJobProgress> = DataCoreModule.query(
+        "SELECT job_id, cursor, processed, total FROM migration_job ORDER BY job_id"
+    )
 }
 
 /// Inserts a new job with an empty cursor; a job that already has a row keeps it.
-private enum MigrationJobStartStatement: DataCoreStatement {
-    /// The insert.
-    case start
-
-    /// The job and its estimate.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum MigrationJobStartStatement {
+    /// Binds the job and its estimate.
+    static let start: some StoreStatement<Parameters<String, Int64>> = DataCoreModule.statement(
         "INSERT INTO migration_job (job_id, cursor, processed, total) VALUES (?, x'', 0, ?) ON CONFLICT DO NOTHING"
-    }
+    )
 }
 
 /// Moves a job's cursor and adds the chunk's items.
-private enum MigrationJobAdvanceStatement: DataCoreStatement {
-    /// The update.
-    case advance
-
-    /// The job, the new cursor and the chunk's items.
-    typealias Bindings = Parameters<String, [UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE migration_job SET cursor = ?2, processed = processed + ?3 WHERE job_id = ?1" }
+private enum MigrationJobAdvanceStatement {
+    /// Binds the job, the new cursor and the chunk's items.
+    static let advance: some StoreStatement<Parameters<String, [UInt8], Int64>> = DataCoreModule.statement(
+        "UPDATE migration_job SET cursor = ?2, processed = processed + ?3 WHERE job_id = ?1"
+    )
 }
 
 /// Deletes a finished job's row.
-private enum MigrationJobFinishStatement: DataCoreStatement {
-    /// The delete.
-    case finish
-
-    /// The job.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM migration_job WHERE job_id = ?" }
+private enum MigrationJobFinishStatement {
+    /// Binds the job.
+    static let finish: some StoreStatement<String> = DataCoreModule.statement("DELETE FROM migration_job WHERE job_id = ?")
 }
 
 extension MigrationJobProgress: SQLRowDecodable {

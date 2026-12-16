@@ -218,32 +218,20 @@ package enum PinUpdate: Sendable, Equatable {
 }
 
 /// Reads one pin.
-private enum PinRead: StoreQuery, E2EEStatement {
-    /// By user.
-    case byUser
-
-    /// The user.
-    typealias Bindings = UserNid
-    /// The pin.
-    typealias Row = StoredPin
-
-    /// The SQL.
-    var sql: StaticString { "SELECT master_key, state, previous_key FROM identity_pin WHERE user_nid = ?" }
+private enum PinRead {
+    /// Binds the user.
+    static let byUser: some StoreQuery<UserNid, StoredPin> = E2EEModule.query(
+        "SELECT master_key, state, previous_key FROM identity_pin WHERE user_nid = ?"
+    )
 }
 
 /// Writes one pin.
-private enum PinUpsert: E2EEStatement {
-    /// The upsert.
-    case upsert
-
+private enum PinUpsert {
     /// User, master key, state and previous key.
-    typealias Bindings = Parameters<UserNid, [UInt8], PinState, [UInt8]?>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<UserNid, [UInt8], PinState, [UInt8]?>> = E2EEModule.statement(
         """
         INSERT INTO identity_pin (user_nid, master_key, state, previous_key) VALUES (?1, ?2, ?3, ?4)
         ON CONFLICT (user_nid) DO UPDATE SET master_key = ?2, state = ?3, previous_key = ?4
         """
-    }
+    )
 }

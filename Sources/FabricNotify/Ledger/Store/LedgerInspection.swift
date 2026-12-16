@@ -254,109 +254,65 @@ package struct LedgerRing: Sendable, Equatable {
 }
 
 /// Reads a room's candidates.
-enum InspectCandidatesQuery: StoreQuery, NotifyStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = CandidateRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum InspectCandidatesQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, CandidateRow> = NotifyModule.query(
         """
         SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,
                age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
         FROM notify_candidate WHERE room_nid = ?1 ORDER BY subject_nid
         """
-    }
+    )
 }
 
 /// Reads the candidates waiting for decryption or context.
-enum InspectWaitingQuery: StoreQuery, NotifyStatement {
+enum InspectWaitingQuery {
     /// Every waiting candidate.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = CandidateRow
-
-    /// The SQL; served by `notify_candidate_waiting`, whose condition it repeats word for word (SQLite uses a partial
+    /// Served by `notify_candidate_waiting`, whose condition it repeats word for word (SQLite uses a partial
     /// index only for a query whose `WHERE` holds the index's own terms), so it reads the waiting candidates alone.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, CandidateRow> = NotifyModule.query(
         """
         SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,
                age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
         FROM notify_candidate WHERE state IN (1, 2) AND source = 1
         """
-    }
+    )
 }
 
 /// Reads the shown placeholders.
-enum ShownPlaceholdersQuery: StoreQuery, NotifyStatement {
+enum ShownPlaceholdersQuery {
     /// Every shown placeholder.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = CandidateRow
-
     /// The SQL (4 is `CandidateState.placeholderShown.code`); walks the candidates once, when an owner takes over the
     /// placeholders whose update a previous owner held (`NotificationLedger.adoptHeldUpdates`).
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, CandidateRow> = NotifyModule.query(
         """
         SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,
                age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
         FROM notify_candidate WHERE state = 4 AND source = 1
         """
-    }
+    )
 }
 
 /// Reads every presented row.
-enum InspectPresentedQuery: StoreQuery, NotifyStatement {
+enum InspectPresentedQuery {
     /// By decision.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = PresentedRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, PresentedRow> = NotifyModule.query(
         "SELECT identifier, lane, state, decision_seq, revision, added_revision, added_build, payload, reason FROM notify_presented ORDER BY decision_seq"
-    }
+    )
 }
 
 /// Reads every episode.
-enum InspectEpisodesQuery: StoreQuery, NotifyStatement {
+enum InspectEpisodesQuery {
     /// By ID.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = EpisodeRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT episode_id, since_digest, response, individual_used, sound FROM notify_episode ORDER BY episode_id" }
+    static let all: some StoreQuery<NoBindings, EpisodeRow> = NotifyModule.query(
+        "SELECT episode_id, since_digest, response, individual_used, sound FROM notify_episode ORDER BY episode_id"
+    )
 }
 
 /// Reads every gap-work row.
-enum InspectGapWorkQuery: StoreQuery, NotifyStatement {
+enum InspectGapWorkQuery {
     /// By origin.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = GapWorkRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, GapWorkRow> = NotifyModule.query(
         "SELECT intent_id, room_nid, gap_id, gap_key, priority, origin_commit, pages_done, episode FROM notify_gap_work ORDER BY origin_commit"
-    }
+    )
 }

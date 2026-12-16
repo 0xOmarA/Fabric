@@ -5,48 +5,34 @@ internal import FabricStore
 // the primary key (space, page); a space holds a handful of pages.
 
 /// The cached pages of one space, first page first.
-enum HierarchyPageQuery: StoreQuery, SyncStatement {
-    /// By space.
-    case ofSpace
-
-    /// The space.
-    typealias Bindings = RoomId
-    /// One page.
-    typealias Row = HierarchyPageRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT page, body, fetched_commit FROM space_hierarchy_cache WHERE space_room_id = ? ORDER BY page" }
+enum HierarchyPageQuery {
+    /// Binds the space.
+    static let ofSpace: some StoreQuery<RoomId, HierarchyPageRow> = SyncModule.query(
+        "SELECT page, body, fetched_commit FROM space_hierarchy_cache WHERE space_room_id = ? ORDER BY page"
+    )
 }
 
 /// Writes or replaces one page, stamped with the commit of the running transaction.
-enum HierarchyPageUpsert: SyncStatement {
-    /// The upsert.
-    case row
-
+enum HierarchyPageUpsert {
     /// Space, page, body.
-    typealias Bindings = Parameters<RoomId, Int64, [UInt8]>
-
-    /// The SQL; the writer advances `commit_seq` by one when this transaction commits, so `commit_seq + 1` is
+    /// The writer advances `commit_seq` by one when this transaction commits, so `commit_seq + 1` is
     /// the commit that stores the page.
-    var sql: StaticString {
+    static let row: some StoreStatement<Parameters<RoomId, Int64, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO space_hierarchy_cache (space_room_id, page, body, fetched_commit)
         VALUES (?1, ?2, ?3, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (space_room_id, page) DO UPDATE SET body = excluded.body, fetched_commit = excluded.fetched_commit
         """
-    }
+    )
 }
 
 /// Deletes the pages of one space after a page.
-enum HierarchyPageTrim: SyncStatement {
+enum HierarchyPageTrim {
     /// Every page numbered above the bound.
-    case after
-
     /// Space and the last page kept.
-    typealias Bindings = Parameters<RoomId, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM space_hierarchy_cache WHERE space_room_id = ? AND page > ?" }
+    static let after: some StoreStatement<Parameters<RoomId, Int64>> = SyncModule.statement(
+        "DELETE FROM space_hierarchy_cache WHERE space_room_id = ? AND page > ?"
+    )
 }
 
 /// One stored page.

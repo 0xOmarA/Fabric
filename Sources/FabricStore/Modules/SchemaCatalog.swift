@@ -357,15 +357,9 @@ package enum SchemaModuleSetError: Error, Sendable, Equatable {
 }
 
 /// The names a file's schema declares, SQLite's own left out.
-enum SchemaNameQuery: StoreQuery, CoreStatement {
+enum SchemaNameQuery {
     /// Every name.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A name.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT name FROM sqlite_schema WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'" }
+    static let all: some StoreQuery<NoBindings, String> = CoreModule.query(
+        "SELECT name FROM sqlite_schema WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'"
+    )
 }

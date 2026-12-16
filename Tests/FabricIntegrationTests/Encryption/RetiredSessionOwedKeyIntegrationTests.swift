@@ -397,27 +397,14 @@ struct RetiredSessionOwedKeyIntegrationTests {
 }
 
 /// Marks a room's outbound session retiring.
-private enum RetireRoomOutbound: E2EEStatement {
-    /// By room.
-    case room
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL: `retirement` 2 is `SessionRetirement.retiring`.
-    var sql: StaticString { "UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?" }
+private enum RetireRoomOutbound {
+    /// Binds the room.
+    /// `retirement` 2 is `SessionRetirement.retiring`.
+    static let room: some StoreStatement<RoomNid> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?")
 }
 
 /// One row when a retired session is kept.
-private enum RetiredCount: StoreQuery, E2EEStatement {
-    /// By session.
-    case of
-
-    /// The session ID.
-    typealias Bindings = String
-    /// The session ID back.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT session_id FROM retired_outbound WHERE session_id = ?" }
+private enum RetiredCount {
+    /// Binds the session ID.
+    static let of: some StoreQuery<String, String> = E2EEModule.query("SELECT session_id FROM retired_outbound WHERE session_id = ?")
 }

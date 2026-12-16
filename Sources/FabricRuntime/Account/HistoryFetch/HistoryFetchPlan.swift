@@ -143,17 +143,9 @@ struct MainGapRow: SQLRowDecodable, Sendable {
 
 /// Every gap of every joined room's main sequence, from the gap table (small: one row per gap), never from the items;
 /// spaces are left out (a space's timeline holds its structure, not a conversation).
-enum MainGapsQuery: StoreQuery, SyncStatement {
+enum MainGapsQuery {
     /// Joined rooms (`own_membership` 1).
-    case joined
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One gap.
-    typealias Row = MainGapRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let joined: some StoreQuery<NoBindings, MainGapRow> = SyncModule.query(
         """
         SELECT r.room_id, ti.order_key, g.fill, g.cause, o.opened_ms, y.directness, y.bump_ts, g.gap_id, g.attempts
         FROM timeline_gap AS g
@@ -165,7 +157,7 @@ enum MainGapsQuery: StoreQuery, SyncStatement {
         LEFT JOIN room_summary AS y ON y.room_nid = s.room_nid
         WHERE s.role = 1 AND m.own_membership = 1 AND COALESCE(y.kind, 1) != 2
         """
-    }
+    )
 }
 
 /// The order of the history sync (owner 2026-11-22: "the newest messages sync first and then the older ones").

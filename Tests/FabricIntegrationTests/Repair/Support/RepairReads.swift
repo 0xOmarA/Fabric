@@ -159,22 +159,15 @@ enum RepairFixtureError: Error {
 }
 
 /// Reads a room's state keys.
-enum StoredStateQuery: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
+enum StoredStateQuery {
+    /// Binds the room ID.
     /// `type|state_key|event_id`.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT s.type || '|' || s.state_key || '|' || r.event_id FROM room_state AS s JOIN event_ref AS r ON r.event_nid = s.event_nid
         WHERE s.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)
         """
-    }
+    )
 }
 
 /// The damage `corruptNameEncryptionAndCounts` writes.

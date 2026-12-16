@@ -127,13 +127,7 @@ private enum LeafRootPageQuery: StoreQuery, SearchStatement {
 }
 
 /// Reads the database page size.
-private enum LeafPageSizeQuery: StoreQuery, SearchStatement {
+private enum LeafPageSizeQuery {
     /// The pragma.
-    case pageSize
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The size in bytes.
-    typealias Row = Int64
-    /// The SQL.
-    var sql: StaticString { "SELECT page_size FROM pragma_page_size" }
+    static let pageSize: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT page_size FROM pragma_page_size")
 }

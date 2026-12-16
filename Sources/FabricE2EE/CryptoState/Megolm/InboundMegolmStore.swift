@@ -288,104 +288,62 @@ private struct InboundRow: SQLRowDecodable, Sendable {
 
 /// Reads one session.
 /// Runs per encrypted event.
-private enum InboundByIdQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
-    /// The session ID text.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = InboundRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum InboundByIdQuery {
+    /// Binds the session ID text.
+    static let read: some HotQuery<String, InboundRow> = E2EEModule.hotQuery(
         """
         SELECT session_nid, room_nid, sender_curve, sender_user_nid, claimed_ed25519, signing_key, first_index,
                ratchet, capability, provenance, provenance_ref, shared_history, backed_up_gen, row_version
         FROM inbound_megolm WHERE session_id = ?
         """
-    }
+    )
 }
 
 /// Reads a session's internal number.
-private enum InboundNidQuery: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The session ID text.
-    typealias Bindings = String
-    /// The rowid.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT session_nid FROM inbound_megolm WHERE session_id = ?" }
+private enum InboundNidQuery {
+    /// Binds the session ID text.
+    static let read: some StoreQuery<String, Int64> = E2EEModule.query("SELECT session_nid FROM inbound_megolm WHERE session_id = ?")
 }
 
 /// Reads a session's signing key, without opening its ratchet.
-private enum InboundSigningKeyQuery: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The session ID text.
-    typealias Bindings = String
-    /// The key bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT signing_key FROM inbound_megolm WHERE session_id = ?" }
+private enum InboundSigningKeyQuery {
+    /// Binds the session ID text.
+    static let read: some StoreQuery<String, [UInt8]> = E2EEModule.query("SELECT signing_key FROM inbound_megolm WHERE session_id = ?")
 }
 
 /// Inserts the first copy of a session: capability equals provenance, no backup, row version 1.
-private enum InboundInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum InboundInsert {
     /// Session ID, room, sender curve, sender user, claimed key, signing key, first index, sealed ratchet,
     /// provenance kind, provenance payload, shared history.
-    typealias Bindings = Parameters<
+    static let insert: some StoreStatement<Parameters<
         String, RoomNid, [UInt8], UserNid, [UInt8], [UInt8], Int64, SealedBlob, SessionProvenanceKind, [UInt8],
         SharedHistory
-    >
-
-    /// The SQL.
-    var sql: StaticString {
+    >> = E2EEModule.statement(
         """
         INSERT INTO inbound_megolm
           (session_id, room_nid, sender_curve, sender_user_nid, claimed_ed25519, signing_key, first_index, ratchet,
            capability, provenance, provenance_ref, shared_history, backed_up_gen, row_version)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, ?11, NULL, 1)
         """
-    }
+    )
 }
 
 /// Replaces a session's ratchet with an earlier, connecting copy.
-private enum RatchetUpdate: E2EEStatement {
-    /// The update.
-    case update
-
+private enum RatchetUpdate {
     /// Sealed ratchet, first index, capability and session ID.
-    typealias Bindings = Parameters<SealedBlob, Int64, SessionProvenanceKind, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let update: some StoreStatement<Parameters<SealedBlob, Int64, SessionProvenanceKind, String>> = E2EEModule.statement(
         """
         UPDATE inbound_megolm
         SET ratchet = ?1, first_index = ?2, capability = ?3, backed_up_gen = NULL, row_version = row_version + 1
         WHERE session_id = ?4
         """
-    }
+    )
 }
 
 /// Records a session's provenance.
-private enum ProvenanceUpdate: E2EEStatement {
-    /// The update.
-    case update
-
+private enum ProvenanceUpdate {
     /// Provenance kind, payload and session ID.
-    typealias Bindings = Parameters<SessionProvenanceKind, [UInt8], String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let update: some StoreStatement<Parameters<SessionProvenanceKind, [UInt8], String>> = E2EEModule.statement(
         "UPDATE inbound_megolm SET provenance = ?1, provenance_ref = ?2 WHERE session_id = ?3"
-    }
+    )
 }

@@ -238,39 +238,27 @@ package struct NoStoredPayloads: FetchedEventPayloads {
 
 /// Replaces a stored event by its redacted form.
 /// Runs per redaction.
-private enum RedactionWrite: SyncStatement, HotStatement {
+private enum RedactionWrite {
     /// The update; it changes only an event that is not redacted yet.
-    case redact
-
     /// redacted bytes, their size, the redaction, the target.
-    typealias Bindings = Parameters<[UInt8], Int64, EventNid, EventNid>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let redact: some HotStatement<Parameters<[UInt8], Int64, EventNid, EventNid>> = SyncModule.hotStatement(
         """
         UPDATE event SET raw = ?, raw_size = ?, redaction = 2, redacted_by = ?
         WHERE event_nid = ? AND redaction = 1
         """
-    }
+    )
 }
 
 /// The redaction of one room waiting for a target (`event_thread_waits`; hot: per arriving event).
 /// Runs per arriving event.
-private enum AwaitingRedactionQuery: StoreQuery, SyncStatement, HotStatement {
+private enum AwaitingRedactionQuery {
     /// The earliest waiting redaction.
-    case ofTarget
-
     /// target, room.
-    typealias Bindings = Parameters<EventNid, RoomNid>
-    /// The redaction.
-    typealias Row = EventNid
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofTarget: some HotQuery<Parameters<EventNid, RoomNid>, EventNid> = SyncModule.hotQuery(
         """
         SELECT t.event_nid FROM event_thread AS t JOIN event AS e ON e.event_nid = t.event_nid
         WHERE t.waits_on = ? AND e.room_nid = ? AND e.type = 'm.room.redaction'
         ORDER BY t.event_nid LIMIT 1
         """
-    }
+    )
 }

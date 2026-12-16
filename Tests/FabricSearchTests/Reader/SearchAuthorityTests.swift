@@ -250,25 +250,16 @@ struct SearchAuthorityTests {
 }
 
 /// Writes one `search_kept` row.
-enum KeptRowWrite: SearchStatement {
-    /// One row.
-    case insert
-
-    /// The key, the conversation, the version, the state.
-    typealias Bindings = Parameters<[UInt8], RoomNid, [UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO search_kept (event_key, room_nid, content_version, state) VALUES (?, ?, ?, ?)" }
+enum KeptRowWrite {
+    /// Binds the key, the conversation, the version, the state.
+    static let insert: some StoreStatement<Parameters<[UInt8], RoomNid, [UInt8], Int64>> = SearchModule.statement(
+        "INSERT INTO search_kept (event_key, room_nid, content_version, state) VALUES (?, ?, ?, ?)"
+    )
 }
 
 /// Deletes a conversation's `search_kept` rows, as finishing a forget does.
-enum KeptRoomDelete: SearchStatement {
+enum KeptRoomDelete {
     /// Every row of one conversation.
-    case deleteRoom
-
-    /// The conversation.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM search_kept WHERE room_nid = ?" }
+    /// Binds the conversation.
+    static let deleteRoom: some StoreStatement<RoomNid> = SearchModule.statement("DELETE FROM search_kept WHERE room_nid = ?")
 }

@@ -62,45 +62,27 @@ struct UseFactsConversationRow: SQLRowDecodable, Sendable {
 }
 
 /// The conversations the person sent in or opened in the windows (`UseFacts.read`), on the attached search file.
-enum UseFactsQuery: StoreQuery, SearchFileStatement {
+enum UseFactsQuery {
     /// Sent in since `?1`, or opened since `?2`.
-    case conversations
-
-    /// The send bound and the opening bound, ms.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// A row.
-    typealias Row = UseFactsConversationRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the send bound and the opening bound, ms.
+    static let conversations: some StoreQuery<Parameters<Int64, Int64>, UseFactsConversationRow> = SearchFileModule.query(
         "SELECT room_id, last_sent_ms, opened_days FROM search.use_conversation WHERE last_sent_ms >= ?1 OR last_opened >= ?2"
-    }
+    )
 }
 
 /// The people the person replied to since a bound (`UseFacts.read`), on the attached search file.
-enum UseFactsPeopleQuery: StoreQuery, SearchFileStatement {
+enum UseFactsPeopleQuery {
     /// Replied to since the bound.
-    case repliedTo
-
-    /// The bound, ms.
-    typealias Bindings = Int64
-    /// A user ID's text.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT user_id FROM search.use_person WHERE last_replied_ms >= ?" }
+    /// Binds the bound, ms.
+    static let repliedTo: some StoreQuery<Int64, String> = SearchFileModule.query(
+        "SELECT user_id FROM search.use_person WHERE last_replied_ms >= ?"
+    )
 }
 
 /// The people the person's own list of direct conversations names (`m.direct`, its valid entries), in the store.
-enum UseFactsDirectQuery: StoreQuery, SyncStatement {
+enum UseFactsDirectQuery {
     /// The valid entries' users.
-    case valid
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A user ID's text.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT DISTINCT user_key FROM direct_entry WHERE validity = 1" }
+    static let valid: some StoreQuery<NoBindings, String> = SyncModule.query(
+        "SELECT DISTINCT user_key FROM direct_entry WHERE validity = 1"
+    )
 }

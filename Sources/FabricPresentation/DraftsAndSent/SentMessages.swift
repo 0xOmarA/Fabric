@@ -330,17 +330,11 @@ nonisolated struct SentMessagesDefinition: LiveQueryDefinition {
 /// room's own events through `event_room_sender`, leaving out state, redacted events, edits and every type but messages,
 /// stickers and encrypted events, with each one's thread root.
 /// Runs at every update of the account's sent messages.
-nonisolated enum SentMessagesQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum SentMessagesQuery {
     /// Across the account's rooms.
-    case acrossRooms
-
-    /// The account's user and the limit.
-    typealias Bindings = FabricStore.Parameters<UserNid, Int64>
-    /// One message.
-    typealias Row = SentMessageRow
-
+    /// Binds the account's user and the limit.
     /// Keep the room list outside the event lookup so SQLite seeks by room and sender even without statistics.
-    var sql: StaticString {
+    static let acrossRooms: some HotQuery<FabricStore.Parameters<UserNid, Int64>, SentMessageRow> = SyncModule.hotQuery(
         """
         SELECT er.event_id, rr.room_id, e.origin_ts, ro.event_id
         FROM room_list_entry AS rl
@@ -355,7 +349,7 @@ nonisolated enum SentMessagesQuery: StoreQuery, SyncStatement, HotStatement {
         ORDER BY e.origin_ts DESC, e.event_nid DESC
         LIMIT ?2
         """
-    }
+    )
 }
 
 /// One message of the sent query.

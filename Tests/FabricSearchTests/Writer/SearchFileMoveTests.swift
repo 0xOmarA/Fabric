@@ -234,15 +234,7 @@ struct SearchFileMoveTests {
 }
 
 /// The store's `SearchStateKey.moved`, as bytes.
-enum StoreMovedProbe: StoreQuery, SearchStatement {
-    /// The value.
-    case value
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+enum StoreMovedProbe {
     /// The salt.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT value FROM search_state WHERE key = 'moved'" }
+    static let value: some StoreQuery<NoBindings, [UInt8]> = SearchModule.query("SELECT value FROM search_state WHERE key = 'moved'")
 }

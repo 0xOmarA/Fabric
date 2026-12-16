@@ -176,16 +176,8 @@ private enum RepairOwnerError: Error {
 }
 
 /// The intents of one kind in an account store.
-private enum RepairIntentQuery: StoreQuery, WorkStatement {
-    /// By kind.
-    case ofKind
-
-    /// The kind.
-    typealias Bindings = String
-    /// The intent ID's bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ?" }
+private enum RepairIntentQuery {
+    /// Binds the kind.
+    static let ofKind: some StoreQuery<String, [UInt8]> = WorkModule.query("SELECT intent_id FROM intent WHERE kind = ?")
 }
 

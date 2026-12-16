@@ -68,15 +68,9 @@ struct SyncEngineFaultRecoveryTests {
 }
 
 /// The timeline placements of one event.
-private enum RecoveryPlacements: StoreQuery, SyncStatement {
-    /// By event ID.
-    case ofEvent
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM timeline_item t JOIN event_ref r ON r.event_nid = t.event_nid WHERE r.event_id = ?1" }
+private enum RecoveryPlacements {
+    /// Binds the event ID.
+    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT count(*) FROM timeline_item t JOIN event_ref r ON r.event_nid = t.event_nid WHERE r.event_id = ?1"
+    )
 }

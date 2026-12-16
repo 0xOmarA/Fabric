@@ -126,19 +126,11 @@ private struct NoSearchPlaintext: SearchPlaintextSource {
 }
 
 /// The documents of one room with text, counted from `search_coverage`.
-private enum IndexedInRoom: StoreQuery, SearchStatement {
-    /// By room ID.
-    case count
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum IndexedInRoom {
+    /// Binds the room ID.
+    static let count: some StoreQuery<String, Int64> = SearchModule.query(
         "SELECT c.indexed FROM search_coverage AS c JOIN room_ref AS r ON r.room_nid = c.room_nid WHERE r.room_id = ?"
-    }
+    )
 }
 
 /// Each projection's statement steps, runs and time, summed over every transaction that ran it.

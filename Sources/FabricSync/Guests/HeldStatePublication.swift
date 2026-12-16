@@ -114,19 +114,12 @@ private struct HeldOutboxRow: Sendable, SQLRowDecodable {
 }
 
 /// The outbox rows ahead of what was sent.
-private enum HeldOutboxQuery: StoreQuery, SyncStatement {
+private enum HeldOutboxQuery {
     /// Every such row.
-    case ahead
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = HeldOutboxRow
-
-    /// The SQL; a guest's outbox holds a handful of rows.
-    var sql: StaticString {
+    /// A guest's outbox holds a handful of rows.
+    static let ahead: some StoreQuery<NoBindings, HeldOutboxRow> = SyncModule.query(
         "SELECT room_nid, kind, thread, thread_root_nid FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key"
-    }
+    )
 }
 
 /// One room's `m.marked_unread` document.
@@ -144,15 +137,10 @@ private struct MarkedUnreadRow: Sendable, SQLRowDecodable {
 }
 
 /// The rooms' `m.marked_unread` documents.
-private enum MarkedUnreadRoomsQuery: StoreQuery, SyncStatement {
+private enum MarkedUnreadRoomsQuery {
     /// Every room document of the type.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One document.
-    typealias Row = MarkedUnreadRow
-
-    /// The SQL: scope 2 is a room's account data.
-    var sql: StaticString { "SELECT room_nid, content FROM account_data WHERE scope = 2 AND type = 'm.marked_unread'" }
+    /// Scope 2 is a room's account data.
+    static let all: some StoreQuery<NoBindings, MarkedUnreadRow> = SyncModule.query(
+        "SELECT room_nid, content FROM account_data WHERE scope = 2 AND type = 'm.marked_unread'"
+    )
 }

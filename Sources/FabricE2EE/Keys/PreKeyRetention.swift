@@ -44,54 +44,37 @@ package enum PreKeyRetention {
 }
 
 /// Removes one-time keys beyond the newest `limit` published ones.
-private enum OneTimeKeyPrune: E2EEStatement {
-    /// The prune.
-    case prune
-
-    /// The limit.
-    typealias Bindings = Int64
-
-    /// The SQL; the newest keys by commit, then by ID, are kept.
-    var sql: StaticString {
+private enum OneTimeKeyPrune {
+    /// Binds the limit.
+    /// The newest keys by commit, then by ID, are kept.
+    static let prune: some StoreStatement<Int64> = E2EEModule.statement(
         """
         DELETE FROM prekey WHERE kind = 1 AND state = 3 AND key_id IN (
           SELECT key_id FROM prekey WHERE kind = 1 AND state = 3 ORDER BY created_seq DESC, key_id DESC LIMIT -1 OFFSET ?)
         """
-    }
+    )
 }
 
 /// Removes superseded fallback keys.
-private enum FallbackRemoval: E2EEStatement {
+private enum FallbackRemoval {
     /// Every superseded fallback key.
-    case allSuperseded
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM prekey WHERE kind = 2 AND state = 4" }
+    static let allSuperseded: some StoreStatement<NoBindings> = E2EEModule.statement("DELETE FROM prekey WHERE kind = 2 AND state = 4")
 }
 
 /// Removes superseded fallback keys superseded at or before an instant.
-private enum FallbackExpiry: E2EEStatement {
+private enum FallbackExpiry {
     /// The expiry.
-    case expire
-
-    /// The cutoff in homeserver milliseconds.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM prekey WHERE kind = 2 AND state = 4 AND superseded_at <= ?" }
+    /// Binds the cutoff in homeserver milliseconds.
+    static let expire: some StoreStatement<Int64> = E2EEModule.statement(
+        "DELETE FROM prekey WHERE kind = 2 AND state = 4 AND superseded_at <= ?"
+    )
 }
 
 /// Publishes one batch without touching other keys.
-private enum BatchPublication: E2EEStatement {
+private enum BatchPublication {
     /// The publication.
-    case publish
-
-    /// The batch.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE prekey SET state = 3, batch_id = NULL WHERE batch_id = ?" }
+    /// Binds the batch.
+    static let publish: some StoreStatement<[UInt8]> = E2EEModule.statement(
+        "UPDATE prekey SET state = 3, batch_id = NULL WHERE batch_id = ?"
+    )
 }

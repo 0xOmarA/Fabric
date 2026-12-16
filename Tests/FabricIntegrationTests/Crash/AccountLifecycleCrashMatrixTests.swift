@@ -1754,17 +1754,9 @@ private struct SalvageReading: Sendable {
 }
 
 /// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
-private enum CarriedSourcesQuery: StoreQuery, SyncStatement {
+private enum CarriedSourcesQuery {
     /// Every one.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One account key.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT account_key FROM carried_from ORDER BY account_key" }
+    static let all: some StoreQuery<NoBindings, String> = SyncModule.query("SELECT account_key FROM carried_from ORDER BY account_key")
 }
 
 /// Whether a folder exists, for the leftovers of an undone creation.

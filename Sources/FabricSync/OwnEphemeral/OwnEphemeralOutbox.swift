@@ -116,99 +116,69 @@ enum OutboxAcknowledgement: Sendable, Equatable {
 
 /// Overwrites a room's desired typing state.
 /// Per typing command.
-enum TypingOutboxDesire: SyncStatement, HotStatement {
+enum TypingOutboxDesire {
     /// Insert, or overwrite the state one revision later.
-    case overwrite
-
     /// Room, state.
-    typealias Bindings = Parameters<RoomNid, OwnTyping>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let overwrite: some HotStatement<Parameters<RoomNid, OwnTyping>> = SyncModule.hotStatement(
         """
         INSERT INTO typing_outbox (room_nid, desired, revision, sent_revision) VALUES (?1, ?2, 1, NULL)
         ON CONFLICT (room_nid) DO UPDATE SET desired = excluded.desired, revision = typing_outbox.revision + 1
         """
-    }
+    )
 }
 
 /// Records an acknowledged typing revision.
 /// Per acknowledged request.
-enum TypingOutboxSent: SyncStatement, HotStatement {
+enum TypingOutboxSent {
     /// Raise `sent_revision`.
-    case acknowledge
-
     /// Revision, room.
-    typealias Bindings = Parameters<Int64, RoomNid>
-
-    /// The SQL; an older acknowledgement (a late retry) never lowers it.
-    var sql: StaticString {
+    /// An older acknowledgement (a late retry) never lowers it.
+    static let acknowledge: some HotStatement<Parameters<Int64, RoomNid>> = SyncModule.hotStatement(
         "UPDATE typing_outbox SET sent_revision = ?1 WHERE room_nid = ?2 AND (sent_revision IS NULL OR sent_revision < ?1)"
-    }
+    )
 }
 
 /// Reads `typing_outbox`.
 /// Per intent step.
-enum TypingOutboxQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case byRoom
-
-    /// The room.
-    typealias Bindings = Parameters<RoomNid>
-    /// The row.
-    typealias Row = EphemeralOutboxRow<OwnTyping>
-
-    /// The SQL.
-    var sql: StaticString { "SELECT desired, revision, sent_revision FROM typing_outbox WHERE room_nid = ?1" }
+enum TypingOutboxQuery {
+    /// Binds the room.
+    static let byRoom: some HotQuery<Parameters<RoomNid>, EphemeralOutboxRow<OwnTyping>> = SyncModule.hotQuery(
+        "SELECT desired, revision, sent_revision FROM typing_outbox WHERE room_nid = ?1"
+    )
 }
 
 /// Overwrites the desired presence choice.
-enum PresenceOutboxDesire: SyncStatement {
+enum PresenceOutboxDesire {
     /// Insert, or overwrite the choice one revision later; a choice without a presence keeps the stored one, and one
     /// that leaves the status message keeps the stored message.
-    case overwrite
-
-    /// The choice, absent when it keeps the presence; the `status_msg` it sends, absent when it leaves the message; and
+    /// Binds the choice, absent when it keeps the presence; the `status_msg` it sends, absent when it leaves the message; and
     /// the presence a first row takes when the choice keeps the presence (`online`, the user never chose).
-    typealias Bindings = Parameters<OwnPresence?, String?, OwnPresence>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let overwrite: some StoreStatement<Parameters<OwnPresence?, String?, OwnPresence>> = SyncModule.statement(
         """
         INSERT INTO presence_outbox (id, desired, revision, sent_revision, status) VALUES (1, COALESCE(?1, ?3), 1, NULL, ?2)
         ON CONFLICT (id) DO UPDATE SET
           desired = COALESCE(?1, presence_outbox.desired), status = COALESCE(excluded.status, presence_outbox.status),
           revision = presence_outbox.revision + 1
         """
-    }
+    )
 }
 
 /// Records an acknowledged presence revision.
-enum PresenceOutboxSent: SyncStatement {
+enum PresenceOutboxSent {
     /// Raise `sent_revision`.
-    case acknowledge
-
-    /// The revision.
-    typealias Bindings = Parameters<Int64>
-
-    /// The SQL; an older acknowledgement never lowers it.
-    var sql: StaticString {
+    /// Binds the revision.
+    /// An older acknowledgement never lowers it.
+    static let acknowledge: some StoreStatement<Parameters<Int64>> = SyncModule.statement(
         "UPDATE presence_outbox SET sent_revision = ?1 WHERE id = 1 AND (sent_revision IS NULL OR sent_revision < ?1)"
-    }
+    )
 }
 
 /// Reads `presence_outbox`.
-enum PresenceOutboxQuery: StoreQuery, SyncStatement {
+enum PresenceOutboxQuery {
     /// The one row.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = PresenceOutboxRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT desired, revision, sent_revision, status FROM presence_outbox WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, PresenceOutboxRow> = SyncModule.query(
+        "SELECT desired, revision, sent_revision, status FROM presence_outbox WHERE id = 1"
+    )
 }
 
 /// The presence row: the choice, its revisions and what it does to the status message.

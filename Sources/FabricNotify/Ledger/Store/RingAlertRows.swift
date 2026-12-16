@@ -67,58 +67,40 @@ enum RingEnd: Sendable, Equatable {
 
 /// Reads rings.
 /// Runs per changed call.
-enum RingQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By room and call ID.
-    case byCall
-
+enum RingQuery {
     /// Room and call ID.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// The row.
-    typealias Row = RingRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let byCall: some HotQuery<Parameters<RoomNid, String>, RingRow> = NotifyModule.hotQuery(
         """
         SELECT room_nid, call_id, invite_nid, lifetime_ms, end_basis, ends_at, state, outcome FROM notify_ring
         WHERE room_nid = ?1 AND call_id = ?2
         """
-    }
+    )
 }
 
 /// Reads the open rings (ringing or waiting), for the deadlines of a new owner.
-enum OpenRingsQuery: StoreQuery, NotifyStatement {
+enum OpenRingsQuery {
     /// Every open ring.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = RingRow
-
-    /// The SQL; served by `notify_ring_open`.
-    var sql: StaticString {
+    /// Served by `notify_ring_open`.
+    static let all: some StoreQuery<NoBindings, RingRow> = NotifyModule.query(
         "SELECT room_nid, call_id, invite_nid, lifetime_ms, end_basis, ends_at, state, outcome FROM notify_ring WHERE state IN (1, 2)"
-    }
+    )
 }
 
 /// Writes rings.
 /// Runs per ring decision.
-enum RingWrite: NotifyStatement, HotStatement {
+enum RingWrite {
     /// Inserts or replaces a ring.
-    case upsert
-
     /// Every column.
-    typealias Bindings = Parameters<RoomNid, String, EventNid, Int64, RingEndBasis, Int64?, RingState, RingOutcome?>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some HotStatement<
+        Parameters<RoomNid, String, EventNid, Int64, RingEndBasis, Int64?, RingState, RingOutcome?>
+    > = NotifyModule.hotStatement(
         """
         INSERT INTO notify_ring (room_nid, call_id, invite_nid, lifetime_ms, end_basis, ends_at, state, outcome)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
         ON CONFLICT (room_nid, call_id) DO UPDATE SET invite_nid = excluded.invite_nid, lifetime_ms = excluded.lifetime_ms,
           end_basis = excluded.end_basis, ends_at = excluded.ends_at, state = excluded.state, outcome = excluded.outcome
         """
-    }
+    )
 }
 
 /// One `notify_alert` row (PN 1.7.3).
@@ -177,54 +159,35 @@ struct AlertRow: Sendable, Equatable, SQLRowDecodable {
 
 /// Reads alerts.
 /// Runs per alert decision.
-enum AlertQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By key.
-    case byKey
-
-    /// The key bytes.
-    typealias Bindings = [UInt8]
-    /// The row.
-    typealias Row = AlertRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum AlertQuery {
+    /// Binds the key bytes.
+    static let byKey: some HotQuery<[UInt8], AlertRow> = NotifyModule.hotQuery(
         "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE alert_key = ?1"
-    }
+    )
 }
 
 /// Reads the shown verification alerts, for the deadlines of a new owner.
-enum ShownExpiringAlertsQuery: StoreQuery, NotifyStatement {
+enum ShownExpiringAlertsQuery {
     /// Shown alerts with an expiry.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = AlertRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, AlertRow> = NotifyModule.query(
         "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE state = 1 AND expires_at IS NOT NULL"
-    }
+    )
 }
 
 /// Writes alerts.
 /// Runs per alert decision.
-enum AlertWrite: NotifyStatement, HotStatement {
+enum AlertWrite {
     /// Inserts or replaces an alert.
-    case upsert
-
     /// Every column.
-    typealias Bindings = Parameters<[UInt8], AlertKind, Int64?, Int64, AlertState, Int64, Int64?>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some HotStatement<
+        Parameters<[UInt8], AlertKind, Int64?, Int64, AlertState, Int64, Int64?>
+    > = NotifyModule.hotStatement(
         """
         INSERT INTO notify_alert (alert_key, kind, room_nid, generation, state, shown_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
         ON CONFLICT (alert_key) DO UPDATE SET kind = excluded.kind, room_nid = excluded.room_nid, generation = excluded.generation,
           state = excluded.state, shown_at = excluded.shown_at, expires_at = excluded.expires_at
         """
-    }
+    )
 }
 
 /// Stores rings and alerts with the ledger's effect.

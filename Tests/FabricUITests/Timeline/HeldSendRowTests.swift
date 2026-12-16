@@ -475,20 +475,14 @@ extension ListsStore {
 
 /// The raw intent row of a held reaction, as only the queue writes it: `sync.sendRoomEvent`, parked (3) `noConnection`
 /// at `prepare`, before its request froze.
-private enum HeldReactionIntent: WorkStatement {
-    /// The row.
-    case insert
-
-    /// The intent ID, also its idempotency key.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+private enum HeldReactionIntent {
+    /// Binds the intent ID, also its idempotency key.
+    static let insert: some StoreStatement<[UInt8]> = WorkModule.statement(
         """
         INSERT INTO intent (intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, payload, attempts, last_failure,
                             park_reason, terminal_reason, created_commit, trace)
         VALUES (?1, 'sync.sendRoomEvent', ?1, NULL, NULL, 3, 'prepare', 1, x'7B7D', 0, NULL, '["noConnection"]', NULL, 1,
                 x'00000000000000000000000000000001')
         """
-    }
+    )
 }

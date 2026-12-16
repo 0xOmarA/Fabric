@@ -72,41 +72,24 @@ enum IntentTransmission {
 }
 
 /// Reads `intent_transmission`.
-enum IntentTransmissionQuery: StoreQuery, WorkStatement {
+enum IntentTransmissionQuery {
     /// The state of one intent's row.
-    case byID
-
-    /// The intent ID.
-    typealias Bindings = [UInt8]
-    /// The stored state.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state FROM intent_transmission WHERE intent_id = ?" }
+    /// Binds the intent ID.
+    static let byID: some StoreQuery<[UInt8], Int64> = WorkModule.query("SELECT state FROM intent_transmission WHERE intent_id = ?")
 }
 
 /// Writes one row of `intent_transmission`.
-enum IntentTransmissionStatement: WorkStatement {
+enum IntentTransmissionStatement {
     /// Inserts or replaces one intent's row.
-    case upsert
-
-    /// The intent ID and the state.
-    typealias Bindings = Parameters<[UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the intent ID and the state.
+    static let upsert: some StoreStatement<Parameters<[UInt8], Int64>> = WorkModule.statement(
         "INSERT INTO intent_transmission (intent_id, state) VALUES (?, ?) ON CONFLICT (intent_id) DO UPDATE SET state = excluded.state"
-    }
+    )
 }
 
 /// Deletes one row of `intent_transmission`.
-enum IntentTransmissionDeleteStatement: WorkStatement {
+enum IntentTransmissionDeleteStatement {
     /// Deletes one intent's row.
-    case byID
-
-    /// The intent ID.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM intent_transmission WHERE intent_id = ?" }
+    /// Binds the intent ID.
+    static let byID: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent_transmission WHERE intent_id = ?")
 }

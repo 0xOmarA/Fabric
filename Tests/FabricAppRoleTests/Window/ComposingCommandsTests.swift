@@ -272,19 +272,11 @@ extension AppScene {
 }
 
 /// The desired typing state of a room, by room ID.
-private enum TypingStateProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The state.
-    typealias Row = TypingStateRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum TypingStateProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, TypingStateRow> = SyncModule.query(
         "SELECT t.desired FROM typing_outbox AS t JOIN room_ref AS r ON r.room_nid = t.room_nid WHERE r.room_id = ?1"
-    }
+    )
 }
 
 /// One typing state.

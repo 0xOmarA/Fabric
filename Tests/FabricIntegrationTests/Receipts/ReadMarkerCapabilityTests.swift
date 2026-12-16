@@ -208,104 +208,59 @@ enum CapabilityWaitError: Error {
 }
 
 /// How many timeline items place an event, by event ID.
-private enum PlacedEventProbe: StoreQuery, SyncStatement {
-    /// By event ID.
-    case byID
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum PlacedEventProbe {
+    /// Binds the event ID.
+    static let byID: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT count(*) FROM timeline_item AS t JOIN event_ref AS e ON e.event_nid = t.event_nid WHERE e.event_id = ?1 AND t.kind = 1"
-    }
+    )
 }
 
 /// The event a room's stored `m.fully_read` names, once it is placed.
-private enum ResolvedFullyReadProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum ResolvedFullyReadProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT e.event_id FROM fully_read AS f JOIN room_ref AS r ON r.room_nid = f.room_nid JOIN event_ref AS e ON e.event_nid = f.event_nid
         WHERE r.room_id = ?1 AND f.resolved_key IS NOT NULL
         """
-    }
+    )
 }
 
 /// The events a user's placed `m.read` receipts name.
-private enum PlacedReadReceiptProbe: StoreQuery, SyncStatement {
-    /// By user ID.
-    case ofUser
-
-    /// The user ID.
-    typealias Bindings = String
-    /// The event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum PlacedReadReceiptProbe {
+    /// Binds the user ID.
+    static let ofUser: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT e.event_id FROM receipt AS c JOIN user_ref AS u ON u.user_nid = c.user_nid JOIN event_ref AS e ON e.event_nid = c.event_nid
         WHERE u.user_id = ?1 AND c.receipt_type = 1 AND c.resolved_key IS NOT NULL
         """
-    }
+    )
 }
 
 /// How many own markers or receipts of one kind a room ever desired (`receipt_outbox` rows).
-private enum OutboxRowsProbe: StoreQuery, SyncStatement {
+private enum OutboxRowsProbe {
     /// By room ID and marker kind.
-    case ofKind
-
-    /// The room ID and the kind.
-    typealias Bindings = Parameters<String, OwnMarkerKind>
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room ID and the kind.
+    static let ofKind: some StoreQuery<Parameters<String, OwnMarkerKind>, Int64> = SyncModule.query(
         "SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1 AND o.kind = ?2"
-    }
+    )
 }
 
 /// How many own markers and receipts of a room the server acknowledged at their desired position.
-private enum AcknowledgedOutboxProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum AcknowledgedOutboxProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
         """
         SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
         WHERE r.room_id = ?1 AND o.sent_key IS NOT NULL AND o.sent_key = o.desired_key
         """
-    }
+    )
 }
 
 /// How many `sync.publishMarker` intents failed for good.
-private enum FailedMarkerIntentsProbe: StoreQuery, WorkStatement {
+private enum FailedMarkerIntentsProbe {
     /// The count.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state = 5" }
+    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+        "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state = 5"
+    )
 }

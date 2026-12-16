@@ -86,15 +86,9 @@ package struct NotificationPreferences: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the preferences.
-enum PrefsQuery: StoreQuery, NotifyStatement {
+enum PrefsQuery {
     /// The one row.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = NotificationPreferences
-
-    /// The SQL.
-    var sql: StaticString { "SELECT device_delivery, privacy, receipt_visibility FROM notify_prefs WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, NotificationPreferences> = NotifyModule.query(
+        "SELECT device_delivery, privacy, receipt_visibility FROM notify_prefs WHERE id = 1"
+    )
 }

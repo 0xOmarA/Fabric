@@ -59,19 +59,12 @@ package struct ArrivalProjection: Projection {
 }
 
 /// The account-data documents this commit wrote.
-private enum ArrivalAccountDataQuery: StoreQuery, SyncStatement {
+private enum ArrivalAccountDataQuery {
     /// Those whose `updated_commit` is this commit's.
-    case writtenNow
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One document.
-    typealias Row = ArrivalAccountData
-
-    /// The SQL; `account_data` holds one row per document type and room, a few dozen in all.
-    var sql: StaticString {
+    /// `account_data` holds one row per document type and room, a few dozen in all.
+    static let writtenNow: some StoreQuery<NoBindings, ArrivalAccountData> = SyncModule.query(
         "SELECT room_nid, type FROM account_data WHERE updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1) ORDER BY scope, room_nid, type"
-    }
+    )
 }
 
 /// One account-data document.

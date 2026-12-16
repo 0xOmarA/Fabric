@@ -123,13 +123,10 @@ struct QuarantineTests {
 }
 
 /// Rewrites a scope's stored failure name, standing in for a row written by a newer build.
-private enum QuarantineFailureOverwrite: CoreStatement {
+private enum QuarantineFailureOverwrite {
     /// The overwrite.
-    case name
-
-    /// The stored name and the scope.
-    typealias Bindings = Parameters<String, String>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE quarantine SET failure = ?1 WHERE scope = ?2" }
+    /// Binds the stored name and the scope.
+    static let name: some StoreStatement<Parameters<String, String>> = CoreModule.statement(
+        "UPDATE quarantine SET failure = ?1 WHERE scope = ?2"
+    )
 }

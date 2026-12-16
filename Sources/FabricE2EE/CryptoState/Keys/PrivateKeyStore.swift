@@ -86,44 +86,26 @@ private struct PrivateKeyRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one key.
-private enum PrivateKeyQuery: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The usage.
-    typealias Bindings = PrivateKeyUsage
-    /// The row.
-    typealias Row = PrivateKeyRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT secret, public_key, source FROM private_key WHERE usage = ?" }
+private enum PrivateKeyQuery {
+    /// Binds the usage.
+    static let read: some StoreQuery<PrivateKeyUsage, PrivateKeyRow> = E2EEModule.query(
+        "SELECT secret, public_key, source FROM private_key WHERE usage = ?"
+    )
 }
 
 /// Stores or replaces one key.
-private enum PrivateKeyUpsert: E2EEStatement {
-    /// The upsert.
-    case upsert
-
+private enum PrivateKeyUpsert {
     /// Usage, sealed secret, public key and source.
-    typealias Bindings = Parameters<PrivateKeyUsage, SealedBlob, [UInt8], KeySource>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<PrivateKeyUsage, SealedBlob, [UInt8], KeySource>> = E2EEModule.statement(
         """
         INSERT INTO private_key (usage, secret, public_key, source) VALUES (?, ?, ?, ?)
         ON CONFLICT (usage) DO UPDATE SET secret = excluded.secret, public_key = excluded.public_key, source = excluded.source
         """
-    }
+    )
 }
 
 /// Removes one key.
-private enum PrivateKeyDelete: E2EEStatement {
-    /// The delete.
-    case delete
-
-    /// The usage.
-    typealias Bindings = PrivateKeyUsage
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM private_key WHERE usage = ?" }
+private enum PrivateKeyDelete {
+    /// Binds the usage.
+    static let delete: some StoreStatement<PrivateKeyUsage> = E2EEModule.statement("DELETE FROM private_key WHERE usage = ?")
 }

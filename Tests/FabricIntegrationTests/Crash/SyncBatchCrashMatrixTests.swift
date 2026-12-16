@@ -292,24 +292,16 @@ enum SyncBatchOracle {
 }
 
 /// How often an event is placed in a main sequence.
-private enum BatchPlacements: StoreQuery, SyncStatement {
-    /// By event ID.
-    case ofEvent
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum BatchPlacements {
+    /// Binds the event ID.
+    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
         """
         SELECT COUNT(*) FROM timeline_item AS ti
         JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
         JOIN event_ref AS er ON er.event_nid = ti.event_nid
         WHERE er.event_id = ?1
         """
-    }
+    )
 }
 
 /// Reads of the batch's rooms.

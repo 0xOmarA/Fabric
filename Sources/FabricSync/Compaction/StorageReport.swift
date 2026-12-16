@@ -251,23 +251,15 @@ struct TableBytes: Sendable, SQLRowDecodable {
 }
 
 /// Bytes per table, indexes counted with their table.
-enum StorageUseQuery: StoreQuery, SyncStatement {
+enum StorageUseQuery {
     /// Every b-tree.
-    case perTable
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One table.
-    typealias Row = TableBytes
-
-    /// The SQL.
-    var sql: StaticString {
+    static let perTable: some StoreQuery<NoBindings, TableBytes> = SyncModule.query(
         """
         SELECT coalesce(s.tbl_name, d.name), sum(d.pgsize) FROM dbstat AS d
         LEFT JOIN sqlite_schema AS s ON s.name = d.name
         GROUP BY coalesce(s.tbl_name, d.name)
         """
-    }
+    )
 }
 
 /// The raw bytes of stored events, all and of encrypted rooms.
@@ -291,20 +283,13 @@ struct EventBytes: Sendable, SQLRowDecodable {
 }
 
 /// Sums `event.raw_size`.
-enum EventBytesQuery: StoreQuery, SyncStatement {
+enum EventBytesQuery {
     /// All and encrypted.
-    case split
-
-    /// The encrypted state's code.
-    typealias Bindings = RoomEncryptionState
-    /// The sums.
-    typealias Row = EventBytes
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the encrypted state's code.
+    static let split: some StoreQuery<RoomEncryptionState, EventBytes> = SyncModule.query(
         """
         SELECT coalesce(sum(e.raw_size), 0), coalesce(sum(CASE WHEN r.state = ?1 THEN e.raw_size ELSE 0 END), 0)
         FROM event AS e LEFT JOIN room_encryption AS r ON r.room_nid = e.room_nid
         """
-    }
+    )
 }

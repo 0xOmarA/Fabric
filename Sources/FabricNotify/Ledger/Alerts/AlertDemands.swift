@@ -194,32 +194,20 @@ extension NotSentReason {
 }
 
 /// The parked and failed intents.
-enum StuckIntentsQuery: StoreQuery, WorkStatement {
+enum StuckIntentsQuery {
     /// States 3 (parked) and 5 (failed).
-    case parkedOrFailed
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The intent ID bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL; served by `intent_runnable`, whose first column is the state.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE state IN (3, 5)" }
+    /// Served by `intent_runnable`, whose first column is the state.
+    static let parkedOrFailed: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE state IN (3, 5)"
+    )
 }
 
 /// The alerts that have a source of their own (kinds 1 and 2); quarantine alerts are the ledger's.
-enum SourcedAlertsQuery: StoreQuery, NotifyStatement {
+enum SourcedAlertsQuery {
     /// Every verification and reply alert.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = AlertRow
-
-    /// The SQL; `notify_alert` holds one row per flow or intent still within retention, plus one per quarantined
+    /// `notify_alert` holds one row per flow or intent still within retention, plus one per quarantined
     /// room.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, AlertRow> = NotifyModule.query(
         "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert WHERE kind IN (1, 2)"
-    }
+    )
 }

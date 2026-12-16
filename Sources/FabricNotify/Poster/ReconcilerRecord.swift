@@ -91,36 +91,26 @@ struct CompletedAdd: Sendable, Equatable {
 /// Records an add whose row a newer decision changed while the add ran (PN 1.8.3 step 6, CR-W7-12): the row stays
 /// `pending` at its newer revision, and `added_revision` names the revision the OS was given, so the next pass adds
 /// the newer one as an update in place.
-enum PresentedAddedEarlier: NotifyStatement {
+enum PresentedAddedEarlier {
     /// The add record names the added revision, only while the row is still `pending` at a newer revision and no
     /// later add was recorded.
-    case record
-
     /// Identifier, added revision, build.
-    typealias Bindings = Parameters<String, Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let record: some StoreStatement<Parameters<String, Int64, [UInt8]>> = NotifyModule.statement(
         """
         UPDATE notify_presented SET added_revision = ?2, added_build = ?3
         WHERE identifier = ?1 AND state = 1 AND revision > ?2 AND (added_revision IS NULL OR added_revision < ?2)
         """
-    }
+    )
 }
 
 /// Records a delivered row's re-add by this build under `codeIdentityBoundList` (PN 1.8.5).
-enum PresentedRelisted: NotifyStatement {
+enum PresentedRelisted {
     /// The row's add record names this build, only while it is still `delivered` at the same revision.
-    case record
-
     /// Identifier, revision, build.
-    typealias Bindings = Parameters<String, Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let record: some StoreStatement<Parameters<String, Int64, [UInt8]>> = NotifyModule.statement(
         """
         UPDATE notify_presented SET added_revision = revision, added_build = ?3
         WHERE identifier = ?1 AND state = 2 AND revision = ?2
         """
-    }
+    )
 }

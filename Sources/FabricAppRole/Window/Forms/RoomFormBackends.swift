@@ -825,17 +825,11 @@ nonisolated enum RoomCommands {
 }
 
 /// Joined local spaces eligible for use in a room-creation allow list.
-nonisolated private enum RoomCreationSpacesQuery: StoreQuery, SyncStatement {
+nonisolated private enum RoomCreationSpacesQuery {
     /// The account's full space list in room-list order.
-    case joined
-
     /// There are no parameters.
-    typealias Bindings = NoBindings
-    /// A space's room ID.
-    typealias Row = String
-
     /// Only joined room-list entries of the space kind.
-    var sql: StaticString {
+    static let joined: some StoreQuery<NoBindings, String> = SyncModule.query(
         """
         SELECT r.room_id
         FROM room_list_entry AS e
@@ -845,5 +839,5 @@ nonisolated private enum RoomCreationSpacesQuery: StoreQuery, SyncStatement {
         WHERE s.kind = 2 AND m.own_membership = 1
         ORDER BY e.sort_key
         """
-    }
+    )
 }

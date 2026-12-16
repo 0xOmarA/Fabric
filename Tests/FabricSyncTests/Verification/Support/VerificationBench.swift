@@ -350,17 +350,11 @@ struct UnusedCustody: OutboundCustody {
 }
 
 /// The intents of one kind, oldest first.
-private enum BenchIntents: StoreQuery, WorkStatement {
-    /// By kind.
-    case ofKind
-
-    /// The kind's ID.
-    typealias Bindings = String
-    /// One ID.
-    typealias Row = BenchIntentID
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid" }
+private enum BenchIntents {
+    /// Binds the kind's ID.
+    static let ofKind: some StoreQuery<String, BenchIntentID> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid"
+    )
 }
 
 /// One intent ID row.

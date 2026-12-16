@@ -80,20 +80,14 @@ struct ReactionTestRow: SQLBindable {
 }
 
 /// Writes a queued reaction's `outgoing` row (kind 3, target kind 2).
-enum ReactionTestOutgoing: SyncStatement {
-    /// The row.
-    case insert
-
-    /// The row's columns.
-    typealias Bindings = ReactionTestRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum ReactionTestOutgoing {
+    /// Binds the row's columns.
+    static let insert: some StoreStatement<ReactionTestRow> = SyncModule.statement(
         """
         INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn,
                               thread_root_nid, content, phase, progress, failure, event_nid, created_commit)
         VALUES (?1, randomblob(16), ?2, (SELECT count(*) FROM outgoing), 3, 2, ?3, NULL, NULL, ?4, 1, NULL, NULL, NULL,
                 (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }

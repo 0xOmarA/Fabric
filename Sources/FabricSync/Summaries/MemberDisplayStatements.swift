@@ -10,17 +10,9 @@ internal import FabricStore
 /// The members whose member event the running transaction wrote (`room_state.written_commit`), with their
 /// index row (absent once the event reads as absent) and their stored name.
 /// Per commit that changes a room's state.
-enum ChangedMemberQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room and pending commit.
-    case inCommit
-
-    /// The room and the pending commit.
-    typealias Bindings = Parameters<RoomNid, CommitSeq>
-    /// One changed member.
-    typealias Row = ChangedMember
-
-    /// The SQL.
-    var sql: StaticString {
+enum ChangedMemberQuery {
+    /// Binds the room and the pending commit.
+    static let inCommit: some HotQuery<Parameters<RoomNid, CommitSeq>, ChangedMember> = SyncModule.hotQuery(
         """
         SELECT u.user_nid, u.user_id, m.display_name, m.membership, d.name FROM room_state AS s
         JOIN user_ref AS u ON u.user_id = s.state_key
@@ -28,50 +20,37 @@ enum ChangedMemberQuery: StoreQuery, SyncStatement, HotStatement {
         LEFT JOIN member_display AS d ON d.room_nid = s.room_nid AND d.user_nid = u.user_nid
         WHERE s.room_nid = ?1 AND s.written_commit = ?2 AND s.type = 'm.room.member'
         """
-    }
+    )
 }
 
 /// Every member of one room as name disambiguation reads it (whole-room rebuild and audit only).
-enum RoomMemberNamesQuery: StoreQuery, SyncStatement {
+enum RoomMemberNamesQuery {
     /// Every member of the room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One member.
-    typealias Row = MemberNameInput
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, MemberNameInput> = SyncModule.query(
         """
         SELECT m.user_nid, u.user_id, m.display_name, m.membership FROM room_member AS m
         JOIN user_ref AS u ON u.user_nid = m.user_nid WHERE m.room_nid = ?1
         """
-    }
+    )
 }
 
 /// The members of one room whose look-alike key (`name_fold`) is one of a set of keys, with their stored names:
 /// complete for each key, so a key's count is exact. `CROSS JOIN` keeps the keys as the outer loop: without it
 /// SQLite walks every member of the room and probes the keys for each.
 /// Per commit that changes a room's state.
-enum MemberNameInputQuery: StoreQuery, SyncStatement, HotStatement {
+enum MemberNameInputQuery {
     /// By room and a JSON array of names.
-    case named
-
-    /// The room and the names.
-    typealias Bindings = Parameters<RoomNid, DisplayNameSet>
+    /// Binds the room and the names.
     /// One member with its stored name.
-    typealias Row = MemberNameState
-
-    /// The SQL.
-    var sql: StaticString {
+    static let named: some HotQuery<Parameters<RoomNid, DisplayNameSet>, MemberNameState> = SyncModule.hotQuery(
         """
         SELECT m.user_nid, u.user_id, m.display_name, m.membership, d.name FROM json_each(?2) AS n
         CROSS JOIN room_member AS m ON m.room_nid = ?1 AND m.name_fold = n.value
         JOIN user_ref AS u ON u.user_nid = m.user_nid
         LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
         """
-    }
+    )
 }
 
 /// One batch of a room's members in user order for a chunked rebuild, each with its stored name and the number
@@ -156,36 +135,22 @@ struct DisplayNameSet: SQLBindable {
 
 /// The stored name of one member (hot: per hero of a room without a name).
 /// Per hero.
-enum MemberDisplayQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room and user.
-    case name
-
-    /// The room and the member.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-    /// The name.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT name FROM member_display WHERE room_nid = ? AND user_nid = ?" }
+enum MemberDisplayQuery {
+    /// Binds the room and the member.
+    static let name: some HotQuery<Parameters<RoomNid, UserNid>, String> = SyncModule.hotQuery(
+        "SELECT name FROM member_display WHERE room_nid = ? AND user_nid = ?"
+    )
 }
 
 /// Stored names of one room.
-enum MemberDisplayRowQuery: StoreQuery, SyncStatement {
-    /// Every row of the room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One row.
-    typealias Row = MemberDisplayRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum MemberDisplayRowQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, MemberDisplayRow> = SyncModule.query(
         """
         SELECT d.user_nid, u.user_id, d.name FROM member_display AS d JOIN user_ref AS u ON u.user_nid = d.user_nid
         WHERE d.room_nid = ?1
         """
-    }
+    )
 }
 
 /// Deletes the stored names of a span of one room's users whose member row is gone, for a chunked rebuild.
@@ -277,45 +242,29 @@ enum UserSpan: SQLBindable {
 
 /// Writes or replaces one name (hot).
 /// Per changed name.
-enum MemberDisplayWrite: SyncStatement, HotStatement {
-    /// The upsert.
-    case upsert
-
+enum MemberDisplayWrite {
     /// Room, member, name.
-    typealias Bindings = Parameters<RoomNid, UserNid, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some HotStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.hotStatement(
         """
         INSERT INTO member_display (room_nid, user_nid, name) VALUES (?, ?, ?)
         ON CONFLICT (room_nid, user_nid) DO UPDATE SET name = excluded.name
         """
-    }
+    )
 }
 
 /// Deletes one name (hot).
 /// Per removed member.
-enum MemberDisplayDelete: SyncStatement, HotStatement {
-    /// The delete.
-    case one
-
+enum MemberDisplayDelete {
     /// Room and member.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM member_display WHERE room_nid = ? AND user_nid = ?" }
+    static let one: some HotStatement<Parameters<RoomNid, UserNid>> = SyncModule.hotStatement(
+        "DELETE FROM member_display WHERE room_nid = ? AND user_nid = ?"
+    )
 }
 
 /// Deletes every name of a room before a rebuild writes them again.
-enum MemberDisplayClear: SyncStatement {
-    /// The delete.
-    case room
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM member_display WHERE room_nid = ?" }
+enum MemberDisplayClear {
+    /// Binds the room.
+    static let room: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM member_display WHERE room_nid = ?")
 }
 
 extension MemberNameInput: SQLRowDecodable {

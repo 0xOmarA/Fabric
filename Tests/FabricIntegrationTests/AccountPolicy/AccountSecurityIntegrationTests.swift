@@ -211,17 +211,11 @@ struct RefusingSheet: UIAResponder {
 }
 
 /// Whether the server acknowledged the newest presence choice: 1 when it did.
-private enum SettingsPresenceProbe: StoreQuery, SyncStatement {
-    /// The one row.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum SettingsPresenceProbe {
     /// 1 or 0.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT sent_revision IS NOT NULL AND sent_revision = revision FROM presence_outbox WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, Int64> = SyncModule.query(
+        "SELECT sent_revision IS NOT NULL AND sent_revision = revision FROM presence_outbox WHERE id = 1"
+    )
 }
 
 /// A commit wait that found the app idle and nothing due within its minute: what it waited for and the clock's report.

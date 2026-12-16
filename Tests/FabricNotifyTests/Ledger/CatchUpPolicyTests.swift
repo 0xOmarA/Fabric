@@ -165,15 +165,11 @@ struct CatchUpPolicyTests {
 }
 
 /// Marks a gap `unavailable` as DC does when no fill can progress.
-enum TestGapUnavailable: SyncStatement {
-    /// The mark.
-    case mark
-
-    /// The gap.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE timeline_gap SET fill = 3, last_failure = NULL WHERE gap_id = ?1" }
+enum TestGapUnavailable {
+    /// Binds the gap.
+    static let mark: some StoreStatement<Int64> = SyncModule.statement(
+        "UPDATE timeline_gap SET fill = 3, last_failure = NULL WHERE gap_id = ?1"
+    )
 }
 
 /// One random catch-up episode: rooms, events, segments, a yield, and gap-fill pages.

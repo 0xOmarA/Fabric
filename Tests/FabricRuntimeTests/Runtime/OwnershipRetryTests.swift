@@ -495,17 +495,10 @@ private struct RetryRig {
 }
 
 /// The search file's version, read through the search side's writing connection.
-enum SearchFileVersionQuery: StoreQuery, SearchFileStatement {
+enum SearchFileVersionQuery {
     /// The version.
-    case version
-
-    /// No parameters.
-    typealias Bindings = NoBindings
     /// `user_version`.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "PRAGMA search.user_version" }
+    static let version: some StoreQuery<NoBindings, Int64> = SearchFileModule.query("PRAGMA search.user_version")
 }
 
 /// The runtime's half of the search file's running (`docs/research/search-spec-proposal.md#the-search-engine-contract`): with the switch on the
@@ -662,13 +655,9 @@ struct NoPages: MessageSearchPaging {
 }
 
 /// One bookkeeping write that changes no searchable input.
-enum SearchOwnerTestWrite: SearchStatement {
-    /// The write.
-    case mark
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL: a `search_state` row nothing reads.
-    var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES ('test.searchFileCommit', 1)" }
+enum SearchOwnerTestWrite {
+    /// A `search_state` row nothing reads.
+    static let mark: some StoreStatement<NoBindings> = SearchModule.statement(
+        "INSERT OR REPLACE INTO search_state (key, value) VALUES ('test.searchFileCommit', 1)"
+    )
 }

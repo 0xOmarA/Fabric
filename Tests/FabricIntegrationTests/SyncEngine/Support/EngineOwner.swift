@@ -260,17 +260,9 @@ final class StopOnceHeld: RequestSender {
 }
 
 /// Whether the identity binding exists.
-private enum BindingProbe: StoreQuery, AccountStatement {
+private enum BindingProbe {
     /// Any row.
-    case any
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A row's ID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT id FROM identity_binding" }
+    static let any: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")
 }
 
 /// Whether the intents `EngineOwner.settleIntents` runs first await the observation of their effect for a window.
@@ -303,13 +295,9 @@ enum LiveIntentsOfKind: StoreQuery, WorkStatement {
 }
 
 /// Sets `identity_binding.device_since`.
-private enum DeviceSince: AccountStatement {
+private enum DeviceSince {
     /// To the epoch.
-    case epoch
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE identity_binding SET device_since = 0 WHERE id = 1" }
+    static let epoch: some StoreStatement<NoBindings> = AccountModule.statement(
+        "UPDATE identity_binding SET device_since = 0 WHERE id = 1"
+    )
 }

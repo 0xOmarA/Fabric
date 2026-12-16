@@ -63,54 +63,35 @@ struct SendQueueRow: Sendable, SQLRowDecodable {
 
 /// The newest displayable outgoing item of a room (hot, `outgoing_room`).
 /// Per summarised room.
-enum OutgoingLatestQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case newest
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The item.
-    typealias Row = OutgoingLatestRow
-
-    /// The SQL: messages, media, stickers, polls and locations outside threads, but no cancelled item kept as a notice
+enum OutgoingLatestQuery {
+    /// Binds the room.
+    /// Messages, media, stickers, polls and locations outside threads, but no cancelled item kept as a notice
     /// (phase 8, `withdrawn`).
-    var sql: StaticString {
+    static let newest: some HotQuery<RoomNid, OutgoingLatestRow> = SyncModule.hotQuery(
         """
         SELECT txn_id, kind, content, created_commit FROM outgoing
         WHERE room_nid = ? AND kind IN (1, 2, 6, 7, 10) AND thread_root_nid IS NULL AND phase <> 8
         ORDER BY lane_seq DESC LIMIT 1
         """
-    }
+    )
 }
 
 /// Outgoing items a commit created in a room (hot, `outgoing_room`).
 /// Per summarised room.
-enum OutgoingCreatedQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room and commit.
-    case inCommit
-
-    /// The room and the pending commit.
-    typealias Bindings = Parameters<RoomNid, CommitSeq>
-    /// The number of items.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM outgoing WHERE room_nid = ? AND created_commit = ?" }
+enum OutgoingCreatedQuery {
+    /// Binds the room and the pending commit.
+    static let inCommit: some HotQuery<Parameters<RoomNid, CommitSeq>, Int64> = SyncModule.hotQuery(
+        "SELECT count(*) FROM outgoing WHERE room_nid = ? AND created_commit = ?"
+    )
 }
 
 /// The sealed content of one outgoing item (hot).
 /// Per queued edit.
-enum OutgoingContentQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By transaction ID.
-    case byTransaction
-
-    /// The transaction ID.
-    typealias Bindings = String
-    /// The sealed content.
-    typealias Row = SealedContentRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM outgoing WHERE txn_id = ?" }
+enum OutgoingContentQuery {
+    /// Binds the transaction ID.
+    static let byTransaction: some HotQuery<String, SealedContentRow> = SyncModule.hotQuery(
+        "SELECT content FROM outgoing WHERE txn_id = ?"
+    )
 }
 
 /// The newest displayable outgoing item.

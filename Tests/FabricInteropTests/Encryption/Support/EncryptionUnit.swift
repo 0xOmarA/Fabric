@@ -333,34 +333,22 @@ final class SettableHomeserverClock: HomeserverClock {
 }
 
 /// Inserts a listed device with placeholder signed bytes.
-private enum UnitDeviceInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum UnitDeviceInsert {
     /// User, device ID, Ed25519 and Curve25519 bytes.
-    typealias Bindings = Parameters<UserNid, String, [UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<UserNid, String, [UInt8], [UInt8]>> = E2EEModule.statement(
         """
         INSERT INTO device (user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq)
         VALUES (?, ?, ?, ?, CAST('{}' AS BLOB), 1, 1, 1)
         """
-    }
+    )
 }
 
 /// Inserts a valid master key.
-private enum UnitIdentityInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum UnitIdentityInsert {
     /// User and public key.
-    typealias Bindings = Parameters<UserNid, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<UserNid, [UInt8]>> = E2EEModule.statement(
         "INSERT INTO cross_signing_key (user_nid, usage, public_key, signed_json, validity) VALUES (?, 1, ?, CAST('{}' AS BLOB), 1)"
-    }
+    )
 }
 
 /// One intent ID.
@@ -379,29 +367,17 @@ struct UnitIntentID: Sendable, SQLRowDecodable {
 }
 
 /// Reads the queued to-device intents.
-private enum UnitToDeviceIntents: StoreQuery, WorkStatement {
+private enum UnitToDeviceIntents {
     /// Every one, oldest first.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One ID.
-    typealias Row = UnitIntentID
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY rowid" }
+    static let all: some StoreQuery<NoBindings, UnitIntentID> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY rowid"
+    )
 }
 
 /// Removes every intent the setup queued.
-private enum UnitIntentWipe: WorkStatement {
+private enum UnitIntentWipe {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM intent" }
+    static let all: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")
 }
 
 /// One share's device and state.
@@ -419,15 +395,9 @@ struct UnitShareRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one session's shares.
-private enum UnitShareQuery: StoreQuery, E2EEStatement {
-    /// By session.
-    case ofSession
-
-    /// The session ID.
-    typealias Bindings = String
-    /// One share.
-    typealias Row = UnitShareRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT device_id, state FROM key_share WHERE session_id = ?" }
+private enum UnitShareQuery {
+    /// Binds the session ID.
+    static let ofSession: some StoreQuery<String, UnitShareRow> = E2EEModule.query(
+        "SELECT device_id, state FROM key_share WHERE session_id = ?"
+    )
 }

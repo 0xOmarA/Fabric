@@ -286,42 +286,26 @@ enum QuarantineFixture {
 }
 
 /// The account's unthreaded `m.read` receipt rows of a room, by event ID and resolved key.
-enum ReadReceiptProbe: StoreQuery, SyncStatement {
-    /// By room ID and user ID.
-    case unthreaded
-
+enum ReadReceiptProbe {
     /// Room ID and user ID.
-    typealias Bindings = Parameters<String, String>
-    /// One row.
-    typealias Row = ResidueRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let unthreaded: some StoreQuery<Parameters<String, String>, ResidueRow> = SyncModule.query(
         """
         SELECT e.event_id, r.resolved_key FROM receipt AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid
         JOIN user_ref AS u ON u.user_nid = r.user_nid JOIN event_ref AS e ON e.event_nid = r.event_nid
         WHERE rr.room_id = ?1 AND u.user_id = ?2 AND r.raw_type = 'm.read' AND r.thread = 1
         """
-    }
+    )
 }
 
 /// A room's `fully_read` rows, by event ID and resolved key.
-enum FullyReadProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// One row.
-    typealias Row = ResidueRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum FullyReadProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, ResidueRow> = SyncModule.query(
         """
         SELECT e.event_id, f.resolved_key FROM fully_read AS f JOIN room_ref AS rr ON rr.room_nid = f.room_nid
         JOIN event_ref AS e ON e.event_nid = f.event_nid WHERE rr.room_id = ?1
         """
-    }
+    )
 }
 
 /// The residue rows of one room.
@@ -365,32 +349,19 @@ struct ResidueRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Damages one timeline row for fault tests.
-enum DamageStatement: SyncStatement {
+enum DamageStatement {
     /// Gives an event's item a malformed key (a trailing zero byte) that sorts right after the gap's key.
-    case keyAfterGap
-
-    /// The gap, the event ID.
-    typealias Bindings = Parameters<Int64, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the gap, the event ID.
+    static let keyAfterGap: some StoreStatement<Parameters<Int64, String>> = SyncModule.statement(
         """
         UPDATE timeline_item SET order_key = CAST((SELECT order_key FROM timeline_item WHERE gap_id = ?1) || x'00' AS BLOB)
         WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?2)
         """
-    }
+    )
 }
 
 /// Counts placed events.
-enum PlacedCount: StoreQuery, SyncStatement {
+enum PlacedCount {
     /// Every event item.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM timeline_item WHERE kind = 1" }
+    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM timeline_item WHERE kind = 1")
 }

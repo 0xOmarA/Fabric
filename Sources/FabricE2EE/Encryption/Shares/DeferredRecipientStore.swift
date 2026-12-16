@@ -90,17 +90,11 @@ package struct DeferredSession: Sendable, Equatable, SQLRowDecodable {
 
 /// Reads the room sessions that hold one user as a deferred recipient.
 /// Runs once per user a device query answered, not per event.
-private enum DeferredByUserQuery: StoreQuery, E2EEStatement {
-    /// By user.
-    case ofUser
-
-    /// The user.
-    typealias Bindings = UserNid
+private enum DeferredByUserQuery {
+    /// Binds the user.
     /// One session with its room.
-    typealias Row = DeferredSession
-
-    /// The SQL: `deferred_recipient` holds rows only while a key is owed, and `outbound_megolm` one row per room.
-    var sql: StaticString {
+    /// `deferred_recipient` holds rows only while a key is owed, and `outbound_megolm` one row per room.
+    static let ofUser: some StoreQuery<UserNid, DeferredSession> = E2EEModule.query(
         """
         SELECT o.room_nid, d.session_id FROM deferred_recipient AS d
         JOIN outbound_megolm AS o ON o.session_id = d.session_id
@@ -111,56 +105,37 @@ private enum DeferredByUserQuery: StoreQuery, E2EEStatement {
         WHERE d.user_nid = ?1
         ORDER BY 1
         """
-    }
+    )
 }
 
 /// Reads one session's deferred recipients.
 /// Runs per encrypted send.
-private enum DeferredQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// By session.
-    case ofSession
-
-    /// The session ID.
-    typealias Bindings = String
-    /// One deferred recipient.
-    typealias Row = DeferredRecipient
-
-    /// The SQL.
-    var sql: StaticString { "SELECT user_nid, from_index FROM deferred_recipient WHERE session_id = ? ORDER BY user_nid" }
+private enum DeferredQuery {
+    /// Binds the session ID.
+    static let ofSession: some HotQuery<String, DeferredRecipient> = E2EEModule.hotQuery(
+        "SELECT user_nid, from_index FROM deferred_recipient WHERE session_id = ? ORDER BY user_nid"
+    )
 }
 
 /// Inserts a deferred recipient.
-private enum DeferredInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum DeferredInsert {
     /// Session, user and first index.
-    typealias Bindings = Parameters<String, UserNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO deferred_recipient (session_id, user_nid, from_index) VALUES (?, ?, ?)" }
+    static let insert: some StoreStatement<Parameters<String, UserNid, Int64>> = E2EEModule.statement(
+        "INSERT INTO deferred_recipient (session_id, user_nid, from_index) VALUES (?, ?, ?)"
+    )
 }
 
 /// Removes one deferred recipient.
-private enum DeferredDelete: E2EEStatement {
+private enum DeferredDelete {
     /// One user of a session.
-    case one
-
     /// Session and user.
-    typealias Bindings = Parameters<String, UserNid>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM deferred_recipient WHERE session_id = ? AND user_nid = ?" }
+    static let one: some StoreStatement<Parameters<String, UserNid>> = E2EEModule.statement(
+        "DELETE FROM deferred_recipient WHERE session_id = ? AND user_nid = ?"
+    )
 }
 
 /// Removes every deferred recipient of a session.
-private enum DeferredSessionDelete: E2EEStatement {
-    /// Every row.
-    case all
-
-    /// The session ID.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM deferred_recipient WHERE session_id = ?" }
+private enum DeferredSessionDelete {
+    /// Binds the session ID.
+    static let all: some StoreStatement<String> = E2EEModule.statement("DELETE FROM deferred_recipient WHERE session_id = ?")
 }

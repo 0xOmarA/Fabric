@@ -173,43 +173,29 @@ private enum MemberEventMembership: Equatable {
 
 /// Reads the stored bytes of one event.
 /// Runs per own member event followed.
-enum EventRawQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT raw FROM event WHERE event_nid = ?1" }
+enum EventRawQuery {
+    /// Binds the event.
+    static let ofEvent: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery("SELECT raw FROM event WHERE event_nid = ?1")
 }
 
 /// Reads the user's own member events placed in a main sequence, for the join term's fallback when the
 /// newest own join cannot be classified.
 /// Runs per read position whose newest own join is unclassified.
-enum OwnPlacedMemberQuery: StoreQuery, SyncStatement, HotStatement {
-    /// Newest first.
-    case newestFirst
-
-    /// The room, the user's ID as the state key, and the main sequence.
-    typealias Bindings = Parameters<RoomNid, String, SequenceID>
+enum OwnPlacedMemberQuery {
+    /// Binds the room, the user's ID as the state key, and the main sequence.
     /// One placed own member event.
-    typealias Row = OwnPlacedMemberRow
-
-    /// The SQL; `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot,
+    /// `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot,
     /// so the cost is the user's own member events in the room. `CROSS JOIN` keeps them as the outer loop: without it
     /// SQLite walks the whole main sequence newest first to skip the sort, reading every item's event (DC 11.4: a
     /// recount's cost stays bounded by the cap, not by the room's history).
-    var sql: StaticString {
+    static let newestFirst: some HotQuery<Parameters<RoomNid, String, SequenceID>, OwnPlacedMemberRow> = SyncModule.hotQuery(
         """
         SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
         CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
         WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND ti.sequence_id = ?3
         ORDER BY ti.order_key DESC
         """
-    }
+    )
 }
 
 /// One own member event placed in main, as `OwnPlacedMemberQuery` reads it.

@@ -466,30 +466,17 @@ struct TestHistoryRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads every stored record.
-enum TestHistoryQuery: StoreQuery, NotifyStatement {
+enum TestHistoryQuery {
     /// In the order of recording.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One record.
-    typealias Row = TestHistoryRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, TestHistoryRow> = NotifyModule.query(
         "SELECT event_id, kind FROM notify_history ORDER BY kind, origin_ts, record_id"
-    }
+    )
 }
 
 /// Deletes an event's row, as compaction's purge does before it releases the integer.
 /// Deletes DC's `event` like the ledger's statements that read it.
-enum TestEventRowDelete: NotifyStatement {
+enum TestEventRowDelete {
     /// By integer.
-    case event
-
-    /// The event.
-    typealias Bindings = EventNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM event WHERE event_nid = ?1" }
+    /// Binds the event.
+    static let event: some StoreStatement<EventNid> = NotifyModule.statement("DELETE FROM event WHERE event_nid = ?1")
 }

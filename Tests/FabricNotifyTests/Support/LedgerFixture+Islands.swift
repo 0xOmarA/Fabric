@@ -71,57 +71,36 @@ struct TestMainItem: Sendable, SQLRowDecodable {
 }
 
 /// Inserts an event row without an item.
-enum TestEventInsert: SyncStatement {
+enum TestEventInsert {
     /// A message event fetched by ID.
-    case unplaced
-
     /// Event, room, sender, type, raw, size.
-    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, String, [UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let unplaced: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, String, [UInt8], Int64>> = SyncModule.statement(
         """
         INSERT OR IGNORE INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by, raw, raw_size,
                                      first_arrival, first_commit, timeline_entry)
         VALUES (?1, ?2, ?3, ?4, NULL, 1700000000000, 1, 1, NULL, ?5, ?6, 6, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), 1)
         """
-    }
+    )
 }
 
 /// Reads a room's main events.
-enum TestMainEventsQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The event nid.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+enum TestMainEventsQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
         """
         SELECT ti.event_nid FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
         WHERE s.room_nid = ?1 AND s.role = 1 AND ti.kind = 1 ORDER BY ti.order_key
         """
-    }
+    )
 }
 
 /// Reads a room's main items.
-enum TestMainItemsQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The item.
-    typealias Row = TestMainItem
-
-    /// The SQL.
-    var sql: StaticString {
+enum TestMainItemsQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, TestMainItem> = SyncModule.query(
         """
         SELECT ti.event_nid, ti.gap_id FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
         WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key
         """
-    }
+    )
 }

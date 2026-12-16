@@ -268,21 +268,16 @@ struct CallWiringTests {
 }
 
 /// Writes one `outgoing` row of a call signal with its phase, event and failure detail.
-enum OutgoingRowWrite: SyncStatement {
+enum OutgoingRowWrite {
     /// Inserts or updates by transaction ID.
-    case upsert
-
-    /// The transaction ID, the room, the phase, the event and the failure detail.
-    typealias Bindings = Parameters<String, RoomNid, Int64, EventNid?, String?>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the transaction ID, the room, the phase, the event and the failure detail.
+    static let upsert: some StoreStatement<Parameters<String, RoomNid, Int64, EventNid?, String?>> = SyncModule.statement(
         """
         INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, content, phase, event_nid, failure, created_commit)
         VALUES (?1, x'00', ?2, 1, 9, 1, x'00', ?3, ?4, ?5, 1)
         ON CONFLICT (txn_id) DO UPDATE SET phase = excluded.phase, event_nid = excluded.event_nid, failure = excluded.failure
         """
-    }
+    )
 }
 
 /// The commands a sender recorded, as the inbox would hold them.

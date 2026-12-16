@@ -205,27 +205,17 @@ final class ScriptedHeldSources: HeldValueSources {
 }
 
 /// Writes a held direct chat as a guest's accepted invite does.
-private enum TestHeldDirect: SyncStatement {
-    /// One row.
-    case hold
-
+private enum TestHeldDirect {
     /// Room and inviter.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO direct_held (room_nid, inviter_nid, held_commit) VALUES (?1, ?2, 1)" }
+    static let hold: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
+        "INSERT INTO direct_held (room_nid, inviter_nid, held_commit) VALUES (?1, ?2, 1)"
+    )
 }
 
 /// Marks the store's first sync committed.
-private enum TestLifecycle: CoreStatement {
+private enum TestLifecycle {
     /// `initialized`.
-    case initialized
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE store_meta SET lifecycle = 3 WHERE id = 1" }
+    static let initialized: some StoreStatement<NoBindings> = CoreModule.statement("UPDATE store_meta SET lifecycle = 3 WHERE id = 1")
 }
 
 /// Reads of the carry's results.

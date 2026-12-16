@@ -65,17 +65,13 @@ struct FullRecordRow: SQLRowDecodable, Sendable {
 
 /// Reads one record by its event.
 /// Once per written message.
-enum RecordByEventQuery: StoreQuery, SearchFileStatement, HotStatement {
+enum RecordByEventQuery {
     /// By `event_id`.
-    case byEvent
-
-    /// The event.
-    typealias Bindings = EventId
+    /// Binds the event.
     /// The record's key and version.
-    typealias Row = StoredRecordRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT doc_id, content_version, kinds, analysis FROM search_record WHERE event_id = ?" }
+    static let byEvent: some HotQuery<EventId, StoredRecordRow> = SearchFileModule.hotQuery(
+        "SELECT doc_id, content_version, kinds, analysis FROM search_record WHERE event_id = ?"
+    )
 }
 
 /// Reads one record whole by its event.
@@ -245,17 +241,12 @@ enum RecordDeleteBindings: SQLBindable {
 
 /// The keys of one conversation's records, a chunk at a time, for removing a conversation (left, forgotten).
 /// Once per removed chunk.
-enum RoomRecordKeysQuery: StoreQuery, SearchFileStatement, HotStatement {
+enum RoomRecordKeysQuery {
     /// Up to `limit` keys of the room.
-    case ofRoom
-
-    /// The room and the limit.
-    typealias Bindings = Parameters<RoomId, Int64>
-    /// A key.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT doc_id FROM search_record WHERE room_id = ? ORDER BY doc_id LIMIT ?" }
+    /// Binds the room and the limit.
+    static let ofRoom: some HotQuery<Parameters<RoomId, Int64>, Int64> = SearchFileModule.hotQuery(
+        "SELECT doc_id FROM search_record WHERE room_id = ? ORDER BY doc_id LIMIT ?"
+    )
 }
 
 /// Key allocation: whether a key is taken, and the first free tie of a millisecond (DC 14.3, as `DocumentKeys` for
@@ -398,31 +389,15 @@ enum SearchMetaBindings: SQLBindable {
 }
 
 /// Reads one `search_meta` integer (the column is `ANY`: integers for counters and commits, bytes otherwise).
-enum SearchMetaIntegerQuery: StoreQuery, SearchFileStatement {
-    /// By key.
-    case value
-
-    /// The key's raw value.
-    typealias Bindings = String
-    /// The integer.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT value FROM search_meta WHERE key = ?" }
+enum SearchMetaIntegerQuery {
+    /// Binds the key's raw value.
+    static let value: some StoreQuery<String, Int64> = SearchFileModule.query("SELECT value FROM search_meta WHERE key = ?")
 }
 
 /// Reads one `search_meta` value of bytes.
-enum SearchMetaQuery: StoreQuery, SearchFileStatement {
-    /// By key.
-    case value
-
-    /// The key's raw value.
-    typealias Bindings = String
-    /// The value's bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT value FROM search_meta WHERE key = ?" }
+enum SearchMetaQuery {
+    /// Binds the key's raw value.
+    static let value: some StoreQuery<String, [UInt8]> = SearchFileModule.query("SELECT value FROM search_meta WHERE key = ?")
 }
 
 /// The use tables (R7, R8, R12).
@@ -540,17 +515,11 @@ struct ConversationOpeningsRow: SQLRowDecodable, Sendable {
 
 /// Reads a conversation's openings and days opened.
 /// Once per opening.
-enum ConversationOpeningsQuery: StoreQuery, SearchFileStatement, HotStatement {
-    /// By room.
-    case byRoom
-
-    /// The room ID's text.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = ConversationOpeningsRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT openings, opened_days FROM use_conversation WHERE room_id = ?" }
+enum ConversationOpeningsQuery {
+    /// Binds the room ID's text.
+    static let byRoom: some HotQuery<String, ConversationOpeningsRow> = SearchFileModule.hotQuery(
+        "SELECT openings, opened_days FROM use_conversation WHERE room_id = ?"
+    )
 }
 
 /// Reads one item's openings.
@@ -657,33 +626,21 @@ struct MoveRow: SQLRowDecodable, Sendable {
 }
 
 /// Every `move_conversation` row.
-enum MoveRowsQuery: StoreQuery, SearchFileStatement {
+enum MoveRowsQuery {
     /// All of them.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A row.
-    typealias Row = MoveRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_id, below_event, to_move, moved, done FROM move_conversation" }
+    static let all: some StoreQuery<NoBindings, MoveRow> = SearchFileModule.query(
+        "SELECT room_id, below_event, to_move, moved, done FROM move_conversation"
+    )
 }
 
 /// Raises the file's move batch number by one (`search_meta.moveBatch`), the mark a checkpoint makes durable for the
 /// store's mirror of "moved".
-enum MoveBatchCount: SearchFileStatement {
+enum MoveBatchCount {
     /// The raise.
-    case raise
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let raise: some StoreStatement<NoBindings> = SearchFileModule.statement(
         """
         INSERT INTO search_meta (key, value) VALUES ('moveBatch', 1)
         ON CONFLICT (key) DO UPDATE SET value = value + 1
         """
-    }
+    )
 }

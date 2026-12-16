@@ -60,15 +60,9 @@ package enum UnsentReason: Sendable, Equatable {
 }
 
 /// Parked and failed intents.
-enum StuckIntentQuery: StoreQuery, WorkStatement {
+enum StuckIntentQuery {
     /// States 3 and 5.
-    case parkedOrFailed
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The intent ID bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE state IN (3, 5)" }
+    static let parkedOrFailed: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE state IN (3, 5)"
+    )
 }

@@ -217,29 +217,15 @@ final class RecordingTermsPresenter: IdentityTermsPresenter, Sendable {
 }
 
 /// Writes a streaming `sync_position` row.
-private enum IdentityUnitPosition: SyncStatement {
-    /// The row.
-    case streaming
-
+private enum IdentityUnitPosition {
     /// Token, epoch, digest.
-    typealias Bindings = Parameters<String, Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let streaming: some StoreStatement<Parameters<String, Int64, [UInt8]>> = SyncModule.statement(
         "INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, ?1, ?2, ?3)"
-    }
+    )
 }
 
 /// Counts the live pending shared-document edits.
-private enum IdentityUnitPending: StoreQuery, SyncStatement {
+private enum IdentityUnitPending {
     /// The count.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM shared_document_pending" }
+    static let count: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM shared_document_pending")
 }

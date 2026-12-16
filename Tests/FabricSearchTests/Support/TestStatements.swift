@@ -1,62 +1,48 @@
 import FabricStore
 
 /// Inserts one event the way DC's timeline writers store it.
-enum EventInsert: SyncStatement {
-    /// The insert.
-    case ifAbsent
+enum EventInsert {
     /// event, room, sender, type, timestamp, decode, bytes, size.
-    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, String, Int64, Int64, [UInt8], Int64>
-    /// The SQL.
-    var sql: StaticString {
+    static let ifAbsent: some StoreStatement<
+        Parameters<EventNid, RoomNid, UserNid, String, Int64, Int64, [UInt8], Int64>
+    > = SyncModule.statement(
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
                            raw, raw_size, first_arrival, first_commit, timeline_entry)
         VALUES (?, ?, ?, ?, NULL, ?, ?, 1, NULL, ?, ?, 1, 1, 2)
         ON CONFLICT (event_nid) DO NOTHING
         """
-    }
+    )
 }
 
 /// Writes an unedited event's `event_effective` row as the relations index would.
-enum EffectiveVersionWrite: SyncStatement {
-    /// The upsert.
-    case version
+enum EffectiveVersionWrite {
     /// event, version.
-    typealias Bindings = Parameters<EventNid, [UInt8]>
-    /// The SQL.
-    var sql: StaticString {
+    static let version: some StoreStatement<Parameters<EventNid, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version) VALUES (?1, NULL, NULL, 0, ?2)
         ON CONFLICT (event_nid) DO UPDATE SET content_version = ?2
         """
-    }
+    )
 }
 
 /// Writes an edited event's `event_effective` row as the relations index would.
-enum EffectiveEditWrite: SyncStatement {
-    /// The upsert.
-    case edit
+enum EffectiveEditWrite {
     /// event, edit, version.
-    typealias Bindings = Parameters<EventNid, EventNid, [UInt8]>
-    /// The SQL.
-    var sql: StaticString {
+    static let edit: some StoreStatement<Parameters<EventNid, EventNid, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version) VALUES (?1, ?2, NULL, 1, ?3)
         ON CONFLICT (event_nid) DO UPDATE SET edit_nid = ?2, edit_count = 1, content_version = ?3
         """
-    }
+    )
 }
 
 /// Stores an event's redacted form.
-enum EventRedaction: SyncStatement {
-    /// The update.
-    case apply
+enum EventRedaction {
     /// event, redacted bytes, size, redaction event.
-    typealias Bindings = Parameters<EventNid, [UInt8], Int64, EventNid>
-    /// The SQL.
-    var sql: StaticString {
+    static let apply: some StoreStatement<Parameters<EventNid, [UInt8], Int64, EventNid>> = SyncModule.statement(
         "UPDATE event SET raw = ?2, raw_size = ?3, redaction = 2, redacted_by = ?4 WHERE event_nid = ?1"
-    }
+    )
 }
 
 /// Deletes an event's rows as eviction does.
@@ -113,25 +99,17 @@ enum TimelineWrite: SyncStatement {
 }
 
 /// Inserts a boundary item first in a room's main sequence.
-enum BoundaryItemWrite: SyncStatement {
-    /// The insert.
-    case insert
+enum BoundaryItemWrite {
     /// room, boundary code.
-    typealias Bindings = Parameters<RoomNid, Int64>
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
         "INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit) VALUES (?1, x'00', 3, NULL, NULL, ?2, 1)"
-    }
+    )
 }
 
 /// Writes a room's meta row with the account's membership.
-enum RoomMetaWrite: SyncStatement {
-    /// The upsert.
-    case meta
+enum RoomMetaWrite {
     /// room, membership code.
-    typealias Bindings = Parameters<RoomNid, Int64>
-    /// The SQL.
-    var sql: StaticString {
+    static let meta: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
         """
         INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
           state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit, member_partial_reason, bootstrap,
@@ -139,73 +117,57 @@ enum RoomMetaWrite: SyncStatement {
         VALUES (?1, ?2, 1, 1, 1, NULL, 2, NULL, 1, 2, 1, NULL, 1, 1, 0)
         ON CONFLICT (room_nid) DO UPDATE SET own_membership = ?2
         """
-    }
+    )
 }
 
 /// Writes one member row.
-enum RoomMemberWrite: SyncStatement {
-    /// The upsert.
-    case member
+enum RoomMemberWrite {
     /// room, user, user ID, membership code, display name.
-    typealias Bindings = Parameters<RoomNid, UserNid, String, Int64, String?>
-    /// The SQL.
-    var sql: StaticString {
+    static let member: some StoreStatement<Parameters<RoomNid, UserNid, String, Int64, String?>> = SyncModule.statement(
         """
         INSERT INTO room_member (room_nid, user_nid, user_id, membership, display_name, avatar_mxc, name_fold)
         VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL)
         ON CONFLICT (room_nid, user_nid) DO UPDATE SET membership = ?4, display_name = ?5
         """
-    }
+    )
 }
 
 /// Writes the joined-plus-invited count of a room.
-enum RoomCountWrite: SyncStatement {
-    /// The upsert.
-    case count
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The SQL.
-    var sql: StaticString {
+enum RoomCountWrite {
+    /// Binds the room.
+    static let count: some StoreStatement<RoomNid> = SyncModule.statement(
         """
         INSERT INTO room_member_count (room_nid, present)
         VALUES (?1, (SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership IN (1, 2)))
         ON CONFLICT (room_nid) DO UPDATE SET present = excluded.present
         """
-    }
+    )
 }
 
 /// Inserts a state event's row (not timeline-entered).
-enum StateEventWrite: SyncStatement {
-    /// The insert.
-    case event
+enum StateEventWrite {
     /// event, room, sender, type, state key, bytes, size.
-    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, String, String, [UInt8], Int64>
-    /// The SQL.
-    var sql: StaticString {
+    static let event: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, String, String, [UInt8], Int64>> = SyncModule.statement(
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
                            raw, raw_size, first_arrival, first_commit, timeline_entry)
         VALUES (?1, ?2, ?3, ?4, ?5, 1, 1, 1, NULL, ?6, ?7, 1, 1, 1)
         ON CONFLICT (event_nid) DO NOTHING
         """
-    }
+    )
 }
 
 /// Points current state at an event, written in this commit.
-enum CurrentStateWrite: SyncStatement {
-    /// The upsert.
-    case current
+enum CurrentStateWrite {
     /// room, type, state key, event.
-    typealias Bindings = Parameters<RoomNid, String, String, EventNid>
-    /// The SQL.
-    var sql: StaticString {
+    static let current: some StoreStatement<Parameters<RoomNid, String, String, EventNid>> = SyncModule.statement(
         """
         INSERT INTO room_state (room_nid, type, state_key, event_nid, validity, source, written_commit)
         VALUES (?1, ?2, ?3, ?4, 1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (room_nid, type, state_key) DO UPDATE SET event_nid = ?4,
           written_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         """
-    }
+    )
 }
 
 /// Writes the items of a room's main sequence one by one, each at an order key the caller gives (`SearchStore.setMain`).
@@ -234,57 +196,44 @@ enum MainItemWrite: SyncStatement {
 }
 
 /// Writes one gap row of a room's main sequence.
-enum MainGapWrite: SyncStatement {
+enum MainGapWrite {
     /// The insert (a repeated `setMain` replaces the row): gap ID, sequence (the room's integer).
-    case insert
-
     /// gap ID, sequence.
-    typealias Bindings = Parameters<Int64, RoomNid>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<Int64, RoomNid>> = SyncModule.statement(
         """
         INSERT OR REPLACE INTO timeline_gap (gap_id, sequence_id, backward_token, forward_token, cause, fill, attempts, last_failure, created_commit)
         VALUES (?1, ?2, 'token', NULL, 7, 1, 0, NULL, 1)
         """
-    }
+    )
 }
 
 /// Writes the facts of a room's summary the directory resolver reads: its kind and whether it is direct.
-enum RoomShapeWrite: SyncStatement {
-    /// The upsert.
-    case shape
+enum RoomShapeWrite {
     /// room, `RoomKind` code, `Directness` code.
-    typealias Bindings = Parameters<RoomNid, Int64, Int64>
-    /// The SQL; the other columns take placeholder values no resolver reads.
-    var sql: StaticString {
+    /// The other columns take placeholder values no resolver reads.
+    static let shape: some StoreStatement<Parameters<RoomNid, Int64, Int64>> = SyncModule.statement(
         """
         INSERT INTO room_summary (room_nid, display_name, name_source, kind, directness, encryption, latest_kind, preview_state,
           bump_commit, bump_ts, send_queue, tags, health)
         VALUES (?1, x'00', 1, ?2, ?3, 1, 1, 1, 1, 0, 1, x'', 1)
         ON CONFLICT (room_nid) DO UPDATE SET kind = ?2, directness = ?3
         """
-    }
+    )
 }
 
 /// Writes one row of a space's closure.
-enum SpaceClosureWrite: SyncStatement {
-    /// The insert.
-    case row
+enum SpaceClosureWrite {
     /// space, room, depth.
-    typealias Bindings = Parameters<RoomNid, RoomNid, Int64>
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO space_closure (space_nid, room_nid, depth) VALUES (?, ?, ?)" }
+    static let row: some StoreStatement<Parameters<RoomNid, RoomNid, Int64>> = SyncModule.statement(
+        "INSERT INTO space_closure (space_nid, room_nid, depth) VALUES (?, ?, ?)"
+    )
 }
 
 /// Sets how an event arrived (`event.first_arrival`: 1 live sync, 3 the sign-in snapshot, 4 a page).
-enum EventArrivalWrite: SyncStatement {
+enum EventArrivalWrite {
     /// The update: event, code.
-    case set
-
     /// event, code.
-    typealias Bindings = Parameters<EventNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE event SET first_arrival = ?2 WHERE event_nid = ?1" }
+    static let set: some StoreStatement<Parameters<EventNid, Int64>> = SyncModule.statement(
+        "UPDATE event SET first_arrival = ?2 WHERE event_nid = ?1"
+    )
 }

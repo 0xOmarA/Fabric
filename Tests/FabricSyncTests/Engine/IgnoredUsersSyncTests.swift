@@ -132,17 +132,11 @@ struct IgnoredUsersSyncTests {
 }
 
 /// The natural keys (`refresh:<room>`) of the `sync.refreshRoomState` intents.
-private enum RefreshKeyQuery: StoreQuery, WorkStatement {
+private enum RefreshKeyQuery {
     /// Every refresh, oldest first.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One key.
-    typealias Row = RefreshKey
-
-    /// The SQL.
-    var sql: StaticString { "SELECT idempotency_key FROM intent WHERE kind = 'sync.refreshRoomState' ORDER BY created_commit, rowid" }
+    static let all: some StoreQuery<NoBindings, RefreshKey> = WorkModule.query(
+        "SELECT idempotency_key FROM intent WHERE kind = 'sync.refreshRoomState' ORDER BY created_commit, rowid"
+    )
 }
 
 /// One refresh intent's natural key.

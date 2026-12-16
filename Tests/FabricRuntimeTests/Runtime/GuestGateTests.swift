@@ -270,17 +270,11 @@ enum GuestGateSteps {
 }
 
 /// A store's boot session.
-private enum GuestBootProbe: StoreQuery, AccountStatement {
+private enum GuestBootProbe {
     /// `identity_binding.boot_session` in hex.
-    case session
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The hex.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT hex(boot_session) FROM identity_binding WHERE id = 1" }
+    static let session: some StoreQuery<NoBindings, String> = AccountModule.query(
+        "SELECT hex(boot_session) FROM identity_binding WHERE id = 1"
+    )
 }
 
 /// A store's gate.

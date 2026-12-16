@@ -72,78 +72,51 @@ package enum SearchedHistoryReading {
 }
 
 /// The main sequence of a room.
-enum MainSequenceQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The sequence ID.
-    typealias Row = Int64
-
-    /// The SQL, through `timeline_sequence_main`.
-    var sql: StaticString { "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1" }
+enum MainSequenceQuery {
+    /// Binds the room.
+    /// Through `timeline_sequence_main`.
+    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+        "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1"
+    )
 }
 
 /// The order key of a sequence's newest gap item, through the gap table's sequence index and the item's gap index:
 /// `CROSS JOIN` keeps SQLite from starting at the items, which would walk every item above the gap (the planner's own
 /// choice, measured as 2,172 steps for 300 events above a gap against 93 for 3).
-enum NewestGapQuery: StoreQuery, SyncStatement {
-    /// In one sequence.
-    case inSequence
-
-    /// The sequence.
-    typealias Bindings = Int64
-    /// The order key.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+enum NewestGapQuery {
+    /// Binds the sequence.
+    static let inSequence: some StoreQuery<Int64, [UInt8]> = SyncModule.query(
         """
         SELECT ti.order_key FROM timeline_gap AS g CROSS JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
         WHERE g.sequence_id = ?1 AND ti.sequence_id = ?1 ORDER BY ti.order_key DESC LIMIT 1
         """
-    }
+    )
 }
 
 /// The origin time of the first event item above an order key, by the item table's primary key, then the event's
 /// (`CROSS JOIN`: the items first).
-enum FirstEventAboveQuery: StoreQuery, SyncStatement {
-    /// In one sequence.
-    case inSequence
-
-    /// The sequence and the order key.
-    typealias Bindings = Parameters<Int64, [UInt8]>
+enum FirstEventAboveQuery {
+    /// Binds the sequence and the order key.
     /// `origin_ts`.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let inSequence: some StoreQuery<Parameters<Int64, [UInt8]>, Int64> = SyncModule.query(
         """
         SELECT e.origin_ts FROM timeline_item AS ti CROSS JOIN event AS e ON e.event_nid = ti.event_nid
         WHERE ti.sequence_id = ?1 AND ti.order_key > ?2 AND ti.kind = 1 ORDER BY ti.order_key LIMIT 1
         """
-    }
+    )
 }
 
 /// How the oldest event of a sequence arrived (`event.first_arrival`), by the item table's primary key from the bottom,
 /// then the event's.
-enum OldestEventArrivalQuery: StoreQuery, SyncStatement {
-    /// In one sequence.
-    case inSequence
-
-    /// The sequence.
-    typealias Bindings = Int64
+enum OldestEventArrivalQuery {
+    /// Binds the sequence.
     /// `first_arrival`.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let inSequence: some StoreQuery<Int64, Int64> = SyncModule.query(
         """
         SELECT e.first_arrival FROM timeline_item AS ti CROSS JOIN event AS e ON e.event_nid = ti.event_nid
         WHERE ti.sequence_id = ?1 AND ti.kind = 1 ORDER BY ti.order_key LIMIT 1
         """
-    }
+    )
 }
 
 /// The `event.first_arrival` codes of `/sync` (FabricSync's `Arrival`: 1 live, 2 catch-up, 3 the sign-in snapshot),

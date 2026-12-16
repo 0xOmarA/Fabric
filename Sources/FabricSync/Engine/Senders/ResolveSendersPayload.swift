@@ -228,29 +228,18 @@ private enum CommitText {
 }
 
 /// Reads a room's capture with its member coverage.
-private enum MemberReadFenceQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
+private enum MemberReadFenceQuery {
+    /// Binds the room.
     /// The capture and the coverage.
-    typealias Row = MemberReadFence
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_epoch, live_gap_seq, member_coverage, member_coverage_commit FROM room_meta WHERE room_nid = ?1" }
+    static let ofRoom: some StoreQuery<RoomNid, MemberReadFence> = SyncModule.query(
+        "SELECT room_epoch, live_gap_seq, member_coverage, member_coverage_commit FROM room_meta WHERE room_nid = ?1"
+    )
 }
 
 /// Reads a room's capture.
-private enum MemberCaptureQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The capture.
-    typealias Row = MemberCapture
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_epoch, live_gap_seq FROM room_meta WHERE room_nid = ?1" }
+private enum MemberCaptureQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, MemberCapture> = SyncModule.query(
+        "SELECT room_epoch, live_gap_seq FROM room_meta WHERE room_nid = ?1"
+    )
 }

@@ -360,68 +360,46 @@ extension UnreadFixture {
 }
 
 /// The stored certainty of one row.
-private enum UnreadCertaintyProbe: StoreQuery, SyncStatement {
+private enum UnreadCertaintyProbe {
     /// By room, scope code and root.
-    case ofScope
-
     /// Room, scope code, root placeholder or root.
-    typealias Bindings = Parameters<RoomNid, Int64, Int64>
-    /// The certainty.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT certainty FROM room_unread WHERE room_nid = ?1 AND thread = ?2 AND root_nid = ?3" }
+    static let ofScope: some StoreQuery<Parameters<RoomNid, Int64, Int64>, Int64> = SyncModule.query(
+        "SELECT certainty FROM room_unread WHERE room_nid = ?1 AND thread = ?2 AND root_nid = ?3"
+    )
 }
 
 /// Clears the gap bits of every row, as a build before them writes the certainty.
-private enum UnreadCertaintyStrip: SyncStatement {
+private enum UnreadCertaintyStrip {
     /// Every row.
-    case gapBits
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE room_unread SET certainty = certainty & 4294967295" }
+    static let gapBits: some StoreStatement<NoBindings> = SyncModule.statement(
+        "UPDATE room_unread SET certainty = certainty & 4294967295"
+    )
 }
 
 /// Records another oldest gap in the main rows, keeping their flags and counts.
-private enum UnreadMainGapSet: SyncStatement {
+private enum UnreadMainGapSet {
     /// Every main row.
-    case room
-
-    /// The gap ID.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE room_unread SET certainty = (certainty & 4294967295) | (?1 << 32) WHERE thread = 2" }
+    /// Binds the gap ID.
+    static let room: some StoreStatement<Int64> = SyncModule.statement(
+        "UPDATE room_unread SET certainty = (certainty & 4294967295) | (?1 << 32) WHERE thread = 2"
+    )
 }
 
 /// Sets a room's bootstrap state.
-private enum UnreadBootstrapSet: SyncStatement {
-    /// One room.
-    case room
-
-    /// The state and the room.
-    typealias Bindings = Parameters<RoomBootstrap, RoomNid>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE room_meta SET bootstrap = ?1 WHERE room_nid = ?2" }
+private enum UnreadBootstrapSet {
+    /// Binds the state and the room.
+    static let room: some StoreStatement<Parameters<RoomBootstrap, RoomNid>> = SyncModule.statement(
+        "UPDATE room_meta SET bootstrap = ?1 WHERE room_nid = ?2"
+    )
 }
 
 /// Stores a room's server notification count.
-private enum UnreadHintSet: SyncStatement {
-    /// One room.
-    case room
-
-    /// The room and the count.
-    typealias Bindings = Parameters<RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum UnreadHintSet {
+    /// Binds the room and the count.
+    static let room: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
         """
         INSERT INTO server_hint (room_nid, notification_count, highlight_count, updated_commit) VALUES (?1, ?2, 0, 1)
         ON CONFLICT (room_nid) DO UPDATE SET notification_count = excluded.notification_count
         """
-    }
+    )
 }

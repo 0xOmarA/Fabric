@@ -240,27 +240,16 @@ final class KeysChangesServer: RequestSender {
 }
 
 /// Ends the query loop the setup's tracking created, as its successful recording transaction would.
-private enum UnitQueryLoopEnd: WorkStatement {
+private enum UnitQueryLoopEnd {
     /// Every `e2ee.queryKeys` intent.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM intent WHERE kind = 'e2ee.queryKeys'" }
+    static let all: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent WHERE kind = 'e2ee.queryKeys'")
 }
 
 /// The live intent holding an idempotency key (`intent_live_key`).
-private enum UnitLiveIntent: StoreQuery, WorkStatement {
-    /// By key.
-    case holder
-
-    /// The key bytes.
-    typealias Bindings = [UInt8]
+private enum UnitLiveIntent {
+    /// Binds the key bytes.
     /// The holder's intent ID bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE idempotency_key = ? AND state NOT IN (5, 6)" }
+    static let holder: some StoreQuery<[UInt8], [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE idempotency_key = ? AND state NOT IN (5, 6)"
+    )
 }

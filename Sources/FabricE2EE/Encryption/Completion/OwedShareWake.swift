@@ -58,17 +58,10 @@ package struct OwedShareWake: OpenedChannels {
 }
 
 /// The keys, current or replaced, with a share still owed to one device, each with its room.
-private enum OwedSessions: StoreQuery, E2EEStatement {
-    /// By device.
-    case ofDevice
-
-    /// The user and the device.
-    typealias Bindings = Parameters<UserNid, String>
-    /// One session.
-    typealias Row = DeferredSession
-
-    /// The SQL: `state` 1 is `pending`, 5 `withheldRetrying`.
-    var sql: StaticString {
+private enum OwedSessions {
+    /// Binds the user and the device.
+    /// `state` 1 is `pending`, 5 `withheldRetrying`.
+    static let ofDevice: some StoreQuery<Parameters<UserNid, String>, DeferredSession> = E2EEModule.query(
         """
         SELECT o.room_nid, s.session_id FROM key_share AS s
         JOIN outbound_megolm AS o ON o.session_id = s.session_id
@@ -79,7 +72,7 @@ private enum OwedSessions: StoreQuery, E2EEStatement {
         WHERE s.user_nid = ?1 AND s.device_id = ?2 AND s.state IN (1, 5)
         ORDER BY 1, 2
         """
-    }
+    )
 }
 
 /// Whether a device still qualifies for another key claim (the audit's B-3): it is listed and its keys are not in
@@ -97,17 +90,10 @@ enum OwedDevices {
 }
 
 /// A listed device without a key conflict that a current or kept room key owes a share.
-private enum StillOwed: StoreQuery, E2EEStatement {
-    /// By device.
-    case listed
-
-    /// The user and the device.
-    typealias Bindings = Parameters<UserNid, String>
-    /// One row when owed.
-    typealias Row = Int64
-
-    /// The SQL: `listing` 1 is listed, `conflict` 1 none; share `state` 1 is `pending`, 5 `withheldRetrying`.
-    var sql: StaticString {
+private enum StillOwed {
+    /// Binds the user and the device.
+    /// `listing` 1 is listed, `conflict` 1 none; share `state` 1 is `pending`, 5 `withheldRetrying`.
+    static let listed: some StoreQuery<Parameters<UserNid, String>, Int64> = E2EEModule.query(
         """
         SELECT 1 FROM device AS d
         WHERE d.user_nid = ?1 AND d.device_id = ?2 AND d.listing = 1 AND d.conflict = 1
@@ -118,5 +104,5 @@ private enum StillOwed: StoreQuery, E2EEStatement {
                 OR EXISTS (SELECT 1 FROM retired_outbound AS r WHERE r.session_id = s.session_id)))
         LIMIT 1
         """
-    }
+    )
 }

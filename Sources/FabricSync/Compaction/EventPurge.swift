@@ -68,17 +68,14 @@ struct EventPurge {
 }
 
 /// Only redactions can be named by the surviving state through `redacted_by`.
-private enum IsRedaction: StoreQuery, SyncStatement {
+private enum IsRedaction {
     /// The event being deleted.
-    case byNid
-
     /// Local event ID.
-    typealias Bindings = EventNid
     /// One for a redaction, zero for any other type.
-    typealias Row = Int64
-
     /// Look up the type by primary key.
-    var sql: StaticString { "SELECT type = 'm.room.redaction' FROM event WHERE event_nid = ?1" }
+    static let byNid: some StoreQuery<EventNid, Int64> = SyncModule.query(
+        "SELECT type = 'm.room.redaction' FROM event WHERE event_nid = ?1"
+    )
 }
 
 /// Whether one deleted event's integer is still named elsewhere, each a seek of an index or key that leads with the

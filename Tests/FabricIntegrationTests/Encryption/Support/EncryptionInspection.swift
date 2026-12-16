@@ -100,27 +100,19 @@ private enum PinWrite: E2EEStatement {
 }
 
 /// Moves a list validation back.
-private enum ValidationAge: E2EEStatement {
-    /// The update.
-    case back
-
+private enum ValidationAge {
     /// Milliseconds and user.
-    typealias Bindings = Parameters<Int64, UserNid>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE tracked_user SET validated_at = validated_at - ? WHERE user_nid = ?" }
+    static let back: some StoreStatement<Parameters<Int64, UserNid>> = E2EEModule.statement(
+        "UPDATE tracked_user SET validated_at = validated_at - ? WHERE user_nid = ?"
+    )
 }
 
 /// Corrupts an outbound session's sealed ratchet.
-private enum CorruptOutbound: E2EEStatement {
-    /// The update.
-    case state
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE outbound_megolm SET state = zeroblob(64) WHERE room_nid = ?" }
+private enum CorruptOutbound {
+    /// Binds the room.
+    static let state: some StoreStatement<RoomNid> = E2EEModule.statement(
+        "UPDATE outbound_megolm SET state = zeroblob(64) WHERE room_nid = ?"
+    )
 }
 
 /// One share's device and state.
@@ -138,17 +130,11 @@ struct ShareStateRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one session's share states.
-private enum ShareStates: StoreQuery, E2EEStatement {
-    /// By session.
-    case ofSession
-
-    /// The session ID.
-    typealias Bindings = String
-    /// One share.
-    typealias Row = ShareStateRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT device_id, state FROM key_share WHERE session_id = ?" }
+private enum ShareStates {
+    /// Binds the session ID.
+    static let ofSession: some StoreQuery<String, ShareStateRow> = E2EEModule.query(
+        "SELECT device_id, state FROM key_share WHERE session_id = ?"
+    )
 }
 
 /// One share's batch.
@@ -167,15 +153,9 @@ struct ShareBatchRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads one share's batch.
-private enum ShareBatch: StoreQuery, E2EEStatement {
-    /// By session and device.
-    case ofDevice
-
+private enum ShareBatch {
     /// Session and device.
-    typealias Bindings = Parameters<String, String>
-    /// The batch.
-    typealias Row = ShareBatchRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT batch_id FROM key_share WHERE session_id = ? AND device_id = ? AND batch_id IS NOT NULL" }
+    static let ofDevice: some StoreQuery<Parameters<String, String>, ShareBatchRow> = E2EEModule.query(
+        "SELECT batch_id FROM key_share WHERE session_id = ? AND device_id = ? AND batch_id IS NOT NULL"
+    )
 }

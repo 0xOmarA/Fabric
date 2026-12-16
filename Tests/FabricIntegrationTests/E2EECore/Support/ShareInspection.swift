@@ -68,41 +68,24 @@ struct ShareRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Inserts a sent share.
-private enum ShareInsert: E2EEStatement {
+private enum ShareInsert {
     /// State `sent`.
-    case sent
-
     /// Session, user, device, first index and the carrying batch.
-    typealias Bindings = Parameters<String, UserNid, String, Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let sent: some StoreStatement<Parameters<String, UserNid, String, Int64, [UInt8]>> = E2EEModule.statement(
         "INSERT INTO key_share (session_id, user_nid, device_id, state, from_index, batch_id, withheld_code) VALUES (?, ?, ?, 3, ?, ?, NULL)"
-    }
+    )
 }
 
 /// Reads one device's shares.
-private enum ShareQuery: StoreQuery, E2EEStatement {
-    /// By user and device.
-    case byDevice
-
+private enum ShareQuery {
     /// User and device.
-    typealias Bindings = Parameters<UserNid, String>
-    /// The rows.
-    typealias Row = ShareRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state, from_index FROM key_share WHERE user_nid = ? AND device_id = ?" }
+    static let byDevice: some StoreQuery<Parameters<UserNid, String>, ShareRow> = E2EEModule.query(
+        "SELECT state, from_index FROM key_share WHERE user_nid = ? AND device_id = ?"
+    )
 }
 
 /// Deletes every Olm session.
-private enum SessionWipe: E2EEStatement {
+private enum SessionWipe {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM olm_session" }
+    static let all: some StoreStatement<NoBindings> = E2EEModule.statement("DELETE FROM olm_session")
 }

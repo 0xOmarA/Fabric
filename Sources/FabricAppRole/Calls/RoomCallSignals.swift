@@ -307,31 +307,17 @@ nonisolated private enum SendState: Sendable, Equatable {
 }
 
 /// The phase of a send's `outgoing` row with its event once sent.
-nonisolated private enum OutgoingPhaseQuery: StoreQuery, SyncStatement {
-    /// By transaction ID.
-    case byTransaction
-
-    /// The transaction ID.
-    typealias Bindings = String
-    /// The phase and event.
-    typealias Row = OutgoingPhaseRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT phase, event_nid, failure FROM outgoing WHERE txn_id = ?1" }
+nonisolated private enum OutgoingPhaseQuery {
+    /// Binds the transaction ID.
+    static let byTransaction: some StoreQuery<String, OutgoingPhaseRow> = SyncModule.query(
+        "SELECT phase, event_nid, failure FROM outgoing WHERE txn_id = ?1"
+    )
 }
 
 /// The event the store linked to a transaction it reconciled.
-nonisolated private enum LinkedEventQuery: StoreQuery, SyncStatement {
-    /// By transaction ID.
-    case byTransaction
-
-    /// The transaction ID.
-    typealias Bindings = String
-    /// The event.
-    typealias Row = EventNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_nid FROM event_txn WHERE txn_id = ?1" }
+nonisolated private enum LinkedEventQuery {
+    /// Binds the transaction ID.
+    static let byTransaction: some StoreQuery<String, EventNid> = SyncModule.query("SELECT event_nid FROM event_txn WHERE txn_id = ?1")
 }
 
 /// A send's phase and its event once sent.

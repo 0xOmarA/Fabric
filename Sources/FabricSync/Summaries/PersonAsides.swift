@@ -80,38 +80,27 @@ package struct LookAlike: Sendable, Equatable {
 /// The display names of the joined or invited members of one room, other than one user, whose look-alike key is a given
 /// one, through `room_member_by_fold`.
 /// Per sender of a page.
-private enum PresentAlikeNamesQuery: StoreQuery, SyncStatement, HotStatement {
+private enum PresentAlikeNamesQuery {
     /// Up to eight of them.
-    case sharing
-
-    /// The room, the key (`name_fold`) and the user left out.
-    typealias Bindings = Parameters<RoomNid, String, UserNid>
+    /// Binds the room, the key (`name_fold`) and the user left out.
     /// Each one's `displayname` as their member event carries it.
-    typealias Row = String
-
-    /// The SQL; `membership` codes 1 and 2 are `join` and `invite`.
-    var sql: StaticString {
+    /// `membership` codes 1 and 2 are `join` and `invite`.
+    static let sharing: some HotQuery<Parameters<RoomNid, String, UserNid>, String> = SyncModule.hotQuery(
         """
         SELECT coalesce(display_name, '') FROM room_member WHERE room_nid = ?1 AND name_fold = ?2 AND membership IN (1, 2) AND user_nid <> ?3
         LIMIT 8
         """
-    }
+    )
 }
 
 /// The display name of one member joined to a room the account has joined (`room_meta`'s own membership) whose
 /// look-alike key is a given one, who is neither a given user nor on a given server: each joined room is sought through
 /// `room_member_by_fold`.
-private enum LookAlikeElsewhereQuery: StoreQuery, SyncStatement {
+private enum LookAlikeElsewhereQuery {
     /// By key, user and server.
-    case of
-
-    /// The key, the user's ID and the user's server.
-    typealias Bindings = Parameters<String, String, String>
+    /// Binds the key, the user's ID and the user's server.
     /// That member's display name.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let of: some StoreQuery<Parameters<String, String, String>, String> = SyncModule.query(
         """
         SELECT other.display_name FROM room_meta AS joined
         JOIN room_member AS other ON other.room_nid = joined.room_nid AND other.name_fold = ?1 AND other.membership = 1
@@ -119,5 +108,5 @@ private enum LookAlikeElsewhereQuery: StoreQuery, SyncStatement {
           AND substr(other.user_id, instr(other.user_id, ':') + 1) <> ?3
         LIMIT 1
         """
-    }
+    )
 }

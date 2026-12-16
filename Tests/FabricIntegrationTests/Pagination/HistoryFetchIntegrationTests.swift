@@ -854,20 +854,15 @@ struct HistoryFetchIntegrationTests {
     }
 }
 
-private enum HistoryThreadReplies: StoreQuery, SyncStatement {
-    case ofRoot
-
-    typealias Bindings = String
-    typealias Row = String
-
-    var sql: StaticString {
+private enum HistoryThreadReplies {
+    static let ofRoot: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT reply.event_id FROM event_ref AS root
         JOIN thread_item AS i ON i.root_nid = root.event_nid
         JOIN event_ref AS reply ON reply.event_nid = i.event_nid
         WHERE root.event_id = ? ORDER BY i.order_key
         """
-    }
+    )
 }
 
 /// The pages a test's gate holds: which rooms are in flight now, how many started, the most at once, and whether one
@@ -955,40 +950,27 @@ private enum HistoryFetchTestFailure: Error {
 }
 
 /// Marks every gap of a room's main sequence as left by eviction (`timeline_gap.cause` 6).
-private enum EvictionGapWrite: SyncStatement {
-    /// The update.
-    case mark
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString {
+private enum EvictionGapWrite {
+    /// Binds the room.
+    static let mark: some StoreStatement<RoomNid> = SyncModule.statement(
         "UPDATE timeline_gap SET cause = 6 WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1)"
-    }
+    )
 }
 
 /// Marks a room's member list partial, not loaded yet (`member_coverage` 1, `UnknownReason.notYetLoaded`), as a lazily
 /// loaded large room's is after its first sync.
-private enum PartialMembersWrite: SyncStatement {
-    /// The update.
-    case mark
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?" }
+private enum PartialMembersWrite {
+    /// Binds the room.
+    static let mark: some StoreStatement<RoomNid> = SyncModule.statement(
+        "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?"
+    )
 }
 
 /// Writes `room_opened`.
-private enum RoomOpenedWrite: SyncStatement {
+private enum RoomOpenedWrite {
     /// Insert or replace.
-    case upsert
-
     /// room, homeserver milliseconds.
-    typealias Bindings = Parameters<RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)" }
+    static let upsert: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
+        "INSERT OR REPLACE INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)"
+    )
 }

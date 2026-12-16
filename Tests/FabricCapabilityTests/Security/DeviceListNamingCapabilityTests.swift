@@ -141,15 +141,9 @@ private struct TrackedRow: Sendable, SQLRowDecodable {
 }
 
 /// One user's tracked row.
-private enum TrackedRowQuery: StoreQuery, E2EEStatement {
-    /// By user.
-    case ofUser
-
-    /// The user.
-    typealias Bindings = UserNid
-    /// The row.
-    typealias Row = TrackedRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT dirty_gen, fresh_seq, list_state FROM tracked_user WHERE user_nid = ?1" }
+private enum TrackedRowQuery {
+    /// Binds the user.
+    static let ofUser: some StoreQuery<UserNid, TrackedRow> = E2EEModule.query(
+        "SELECT dirty_gen, fresh_seq, list_state FROM tracked_user WHERE user_nid = ?1"
+    )
 }

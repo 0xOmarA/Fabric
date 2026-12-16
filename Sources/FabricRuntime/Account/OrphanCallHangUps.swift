@@ -132,22 +132,15 @@ nonisolated struct OrphanCall: Sendable, Equatable {
 }
 
 /// The calls nothing settled: invited or answered.
-nonisolated private enum UnsettledCallQuery: StoreQuery, VoIPStatement {
+nonisolated private enum UnsettledCallQuery {
     /// Every one.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One call.
-    typealias Row = UnsettledCallRow
-
     /// The SQL (phase 1 invited, 2 answered; direction 2 outgoing; answer origin 2 own user; level 1 version 0).
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, UnsettledCallRow> = VoIPModule.query(
         """
         SELECT room_nid, call_id, direction, caller_party, invite_event_nid, level, phase, answer_origin, answer_party, origin_ts, lifetime_ms
         FROM call WHERE phase IN (1, 2)
         """
-    }
+    )
 }
 
 /// One unsettled call.
@@ -192,45 +185,31 @@ nonisolated private struct UnsettledCallRow: SQLRowDecodable, Sendable {
 }
 
 /// Whether an event was sent from this device (the server echoed its transaction here).
-nonisolated private enum OwnEventQuery: StoreQuery, SyncStatement {
-    /// By event.
-    case byEvent
-
-    /// The event's number.
-    typealias Bindings = Int64
-    /// A marker.
-    typealias Row = OrphanNumberRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_nid FROM event_txn WHERE event_nid = ?1" }
+nonisolated private enum OwnEventQuery {
+    /// Binds the event's number.
+    static let byEvent: some StoreQuery<Int64, OrphanNumberRow> = SyncModule.query(
+        "SELECT event_nid FROM event_txn WHERE event_nid = ?1"
+    )
 }
 
 /// The own user's accepted answer of a call.
-nonisolated private enum AnswerEventQuery: StoreQuery, VoIPStatement {
+nonisolated private enum AnswerEventQuery {
     /// By room, call and party.
-    case byCall
-
     /// Room, call and the answer's party.
-    typealias Bindings = Parameters<Int64, String, String?>
     /// The answer's event number.
-    typealias Row = OrphanNumberRow
-
     /// The SQL (kind 2: answer).
-    var sql: StaticString { "SELECT event_nid FROM call_event WHERE room_nid = ?1 AND call_id = ?2 AND kind = 2 AND party IS ?3" }
+    static let byCall: some StoreQuery<Parameters<Int64, String, String?>, OrphanNumberRow> = VoIPModule.query(
+        "SELECT event_nid FROM call_event WHERE room_nid = ?1 AND call_id = ?2 AND kind = 2 AND party IS ?3"
+    )
 }
 
 /// A call signal of a room still to be sent (queued, waiting, uploading, sending or blocked).
-nonisolated private enum PendingCallSignalQuery: StoreQuery, SyncStatement {
-    /// In one room.
-    case inRoom
-
-    /// The room's number.
-    typealias Bindings = Int64
-    /// A marker.
-    typealias Row = OrphanNumberRow
-
+nonisolated private enum PendingCallSignalQuery {
+    /// Binds the room's number.
     /// The SQL (kind 9: call signal; phases 5 sent, 7 failed and 8 withdrawn send nothing more).
-    var sql: StaticString { "SELECT room_nid FROM outgoing WHERE room_nid = ?1 AND kind = 9 AND phase NOT IN (5, 7, 8) LIMIT 1" }
+    static let inRoom: some StoreQuery<Int64, OrphanNumberRow> = SyncModule.query(
+        "SELECT room_nid FROM outgoing WHERE room_nid = ?1 AND kind = 9 AND phase NOT IN (5, 7, 8) LIMIT 1"
+    )
 }
 
 /// One number.

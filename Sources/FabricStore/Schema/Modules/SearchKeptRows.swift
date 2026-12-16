@@ -130,125 +130,77 @@ private struct SearchKeptKeyRow: SQLRowDecodable, Sendable {
 }
 
 /// Inserts or overwrites a row.
-private enum SearchKeptKeep: SearchStatement {
-    /// The statement.
-    case keep
-
+private enum SearchKeptKeep {
     /// Key, room, version, state.
-    typealias Bindings = Parameters<[UInt8], RoomNid, [UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let keep: some StoreStatement<Parameters<[UInt8], RoomNid, [UInt8], Int64>> = SearchModule.statement(
         """
         INSERT INTO search_kept (event_key, room_nid, content_version, state) VALUES (?1, ?2, ?3, ?4)
         ON CONFLICT (event_key) DO UPDATE
         SET room_nid = excluded.room_nid, content_version = excluded.content_version, state = excluded.state
         """
-    }
+    )
 }
 
 /// Deletes a row by key.
-private enum SearchKeptForget: SearchStatement {
-    /// The statement.
-    case forget
-
-    /// The key.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM search_kept WHERE event_key = ?1" }
+private enum SearchKeptForget {
+    /// Binds the key.
+    static let forget: some StoreStatement<[UInt8]> = SearchModule.statement("DELETE FROM search_kept WHERE event_key = ?1")
 }
 
 /// Sets the version and state of an existing row.
-private enum SearchKeptReplace: SearchStatement {
-    /// The statement.
-    case replace
-
+private enum SearchKeptReplace {
     /// Version, state, key.
-    typealias Bindings = Parameters<[UInt8], Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE search_kept SET content_version = ?1, state = ?2 WHERE event_key = ?3" }
+    static let replace: some StoreStatement<Parameters<[UInt8], Int64, [UInt8]>> = SearchModule.statement(
+        "UPDATE search_kept SET content_version = ?1, state = ?2 WHERE event_key = ?3"
+    )
 }
 
 /// Marks a row current when its version is the one indexed.
-private enum SearchKeptConfirm: SearchStatement {
-    /// The statement.
-    case confirm
-
+private enum SearchKeptConfirm {
     /// State, key, version.
-    typealias Bindings = Parameters<Int64, [UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE search_kept SET state = ?1 WHERE event_key = ?2 AND content_version = ?3" }
+    static let confirm: some StoreStatement<Parameters<Int64, [UInt8], [UInt8]>> = SearchModule.statement(
+        "UPDATE search_kept SET state = ?1 WHERE event_key = ?2 AND content_version = ?3"
+    )
 }
 
 /// One row by key.
-private enum SearchKeptFactQuery: StoreQuery, SearchStatement {
-    /// The query.
-    case byKey
-
-    /// The key.
-    typealias Bindings = [UInt8]
-    /// The row.
-    typealias Row = SearchKeptFact
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, content_version, state FROM search_kept WHERE event_key = ?1" }
+private enum SearchKeptFactQuery {
+    /// Binds the key.
+    static let byKey: some StoreQuery<[UInt8], SearchKeptFact> = SearchModule.query(
+        "SELECT room_nid, content_version, state FROM search_kept WHERE event_key = ?1"
+    )
 }
 
 /// Up to a limit of a room's keys.
-private enum SearchKeptRoomKeys: StoreQuery, SearchStatement {
-    /// The query.
-    case keys
-
+private enum SearchKeptRoomKeys {
     /// Room, limit.
-    typealias Bindings = Parameters<RoomNid, Int64>
-    /// The row.
-    typealias Row = SearchKeptKeyRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_key FROM search_kept WHERE room_nid = ?1 LIMIT ?2" }
+    static let keys: some StoreQuery<Parameters<RoomNid, Int64>, SearchKeptKeyRow> = SearchModule.query(
+        "SELECT event_key FROM search_kept WHERE room_nid = ?1 LIMIT ?2"
+    )
 }
 
 /// Counts a room's `notInFile` rows.
-enum SearchKeptUnreachable: StoreQuery, SearchStatement {
-    /// One room.
-    case count
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL; a range of `search_kept_room`.
-    var sql: StaticString { "SELECT count(*) FROM search_kept WHERE room_nid = ?1 AND state = 3" }
+enum SearchKeptUnreachable {
+    /// Binds the room.
+    /// A range of `search_kept_room`.
+    static let count: some StoreQuery<RoomNid, Int64> = SearchModule.query(
+        "SELECT count(*) FROM search_kept WHERE room_nid = ?1 AND state = 3"
+    )
 }
 
 /// Every conversation with a `notInFile` row, in room order; read once per account-wide question, not per message.
-enum SearchKeptGapRooms: StoreQuery, SearchStatement {
+enum SearchKeptGapRooms {
     /// Every such conversation.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A room.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT DISTINCT room_nid FROM search_kept WHERE state = 3 ORDER BY room_nid" }
+    static let all: some StoreQuery<NoBindings, RoomNid> = SearchModule.query(
+        "SELECT DISTINCT room_nid FROM search_kept WHERE state = 3 ORDER BY room_nid"
+    )
 }
 
 /// One conversation's first `notInFile` row, if any.
-enum SearchKeptGapRoom: StoreQuery, SearchStatement {
-    /// One room.
-    case first
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The room again.
-    typealias Row = RoomNid
-
-    /// The SQL; a seek of `search_kept_room`.
-    var sql: StaticString { "SELECT room_nid FROM search_kept WHERE room_nid = ?1 AND state = 3 LIMIT 1" }
+enum SearchKeptGapRoom {
+    /// Binds the room.
+    /// A seek of `search_kept_room`.
+    static let first: some StoreQuery<RoomNid, RoomNid> = SearchModule.query(
+        "SELECT room_nid FROM search_kept WHERE room_nid = ?1 AND state = 3 LIMIT 1"
+    )
 }

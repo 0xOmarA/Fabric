@@ -214,13 +214,7 @@ private struct BenchIdentity {
 
 /// Sets `identity_binding.device_since`, whose writer is DC's sync engine (the first committed batch), which a
 /// benchmark of the decryption service does not run.
-private enum BenchDeviceSince: AccountStatement {
-    /// The update.
-    case set
-
+private enum BenchDeviceSince {
     /// Milliseconds.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE identity_binding SET device_since = ? WHERE id = 1" }
+    static let set: some StoreStatement<Int64> = AccountModule.statement("UPDATE identity_binding SET device_since = ? WHERE id = 1")
 }

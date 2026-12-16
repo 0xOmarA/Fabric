@@ -160,53 +160,32 @@ private struct WaitingRow: Sendable, SQLRowDecodable {
 }
 
 /// The events waiting for a session (any reason that waits for a key or the backup).
-private enum WaitingBySession: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The session.
-    typealias Bindings = String
-    /// One event.
-    typealias Row = WaitingRow
-
-    /// The SQL: reasons 1 (key not yet received), 2 (sent before this device), 5 (awaiting backup), 6 (backup
+private enum WaitingBySession {
+    /// Binds the session.
+    /// Reasons 1 (key not yet received), 2 (sent before this device), 5 (awaiting backup), 6 (backup
     /// copy unusable) and 12 (unknown) are the ones a backup copy can change.
-    var sql: StaticString {
+    static let read: some StoreQuery<String, WaitingRow> = E2EEModule.query(
         """
         SELECT u.event_nid, r.room_id FROM undecryptable AS u JOIN room_ref AS r ON r.room_nid = u.room_nid
         WHERE u.session_id = ? AND u.reason IN (1, 2, 5, 6, 12)
         """
-    }
+    )
 }
 
 /// The events of a room recorded as awaiting the backup.
-private enum AwaitingInRoom: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The room, the last event taken and the limit.
-    typealias Bindings = Parameters<RoomNid, Int64, Int64>
-    /// One event.
-    typealias Row = EventNid
-
-    /// The SQL: in event order from the cursor (the key's own order), so a follow-up never takes an event twice.
-    var sql: StaticString {
+private enum AwaitingInRoom {
+    /// Binds the room, the last event taken and the limit.
+    /// In event order from the cursor (the key's own order), so a follow-up never takes an event twice.
+    static let read: some StoreQuery<Parameters<RoomNid, Int64, Int64>, EventNid> = E2EEModule.query(
         "SELECT event_nid FROM undecryptable WHERE room_nid = ?1 AND reason = 5 AND event_nid > ?2 ORDER BY event_nid LIMIT ?3"
-    }
+    )
 }
 
 /// The events of a session recorded as awaiting the backup.
-private enum AwaitingForSession: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The session, the last event taken and the limit.
-    typealias Bindings = Parameters<String, Int64, Int64>
-    /// One event.
-    typealias Row = EventNid
-
-    /// The SQL: in event order from the cursor, so a follow-up never takes an event twice.
-    var sql: StaticString {
+private enum AwaitingForSession {
+    /// Binds the session, the last event taken and the limit.
+    /// In event order from the cursor, so a follow-up never takes an event twice.
+    static let read: some StoreQuery<Parameters<String, Int64, Int64>, EventNid> = E2EEModule.query(
         "SELECT event_nid FROM undecryptable WHERE session_id = ?1 AND reason = 5 AND event_nid > ?2 ORDER BY event_nid LIMIT ?3"
-    }
+    )
 }

@@ -209,63 +209,36 @@ private struct DecryptedRow: SQLRowDecodable, Sendable {
 
 /// Reads one event's decryption.
 /// Read for every rendered encrypted event.
-private enum DecryptedByEvent: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The row.
-    typealias Row = DecryptedRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum DecryptedByEvent {
+    /// Binds the event.
+    static let read: some HotQuery<EventNid, DecryptedRow> = E2EEModule.hotQuery(
         """
         SELECT room_nid, session_id, message_index, payload, sender_evidence, decrypted_seq
         FROM decrypted_event WHERE event_nid = ?
         """
-    }
+    )
 }
 
 /// Whether one event has a row.
 /// Read for every encrypted event of a batch.
-private enum DecryptedExists: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// A constant.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1 FROM decrypted_event WHERE event_nid = ?" }
+private enum DecryptedExists {
+    /// Binds the event.
+    static let read: some HotQuery<EventNid, Int64> = E2EEModule.hotQuery("SELECT 1 FROM decrypted_event WHERE event_nid = ?")
 }
 
 /// The session and index of one event.
-private enum DecryptedIndexUse: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The pair.
-    typealias Row = SessionIndex
-
-    /// The SQL.
-    var sql: StaticString { "SELECT session_id, message_index FROM decrypted_event WHERE event_nid = ?" }
+private enum DecryptedIndexUse {
+    /// Binds the event.
+    static let read: some StoreQuery<EventNid, SessionIndex> = E2EEModule.query(
+        "SELECT session_id, message_index FROM decrypted_event WHERE event_nid = ?"
+    )
 }
 
 /// Stores one decryption at this commit.
-private enum DecryptedInsert: E2EEStatement {
+private enum DecryptedInsert {
     /// Insert or replace by event.
-    case upsert
-
     /// Event, room, session, index, sealed payload and recorded sender.
-    typealias Bindings = Parameters<EventNid, RoomNid, String, Int64, SealedBlob, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<EventNid, RoomNid, String, Int64, SealedBlob, [UInt8]>> = E2EEModule.statement(
         """
         INSERT INTO decrypted_event
           (event_nid, room_nid, session_id, message_index, payload, sender_evidence, decrypted_seq)
@@ -274,43 +247,28 @@ private enum DecryptedInsert: E2EEStatement {
           room_nid = excluded.room_nid, session_id = excluded.session_id, message_index = excluded.message_index,
           payload = excluded.payload, sender_evidence = excluded.sender_evidence, decrypted_seq = excluded.decrypted_seq
         """
-    }
+    )
 }
 
 /// Deletes one event's decryption.
-private enum DecryptedDelete: E2EEStatement {
-    /// The deletion.
-    case one
-
-    /// The event.
-    typealias Bindings = EventNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM decrypted_event WHERE event_nid = ?" }
+private enum DecryptedDelete {
+    /// Binds the event.
+    static let one: some StoreStatement<EventNid> = E2EEModule.statement("DELETE FROM decrypted_event WHERE event_nid = ?")
 }
 
 /// The recorded senders of one session's rows.
-private enum SendersQuery: StoreQuery, E2EEStatement {
-    /// By session.
-    case bySession
-
-    /// The session.
-    typealias Bindings = String
-    /// The event and its sender.
-    typealias Row = EventSender
-
-    /// The SQL; the session index keeps it to the session's rows.
-    var sql: StaticString { "SELECT event_nid, sender_evidence FROM decrypted_event WHERE session_id = ?" }
+private enum SendersQuery {
+    /// Binds the session.
+    /// The session index keeps it to the session's rows.
+    static let bySession: some StoreQuery<String, EventSender> = E2EEModule.query(
+        "SELECT event_nid, sender_evidence FROM decrypted_event WHERE session_id = ?"
+    )
 }
 
 /// Rewrites one row's recorded sender.
-private enum SenderUpdate: E2EEStatement {
-    /// The update.
-    case update
-
+private enum SenderUpdate {
     /// Sender bytes and event.
-    typealias Bindings = Parameters<[UInt8], EventNid>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE decrypted_event SET sender_evidence = ?1 WHERE event_nid = ?2" }
+    static let update: some StoreStatement<Parameters<[UInt8], EventNid>> = E2EEModule.statement(
+        "UPDATE decrypted_event SET sender_evidence = ?1 WHERE event_nid = ?2"
+    )
 }

@@ -194,84 +194,57 @@ private struct RepairRow: SQLRowDecodable, Sendable {
 
 /// Reads one peer's row, naming its repair intent only while the intent is pending (1), awaiting observation
 /// (2) or parked (3): a failed or cancelled intent, or one whose row is gone, leaves no repair in flight.
-private enum RepairQuery: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The peer identity key.
-    typealias Bindings = [UInt8]
-    /// The row.
-    typealias Row = RepairRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum RepairQuery {
+    /// Binds the peer identity key.
+    static let read: some StoreQuery<[UInt8], RepairRow> = E2EEModule.query(
         """
         SELECT r.last_repair_at, i.intent_id FROM olm_repair AS r
         LEFT JOIN intent AS i ON i.intent_id = r.intent_id AND i.state IN (1, 2, 3)
         WHERE r.peer_curve = ?
         """
-    }
+    )
 }
 
 /// Records a started repair.
-private enum RepairUpsert: E2EEStatement {
-    /// The upsert.
-    case upsert
-
+private enum RepairUpsert {
     /// Peer, homeserver time and intent.
-    typealias Bindings = Parameters<[UInt8], Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<[UInt8], Int64, [UInt8]>> = E2EEModule.statement(
         """
         INSERT INTO olm_repair (peer_curve, last_repair_at, intent_id) VALUES (?, ?, ?)
         ON CONFLICT (peer_curve) DO UPDATE SET last_repair_at = excluded.last_repair_at, intent_id = excluded.intent_id
         """
-    }
+    )
 }
 
 /// Names the live repair intent of a peer whose row lost it.
-private enum RepairAdopt: E2EEStatement {
-    /// The update.
-    case adopt
-
-    /// The live intent and the peer.
-    typealias Bindings = Parameters<[UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE olm_repair SET intent_id = ? WHERE peer_curve = ?" }
+private enum RepairAdopt {
+    /// Binds the live intent and the peer.
+    static let adopt: some StoreStatement<Parameters<[UInt8], [UInt8]>> = E2EEModule.statement(
+        "UPDATE olm_repair SET intent_id = ? WHERE peer_curve = ?"
+    )
 }
 
 /// Ends a repair.
-private enum RepairFinish: E2EEStatement {
-    /// The update.
-    case finish
-
-    /// The peer.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE olm_repair SET intent_id = NULL WHERE peer_curve = ?" }
+private enum RepairFinish {
+    /// Binds the peer.
+    static let finish: some StoreStatement<[UInt8]> = E2EEModule.statement(
+        "UPDATE olm_repair SET intent_id = NULL WHERE peer_curve = ?"
+    )
 }
 
 /// Resets a device's shares of active outbound sessions.
-private enum ShareReset: E2EEStatement {
-    /// The update.
-    case reset
-
-    /// The user and device.
-    typealias Bindings = Parameters<UserNid, String>
-
-    /// The SQL: encrypted or sent shares of active sessions, and of replaced sessions still kept, become pending again,
+private enum ShareReset {
+    /// Binds the user and device.
+    /// Encrypted or sent shares of active sessions, and of replaced sessions still kept, become pending again,
     /// keeping `from_index`.
-    var sql: StaticString {
+    static let reset: some StoreStatement<Parameters<UserNid, String>> = E2EEModule.statement(
         """
         UPDATE key_share SET state = 1, batch_id = NULL
         WHERE user_nid = ? AND device_id = ? AND state IN (2, 3)
           AND (session_id IN (SELECT session_id FROM outbound_megolm WHERE retirement = 1)
             OR session_id IN (SELECT session_id FROM retired_outbound))
         """
-    }
+    )
 }
 
 /// One active outbound session that owes a device a pending share, with its room.
@@ -289,17 +262,9 @@ private struct ResetSessionRow: SQLRowDecodable, Sendable {
 }
 
 /// The active outbound sessions holding a pending share for one device.
-private enum ResetSessionsQuery: StoreQuery, E2EEStatement {
-    /// The read.
-    case pending
-
-    /// The user and device.
-    typealias Bindings = Parameters<UserNid, String>
-    /// One session and its room.
-    typealias Row = ResetSessionRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum ResetSessionsQuery {
+    /// Binds the user and device.
+    static let pending: some StoreQuery<Parameters<UserNid, String>, ResetSessionRow> = E2EEModule.query(
         """
         SELECT o.session_id, r.room_id FROM outbound_megolm AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
         WHERE o.retirement = 1
@@ -309,5 +274,5 @@ private enum ResetSessionsQuery: StoreQuery, E2EEStatement {
         WHERE EXISTS (SELECT 1 FROM key_share AS k WHERE k.session_id = t.session_id AND k.user_nid = ?1 AND k.device_id = ?2 AND k.state = 1)
         ORDER BY 1
         """
-    }
+    )
 }

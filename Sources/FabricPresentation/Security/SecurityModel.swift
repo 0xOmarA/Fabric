@@ -356,15 +356,9 @@ package enum SecurityContent {
 
 /// One global account-data document's content by type (`account_data` primary key).
 /// Runs per security-pane update.
-nonisolated enum GlobalAccountDataQuery: StoreQuery, SyncStatement {
-    /// By type.
-    case ofType
-
-    /// The type.
-    typealias Bindings = String
-    /// The content bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
+nonisolated enum GlobalAccountDataQuery {
+    /// Binds the type.
+    static let ofType: some StoreQuery<String, [UInt8]> = SyncModule.query(
+        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+    )
 }

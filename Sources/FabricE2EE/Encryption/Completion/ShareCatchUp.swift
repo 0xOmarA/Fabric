@@ -128,31 +128,19 @@ private struct CatchUpSessionRow: SQLRowDecodable, Sendable {
 }
 
 /// The oldest marks.
-private enum CatchUpMarks: StoreQuery, E2EEStatement {
+private enum CatchUpMarks {
     /// Oldest first.
-    case oldest
-
-    /// The limit.
-    typealias Bindings = Int64
-    /// One mark.
-    typealias Row = CatchUpMarkRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT user_nid, marked_seq FROM share_catch_up ORDER BY marked_seq, user_nid LIMIT ?" }
+    /// Binds the limit.
+    static let oldest: some StoreQuery<Int64, CatchUpMarkRow> = E2EEModule.query(
+        "SELECT user_nid, marked_seq FROM share_catch_up ORDER BY marked_seq, user_nid LIMIT ?"
+    )
 }
 
 /// The sessions this Mac still holds whose share to one of the user's devices is withheld as unverified.
-private enum CatchUpSessions: StoreQuery, E2EEStatement {
-    /// By user.
-    case ofUser
-
-    /// The user.
-    typealias Bindings = UserNid
-    /// One session and its room.
-    typealias Row = CatchUpSessionRow
-
-    /// The SQL: the user's withheld shares through `key_share_by_user`, of sessions still held, active or retired.
-    var sql: StaticString {
+private enum CatchUpSessions {
+    /// Binds the user.
+    /// The user's withheld shares through `key_share_by_user`, of sessions still held, active or retired.
+    static let ofUser: some StoreQuery<UserNid, CatchUpSessionRow> = E2EEModule.query(
         """
         SELECT DISTINCT k.session_id, r.room_id FROM key_share AS k
         JOIN (SELECT session_id, room_nid FROM outbound_megolm UNION ALL SELECT session_id, room_nid FROM retired_outbound) AS s
@@ -161,38 +149,26 @@ private enum CatchUpSessions: StoreQuery, E2EEStatement {
         WHERE k.user_nid = ?1 AND k.state = 4 AND k.withheld_code = 'm.unverified'
         ORDER BY k.session_id
         """
-    }
+    )
 }
 
 /// Marks one user, when a withheld share of theirs exists; a mark keeps the commit that first made it.
-private enum CatchUpUserMark: E2EEStatement {
-    /// The insert.
-    case insert
-
-    /// The user.
-    typealias Bindings = UserNid
-
-    /// The SQL.
-    var sql: StaticString {
+private enum CatchUpUserMark {
+    /// Binds the user.
+    static let insert: some StoreStatement<UserNid> = E2EEModule.statement(
         """
         INSERT INTO share_catch_up (user_nid, marked_seq)
         SELECT ?1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         WHERE EXISTS (SELECT 1 FROM key_share WHERE user_nid = ?1 AND state = 4 AND withheld_code = 'm.unverified')
         ON CONFLICT (user_nid) DO NOTHING
         """
-    }
+    )
 }
 
 /// Marks every user with a withheld share of a session of one room.
-private enum CatchUpRoomMark: E2EEStatement {
-    /// The insert.
-    case insert
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString {
+private enum CatchUpRoomMark {
+    /// Binds the room.
+    static let insert: some StoreStatement<RoomNid> = E2EEModule.statement(
         """
         INSERT INTO share_catch_up (user_nid, marked_seq)
         SELECT DISTINCT k.user_nid, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1) FROM key_share AS k
@@ -201,36 +177,24 @@ private enum CatchUpRoomMark: E2EEStatement {
         WHERE s.room_nid = ?1 AND k.state = 4 AND k.withheld_code = 'm.unverified'
         ON CONFLICT (user_nid) DO NOTHING
         """
-    }
+    )
 }
 
 /// Marks every user with a withheld share.
-private enum CatchUpEveryoneMark: E2EEStatement {
+private enum CatchUpEveryoneMark {
     /// The insert.
-    case insert
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<NoBindings> = E2EEModule.statement(
         """
         INSERT INTO share_catch_up (user_nid, marked_seq)
         SELECT DISTINCT user_nid, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1) FROM key_share
         WHERE state = 4 AND withheld_code = 'm.unverified'
         ON CONFLICT (user_nid) DO NOTHING
         """
-    }
+    )
 }
 
 /// Removes a user's mark once every session of theirs was queued.
-private enum CatchUpDone: E2EEStatement {
-    /// The delete.
-    case delete
-
-    /// The user.
-    typealias Bindings = UserNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM share_catch_up WHERE user_nid = ?1" }
+private enum CatchUpDone {
+    /// Binds the user.
+    static let delete: some StoreStatement<UserNid> = E2EEModule.statement("DELETE FROM share_catch_up WHERE user_nid = ?1")
 }

@@ -43,15 +43,9 @@ private struct CredentialsIssuerRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the API that issued the stored tokens.
-private enum CredentialsIssuerQuery: StoreQuery, AccountStatement {
-    /// The one row.
-    case row
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum CredentialsIssuerQuery {
     /// The decoded column.
-    typealias Row = CredentialsIssuerRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT auth_api, access FROM credentials WHERE id = 1" }
+    static let row: some StoreQuery<NoBindings, CredentialsIssuerRow> = AccountModule.query(
+        "SELECT auth_api, access FROM credentials WHERE id = 1"
+    )
 }

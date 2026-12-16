@@ -472,52 +472,32 @@ private struct RelationsQuery: Sendable, Equatable {
 }
 
 /// Every thread gap's rowid, oldest first.
-private enum ThreadGapRows: StoreQuery, SyncStatement {
+private enum ThreadGapRows {
     /// Every gap.
-    case all
-
     /// Nothing.
-    typealias Bindings = NoBindings
-    /// One rowid.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT gap_id FROM thread_gap ORDER BY gap_id" }
+    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT gap_id FROM thread_gap ORDER BY gap_id")
 }
 
 /// A thread gap's tokens.
-private enum ThreadGapTokensProbe: StoreQuery, SyncStatement {
-    /// By ID.
-    case byID
-
-    /// The gap.
-    typealias Bindings = Int64
-    /// The tokens.
-    typealias Row = ThreadGapTokens
-
-    /// The SQL.
-    var sql: StaticString { "SELECT from_token, to_token FROM thread_gap WHERE gap_id = ?1" }
+private enum ThreadGapTokensProbe {
+    /// Binds the gap.
+    static let byID: some StoreQuery<Int64, ThreadGapTokens> = SyncModule.query(
+        "SELECT from_token, to_token FROM thread_gap WHERE gap_id = ?1"
+    )
 }
 
 /// A thread's items in order.
-private enum ThreadItemsProbe: StoreQuery, SyncStatement {
-    /// By the root's event ID.
-    case ofRoot
-
-    /// The root's event ID.
-    typealias Bindings = String
+private enum ThreadItemsProbe {
+    /// Binds the root's event ID.
     /// The event ID, or `gap:<id>`.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofRoot: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT COALESCE(er.event_id, 'gap:' || t.gap_id) FROM thread_item AS t
         LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
         WHERE t.root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
         ORDER BY t.order_key
         """
-    }
+    )
 }
 
 /// Why a history could not be built.
@@ -544,24 +524,16 @@ private enum DeviceSinceStatement: StoreStatement {
 }
 
 /// The gap items of a room's main timeline, in timeline order.
-private enum MainGapsOfRoom: StoreQuery, SyncStatement {
-    /// By room ID.
-    case all
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The gap ID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum MainGapsOfRoom {
+    /// Binds the room ID.
+    static let all: some StoreQuery<String, Int64> = SyncModule.query(
         """
         SELECT i.gap_id FROM timeline_item AS i
         JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
         JOIN room_ref AS r ON r.room_nid = s.room_nid
         WHERE r.room_id = ?1 AND s.role = 1 AND i.gap_id IS NOT NULL ORDER BY i.order_key
         """
-    }
+    )
 }
 
 /// Counts the key requests of one Megolm session, in any state (EI 1.22: one row per session).

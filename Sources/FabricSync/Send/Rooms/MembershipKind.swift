@@ -366,17 +366,11 @@ package struct MembershipAnswer: Sendable, Equatable {
 }
 
 /// One member's indexed membership.
-enum MemberMembershipQuery: StoreQuery, SyncStatement {
-    /// By room and user.
-    case ofMember
-
-    /// The room and the user.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-    /// The membership.
-    typealias Row = MemberMembershipRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2" }
+enum MemberMembershipQuery {
+    /// Binds the room and the user.
+    static let ofMember: some StoreQuery<Parameters<RoomNid, UserNid>, MemberMembershipRow> = SyncModule.query(
+        "SELECT membership FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
+    )
 }
 
 /// One `room_member.membership` column.

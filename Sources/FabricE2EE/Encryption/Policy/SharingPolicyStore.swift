@@ -128,69 +128,43 @@ package struct StoredSharingPolicy: SharingPolicySource {
 }
 
 /// Reads the account's row.
-private enum AccountPolicyQuery: StoreQuery, E2EEStatement {
-    /// The one row.
-    case row
-
-    /// None.
-    typealias Bindings = NoBindings
+private enum AccountPolicyQuery {
     /// The policy.
-    typealias Row = SharingPolicy
-
-    /// The SQL.
-    var sql: StaticString { "SELECT policy FROM sharing_policy_account WHERE id = 1" }
+    static let row: some StoreQuery<NoBindings, SharingPolicy> = E2EEModule.query(
+        "SELECT policy FROM sharing_policy_account WHERE id = 1"
+    )
 }
 
 /// Reads one room's override.
-private enum RoomPolicyQuery: StoreQuery, E2EEStatement {
-    /// By room.
-    case byRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The policy.
-    typealias Row = SharingPolicy
-
-    /// The SQL.
-    var sql: StaticString { "SELECT policy FROM sharing_policy_room WHERE room_nid = ?" }
+private enum RoomPolicyQuery {
+    /// Binds the room.
+    static let byRoom: some StoreQuery<RoomNid, SharingPolicy> = E2EEModule.query(
+        "SELECT policy FROM sharing_policy_room WHERE room_nid = ?"
+    )
 }
 
 /// Writes the account's row.
-private enum AccountPolicyWrite: E2EEStatement {
+private enum AccountPolicyWrite {
     /// Insert or replace.
-    case upsert
-
-    /// The policy.
-    typealias Bindings = SharingPolicy
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO sharing_policy_account (id, policy) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET policy = ?1" }
+    /// Binds the policy.
+    static let upsert: some StoreStatement<SharingPolicy> = E2EEModule.statement(
+        "INSERT INTO sharing_policy_account (id, policy) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET policy = ?1"
+    )
 }
 
 /// Writes one room's override.
-private enum RoomPolicyWrite: E2EEStatement {
+private enum RoomPolicyWrite {
     /// Insert or replace.
-    case upsert
-
-    /// The room and the policy.
-    typealias Bindings = Parameters<RoomNid, SharingPolicy>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room and the policy.
+    static let upsert: some StoreStatement<Parameters<RoomNid, SharingPolicy>> = E2EEModule.statement(
         "INSERT INTO sharing_policy_room (room_nid, policy) VALUES (?1, ?2) ON CONFLICT (room_nid) DO UPDATE SET policy = ?2"
-    }
+    )
 }
 
 /// Removes one room's override.
-private enum RoomPolicyDelete: E2EEStatement {
-    /// By room.
-    case byRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM sharing_policy_room WHERE room_nid = ?" }
+private enum RoomPolicyDelete {
+    /// Binds the room.
+    static let byRoom: some StoreStatement<RoomNid> = E2EEModule.statement("DELETE FROM sharing_policy_room WHERE room_nid = ?")
 }
 
 /// A policy code is a row of its own.

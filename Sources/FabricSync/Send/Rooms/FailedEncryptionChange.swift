@@ -179,17 +179,10 @@ extension FailedEncryptionChange {
 }
 
 /// The failed state changes on no lane or on one room's lane, newest first; the caller keeps those of its room.
-nonisolated enum FailedStateChangeQuery: StoreQuery, WorkStatement {
+nonisolated enum FailedStateChangeQuery {
     /// On no lane or on the room's lane.
-    case onLane
-
-    /// The room lane's encoded key.
-    typealias Bindings = String
-    /// The intent's ID.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room lane's encoded key.
+    static let onLane: some StoreQuery<String, [UInt8]> = WorkModule.query(
         "SELECT intent_id FROM intent WHERE state = 5 AND (lane IS NULL OR lane = ?1) AND kind = 'sync.setState' ORDER BY created_commit DESC"
-    }
+    )
 }

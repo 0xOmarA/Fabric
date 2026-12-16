@@ -80,36 +80,21 @@ package struct MessageReader: Sendable, Equatable {
 }
 
 /// An event's key in a sequence: where the room's live sequence places it, which receipts are resolved against.
-enum EventMainKeyQuery: StoreQuery, SyncStatement {
-    /// By event and sequence.
-    case inSequence
-
-    /// The event and the sequence.
-    typealias Bindings = Parameters<EventNid, SequenceID>
-    /// The key.
-    typealias Row = OrderKey
-
-    /// The SQL.
-    var sql: StaticString {
+enum EventMainKeyQuery {
+    /// Binds the event and the sequence.
+    static let inSequence: some StoreQuery<Parameters<EventNid, SequenceID>, OrderKey> = SyncModule.query(
         "SELECT order_key FROM timeline_item WHERE event_nid = ?1 AND sequence_id = ?2"
-    }
+    )
 }
 
 /// A reply's slot in its thread's order (`thread_item`), which a reply the room's live sequence does not hold is
 /// compared by.
-enum ThreadReplyKeyQuery: StoreQuery, SyncStatement {
-    /// By event and root.
-    case inThread
-
-    /// The event and the thread's root.
-    typealias Bindings = Parameters<EventNid, EventNid>
-    /// The key.
-    typealias Row = OrderKey
-
-    /// The SQL; the unique event index answers it.
-    var sql: StaticString {
+enum ThreadReplyKeyQuery {
+    /// Binds the event and the thread's root.
+    /// The unique event index answers it.
+    static let inThread: some StoreQuery<Parameters<EventNid, EventNid>, OrderKey> = SyncModule.query(
         "SELECT order_key FROM thread_item WHERE event_nid = ?1 AND root_nid = ?2"
-    }
+    )
 }
 
 /// Other users' `m.read` receipts that cover a thread reply the room's live sequence does not hold, one per user (the
@@ -119,18 +104,14 @@ enum ThreadReplyKeyQuery: StoreQuery, SyncStatement {
 /// a server without threaded receipts every receipt is one, usually on the newest main message) has no slot to compare,
 /// so it counts when its event was sent at or after the reply: an unthreaded receipt marks everything before its event
 /// read, in every thread (`receipts.md`).
-enum OthersThreadReadReceiptsQuery: StoreQuery, SyncStatement {
+enum OthersThreadReadReceiptsQuery {
     /// At or after the key.
-    case atOrAfter
-
     /// Room, the account's user, the key, the unthreaded code, the thread's code and root, then the reply.
-    typealias Bindings = Parameters<RoomNid, UserNid, [UInt8], ReceiptThread, ReceiptThread, Int64, EventNid>
-    /// One reader.
-    typealias Row = MessageReaderRow
-
-    /// The SQL; `receipt_ts` is the column of the row with the greatest slot (SQLite's bare column with `MAX`; a user
+    /// `receipt_ts` is the column of the row with the greatest slot (SQLite's bare column with `MAX`; a user
     /// whose only covering receipts sit outside the thread has no slot, and their one row is taken).
-    var sql: StaticString {
+    static let atOrAfter: some StoreQuery<
+        Parameters<RoomNid, UserNid, [UInt8], ReceiptThread, ReceiptThread, Int64, EventNid>, MessageReaderRow
+    > = SyncModule.query(
         """
         SELECT u.user_id, r.receipt_ts, MAX(t.order_key) = ?3 FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
           LEFT JOIN thread_item AS t ON t.event_nid = r.event_nid AND t.root_nid = ?6
@@ -141,22 +122,18 @@ enum OthersThreadReadReceiptsQuery: StoreQuery, SyncStatement {
           AND r.user_nid NOT IN (SELECT user_nid FROM ignored_user)
         GROUP BY r.user_nid ORDER BY r.receipt_ts DESC, u.user_id
         """
-    }
+    )
 }
 
 /// Other users' `m.read` receipts of a scope that resolve at or after a key, one per user (the user's greatest), newest
 /// receipt first, without the account's user or ignored users.
-enum OthersReadReceiptsQuery: StoreQuery, SyncStatement {
+enum OthersReadReceiptsQuery {
     /// At or after the key.
-    case atOrAfter
-
     /// Room, the account's user, the key, the unthreaded code, then the scope's code and root.
-    typealias Bindings = Parameters<RoomNid, UserNid, [UInt8], ReceiptThread, ReceiptThread, Int64>
-    /// One reader.
-    typealias Row = MessageReaderRow
-
-    /// The SQL; `receipt_ts` is the column of the row with the greatest key (SQLite's bare column with `MAX`).
-    var sql: StaticString {
+    /// `receipt_ts` is the column of the row with the greatest key (SQLite's bare column with `MAX`).
+    static let atOrAfter: some StoreQuery<
+        Parameters<RoomNid, UserNid, [UInt8], ReceiptThread, ReceiptThread, Int64>, MessageReaderRow
+    > = SyncModule.query(
         """
         SELECT u.user_id, r.receipt_ts, MAX(r.resolved_key) = ?3 FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
         WHERE r.room_nid = ?1 AND r.raw_type = 'm.read' AND r.user_nid <> ?2 AND r.resolved_key >= ?3
@@ -164,7 +141,7 @@ enum OthersReadReceiptsQuery: StoreQuery, SyncStatement {
           AND r.user_nid NOT IN (SELECT user_nid FROM ignored_user)
         GROUP BY r.user_nid ORDER BY r.receipt_ts DESC, u.user_id
         """
-    }
+    )
 }
 
 /// One reader row.

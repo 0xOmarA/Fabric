@@ -35,29 +35,17 @@ struct AlertExpiryRow: Sendable, SQLRowDecodable {
 }
 
 /// The open rings' ends.
-enum RingEndsQuery: StoreQuery, NotifyStatement {
+enum RingEndsQuery {
     /// Every ringing or waiting call.
-    case open
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = RingEndRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, call_id, ends_at FROM notify_ring WHERE state IN (1, 2)" }
+    static let open: some StoreQuery<NoBindings, RingEndRow> = NotifyModule.query(
+        "SELECT room_nid, call_id, ends_at FROM notify_ring WHERE state IN (1, 2)"
+    )
 }
 
 /// The shown verification alerts' expiries.
-enum AlertExpiriesQuery: StoreQuery, NotifyStatement {
+enum AlertExpiriesQuery {
     /// Every shown alert with an expiry.
-    case shown
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = AlertExpiryRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT alert_key, expires_at FROM notify_alert WHERE state = 1 AND expires_at IS NOT NULL" }
+    static let shown: some StoreQuery<NoBindings, AlertExpiryRow> = NotifyModule.query(
+        "SELECT alert_key, expires_at FROM notify_alert WHERE state = 1 AND expires_at IS NOT NULL"
+    )
 }

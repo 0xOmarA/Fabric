@@ -147,15 +147,10 @@ extension StoredStreamPosition {
 
 /// The final unit's write of `sync_position`.
 /// Once per response.
-private enum PositionAdvance: SyncStatement, HotStatement {
+private enum PositionAdvance {
     /// Streaming from a new token.
-    case streaming
-
     /// Phase, token, epoch, digest and the receipt's boot session and nanoseconds.
-    typealias Bindings = Parameters<StreamPhase, String, Int64, [UInt8], [UInt8]?, Int64?>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let streaming: some HotStatement<Parameters<StreamPhase, String, Int64, [UInt8], [UInt8]?, Int64?>> = SyncModule.hotStatement(
         """
         INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns)
         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
@@ -163,24 +158,19 @@ private enum PositionAdvance: SyncStatement, HotStatement {
           continuity_epoch = excluded.continuity_epoch, filter_digest = excluded.filter_digest,
           received_boot = excluded.received_boot, received_ns = excluded.received_ns
         """
-    }
+    )
 }
 
 /// A continuity loss's write of `sync_position`.
-private enum PositionReset: SyncStatement {
+private enum PositionReset {
     /// Awaiting a skeleton in a new epoch.
-    case awaitSkeleton
-
     /// Phase, epoch and digest.
-    typealias Bindings = Parameters<StreamPhase, Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let awaitSkeleton: some StoreStatement<Parameters<StreamPhase, Int64, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, ?1, NULL, ?2, ?3)
         ON CONFLICT (id) DO UPDATE SET stream_phase = excluded.stream_phase, token = NULL,
           continuity_epoch = excluded.continuity_epoch, filter_digest = excluded.filter_digest,
           received_boot = NULL, received_ns = NULL
         """
-    }
+    )
 }

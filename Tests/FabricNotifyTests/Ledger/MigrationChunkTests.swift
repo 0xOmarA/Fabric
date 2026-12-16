@@ -166,29 +166,21 @@ struct TestEventBytes: Sendable, SQLRowDecodable {
 }
 
 /// Reads events after a cursor.
-enum TestEventBytesQuery: StoreQuery, SyncStatement {
+enum TestEventBytesQuery {
     /// The next event.
-    case after
-
-    /// The cursor's event nid.
-    typealias Bindings = Int64
-    /// One event.
-    typealias Row = TestEventBytes
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_nid, raw FROM event WHERE event_nid > ?1 ORDER BY event_nid LIMIT 1" }
+    /// Binds the cursor's event nid.
+    static let after: some StoreQuery<Int64, TestEventBytes> = SyncModule.query(
+        "SELECT event_nid, raw FROM event WHERE event_nid > ?1 ORDER BY event_nid LIMIT 1"
+    )
 }
 
 /// Rewrites one event's bytes.
-enum TestEventBytesWrite: SyncStatement {
+enum TestEventBytesWrite {
     /// The bytes.
-    case raw
-
     /// Bytes and event.
-    typealias Bindings = Parameters<[UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE event SET raw = ?1, raw_size = length(?1) WHERE event_nid = ?2" }
+    static let raw: some StoreStatement<Parameters<[UInt8], Int64>> = SyncModule.statement(
+        "UPDATE event SET raw = ?1, raw_size = length(?1) WHERE event_nid = ?2"
+    )
 }
 
 /// Counts events.

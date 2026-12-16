@@ -25,17 +25,9 @@ package struct HistoryMemberPlan: Sendable, Equatable {
 }
 
 /// The joined conversations whose member list is partial, most recently active first.
-enum PartialMembersQuery: StoreQuery, SyncStatement {
+enum PartialMembersQuery {
     /// Joined rooms.
-    case joined
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The room ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let joined: some StoreQuery<NoBindings, String> = SyncModule.query(
         """
         SELECT r.room_id FROM room_meta AS m
         JOIN room_ref AS r ON r.room_nid = m.room_nid
@@ -43,19 +35,13 @@ enum PartialMembersQuery: StoreQuery, SyncStatement {
         WHERE m.own_membership = 1 AND m.member_coverage = 1 AND COALESCE(y.kind, 1) != 2
         ORDER BY COALESCE(y.bump_ts, 0) DESC, r.room_id
         """
-    }
+    )
 }
 
 /// How many `sync.loadMembers` intents are pending or awaiting their observation (`IntentState` 1 and 2).
-enum LiveMemberLoadsQuery: StoreQuery, WorkStatement {
+enum LiveMemberLoadsQuery {
     /// The count.
-    case count
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM intent WHERE kind = 'sync.loadMembers' AND state IN (1, 2)" }
+    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+        "SELECT COUNT(*) FROM intent WHERE kind = 'sync.loadMembers' AND state IN (1, 2)"
+    )
 }

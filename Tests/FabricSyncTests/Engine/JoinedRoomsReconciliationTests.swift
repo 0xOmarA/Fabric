@@ -161,15 +161,9 @@ struct JoinedRoomsReconciliationTests {
 }
 
 /// The live checks of an own membership.
-private enum LiveMembershipChecks: StoreQuery, WorkStatement {
+private enum LiveMembershipChecks {
     /// Their count.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)" }
+    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+        "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)"
+    )
 }

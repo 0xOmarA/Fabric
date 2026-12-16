@@ -112,21 +112,14 @@ package struct RedecryptLimits: Sendable, Equatable {
 }
 
 /// The marked sessions with waiting events in one room.
-private enum FocusedMarksQuery: StoreQuery, E2EEStatement {
-    /// By room.
-    case byRoom
-
-    /// The room and the limit.
-    typealias Bindings = Parameters<RoomNid, Int64>
-    /// The session ID.
-    typealias Row = String
-
-    /// The SQL; marks are few, and each probes the session index of `undecryptable`.
-    var sql: StaticString {
+private enum FocusedMarksQuery {
+    /// Binds the room and the limit.
+    /// Marks are few, and each probes the session index of `undecryptable`.
+    static let byRoom: some StoreQuery<Parameters<RoomNid, Int64>, String> = E2EEModule.query(
         """
         SELECT m.session_id FROM redecrypt_mark AS m
         WHERE EXISTS (SELECT 1 FROM undecryptable AS u WHERE u.session_id = m.session_id AND u.room_nid = ?1)
         ORDER BY m.priority, m.marked_seq LIMIT ?2
         """
-    }
+    )
 }

@@ -55,13 +55,8 @@ private enum AgentModuleVersionOne: SchemaModule {
 }
 
 /// Writes the file identity of a version 1 file.
-private enum VersionOneFileID: AgentStatement {
+private enum VersionOneFileID {
     /// Inserts the identity.
-    case insert
-
-    /// The 16 bytes.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO agent_file (id, file_id) VALUES (1, ?)" }
+    /// Binds the 16 bytes.
+    static let insert: some StoreStatement<[UInt8]> = AgentModule.statement("INSERT INTO agent_file (id, file_id) VALUES (1, ?)")
 }

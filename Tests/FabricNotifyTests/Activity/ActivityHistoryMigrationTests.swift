@@ -59,10 +59,8 @@ struct ActivityHistoryMigrationTests {
 }
 
 /// Represents the highlight rows an earlier Fabric build persisted before Activity existed.
-private enum LegacyHighlights: NotifyStatement {
-    case seed
-    typealias Bindings = NoBindings
-    var sql: StaticString {
+private enum LegacyHighlights {
+    static let seed: some StoreStatement<NoBindings> = NotifyModule.statement(
         """
         INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
         SELECT e.room_nid, r.event_id, 1, NULL, 1, e.origin_ts
@@ -70,5 +68,5 @@ private enum LegacyHighlights: NotifyStatement {
         WHERE r.event_id LIKE '$history-%' ORDER BY e.event_nid
         ON CONFLICT (event_id) DO UPDATE SET kind = excluded.kind
         """
-    }
+    )
 }

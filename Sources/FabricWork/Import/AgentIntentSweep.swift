@@ -91,15 +91,9 @@ extension AgentIntentSweep {
 }
 
 /// The command IDs of `agent_command` rows whose intent is live.
-private enum LiveAgentIntentQuery: StoreQuery, WorkStatement {
+private enum LiveAgentIntentQuery {
     /// Every one.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The command ID.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT a.command_id FROM agent_command a JOIN intent i ON i.intent_id = a.command_id" }
+    static let all: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+        "SELECT a.command_id FROM agent_command a JOIN intent i ON i.intent_id = a.command_id"
+    )
 }

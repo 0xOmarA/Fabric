@@ -300,21 +300,16 @@ private struct FixedHost: HostIdentitySource {
 }
 
 /// Writes the one `credentials` row (legacy API, idle refresh, no schedule).
-private enum CredentialsUpsert: AccountStatement {
+private enum CredentialsUpsert {
     /// Insert or replace the row.
-    case upsert
-
     /// Generation and sealed access token.
-    typealias Bindings = Parameters<Int64, SealedBlob>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<Int64, SealedBlob>> = AccountModule.statement(
         """
         INSERT OR REPLACE INTO credentials
           (id, generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at)
         VALUES (1, ?, 1, ?, NULL, NULL, 1, NULL, NULL)
         """
-    }
+    )
 }
 
 /// A fixture step that did not reach the state the test starts from.

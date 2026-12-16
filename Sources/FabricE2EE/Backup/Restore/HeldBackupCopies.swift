@@ -88,80 +88,49 @@ private struct HeldCopyRow: SQLRowDecodable {
 }
 
 /// Holds one copy.
-private enum HeldCopyWrite: E2EEStatement {
+private enum HeldCopyWrite {
     /// Insert or replace.
-    case upsert
-
-    /// The session, version, room and copy.
-    typealias Bindings = Parameters<String, String, RoomNid, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the session, version, room and copy.
+    static let upsert: some StoreStatement<Parameters<String, String, RoomNid, [UInt8]>> = E2EEModule.statement(
         "INSERT INTO backup_held_copy (session_id, version, room_nid, data) VALUES (?, ?, ?, ?) ON CONFLICT (session_id, version) DO UPDATE SET room_nid = excluded.room_nid, data = excluded.data"
-    }
+    )
 }
 
 /// Reads the newest copy of one session.
 /// Runs for every message whose session this Mac does not hold.
-private enum HeldCopyQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// By session.
-    case bySession
-
-    /// The session.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = HeldCopyRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT version, room_nid, data FROM backup_held_copy WHERE session_id = ? LIMIT 1" }
+private enum HeldCopyQuery {
+    /// Binds the session.
+    static let bySession: some HotQuery<String, HeldCopyRow> = E2EEModule.hotQuery(
+        "SELECT version, room_nid, data FROM backup_held_copy WHERE session_id = ? LIMIT 1"
+    )
 }
 
 /// Drops the copies of one session.
-private enum HeldCopyDelete: E2EEStatement {
-    /// By session.
-    case bySession
-
-    /// The session.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM backup_held_copy WHERE session_id = ?" }
+private enum HeldCopyDelete {
+    /// Binds the session.
+    static let bySession: some StoreStatement<String> = E2EEModule.statement("DELETE FROM backup_held_copy WHERE session_id = ?")
 }
 
 /// Counts the held copies.
-private enum HeldCopyCount: StoreQuery, E2EEStatement {
+private enum HeldCopyCount {
     /// All of them.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM backup_held_copy" }
+    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")
 }
 
 /// Drops the copies of every version but one.
-private enum HeldCopyPrune: E2EEStatement {
+private enum HeldCopyPrune {
     /// Every version but the bound one, or all when it is NULL.
-    case otherVersions
-
-    /// The version kept, if any.
-    typealias Bindings = Parameters<String?>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM backup_held_copy WHERE ?1 IS NULL OR version <> ?1" }
+    /// Binds the version kept, if any.
+    static let otherVersions: some StoreStatement<Parameters<String?>> = E2EEModule.statement(
+        "DELETE FROM backup_held_copy WHERE ?1 IS NULL OR version <> ?1"
+    )
 }
 
 /// Drops the fetches asked of every version but one.
-private enum AskedPrune: E2EEStatement {
+private enum AskedPrune {
     /// Every version but the bound one, or all when it is NULL.
-    case otherVersions
-
-    /// The version kept, if any.
-    typealias Bindings = Parameters<String?>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM backup_fetch_asked WHERE ?1 IS NULL OR version <> ?1" }
+    /// Binds the version kept, if any.
+    static let otherVersions: some StoreStatement<Parameters<String?>> = E2EEModule.statement(
+        "DELETE FROM backup_fetch_asked WHERE ?1 IS NULL OR version <> ?1"
+    )
 }

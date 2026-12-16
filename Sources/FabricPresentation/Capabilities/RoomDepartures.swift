@@ -115,36 +115,24 @@ nonisolated private struct StoredMemberEvent {
 }
 
 /// A member's state event in a room.
-nonisolated private enum MemberEventQuery: StoreQuery, SyncStatement {
-    /// By room and user.
-    case byUser
-
-    /// The room and the user ID.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// The event's bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL, through `room_state`'s primary key.
-    var sql: StaticString {
+nonisolated private enum MemberEventQuery {
+    /// Binds the room and the user ID.
+    /// Through `room_state`'s primary key.
+    static let byUser: some StoreQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.query(
         """
         SELECT e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
         WHERE s.room_nid = ?1 AND s.type = 'm.room.member' AND s.state_key = ?2
         """
-    }
+    )
 }
 
 /// The membership intents of one lane that have not ended.
-nonisolated private enum LiveMembershipQuery: StoreQuery, WorkStatement {
-    /// By the lane's stored key.
-    case onLane
-
-    /// The lane's key text.
-    typealias Bindings = String
-    /// The intent ID bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL; states 1, 2 and 3 are pending, awaiting observation and parked.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE state IN (1, 2, 3) AND lane = ?1 AND kind = 'sync.membership'" }
+nonisolated private enum LiveMembershipQuery {
+    /// Binds the lane's key text.
+    /// States 1, 2 and 3 are pending, awaiting observation and parked.
+    static let onLane: some StoreQuery<String, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE state IN (1, 2, 3) AND lane = ?1 AND kind = 'sync.membership'"
+    )
 }
 
 /// The name a user's member events give, read when a profile lookup cannot name them: a server may refuse a guest's
@@ -258,51 +246,32 @@ nonisolated package enum StoredMemberName: Sendable, Equatable {
 }
 
 /// A user's member event in one room, through the primary key (room_nid, user_nid).
-nonisolated private enum MemberProfileInRoomQuery: StoreQuery, SyncStatement {
+nonisolated private enum MemberProfileInRoomQuery {
     /// The room's member event of the user.
-    case inRoom
-
-    /// The room and the user.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-    /// The name and the photo.
-    typealias Row = MemberProfileRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room and the user.
+    static let inRoom: some StoreQuery<Parameters<RoomNid, UserNid>, MemberProfileRow> = SyncModule.query(
         "SELECT display_name, avatar_mxc FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
-    }
+    )
 }
 
 /// Any one of a user's member events, in the rooms' member index.
-nonisolated private enum AnyMemberEventQuery: StoreQuery, SyncStatement {
-    /// By user.
-    case byUser
-
-    /// The user.
-    typealias Bindings = UserNid
+nonisolated private enum AnyMemberEventQuery {
+    /// Binds the user.
     /// The name and the photo, unread.
-    typealias Row = MemberProfileRow
-
-    /// The SQL, through `room_member_by_user` (user_nid, membership).
-    var sql: StaticString {
+    /// Through `room_member_by_user` (user_nid, membership).
+    static let byUser: some StoreQuery<UserNid, MemberProfileRow> = SyncModule.query(
         "SELECT display_name, avatar_mxc FROM room_member WHERE user_nid = ?1 LIMIT 1"
-    }
+    )
 }
 
 /// One of a user's member events that names or pictures them, in the rooms' member index.
-nonisolated private enum MemberProfileQuery: StoreQuery, SyncStatement {
+nonisolated private enum MemberProfileQuery {
     /// By user, joined memberships first.
-    case byUser
-
-    /// The user.
-    typealias Bindings = UserNid
-    /// The name and the photo.
-    typealias Row = MemberProfileRow
-
-    /// The SQL, through `room_member_by_user` (user_nid, membership); membership 1 is `join`.
-    var sql: StaticString {
+    /// Binds the user.
+    /// Through `room_member_by_user` (user_nid, membership); membership 1 is `join`.
+    static let byUser: some StoreQuery<UserNid, MemberProfileRow> = SyncModule.query(
         "SELECT display_name, avatar_mxc FROM room_member WHERE user_nid = ?1 AND (display_name IS NOT NULL OR avatar_mxc IS NOT NULL) ORDER BY membership LIMIT 1"
-    }
+    )
 }
 
 /// One member event's `display_name` and `avatar_mxc`.
@@ -320,17 +289,11 @@ nonisolated struct MemberProfileRow: SQLRowDecodable, Sendable {
 }
 
 /// A user's display names in the rooms' member index.
-nonisolated private enum MemberNameQuery: StoreQuery, SyncStatement {
+nonisolated private enum MemberNameQuery {
     /// By user, joined memberships first.
-    case byUser
-
-    /// The user.
-    typealias Bindings = UserNid
-    /// A display name.
-    typealias Row = String
-
-    /// The SQL, through `room_member_by_user` (user_nid, membership); membership 1 is `join`.
-    var sql: StaticString {
+    /// Binds the user.
+    /// Through `room_member_by_user` (user_nid, membership); membership 1 is `join`.
+    static let byUser: some StoreQuery<UserNid, String> = SyncModule.query(
         "SELECT display_name FROM room_member WHERE user_nid = ?1 AND display_name IS NOT NULL ORDER BY membership LIMIT 1"
-    }
+    )
 }

@@ -495,29 +495,19 @@ private enum PersistedIntentRow: WorkStatement {
 }
 
 /// The states of one kind's rows.
-private enum IntentStates: StoreQuery, WorkStatement {
+private enum IntentStates {
     /// By kind, oldest first.
-    case ofKind
-
-    /// The kind identifier.
-    typealias Bindings = String
-    /// The state code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state FROM intent WHERE kind = ? ORDER BY created_commit, intent_id" }
+    /// Binds the kind identifier.
+    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query(
+        "SELECT state FROM intent WHERE kind = ? ORDER BY created_commit, intent_id"
+    )
 }
 
 /// Counts the live intents of one kind.
-private enum LiveOperations: StoreQuery, WorkStatement {
-    /// By kind.
-    case ofKind
-
-    /// The kind identifier.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
+private enum LiveOperations {
+    /// Binds the kind identifier.
     /// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)" }
+    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query(
+        "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
+    )
 }

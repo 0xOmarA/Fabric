@@ -79,15 +79,7 @@ private struct CheckpointRow: SQLRowDecodable, Sendable {
 }
 
 /// The checkpoint pragma.
-private enum CheckpointQuery: StoreQuery, CoreStatement {
+private enum CheckpointQuery {
     /// `TRUNCATE` mode.
-    case truncate
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The result row.
-    typealias Row = CheckpointRow
-
-    /// The SQL.
-    var sql: StaticString { "PRAGMA wal_checkpoint(TRUNCATE)" }
+    static let truncate: some StoreQuery<NoBindings, CheckpointRow> = CoreModule.query("PRAGMA wal_checkpoint(TRUNCATE)")
 }

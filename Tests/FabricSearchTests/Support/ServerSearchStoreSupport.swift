@@ -127,39 +127,29 @@ enum EncryptionRowWrite: SyncStatement {
 }
 
 /// A room's `m.tag` document.
-enum TagDocumentWrite: SyncStatement {
+enum TagDocumentWrite {
     /// Insert or replace.
-    case upsert
-
     /// room, content bytes.
-    typealias Bindings = Parameters<RoomNid, [UInt8]>
-
-    /// The SQL; stamped with the pending commit as every account-data writer stamps it.
-    var sql: StaticString {
+    /// Stamped with the pending commit as every account-data writer stamps it.
+    static let upsert: some StoreStatement<Parameters<RoomNid, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit)
         VALUES (2, ?1, 'm.tag', ?2, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = ?2,
           updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         """
-    }
+    )
 }
 
 /// A state event with its own `origin_server_ts`, entered in the timeline as a server search's island holds it.
-enum TimedStateEventWrite: SyncStatement {
-    /// The insert.
-    case event
-
+enum TimedStateEventWrite {
     /// event, room, sender, type, timestamp, bytes, size.
-    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, String, Int64, [UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let event: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, String, Int64, [UInt8], Int64>> = SyncModule.statement(
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
                            raw, raw_size, first_arrival, first_commit, timeline_entry)
         VALUES (?1, ?2, ?3, ?4, '', ?5, 1, 1, NULL, ?6, ?7, 1, 1, 2)
         ON CONFLICT (event_nid) DO NOTHING
         """
-    }
+    )
 }

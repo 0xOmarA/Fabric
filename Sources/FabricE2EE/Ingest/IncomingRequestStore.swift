@@ -110,92 +110,61 @@ package enum IncomingState: Int64, PersistedCode, CaseIterable, Sendable {
 }
 
 /// Records a request.
-private enum RequestInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum RequestInsert {
     /// Requester, request ID, kind and subject.
-    typealias Bindings = Parameters<String, String, IncomingRequestKind, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<String, String, IncomingRequestKind, [UInt8]>> = E2EEModule.statement(
         """
         INSERT INTO incoming_request (requester, request_id, kind, subject, state) VALUES (?, ?, ?, ?, 1)
         ON CONFLICT (requester, request_id) DO UPDATE SET state = 1, answer_batch = NULL WHERE state = 6
         """
-    }
+    )
 }
 
 /// Cancels a request.
-private enum RequestCancel: E2EEStatement {
-    /// The update.
-    case cancel
-
+private enum RequestCancel {
     /// Requester, request ID and kind.
-    typealias Bindings = Parameters<String, String, IncomingRequestKind>
-
-    /// The SQL; a cancellation that arrives first records the request as cancelled with an empty subject, so
+    /// A cancellation that arrives first records the request as cancelled with an empty subject, so
     /// the request itself never opens.
-    var sql: StaticString {
+    static let cancel: some StoreStatement<Parameters<String, String, IncomingRequestKind>> = E2EEModule.statement(
         """
         INSERT INTO incoming_request (requester, request_id, kind, subject, state) VALUES (?1, ?2, ?3, x'', 4)
         ON CONFLICT (requester, request_id) DO UPDATE SET state = 4 WHERE state IN (1, 5)
         """
-    }
+    )
 }
 
 /// Counts requests by state.
-private enum RequestCount: StoreQuery, E2EEStatement {
+private enum RequestCount {
     /// The count.
-    case byState
-
-    /// The state.
-    typealias Bindings = IncomingState
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM incoming_request WHERE state = ?" }
+    /// Binds the state.
+    static let byState: some StoreQuery<IncomingState, Int64> = E2EEModule.query(
+        "SELECT count(*) FROM incoming_request WHERE state = ?"
+    )
 }
 
 /// Records an answer on its way.
-private enum RequestAnswering: E2EEStatement {
-    /// The update.
-    case mark
-
-    /// The intent, requester and request ID.
-    typealias Bindings = Parameters<[UInt8], String, String>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum RequestAnswering {
+    /// Binds the intent, requester and request ID.
+    static let mark: some StoreStatement<Parameters<[UInt8], String, String>> = E2EEModule.statement(
         "UPDATE incoming_request SET state = 5, answer_batch = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1"
-    }
+    )
 }
 
 /// Marks an answer delivered.
-private enum RequestDelivered: E2EEStatement {
-    /// The update.
-    case mark
-
-    /// The intent.
-    typealias Bindings = [UInt8]
-
-    /// The SQL; a request cancelled meanwhile stays cancelled.
-    var sql: StaticString { "UPDATE incoming_request SET state = 2, answer_batch = NULL WHERE answer_batch = ?1 AND state = 5" }
+private enum RequestDelivered {
+    /// Binds the intent.
+    /// A request cancelled meanwhile stays cancelled.
+    static let mark: some StoreStatement<[UInt8]> = E2EEModule.statement(
+        "UPDATE incoming_request SET state = 2, answer_batch = NULL WHERE answer_batch = ?1 AND state = 5"
+    )
 }
 
 /// Whether an intent's answer was cancelled.
-private enum CancelledAnswer: StoreQuery, E2EEStatement {
-    /// The probe.
-    case probe
-
-    /// The intent.
-    typealias Bindings = [UInt8]
-    /// 1 when cancelled.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM incoming_request WHERE answer_batch = ?1 AND state = 4" }
+private enum CancelledAnswer {
+    /// Binds the intent.
+    static let probe: some StoreQuery<[UInt8], Int64> = E2EEModule.query(
+        "SELECT count(*) FROM incoming_request WHERE answer_batch = ?1 AND state = 4"
+    )
 }
 
 /// One answering request with the intent carrying its answer.
@@ -216,41 +185,25 @@ private struct AnsweringRow: Sendable, SQLRowDecodable {
 }
 
 /// The answering requests.
-private enum AnsweringRows: StoreQuery, E2EEStatement {
+private enum AnsweringRows {
     /// All of them.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One request.
-    typealias Row = AnsweringRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT requester, request_id, answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL" }
+    static let all: some StoreQuery<NoBindings, AnsweringRow> = E2EEModule.query(
+        "SELECT requester, request_id, answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL"
+    )
 }
 
 /// Whether an intent is live: pending, running or parked.
-private enum LiveIntentProbe: StoreQuery, WorkStatement {
-    /// The probe.
-    case probe
-
-    /// The intent's ID bytes.
-    typealias Bindings = [UInt8]
-    /// 1 when live.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE intent_id = ?1 AND state IN (1, 2, 3)" }
+private enum LiveIntentProbe {
+    /// Binds the intent's ID bytes.
+    static let probe: some StoreQuery<[UInt8], Int64> = WorkModule.query(
+        "SELECT count(*) FROM intent WHERE intent_id = ?1 AND state IN (1, 2, 3)"
+    )
 }
 
 /// Marks one answering request undelivered.
-private enum UndeliveredMark: E2EEStatement {
-    /// The update.
-    case mark
-
+private enum UndeliveredMark {
     /// Requester and request ID.
-    typealias Bindings = Parameters<String, String>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE incoming_request SET state = 6, answer_batch = NULL WHERE requester = ?1 AND request_id = ?2 AND state = 5" }
+    static let mark: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
+        "UPDATE incoming_request SET state = 6, answer_batch = NULL WHERE requester = ?1 AND request_id = ?2 AND state = 5"
+    )
 }

@@ -442,23 +442,15 @@ struct UnreadEvent: Sendable {
 }
 
 /// The oldest gap of a room's main sequence, by room ID.
-enum OldestGapProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The gap.
-    typealias Row = GapIDRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum OldestGapProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, GapIDRow> = SyncModule.query(
         """
         SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id AND s.role = 1
         JOIN room_ref AS r ON r.room_nid = s.room_nid JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
         WHERE r.room_id = ?1 ORDER BY ti.order_key LIMIT 1
         """
-    }
+    )
 }
 
 /// A gap ID column.
@@ -473,42 +465,27 @@ struct GapIDRow: Sendable, SQLRowDecodable {
 }
 
 /// The main-sequence key of an event, by event ID.
-enum MainKeyProbe: StoreQuery, SyncStatement {
-    /// By event ID.
-    case ofEvent
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The key bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+enum MainKeyProbe {
+    /// Binds the event ID.
+    static let ofEvent: some StoreQuery<String, [UInt8]> = SyncModule.query(
         """
         SELECT ti.order_key FROM timeline_item AS ti JOIN event_ref AS e ON e.event_nid = ti.event_nid
         JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id AND s.role = 1 WHERE e.event_id = ?1
         """
-    }
+    )
 }
 
 /// A user's unthreaded receipt row of a type, by IDs.
-enum ReceiptProbe: StoreQuery, SyncStatement {
+enum ReceiptProbe {
     /// By room ID, user ID and raw type.
-    case unthreaded
-
     /// Room ID, user ID, raw type.
-    typealias Bindings = Parameters<String, String, String>
-    /// The row.
-    typealias Row = StoredReceiptProbe
-
-    /// The SQL.
-    var sql: StaticString {
+    static let unthreaded: some StoreQuery<Parameters<String, String, String>, StoredReceiptProbe> = SyncModule.query(
         """
         SELECT e.event_id, r.resolved_key FROM receipt AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid
         JOIN user_ref AS u ON u.user_nid = r.user_nid JOIN event_ref AS e ON e.event_nid = r.event_nid
         WHERE rr.room_id = ?1 AND u.user_id = ?2 AND r.raw_type = ?3 AND r.thread = 1
         """
-    }
+    )
 }
 
 /// A receipt row as the tests read it.
@@ -526,13 +503,7 @@ struct StoredReceiptProbe: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Touches one event row so a mark can be recorded without changing data.
-enum UnreadTouch: SyncStatement {
-    /// The event.
-    case event
-
-    /// The event.
-    typealias Bindings = EventNid
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE event SET decode = decode WHERE event_nid = ?1" }
+enum UnreadTouch {
+    /// Binds the event.
+    static let event: some StoreStatement<EventNid> = SyncModule.statement("UPDATE event SET decode = decode WHERE event_nid = ?1")
 }

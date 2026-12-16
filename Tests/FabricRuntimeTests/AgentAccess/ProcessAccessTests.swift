@@ -248,13 +248,7 @@ struct ProcessAccessTests {
 }
 
 /// A commit that writes nothing of note, marking the server facts so a feed carries a recognisable record.
-private enum ProbeCommit: CoreStatement {
+private enum ProbeCommit {
     /// Touches the store's meta row.
-    case touch
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE store_meta SET id = id WHERE id = 1" }
+    static let touch: some StoreStatement<NoBindings> = CoreModule.statement("UPDATE store_meta SET id = id WHERE id = 1")
 }

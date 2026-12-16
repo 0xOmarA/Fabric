@@ -350,15 +350,7 @@ struct DecryptionServiceTests {
 }
 
 /// Counts the replay guard's rows.
-private enum IndexUseCount: StoreQuery, E2EEStatement {
+private enum IndexUseCount {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM megolm_index_use" }
+    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM megolm_index_use")
 }

@@ -5,45 +5,30 @@ internal import FabricStore
 
 /// One stored event with its ID, by integer (hot: per changed event and per relation target).
 /// Runs per changed event.
-enum RelationEventQuery: StoreQuery, SyncStatement, HotStatement {
+enum RelationEventQuery {
     /// The event.
-    case byNid
-
-    /// The event's integer.
-    typealias Bindings = EventNid
-    /// The event.
-    typealias Row = RelationEvent
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the event's integer.
+    static let byNid: some HotQuery<EventNid, RelationEvent> = SyncModule.hotQuery(
         """
         SELECT e.event_nid, r.event_id, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.redaction,
                e.redacted_by, e.raw, e.first_commit, e.timeline_entry
         FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid
         WHERE e.event_nid = ?
         """
-    }
+    )
 }
 
 /// The stored relation row of one relating event (hot).
 /// Runs per changed event.
-enum StoredRelationQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The row.
-    case byRelating
-
-    /// The relating event.
-    typealias Bindings = EventNid
-    /// The row.
-    typealias Row = RelationRowValue
-
-    /// The SQL.
-    var sql: StaticString {
+enum StoredRelationQuery {
+    /// Binds the relating event.
+    static let byRelating: some HotQuery<EventNid, RelationRowValue> = SyncModule.hotQuery(
         """
         SELECT relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key, key_norm, validity,
                validity_reason, order_ts
         FROM event_relation WHERE relating_nid = ?
         """
-    }
+    )
 }
 
 /// The events whose outputs depend on one event (hot): relations naming it as their target, and events whose
@@ -75,23 +60,16 @@ enum RelationDependentQuery: StoreQuery, SyncStatement, HotStatement {
 /// rows are recomputed, and the whole-room rebuild (`RelationsRoomModel.computed`, which groups the home's own
 /// rows) never counts it either.
 /// Runs per touched target.
-enum AnnotationInputQuery: StoreQuery, SyncStatement, HotStatement {
+enum AnnotationInputQuery {
     /// The annotations.
-    case ofTarget
-
-    /// The target and its home.
-    typealias Bindings = Parameters<EventNid, RoomNid>
-    /// One annotation.
-    typealias Row = AnnotationInput
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the target and its home.
+    static let ofTarget: some HotQuery<Parameters<EventNid, RoomNid>, AnnotationInput> = SyncModule.hotQuery(
         """
         SELECT r.relating_nid, r.sender_nid, r.key, r.key_norm, e.first_commit
         FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
         WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1 AND r.room_nid = ?2
         """
-    }
+    )
 }
 
 /// The valid replacements of one original with their selection keys (hot), read only from the original's own
@@ -99,23 +77,16 @@ enum AnnotationInputQuery: StoreQuery, SyncStatement, HotStatement {
 /// a row of another room that still says valid is stale until that room's rows are recomputed, and the whole-room
 /// rebuild (`RelationsRoomModel.computed`, which groups the room's own rows) never counts it either.
 /// Runs per touched original.
-enum ReplacementInputQuery: StoreQuery, SyncStatement, HotStatement {
+enum ReplacementInputQuery {
     /// The replacements.
-    case ofTarget
-
-    /// The original and its room.
-    typealias Bindings = Parameters<EventNid, RoomNid>
-    /// One replacement.
-    typealias Row = ReplacementInput
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the original and its room.
+    static let ofTarget: some HotQuery<Parameters<EventNid, RoomNid>, ReplacementInput> = SyncModule.hotQuery(
         """
         SELECT r.relating_nid, r.order_ts, f.event_id
         FROM event_relation AS r JOIN event_ref AS f ON f.event_nid = r.relating_nid
         WHERE r.target_nid = ?1 AND r.rel_type = 1 AND r.validity = 1 AND r.room_nid = ?2
         """
-    }
+    )
 }
 
 /// The valid replies of one thread root (hot), read only from the root's home (`EventHomeQuery`): a valid reply
@@ -123,58 +94,38 @@ enum ReplacementInputQuery: StoreQuery, SyncStatement, HotStatement {
 /// still says valid is stale until that room's rows are recomputed, and the whole-room rebuild
 /// (`RelationsRoomModel.computed`, which groups the home's own rows) never counts it either.
 /// Runs per touched root.
-enum ThreadReplyInputQuery: StoreQuery, SyncStatement, HotStatement {
+enum ThreadReplyInputQuery {
     /// The replies.
-    case ofRoot
-
-    /// The root and its home.
-    typealias Bindings = Parameters<EventNid, RoomNid>
-    /// One reply.
-    typealias Row = ThreadReplyRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the root and its home.
+    static let ofRoot: some HotQuery<Parameters<EventNid, RoomNid>, ThreadReplyRow> = SyncModule.hotQuery(
         """
         SELECT r.relating_nid, r.room_nid, r.sender_nid, e.first_commit
         FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
         WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
         """
-    }
+    )
 }
 
 /// An event's slot in its room's main sequence, when it has one (hot: per thread reply of a touched root).
 /// Runs per reply.
-enum MainPositionQuery: StoreQuery, SyncStatement, HotStatement {
+enum MainPositionQuery {
     /// The order key.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
+    /// Binds the event.
     /// The `OrderKey` bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofEvent: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery(
         """
         SELECT i.order_key FROM timeline_item AS i JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
         WHERE i.event_nid = ? AND s.role = 1
         """
-    }
+    )
 }
 
 /// The thread an event holds a slot in (`thread_item_event`; hot).
 /// Runs per redacted event.
-enum ThreadSlotQuery: StoreQuery, SyncStatement, HotStatement {
+enum ThreadSlotQuery {
     /// The root of the event's thread item.
-    case rootOf
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The root.
-    typealias Row = EventNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT root_nid FROM thread_item WHERE event_nid = ?" }
+    /// Binds the event.
+    static let rootOf: some HotQuery<EventNid, EventNid> = SyncModule.hotQuery("SELECT root_nid FROM thread_item WHERE event_nid = ?")
 }
 
 /// Outgoing reactions and edits whose target is a stored event (DC 8.1 provisional contributions).
@@ -213,14 +164,9 @@ enum OutgoingRelationQuery: StoreQuery, SyncStatement, HotStatement {
 /// Main-timeline events for which four separate relation reads would all return
 /// defaults. Drive the primary-key probes from the supplied page, even in a room
 /// whose ignored senders leave widely separated rows in that page.
-enum PlainMainEventsQuery: StoreQuery, SyncStatement, HotStatement {
-    case page
-
+enum PlainMainEventsQuery {
     /// A JSON array of event integers and the main assignment code.
-    typealias Bindings = Parameters<String, ThreadAssignmentKind>
-    typealias Row = EventNid
-
-    var sql: StaticString {
+    static let page: some HotQuery<Parameters<String, ThreadAssignmentKind>, EventNid> = SyncModule.hotQuery(
         """
         SELECT a.event_nid
         FROM json_each(?1) AS wanted
@@ -231,92 +177,59 @@ enum PlainMainEventsQuery: StoreQuery, SyncStatement, HotStatement {
           AND NOT EXISTS (SELECT 1 FROM reaction_aggregate AS r WHERE r.target_nid = a.event_nid)
           AND NOT EXISTS (SELECT 1 FROM thread_summary AS s WHERE s.root_nid = a.event_nid)
         """
-    }
+    )
 }
 
 /// The stored thread assignment of one event (hot).
 /// Runs per changed event.
-enum StoredAssignmentQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The row.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
+enum StoredAssignmentQuery {
+    /// Binds the event.
     /// The assignment with its event.
-    typealias Row = StoredAssignment
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_nid, thread, root_nid, waits_on FROM event_thread WHERE event_nid = ?" }
+    static let ofEvent: some HotQuery<EventNid, StoredAssignment> = SyncModule.hotQuery(
+        "SELECT event_nid, thread, root_nid, waits_on FROM event_thread WHERE event_nid = ?"
+    )
 }
 
 /// The stored effective content pointer of one event (hot).
 /// Runs per changed event.
-enum StoredEffectiveQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The row.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
+enum StoredEffectiveQuery {
+    /// Binds the event.
     /// The pointer with its event.
-    typealias Row = EffectiveContentValue
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofEvent: some HotQuery<EventNid, EffectiveContentValue> = SyncModule.hotQuery(
         "SELECT event_nid, edit_nid, pending_edit_txn, edit_count, content_version FROM event_effective WHERE event_nid = ?"
-    }
+    )
 }
 
 /// The stored reaction aggregates of one target (hot).
 /// Runs per touched target.
-enum StoredAggregateQuery: StoreQuery, SyncStatement, HotStatement {
+enum StoredAggregateQuery {
     /// The rows, by grouping key.
-    case ofTarget
-
-    /// The target.
-    typealias Bindings = EventNid
-    /// One row.
-    typealias Row = ReactionAggregateValue
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the target.
+    static let ofTarget: some HotQuery<EventNid, ReactionAggregateValue> = SyncModule.hotQuery(
         """
         SELECT target_nid, key_norm, count, own_relating_nid, own_txn, first_order FROM reaction_aggregate
         WHERE target_nid = ? ORDER BY key_norm
         """
-    }
+    )
 }
 
 /// The rooms the stored aggregates of one target are stored under: its home when they were written (hot).
 /// Runs per touched target.
-enum StoredAggregateHomeQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The rooms.
-    case ofTarget
-
-    /// The target.
-    typealias Bindings = EventNid
-    /// One room.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT DISTINCT room_nid FROM reaction_aggregate WHERE target_nid = ? ORDER BY room_nid" }
+enum StoredAggregateHomeQuery {
+    /// Binds the target.
+    static let ofTarget: some HotQuery<EventNid, RoomNid> = SyncModule.hotQuery(
+        "SELECT DISTINCT room_nid FROM reaction_aggregate WHERE target_nid = ? ORDER BY room_nid"
+    )
 }
 
 /// The stored summary of one thread (hot).
 /// Runs per touched root.
-enum StoredSummaryQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The row.
-    case ofRoot
-
-    /// The root.
-    typealias Bindings = EventNid
-    /// The summary.
-    typealias Row = ThreadSummaryValue
-
-    /// The SQL.
-    var sql: StaticString {
+enum StoredSummaryQuery {
+    /// Binds the root.
+    static let ofRoot: some HotQuery<EventNid, ThreadSummaryValue> = SyncModule.hotQuery(
         """
         SELECT root_nid, room_nid, reply_count, server_count, latest_nid, participated, activity_commit
         FROM thread_summary WHERE root_nid = ?
         """
-    }
+    )
 }

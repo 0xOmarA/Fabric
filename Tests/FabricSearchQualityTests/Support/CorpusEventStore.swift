@@ -319,72 +319,54 @@ final class CorpusStoreKeys: SealingKeyProvider {
 }
 
 /// Inserts one event as the timeline writers store it.
-enum CorpusEventInsert: SyncStatement {
-    /// The insert.
-    case ifAbsent
+enum CorpusEventInsert {
     /// event, room, sender, type, timestamp, decode, bytes, size.
-    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, String, Int64, Int64, [UInt8], Int64>
-    /// The SQL.
-    var sql: StaticString {
+    static let ifAbsent: some StoreStatement<
+        Parameters<EventNid, RoomNid, UserNid, String, Int64, Int64, [UInt8], Int64>
+    > = SyncModule.statement(
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
                            raw, raw_size, first_arrival, first_commit, timeline_entry)
         VALUES (?, ?, ?, ?, NULL, ?, ?, 1, NULL, ?, ?, 1, 1, 2)
         ON CONFLICT (event_nid) DO NOTHING
         """
-    }
+    )
 }
 
 /// Writes an unedited event's `event_effective` row as the relations index would.
-enum CorpusEffectiveVersion: SyncStatement {
-    /// The upsert.
-    case version
+enum CorpusEffectiveVersion {
     /// event, version.
-    typealias Bindings = Parameters<EventNid, [UInt8]>
-    /// The SQL.
-    var sql: StaticString {
+    static let version: some StoreStatement<Parameters<EventNid, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version) VALUES (?1, NULL, NULL, 0, ?2)
         ON CONFLICT (event_nid) DO UPDATE SET content_version = ?2
         """
-    }
+    )
 }
 
 /// Writes an edited event's `event_effective` row as the relations index would.
-enum CorpusEffectiveEdit: SyncStatement {
-    /// The upsert.
-    case edit
+enum CorpusEffectiveEdit {
     /// event, edit, version.
-    typealias Bindings = Parameters<EventNid, EventNid, [UInt8]>
-    /// The SQL.
-    var sql: StaticString {
+    static let edit: some StoreStatement<Parameters<EventNid, EventNid, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO event_effective (event_nid, edit_nid, pending_edit_txn, edit_count, content_version) VALUES (?1, ?2, NULL, 1, ?3)
         ON CONFLICT (event_nid) DO UPDATE SET edit_nid = ?2, edit_count = 1, content_version = ?3
         """
-    }
+    )
 }
 
 /// Stores an event's redacted form.
-enum CorpusEventRedaction: SyncStatement {
-    /// The update.
-    case apply
+enum CorpusEventRedaction {
     /// event, redacted bytes, size, redaction event.
-    typealias Bindings = Parameters<EventNid, [UInt8], Int64, EventNid>
-    /// The SQL.
-    var sql: StaticString {
+    static let apply: some StoreStatement<Parameters<EventNid, [UInt8], Int64, EventNid>> = SyncModule.statement(
         "UPDATE event SET raw = ?2, raw_size = ?3, redaction = 2, redacted_by = ?4 WHERE event_nid = ?1"
-    }
+    )
 }
 
 /// Marks the account joined in a room.
-enum CorpusRoomMeta: SyncStatement {
-    /// The upsert.
-    case joined
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The SQL.
-    var sql: StaticString {
+enum CorpusRoomMeta {
+    /// Binds the room.
+    static let joined: some StoreStatement<RoomNid> = SyncModule.statement(
         """
         INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
           state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit, member_partial_reason, bootstrap,
@@ -392,5 +374,5 @@ enum CorpusRoomMeta: SyncStatement {
         VALUES (?1, 1, 1, 1, 1, NULL, 2, NULL, 1, 2, 1, NULL, 1, 1, 0)
         ON CONFLICT (room_nid) DO NOTHING
         """
-    }
+    )
 }

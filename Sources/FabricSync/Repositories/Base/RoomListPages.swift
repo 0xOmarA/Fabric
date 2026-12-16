@@ -155,17 +155,10 @@ package struct UnreadUncertaintyBits: Sendable, Hashable {
 
 /// The first page of the list.
 /// The first frame waits for it.
-private enum RoomListFirstPageQuery: StoreQuery, SyncStatement, HotStatement {
+private enum RoomListFirstPageQuery {
     /// Rows in `sort_key` order.
-    case page
-
-    /// The page's probe limit.
-    typealias Bindings = Int64
-    /// One row.
-    typealias Row = RoomListRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the page's probe limit.
+    static let page: some HotQuery<Int64, RoomListRow> = SyncModule.hotQuery(
         """
         SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
                u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
@@ -177,22 +170,15 @@ private enum RoomListFirstPageQuery: StoreQuery, SyncStatement, HotStatement {
         ORDER BY e.sort_key
         LIMIT ?
         """
-    }
+    )
 }
 
 /// The page after a cursor.
 /// Scrolling waits for it.
-private enum RoomListPageAfterQuery: StoreQuery, SyncStatement, HotStatement {
+private enum RoomListPageAfterQuery {
     /// Rows after a sort key, in order.
-    case page
-
-    /// The cursor's sort key and the probe limit.
-    typealias Bindings = Parameters<[UInt8], Int64>
-    /// One row.
-    typealias Row = RoomListRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the cursor's sort key and the probe limit.
+    static let page: some HotQuery<Parameters<[UInt8], Int64>, RoomListRow> = SyncModule.hotQuery(
         """
         SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
                u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
@@ -205,7 +191,7 @@ private enum RoomListPageAfterQuery: StoreQuery, SyncStatement, HotStatement {
         ORDER BY e.sort_key
         LIMIT ?
         """
-    }
+    )
 }
 
 extension RoomListRow: SQLRowDecodable {

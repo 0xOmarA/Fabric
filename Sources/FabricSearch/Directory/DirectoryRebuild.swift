@@ -93,15 +93,10 @@ enum DirectoryTableClear: SearchStatement, CaseIterable {
 }
 
 /// Reads the next known rooms by integer.
-enum KnownRoomPageQuery: StoreQuery, SyncStatement {
-    /// One page.
-    case page
-
-    /// The integer to continue after, the page size.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// The rooms.
-    typealias Row = RoomNid
-
-    /// The SQL; `room_nid` is the primary key.
-    var sql: StaticString { "SELECT room_nid FROM room_meta WHERE room_nid > ? ORDER BY room_nid LIMIT ?" }
+enum KnownRoomPageQuery {
+    /// Binds the integer to continue after, the page size.
+    /// `room_nid` is the primary key.
+    static let page: some StoreQuery<Parameters<Int64, Int64>, RoomNid> = SyncModule.query(
+        "SELECT room_nid FROM room_meta WHERE room_nid > ? ORDER BY room_nid LIMIT ?"
+    )
 }

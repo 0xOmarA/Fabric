@@ -414,15 +414,9 @@ struct HeldBackup: Sendable, Equatable {
 }
 
 /// One global account-data document, as a sync batch stores it.
-private enum GlobalDocumentWrite: SyncStatement {
-    /// The insert.
-    case insert
-
-    /// The type and the content.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum GlobalDocumentWrite {
+    /// Binds the type and the content.
+    static let insert: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
         "INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 1)"
-    }
+    )
 }

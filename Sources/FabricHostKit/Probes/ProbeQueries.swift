@@ -22,17 +22,9 @@ struct TimelineRow: SQLRowDecodable, Sendable {
 }
 
 /// A room's main sequence in order.
-enum TimelineProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case main
-
-    /// The room ID.
-    typealias Bindings = String
-    /// One event.
-    typealias Row = TimelineRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum TimelineProbe {
+    /// Binds the room ID.
+    static let main: some StoreQuery<String, TimelineRow> = SyncModule.query(
         """
         SELECT er.event_id, e.type, ti.event_nid FROM timeline_item AS ti
         JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
@@ -42,7 +34,7 @@ enum TimelineProbe: StoreQuery, SyncStatement {
         WHERE r.room_id = ?1 AND ti.kind = 1
         ORDER BY ti.order_key
         """
-    }
+    )
 }
 
 /// The ownership row.
@@ -63,17 +55,11 @@ struct OwnershipRow: SQLRowDecodable, Sendable {
 }
 
 /// The ownership row's query.
-enum OwnershipProbe: StoreQuery, CoreStatement {
+enum OwnershipProbe {
     /// The one row.
-    case row
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = OwnershipRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT generation, holder_role, holder_pid FROM ownership WHERE id = 1" }
+    static let row: some StoreQuery<NoBindings, OwnershipRow> = CoreModule.query(
+        "SELECT generation, holder_role, holder_pid FROM ownership WHERE id = 1"
+    )
 }
 
 /// One intent.
@@ -139,19 +125,11 @@ struct OutgoingRow: SQLRowDecodable, Sendable {
 }
 
 /// A room's send queue.
-enum OutgoingProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// One item.
-    typealias Row = OutgoingRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum OutgoingProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, OutgoingRow> = SyncModule.query(
         "SELECT o.txn_id, o.phase FROM outgoing AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1 ORDER BY o.lane_seq"
-    }
+    )
 }
 
 /// The import tombstones.
@@ -263,53 +241,31 @@ enum RoomCountProbe: StoreQuery, SyncStatement {
 }
 
 /// A room's coverage codes.
-enum RoomTextProbe: StoreQuery, SyncStatement {
+enum RoomTextProbe {
     /// `member|state`.
-    case coverage
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The codes.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room ID.
+    static let coverage: some StoreQuery<String, String> = SyncModule.query(
         "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    }
+    )
 }
 
 /// The bootstrap plan.
-enum PlanProbe: StoreQuery, SyncStatement {
+enum PlanProbe {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One state code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state FROM bootstrap_plan ORDER BY priority" }
+    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT state FROM bootstrap_plan ORDER BY priority")
 }
 
 /// The main-sequence items holding one event.
-enum PlacementProbe: StoreQuery, SyncStatement {
+enum PlacementProbe {
     /// Their count.
-    case count
-
-    /// The event nid.
-    typealias Bindings = Int64
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the event nid.
+    static let count: some StoreQuery<Int64, Int64> = SyncModule.query(
         """
         SELECT COUNT(*) FROM timeline_item AS ti
         JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
         WHERE ti.event_nid = ?1
         """
-    }
+    )
 }
 
 /// One row of `retired_salvage` (EI 1.5).
@@ -556,15 +512,7 @@ enum GuestProbe: StoreQuery {
 }
 
 /// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
-enum CarriedProbe: StoreQuery, SyncStatement {
+enum CarriedProbe {
     /// Their keys.
-    case keys
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One account key.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT account_key FROM carried_from ORDER BY account_key" }
+    static let keys: some StoreQuery<NoBindings, String> = SyncModule.query("SELECT account_key FROM carried_from ORDER BY account_key")
 }

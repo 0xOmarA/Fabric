@@ -52,54 +52,31 @@ package enum UnignoredSenders {
 }
 
 /// Records or replaces one `unignored_user` row.
-private enum UnignoredUserWrite: SyncStatement {
-    /// The row.
-    case record
-
-    /// The user and the server time.
-    typealias Bindings = Parameters<UserNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO unignored_user (user_nid, before_ts) VALUES (?1, ?2)" }
+private enum UnignoredUserWrite {
+    /// Binds the user and the server time.
+    static let record: some StoreStatement<Parameters<UserNid, Int64>> = SyncModule.statement(
+        "INSERT OR REPLACE INTO unignored_user (user_nid, before_ts) VALUES (?1, ?2)"
+    )
 }
 
 /// Deletes one `unignored_user` row.
-private enum UnignoredUserForget: SyncStatement {
-    /// The row.
-    case row
-
-    /// The user.
-    typealias Bindings = UserNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM unignored_user WHERE user_nid = ?1" }
+private enum UnignoredUserForget {
+    /// Binds the user.
+    static let row: some StoreStatement<UserNid> = SyncModule.statement("DELETE FROM unignored_user WHERE user_nid = ?1")
 }
 
 /// The server time before which a user's messages were withheld.
 /// Once per candidate a page, snapshot or job places.
-private enum UnignoredBeforeQuery: StoreQuery, SyncStatement, HotStatement {
+private enum UnignoredBeforeQuery {
     /// One user's.
-    case ofUser
-
-    /// The user.
-    typealias Bindings = UserNid
-    /// Milliseconds.
-    typealias Row = Int64
-
-    /// The SQL; a primary-key lookup.
-    var sql: StaticString { "SELECT before_ts FROM unignored_user WHERE user_nid = ?1" }
+    /// Binds the user.
+    /// A primary-key lookup.
+    static let ofUser: some HotQuery<UserNid, Int64> = SyncModule.hotQuery("SELECT before_ts FROM unignored_user WHERE user_nid = ?1")
 }
 
 /// The newest `origin_server_ts` the store holds.
-private enum NewestStoredEventQuery: StoreQuery, SyncStatement {
+private enum NewestStoredEventQuery {
     /// Its timestamp.
-    case timestamp
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// Milliseconds.
-    typealias Row = Int64
-
-    /// The SQL; only when a sync response carried no `Date`.
-    var sql: StaticString { "SELECT coalesce(max(origin_ts), 0) FROM event" }
+    /// Only when a sync response carried no `Date`.
+    static let timestamp: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT coalesce(max(origin_ts), 0) FROM event")
 }

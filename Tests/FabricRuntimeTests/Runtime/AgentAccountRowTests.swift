@@ -43,15 +43,7 @@ struct AgentAccountRowTests {
 }
 
 /// The connection's change counter.
-private enum ChangedRows: StoreQuery, AgentStatement {
-    /// The read.
-    case read
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum ChangedRows {
     /// The counter.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT total_changes()" }
+    static let read: some StoreQuery<NoBindings, Int64> = AgentModule.query("SELECT total_changes()")
 }

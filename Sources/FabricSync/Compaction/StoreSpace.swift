@@ -94,13 +94,7 @@ enum StoreSpaceQuery: StoreQuery, SyncStatement {
 }
 
 /// One incremental vacuum step.
-enum StoreSpaceVacuum: SyncStatement {
+enum StoreSpaceVacuum {
     /// 2,000 pages.
-    case chunk
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "PRAGMA incremental_vacuum(2000)" }
+    static let chunk: some StoreStatement<NoBindings> = SyncModule.statement("PRAGMA incremental_vacuum(2000)")
 }

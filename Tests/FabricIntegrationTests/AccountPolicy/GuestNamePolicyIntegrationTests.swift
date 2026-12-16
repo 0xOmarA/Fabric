@@ -85,15 +85,9 @@ enum NameEditEnd: Sendable, Equatable {
 }
 
 /// The IDs of the store's profile-edit intents.
-private enum NameEditQuery: StoreQuery, WorkStatement {
+private enum NameEditQuery {
     /// Every such intent.
-    case ids
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The intent ID bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = 'edge.profileEdit' ORDER BY created_commit" }
+    static let ids: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = 'edge.profileEdit' ORDER BY created_commit"
+    )
 }

@@ -86,88 +86,49 @@ struct CatchUpCountRow: Sendable, SQLRowDecodable {
 }
 
 /// The table counts query.
-enum CatchUpCounts: StoreQuery, SyncStatement {
-    /// One row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+enum CatchUpCounts {
     /// The counts.
-    typealias Row = CatchUpCountRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, CatchUpCountRow> = SyncModule.query(
         """
         SELECT (SELECT COUNT(*) FROM event), (SELECT COUNT(*) FROM timeline_item WHERE kind = 1), (SELECT COUNT(*) FROM room_state),
                (SELECT COUNT(*) FROM room_member), (SELECT COUNT(*) FROM tracked_user), (SELECT COUNT(*) FROM room_summary)
         """
-    }
+    )
 }
 
 /// Every room's events in order, as `room event` lines.
-enum CatchUpOrder: StoreQuery, SyncStatement {
+enum CatchUpOrder {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One line.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
         """
         SELECT r.room_id || ' ' || er.event_id FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
         JOIN room_ref AS r ON r.room_nid = ts.room_nid JOIN event_ref AS er ON er.event_nid = ti.event_nid
         WHERE ti.kind = 1 ORDER BY r.room_id, ts.role, ti.order_key
         """
-    }
+    )
 }
 
 /// EI's tracked users.
-enum LocalTrackedCount: StoreQuery, E2EEStatement {
+enum LocalTrackedCount {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM tracked_user" }
+    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM tracked_user")
 }
 
 /// A room's joined members.
-enum LocalJoinedCount: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+enum LocalJoinedCount {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1 AND m.membership = 1"
-    }
+    )
 }
 
 /// A room's coverage codes, `member|state`.
-enum LocalCoverage: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
+enum LocalCoverage {
+    /// Binds the room ID.
     /// `member|state`.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
         "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    }
+    )
 }
 
 /// Kills a catch-up after one unit: requests `terminating` when the unit's commit is reported.

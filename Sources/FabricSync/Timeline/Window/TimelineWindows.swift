@@ -131,33 +131,21 @@ private struct WindowBuilder {
 
 /// Whether a sequence belongs to a room (primary key lookup).
 /// Runs per window read at a cursor or an event.
-private enum SequenceRoomQuery: StoreQuery, SyncStatement, HotStatement {
+private enum SequenceRoomQuery {
     /// The sequence, when it is the room's.
-    case ofRoom
-
     /// Sequence, room.
-    typealias Bindings = Parameters<SequenceID, RoomNid>
-    /// The sequence.
-    typealias Row = SequenceRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT sequence_id FROM timeline_sequence WHERE sequence_id = ?1 AND room_nid = ?2" }
+    static let ofRoom: some HotQuery<Parameters<SequenceID, RoomNid>, SequenceRow> = SyncModule.hotQuery(
+        "SELECT sequence_id FROM timeline_sequence WHERE sequence_id = ?1 AND room_nid = ?2"
+    )
 }
 
 /// The newest rows of a sequence with their event, sender and gap columns (DC 7.8 "one query per window"), without
 /// the events of ignored senders (DC 9.9).
 /// Runs per timeline opened.
-private enum LatestWindowQuery: StoreQuery, SyncStatement, HotStatement {
+private enum LatestWindowQuery {
     /// Newest first.
-    case rows
-
     /// Sequence, limit.
-    typealias Bindings = Parameters<SequenceID, Int64>
-    /// One row.
-    typealias Row = TimelineRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let rows: some HotQuery<Parameters<SequenceID, Int64>, TimelineRow> = SyncModule.hotQuery(
         """
         SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
                er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
@@ -170,7 +158,7 @@ private enum LatestWindowQuery: StoreQuery, SyncStatement, HotStatement {
           AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
         ORDER BY ti.order_key DESC LIMIT ?2
         """
-    }
+    )
 }
 
 /// The rows next to a cursor with their event, sender and gap columns, without the events of ignored senders.
@@ -237,17 +225,9 @@ private enum CursorWindowQuery: StoreQuery, SyncStatement, HotStatement {
 /// The rows around a focus key in one statement: the newest rows before it and the oldest from it on, without the
 /// events of ignored senders.
 /// Runs per permalink or search hit opened.
-private enum AroundQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The rows.
-    case rows
-
+private enum AroundQuery {
     /// Sequence, focus key, rows before, rows from the focus on.
-    typealias Bindings = Parameters<SequenceID, OrderKey, Int64, Int64>
-    /// One row.
-    typealias Row = TimelineRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let rows: some HotQuery<Parameters<SequenceID, OrderKey, Int64, Int64>, TimelineRow> = SyncModule.hotQuery(
         """
         SELECT * FROM (
             SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
@@ -273,7 +253,7 @@ private enum AroundQuery: StoreQuery, SyncStatement, HotStatement {
               AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
             ORDER BY ti.order_key LIMIT ?4)
         """
-    }
+    )
 }
 
 /// Window rows decode from the window queries' columns.

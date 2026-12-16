@@ -246,15 +246,7 @@ final class SettableServerClock: HomeserverClock {
 }
 
 /// The journal's row count inside a write.
-enum ArrivalCountProbe: StoreQuery, SyncStatement {
+enum ArrivalCountProbe {
     /// Every row.
-    case rows
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM access_arrival" }
+    static let rows: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM access_arrival")
 }

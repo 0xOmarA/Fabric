@@ -177,29 +177,19 @@ package enum ThreadOrder {
     }
 }
 
-private enum ThreadHistoryRoom: StoreQuery, SyncStatement {
-    case sequence
-
-    typealias Bindings = RoomNid
-    typealias Row = Int64
-
-    var sql: StaticString {
+private enum ThreadHistoryRoom {
+    static let sequence: some StoreQuery<RoomNid, Int64> = SyncModule.query(
         "SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1 AND own_membership = 1"
-    }
+    )
 }
 
-private enum ThreadHistoryGap: StoreQuery, SyncStatement {
-    case newest
-
-    typealias Bindings = EventNid
-    typealias Row = Int64
-
-    var sql: StaticString {
+private enum ThreadHistoryGap {
+    static let newest: some StoreQuery<EventNid, Int64> = SyncModule.query(
         """
         SELECT i.gap_id FROM thread_item AS i JOIN thread_gap AS g ON g.gap_id = i.gap_id
         WHERE i.root_nid = ?1 ORDER BY i.order_key DESC LIMIT 1
         """
-    }
+    )
 }
 
 /// What seeding a thread's order did (DC 8.5 "First open").
@@ -327,65 +317,40 @@ private struct ThreadState: Sendable, SQLRowDecodable {
 
 /// A thread's continuity state (hot: per thread of a batch).
 /// Runs per thread of a batch.
-private enum ThreadStateQuery: StoreQuery, SyncStatement, HotStatement {
-    /// The row.
-    case ofRoot
-
-    /// The root.
-    typealias Bindings = EventNid
-    /// The state.
-    typealias Row = ThreadState
-
-    /// The SQL.
-    var sql: StaticString { "SELECT continuous_through, room_gap_seq FROM thread_state WHERE root_nid = ?" }
+private enum ThreadStateQuery {
+    /// Binds the root.
+    static let ofRoot: some HotQuery<EventNid, ThreadState> = SyncModule.hotQuery(
+        "SELECT continuous_through, room_gap_seq FROM thread_state WHERE root_nid = ?"
+    )
 }
 
 /// A thread's last item (hot).
 /// Runs per thread of a batch.
-private enum ThreadLastItemQuery: StoreQuery, SyncStatement, HotStatement {
+private enum ThreadLastItemQuery {
     /// The item with the greatest key.
-    case ofRoot
-
-    /// The root.
-    typealias Bindings = EventNid
-    /// The item.
-    typealias Row = ThreadLastItem
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the root.
+    static let ofRoot: some HotQuery<EventNid, ThreadLastItem> = SyncModule.hotQuery(
         "SELECT order_key, kind, gap_id FROM thread_item WHERE root_nid = ? ORDER BY order_key DESC LIMIT 1"
-    }
+    )
 }
 
 /// Inserts a thread gap and returns its ID (hot).
 /// Runs per thread that needs a gap.
-private enum ThreadGapInsert: StoreQuery, SyncStatement, HotStatement {
-    /// The insert.
-    case insert
-
+private enum ThreadGapInsert {
     /// root, newer-side token, older-side token.
-    typealias Bindings = Parameters<EventNid, String, String?>
-    /// The new gap's ID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some HotQuery<Parameters<EventNid, String, String?>, Int64> = SyncModule.hotQuery(
         "INSERT INTO thread_gap (root_nid, from_token, to_token, fill, attempts) VALUES (?, ?, ?, 1, 0) RETURNING gap_id"
-    }
+    )
 }
 
 /// Moves an existing trailing gap's newer side to a new batch instead of creating a gap beside it (DC 7.3:
 /// gaps never sit next to each other and a surviving gap keeps its ID; hot).
 /// Runs per thread that needs a gap.
-private enum ThreadGapWrite: SyncStatement, HotStatement {
-    /// The update.
-    case takeNewerSide
-
+private enum ThreadGapWrite {
     /// newer-side token, gap.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE thread_gap SET from_token = ? WHERE gap_id = ?" }
+    static let takeNewerSide: some HotStatement<Parameters<String, Int64>> = SyncModule.hotStatement(
+        "UPDATE thread_gap SET from_token = ? WHERE gap_id = ?"
+    )
 }
 
 /// Inserts a thread item (hot).
@@ -410,19 +375,13 @@ private enum ThreadItemWrite: SyncStatement, HotStatement {
 
 /// Writes a thread's continuity state (hot).
 /// Runs per thread of a batch.
-private enum ThreadStateWrite: SyncStatement, HotStatement {
-    /// The upsert.
-    case upsert
-
+private enum ThreadStateWrite {
     /// root, room, `continuous_through`, `room_gap_seq`.
-    typealias Bindings = Parameters<EventNid, RoomNid, String, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some HotStatement<Parameters<EventNid, RoomNid, String, Int64>> = SyncModule.hotStatement(
         """
         INSERT INTO thread_state (root_nid, room_nid, continuous_through, room_gap_seq) VALUES (?, ?, ?, ?)
         ON CONFLICT (root_nid) DO UPDATE SET
           continuous_through = excluded.continuous_through, room_gap_seq = excluded.room_gap_seq
         """
-    }
+    )
 }

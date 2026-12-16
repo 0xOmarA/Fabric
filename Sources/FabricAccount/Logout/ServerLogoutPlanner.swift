@@ -175,17 +175,11 @@ enum LogoutIdentityTokens {
 }
 
 /// Whether `identity_session` exists.
-private enum IdentitySessionTable: StoreQuery, AccountStatement {
+private enum IdentitySessionTable {
     /// The table's count in the schema: 0 or 1.
-    case presence
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'identity_session'" }
+    static let presence: some StoreQuery<NoBindings, Int64> = AccountModule.query(
+        "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'identity_session'"
+    )
 }
 
 /// Whether the store holds credentials.
@@ -217,17 +211,9 @@ struct LogoutCredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the one `credentials` row.
-enum LogoutCredentialsQuery: StoreQuery, AccountStatement {
-    /// The row.
-    case row
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+enum LogoutCredentialsQuery {
     /// The sealed columns.
-    typealias Row = LogoutCredentialsRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some StoreQuery<NoBindings, LogoutCredentialsRow> = AccountModule.query(
         "SELECT auth_api, access_token, refresh_token, oauth_session FROM credentials WHERE id = 1"
-    }
+    )
 }

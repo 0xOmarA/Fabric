@@ -40,29 +40,18 @@ package enum AccountDataEchoes {
 }
 
 /// The global account-data document of one type, written by a commit after a bound.
-private enum GlobalAccountDataAfterQuery: StoreQuery, SyncStatement {
-    /// By type and bound.
-    case content
-
-    /// The type and the commit the document must have been written after.
-    typealias Bindings = Parameters<String, CommitSeq>
-    /// The content bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1 AND updated_commit > ?2" }
+private enum GlobalAccountDataAfterQuery {
+    /// Binds the type and the commit the document must have been written after.
+    static let content: some StoreQuery<Parameters<String, CommitSeq>, [UInt8]> = SyncModule.query(
+        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1 AND updated_commit > ?2"
+    )
 }
 
 /// One room's account-data document of one type, written by a commit after a bound.
-private enum RoomAccountDataAfterQuery: StoreQuery, SyncStatement {
+private enum RoomAccountDataAfterQuery {
     /// By room, type and bound.
-    case content
-
-    /// The room, the type and the commit the document must have been written after.
-    typealias Bindings = Parameters<RoomNid, String, CommitSeq>
-    /// The content bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ?1 AND type = ?2 AND updated_commit > ?3" }
+    /// Binds the room, the type and the commit the document must have been written after.
+    static let content: some StoreQuery<Parameters<RoomNid, String, CommitSeq>, [UInt8]> = SyncModule.query(
+        "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ?1 AND type = ?2 AND updated_commit > ?3"
+    )
 }

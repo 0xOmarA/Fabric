@@ -220,15 +220,7 @@ struct LaunchPathTests {
 }
 
 /// The decryption results the store holds.
-enum DecryptedEventCount: StoreQuery, E2EEStatement {
+enum DecryptedEventCount {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM decrypted_event" }
+    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM decrypted_event")
 }

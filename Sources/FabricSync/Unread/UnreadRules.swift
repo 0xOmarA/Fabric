@@ -180,31 +180,19 @@ struct AccountCountingFacts: Sendable {
 
 /// Reads one account-data document's content bytes.
 /// Runs per transaction that counts.
-enum AccountDataQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By key.
-    case ofKey
-
+enum AccountDataQuery {
     /// Scope, room placeholder or room, type.
-    typealias Bindings = Parameters<AccountDataScopeKind, Int64, String>
-    /// The content bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = ?1 AND room_nid = ?2 AND type = ?3" }
+    static let ofKey: some HotQuery<Parameters<AccountDataScopeKind, Int64, String>, [UInt8]> = SyncModule.hotQuery(
+        "SELECT content FROM account_data WHERE scope = ?1 AND room_nid = ?2 AND type = ?3"
+    )
 }
 
 /// Reads the ignored users.
-enum IgnoredUsersQuery: StoreQuery, SyncStatement {
+enum IgnoredUsersQuery {
     /// Every ignored user.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One user.
-    typealias Row = IgnoredUserRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT i.user_nid, u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid" }
+    static let all: some StoreQuery<NoBindings, IgnoredUserRow> = SyncModule.query(
+        "SELECT i.user_nid, u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid"
+    )
 }
 
 /// One ignored user.

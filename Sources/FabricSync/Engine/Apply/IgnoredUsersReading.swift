@@ -28,17 +28,10 @@ package enum IgnoredUsersReading {
 }
 
 /// The ignored users' IDs, sorted.
-private enum IgnoredUserIDsQuery: StoreQuery, SyncStatement {
+private enum IgnoredUserIDsQuery {
     /// Sorted by user ID.
-    case sorted
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A user ID.
-    typealias Row = String
-
-    /// The SQL; the table holds one row per ignored user.
-    var sql: StaticString {
+    /// The table holds one row per ignored user.
+    static let sorted: some StoreQuery<NoBindings, String> = SyncModule.query(
         "SELECT u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid ORDER BY u.user_id"
-    }
+    )
 }

@@ -133,16 +133,11 @@ enum RebuildStatement: SearchStatement {
 
 /// Writes the coverage rows after a full rebuild: every room's queued events as `pending`, nothing else
 /// counted yet, and its reach from its main sequence's top item.
-enum RebuildCoverageStatement: SearchStatement {
-    /// The insert.
-    case countCoverage
-
-    /// The commit.
-    typealias Bindings = Int64
-
-    /// The SQL; the reach is `HistoryReach` from the top item (boundary 1 roomStart is 2, boundary 2
+enum RebuildCoverageStatement {
+    /// Binds the commit.
+    /// The reach is `HistoryReach` from the top item (boundary 1 roomStart is 2, boundary 2
     /// visibilityLimit is 3, anything else 1 gapsRemain).
-    var sql: StaticString {
+    static let countCoverage: some StoreStatement<Int64> = SearchModule.statement(
         """
         INSERT INTO search_coverage (room_nid, indexed, pending, undecryptable, unindexable, reaches_start, updated_commit)
         SELECT e.room_nid, 0, count(*), 0, 0,
@@ -153,55 +148,37 @@ enum RebuildCoverageStatement: SearchStatement {
         FROM search_pending AS p JOIN event AS e ON e.event_nid = p.event_nid
         GROUP BY e.room_nid
         """
-    }
+    )
 }
 
 /// Deletes the pending rows of one room's events.
-enum RoomPendingDelete: SearchStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM search_pending WHERE event_nid IN (SELECT event_nid FROM event WHERE room_nid = ?)" }
+enum RoomPendingDelete {
+    /// Binds the room.
+    static let ofRoom: some StoreStatement<RoomNid> = SearchModule.statement(
+        "DELETE FROM search_pending WHERE event_nid IN (SELECT event_nid FROM event WHERE room_nid = ?)"
+    )
 }
 
 /// The documents of one room.
-enum RoomDocumentsQuery: StoreQuery, SearchStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The rows.
-    typealias Row = StoredDocument
-
-    /// The SQL; `search_doc_room` holds `(room_nid, doc_id)`.
-    var sql: StaticString {
+enum RoomDocumentsQuery {
+    /// Binds the room.
+    /// `search_doc_room` holds `(room_nid, doc_id)`.
+    static let ofRoom: some StoreQuery<RoomNid, StoredDocument> = SearchModule.query(
         "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE room_nid = ? ORDER BY doc_id"
-    }
+    )
 }
 
 /// The candidate events of one room: the types of DC 14.2 (encrypted included), timeline-entered, not state,
 /// not redacted.
-enum RoomCandidatesQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The events.
-    typealias Row = EventNid
-
-    /// The SQL; seeks `event_room_type` once per type.
-    var sql: StaticString {
+enum RoomCandidatesQuery {
+    /// Binds the room.
+    /// Seeks `event_room_type` once per type.
+    static let ofRoom: some StoreQuery<RoomNid, EventNid> = SyncModule.query(
         """
         SELECT event_nid FROM event
         WHERE room_nid = ? AND type IN ('m.room.message', 'm.sticker', 'm.poll.start', 'org.matrix.msc3381.poll.start', 'm.room.encrypted')
           AND state_key IS NULL AND timeline_entry = 2 AND redaction = 1
         ORDER BY event_nid
         """
-    }
+    )
 }

@@ -133,18 +133,13 @@ enum MemberProfiles {
 
 /// Writes one member's display knowledge (a page's member event, a search result's profile).
 /// Per member of a page.
-enum MemberProfileUpsert: SyncStatement, HotStatement {
-    /// The upsert.
-    case seen
-
+enum MemberProfileUpsert {
     /// Room, user, content bytes, the member event.
-    typealias Bindings = Parameters<RoomNid, UserNid, [UInt8], EventNid>
-
-    /// The SQL; the newest member event wins, by its `origin_server_ts`, never the newest response: a page scrolled
+    /// The newest member event wins, by its `origin_server_ts`, never the newest response: a page scrolled
     /// back to carries each sender's member event as it stood then, which must not replace the newer one a later page
     /// carried. A sender's lookup (`event_nid` NULL) asked the server for the member's state now, so no page replaces
     /// it; a later change of theirs comes with the stream and gives them a row in the room's members.
-    var sql: StaticString {
+    static let seen: some HotStatement<Parameters<RoomNid, UserNid, [UInt8], EventNid>> = SyncModule.hotStatement(
         """
         INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
         VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
@@ -155,6 +150,6 @@ enum MemberProfileUpsert: SyncStatement, HotStatement {
             >= coalesce((SELECT origin_ts FROM event WHERE event_nid = member_profile_seen.event_nid), 0))
           OR (member_profile_seen.event_nid IS NULL AND json_type(CAST(member_profile_seen.content AS TEXT), '$.membership') IS NULL)
         """
-    }
+    )
 }
 

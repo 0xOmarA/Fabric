@@ -7,76 +7,44 @@ internal import FabricStore
 
 /// The stripped state of a room's invite or knock (hot).
 /// Per summarised room.
-enum InviteRowQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case byRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = InviteRecord
-
-    /// The SQL.
-    var sql: StaticString { "SELECT kind, stripped, inviter_nid, received_commit FROM room_invite WHERE room_nid = ?" }
+enum InviteRowQuery {
+    /// Binds the room.
+    static let byRoom: some HotQuery<RoomNid, InviteRecord> = SyncModule.hotQuery(
+        "SELECT kind, stripped, inviter_nid, received_commit FROM room_invite WHERE room_nid = ?"
+    )
 }
 
 /// The validity of every `m.direct` entry naming a room (the table is small: one row per DM entry).
-enum DirectEntryQuery: StoreQuery, SyncStatement {
-    /// By the room key text.
-    case forRoom
-
-    /// The room ID text.
-    typealias Bindings = String
-    /// One entry's validity.
-    typealias Row = DirectEntryValidityRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT validity FROM direct_entry WHERE room_key = ?" }
+enum DirectEntryQuery {
+    /// Binds the room ID text.
+    static let forRoom: some StoreQuery<String, DirectEntryValidityRow> = SyncModule.query(
+        "SELECT validity FROM direct_entry WHERE room_key = ?"
+    )
 }
 
 /// One room account-data document (hot).
 /// Per summarised room.
-enum RoomAccountDataQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room and type.
-    case content
-
-    /// The room and the type.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// The exact content bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?" }
+enum RoomAccountDataQuery {
+    /// Binds the room and the type.
+    static let content: some HotQuery<Parameters<RoomNid, String>, [UInt8]> = SyncModule.hotQuery(
+        "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?"
+    )
 }
 
 /// Whether a room has a health record (hot).
 /// Per summarised room.
-enum RoomHealthQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case state
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The state code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state FROM room_health WHERE room_nid = ?" }
+enum RoomHealthQuery {
+    /// Binds the room.
+    static let state: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT state FROM room_health WHERE room_nid = ?")
 }
 
 /// The server's room hints (hot).
 /// Per summarised room.
-enum ServerHintQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The hints.
-    typealias Row = ServerHintRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?" }
+enum ServerHintQuery {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, ServerHintRow> = SyncModule.hotQuery(
+        "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?"
+    )
 }
 
 /// Up to five members of a room other than the user, by user ID: joined or invited ones (heroes), or ones who
@@ -129,23 +97,15 @@ enum HeroQuery: StoreQuery, SyncStatement, HotStatement {
 /// How many members other than the user are joined or invited: the maintained `room_member_count` less the
 /// user's own row when it counts (two primary-key reads, never a count over the room; DC 10.2, Law 11).
 /// Per summarised room without a name or alias.
-enum PresentCountQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case others
-
-    /// The room and the user's integer, when interned.
-    typealias Bindings = Parameters<RoomNid, UserNid?>
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+enum PresentCountQuery {
+    /// Binds the room and the user's integer, when interned.
+    static let others: some HotQuery<Parameters<RoomNid, UserNid?>, Int64> = SyncModule.hotQuery(
         """
         SELECT c.present - EXISTS (
           SELECT 1 FROM room_member AS m WHERE m.room_nid = ?1 AND m.user_nid = ?2 AND m.membership IN (1, 2))
         FROM room_member_count AS c WHERE c.room_nid = ?1
         """
-    }
+    )
 }
 
 /// One invite or knock row.

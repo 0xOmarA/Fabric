@@ -82,17 +82,11 @@ extension EngineFixture {
 }
 
 /// Every room of the room list.
-enum ListedRoomsProbe: StoreQuery, SyncStatement {
+enum ListedRoomsProbe {
     /// In list order.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A listed room.
-    typealias Row = ListedRoomRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid FROM room_list_entry ORDER BY sort_key" }
+    static let all: some StoreQuery<NoBindings, ListedRoomRow> = SyncModule.query(
+        "SELECT room_nid FROM room_list_entry ORDER BY sort_key"
+    )
 }
 
 /// One listed room's integer.
@@ -107,29 +101,17 @@ struct ListedRoomRow: Sendable, SQLRowDecodable {
 }
 
 /// A global account-data document's content bytes.
-enum GlobalDocumentProbe: StoreQuery, SyncStatement {
-    /// By type.
-    case ofType
-
-    /// The type.
-    typealias Bindings = String
-    /// The bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
+enum GlobalDocumentProbe {
+    /// Binds the type.
+    static let ofType: some StoreQuery<String, [UInt8]> = SyncModule.query(
+        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+    )
 }
 
 /// A room account-data document's content bytes.
-enum RoomDocumentProbe: StoreQuery, SyncStatement {
-    /// By room and type.
-    case ofRoom
-
-    /// The room and the type.
-    typealias Bindings = Parameters<Int64, String>
-    /// The bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ?1 AND type = ?2" }
+enum RoomDocumentProbe {
+    /// Binds the room and the type.
+    static let ofRoom: some StoreQuery<Parameters<Int64, String>, [UInt8]> = SyncModule.query(
+        "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ?1 AND type = ?2"
+    )
 }

@@ -53,46 +53,28 @@ enum IndexClaim: Sendable, Equatable {
 
 /// Reads one index use.
 /// Runs per decrypted event.
-private enum IndexUseQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// The read.
-    case read
-
+private enum IndexUseQuery {
     /// Session integer and index.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// The digest.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_digest FROM megolm_index_use WHERE session_nid = ? AND message_index = ?" }
+    static let read: some HotQuery<Parameters<Int64, Int64>, [UInt8]> = E2EEModule.hotQuery(
+        "SELECT event_digest FROM megolm_index_use WHERE session_nid = ? AND message_index = ?"
+    )
 }
 
 /// Records one index use.
-private enum IndexUseInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum IndexUseInsert {
     /// Session integer, index and digest.
-    typealias Bindings = Parameters<Int64, Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<Int64, Int64, [UInt8]>> = E2EEModule.statement(
         "INSERT INTO megolm_index_use (session_nid, message_index, event_digest) VALUES (?, ?, ?)"
-    }
+    )
 }
 
 /// Deletes one index use, found through the session's ID.
-private enum IndexUseDelete: E2EEStatement {
-    /// The deletion.
-    case one
-
+private enum IndexUseDelete {
     /// Session ID and index.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let one: some StoreStatement<Parameters<String, Int64>> = E2EEModule.statement(
         """
         DELETE FROM megolm_index_use
         WHERE session_nid = (SELECT session_nid FROM inbound_megolm WHERE session_id = ?1) AND message_index = ?2
         """
-    }
+    )
 }

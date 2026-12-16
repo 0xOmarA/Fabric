@@ -288,55 +288,32 @@ enum AccessActivityInsertCount: AgentStatement {
 }
 
 /// Forgets every insert count (Forget All Apps).
-enum AccessActivityInsertClear: AgentStatement {
+enum AccessActivityInsertClear {
     /// Every count.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM access_activity_inserts" }
+    static let all: some StoreStatement<NoBindings> = AgentModule.statement("DELETE FROM access_activity_inserts")
 }
 
 /// One account's insert count.
-enum AccessActivityInsertQuery: StoreQuery, AgentStatement {
+enum AccessActivityInsertQuery {
     /// The count.
-    case of
-
-    /// The account key.
-    typealias Bindings = [UInt8]
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT inserts FROM access_activity_inserts WHERE account_key = ?" }
+    /// Binds the account key.
+    static let of: some StoreQuery<[UInt8], Int64> = AgentModule.query(
+        "SELECT inserts FROM access_activity_inserts WHERE account_key = ?"
+    )
 }
 
 /// The accounts with activity rows.
-enum AccessActivityAccounts: StoreQuery, AgentStatement {
+enum AccessActivityAccounts {
     /// Each account once.
-    case distinct
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// An account key.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT DISTINCT account_key FROM access_activity WHERE account_key IS NOT NULL" }
+    static let distinct: some StoreQuery<NoBindings, [UInt8]> = AgentModule.query(
+        "SELECT DISTINCT account_key FROM access_activity WHERE account_key IS NOT NULL"
+    )
 }
 
 /// Deletes one account's rows.
-enum AccessActivityAccountDelete: AgentStatement {
-    /// Every row of the account.
-    case rows
-
-    /// The account key.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM access_activity WHERE account_key = ?" }
+enum AccessActivityAccountDelete {
+    /// Binds the account key.
+    static let rows: some StoreStatement<[UInt8]> = AgentModule.statement("DELETE FROM access_activity WHERE account_key = ?")
 }
 
 /// One activity row to write (agent access 11): only Fabric-generated values, never text from a request.
@@ -632,43 +609,23 @@ enum AccessActivityAdd: AgentStatement {
 }
 
 /// The count of the row of one aggregation key.
-enum AccessActivityAggregateCount: StoreQuery, AgentStatement {
-    /// The query.
-    case of
-
-    /// The key.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count FROM access_activity WHERE aggregate = ?" }
+enum AccessActivityAggregateCount {
+    /// Binds the key.
+    static let of: some StoreQuery<String, Int64> = AgentModule.query("SELECT count FROM access_activity WHERE aggregate = ?")
 }
 
 /// The rowid of the last insert.
-enum LastInsertQuery: StoreQuery, AgentStatement {
-    /// The query.
-    case rowid
-
-    /// None.
-    typealias Bindings = NoBindings
+enum LastInsertQuery {
     /// The rowid.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT last_insert_rowid()" }
+    static let rowid: some StoreQuery<NoBindings, Int64> = AgentModule.query("SELECT last_insert_rowid()")
 }
 
 /// Sets a row's sealed detail.
-enum AccessActivityDetail: AgentStatement {
-    /// The update.
-    case set
-
+enum AccessActivityDetail {
     /// Detail, seq.
-    typealias Bindings = Parameters<[UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE access_activity SET detail = ? WHERE seq = ?" }
+    static let set: some StoreStatement<Parameters<[UInt8], Int64>> = AgentModule.statement(
+        "UPDATE access_activity SET detail = ? WHERE seq = ?"
+    )
 }
 
 /// Deletes one client's request row and its MACs (Remove…, agent access 4.6).
@@ -691,19 +648,11 @@ enum AccessRequestForget: AgentStatement {
 }
 
 /// The rows after a seq.
-enum AccessActivityQuery: StoreQuery, AgentStatement {
-    /// The query.
-    case after
-
+enum AccessActivityQuery {
     /// Seq, limit.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// The row.
-    typealias Row = StoredActivity
-
-    /// The SQL.
-    var sql: StaticString {
+    static let after: some StoreQuery<Parameters<Int64, Int64>, StoredActivity> = AgentModule.query(
         "SELECT seq, at, client_key, account_key, tool, outcome, count, detail FROM access_activity WHERE seq > ? ORDER BY seq LIMIT ?"
-    }
+    )
 }
 
 /// The rows before a seq, newest first: every client's, or one client's.
@@ -746,17 +695,12 @@ package enum AccessActivityNewestBindings: SQLBindable {
 }
 
 /// The newest time of each client's timed rows.
-enum AccessActivityLastUsed: StoreQuery, AgentStatement {
+enum AccessActivityLastUsed {
     /// One row per client.
-    case perClient
-
-    /// None.
-    typealias Bindings = NoBindings
     /// A client and its newest time.
-    typealias Row = AccessActivityLastUsedRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT client_key, MAX(at) FROM access_activity WHERE client_key IS NOT NULL AND at IS NOT NULL GROUP BY client_key" }
+    static let perClient: some StoreQuery<NoBindings, AccessActivityLastUsedRow> = AgentModule.query(
+        "SELECT client_key, MAX(at) FROM access_activity WHERE client_key IS NOT NULL AND at IS NOT NULL GROUP BY client_key"
+    )
 }
 
 /// A client's newest activity time.
@@ -774,45 +718,27 @@ struct AccessActivityLastUsedRow: Sendable, SQLRowDecodable {
 }
 
 /// The row count of one account.
-enum AccessActivityCount: StoreQuery, AgentStatement {
-    /// The rows of one account.
-    case account
-
-    /// The account key.
-    typealias Bindings = [UInt8]
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM access_activity WHERE account_key = ?" }
+enum AccessActivityCount {
+    /// Binds the account key.
+    static let account: some StoreQuery<[UInt8], Int64> = AgentModule.query(
+        "SELECT count(*) FROM access_activity WHERE account_key = ?"
+    )
 }
 
 /// The count of the account-less rows but the reset row.
-enum AccessActivityAccountlessCount: StoreQuery, AgentStatement {
-    /// The rows.
-    case rows
-
-    /// None.
-    typealias Bindings = NoBindings
+enum AccessActivityAccountlessCount {
     /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM access_activity WHERE account_key IS NULL AND client_key IS NOT NULL" }
+    static let rows: some StoreQuery<NoBindings, Int64> = AgentModule.query(
+        "SELECT count(*) FROM access_activity WHERE account_key IS NULL AND client_key IS NOT NULL"
+    )
 }
 
 /// Whether the reset row exists.
-enum AccessActivityResetQuery: StoreQuery, AgentStatement {
-    /// The query.
-    case exists
-
-    /// None.
-    typealias Bindings = NoBindings
+enum AccessActivityResetQuery {
     /// The seq.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT seq FROM access_activity WHERE outcome = 'history_reset' LIMIT 1" }
+    static let exists: some StoreQuery<NoBindings, Int64> = AgentModule.query(
+        "SELECT seq FROM access_activity WHERE outcome = 'history_reset' LIMIT 1"
+    )
 }
 
 /// The bounds of 11.
@@ -926,29 +852,17 @@ enum AccessForget: AgentStatement {
 }
 
 /// Whether a control request was applied.
-enum AccessControlAppliedQuery: StoreQuery, AgentStatement {
-    /// The query.
-    case one
-
-    /// The request id.
-    typealias Bindings = [UInt8]
-    /// The id.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT request_id FROM access_control_applied WHERE request_id = ?" }
+enum AccessControlAppliedQuery {
+    /// Binds the request id.
+    static let one: some StoreQuery<[UInt8], [UInt8]> = AgentModule.query(
+        "SELECT request_id FROM access_control_applied WHERE request_id = ?"
+    )
 }
 
 /// Records an applied control request.
-enum AccessControlAppliedInsert: AgentStatement {
-    /// The insert.
-    case row
-
-    /// The request id.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO access_control_applied (request_id) VALUES (?)" }
+enum AccessControlAppliedInsert {
+    /// Binds the request id.
+    static let row: some StoreStatement<[UInt8]> = AgentModule.statement("INSERT INTO access_control_applied (request_id) VALUES (?)")
 }
 
 /// What applying one clear or forget request did (agent access 11).

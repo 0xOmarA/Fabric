@@ -359,105 +359,68 @@ enum TestOrderKey {
 }
 
 /// Inserts one event the way DC's writers store it: the received bytes, unless the event is stored.
-private enum TestEventInsert: SyncStatement {
-    /// The insert.
-    case ifAbsent
-
+private enum TestEventInsert {
     /// event, room, sender, type, state key, timestamp, bytes, size, first commit.
-    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, String, String?, Int64, [UInt8], Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ifAbsent: some StoreStatement<
+        Parameters<EventNid, RoomNid, UserNid, String, String?, Int64, [UInt8], Int64, Int64>
+    > = SyncModule.statement(
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
                            raw, raw_size, first_arrival, first_commit, timeline_entry)
         VALUES (?, ?, ?, ?, ?, ?, 1, 1, NULL, ?, ?, 1, ?, 2)
         ON CONFLICT (event_nid) DO NOTHING
         """
-    }
+    )
 }
 
 /// A write that changes no value, to carry a dirty mark.
-private enum TestTouch: SyncStatement {
+private enum TestTouch {
     /// Touches one event row.
-    case event
-
-    /// The event.
-    typealias Bindings = EventNid
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE event SET decode = decode WHERE event_nid = ?" }
+    /// Binds the event.
+    static let event: some StoreStatement<EventNid> = SyncModule.statement("UPDATE event SET decode = decode WHERE event_nid = ?")
 }
 
 /// Records an outgoing item whose target is a stored event.
-private enum TestOutgoingInsert: SyncStatement {
-    /// The insert.
-    case item
-
+private enum TestOutgoingInsert {
     /// transaction, room, kind, target, sealed content.
-    typealias Bindings = Parameters<String, RoomNid, Int64, EventNid, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let item: some StoreStatement<Parameters<String, RoomNid, Int64, EventNid, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn,
                               thread_root_nid, content, phase, progress, failure, event_nid, created_commit)
         VALUES (?, x'00', ?, (SELECT count(*) FROM outgoing), ?, 2, ?, NULL, NULL, ?, 1, NULL, NULL, NULL, 7)
         """
-    }
+    )
 }
 
 /// Marks an outgoing item failed (phase 7).
-private enum TestOutgoingFail: SyncStatement {
-    /// The update.
-    case item
-
-    /// The transaction.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE outgoing SET phase = 7, failure = '{}' WHERE txn_id = ?" }
+private enum TestOutgoingFail {
+    /// Binds the transaction.
+    static let item: some StoreStatement<String> = SyncModule.statement(
+        "UPDATE outgoing SET phase = 7, failure = '{}' WHERE txn_id = ?"
+    )
 }
 
 /// Deletes an outgoing item.
-private enum TestOutgoingDelete: SyncStatement {
-    /// The delete.
-    case item
-
-    /// The transaction ID.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM outgoing WHERE txn_id = ?" }
+private enum TestOutgoingDelete {
+    /// Binds the transaction ID.
+    static let item: some StoreStatement<String> = SyncModule.statement("DELETE FROM outgoing WHERE txn_id = ?")
 }
 
 /// Creates a room's main sequence once; the room's integer doubles as the sequence ID.
-private enum TestSequenceInsert: SyncStatement {
-    /// The insert.
-    case main
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString {
+private enum TestSequenceInsert {
+    /// Binds the room.
+    static let main: some StoreStatement<RoomNid> = SyncModule.statement(
         "INSERT OR IGNORE INTO timeline_sequence (sequence_id, room_nid, role, membership_epoch, created_commit) VALUES (?1, ?1, 1, 1, 1)"
-    }
+    )
 }
 
 /// Inserts an event item of a main sequence.
-private enum TestItemInsert: SyncStatement {
-    /// The insert.
-    case event
-
+private enum TestItemInsert {
     /// sequence, key, event.
-    typealias Bindings = Parameters<RoomNid, [UInt8], EventNid>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let event: some StoreStatement<Parameters<RoomNid, [UInt8], EventNid>> = SyncModule.statement(
         """
         INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit)
         VALUES (?, ?, 1, ?, NULL, NULL, 1)
         """
-    }
+    )
 }

@@ -138,15 +138,9 @@ package enum AbsentRoomReconciliation: Sendable, Equatable {
 }
 
 /// The rooms the store holds as joined.
-private enum JoinedRoomsQuery: StoreQuery, SyncStatement {
+private enum JoinedRoomsQuery {
     /// Every joined room.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A room ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1" }
+    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
+        "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1"
+    )
 }

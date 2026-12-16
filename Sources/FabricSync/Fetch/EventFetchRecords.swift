@@ -208,65 +208,41 @@ private struct SlotWaiter {
 
 /// Whether an event row exists.
 /// Once per load.
-private enum EventRowQuery: StoreQuery, SyncStatement, HotStatement {
+private enum EventRowQuery {
     /// By integer.
-    case byNid
-
-    /// The event.
-    typealias Bindings = EventNid
+    /// Binds the event.
     /// The integer, when stored.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_nid FROM event WHERE event_nid = ?1" }
+    static let byNid: some HotQuery<EventNid, Int64> = SyncModule.hotQuery("SELECT event_nid FROM event WHERE event_nid = ?1")
 }
 
 /// Reads an ID's remembered outcome.
 /// Once per load.
-private enum EventFetchQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room and event ID.
-    case byKey
-
+private enum EventFetchQuery {
     /// Room, event ID.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// The outcome.
-    typealias Row = FetchOutcome
-
-    /// The SQL.
-    var sql: StaticString { "SELECT outcome FROM event_fetch WHERE room_nid = ?1 AND event_id = ?2" }
+    static let byKey: some HotQuery<Parameters<RoomNid, String>, FetchOutcome> = SyncModule.hotQuery(
+        "SELECT outcome FROM event_fetch WHERE room_nid = ?1 AND event_id = ?2"
+    )
 }
 
 /// Reads an ID's counted attempts.
-private enum EventFetchAttemptsQuery: StoreQuery, SyncStatement {
-    /// By room and event ID.
-    case byKey
-
+private enum EventFetchAttemptsQuery {
     /// Room, event ID.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// The attempts.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT attempts FROM event_fetch WHERE room_nid = ?1 AND event_id = ?2" }
+    static let byKey: some StoreQuery<Parameters<RoomNid, String>, Int64> = SyncModule.query(
+        "SELECT attempts FROM event_fetch WHERE room_nid = ?1 AND event_id = ?2"
+    )
 }
 
 /// Writes an ID's outcome.
-private enum EventFetchUpsert: SyncStatement {
-    /// The upsert.
-    case row
-
+private enum EventFetchUpsert {
     /// Room, event ID, outcome, attempts.
-    typealias Bindings = Parameters<RoomNid, String, FetchOutcome, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some StoreStatement<Parameters<RoomNid, String, FetchOutcome, Int64>> = SyncModule.statement(
         """
         INSERT INTO event_fetch (room_nid, event_id, outcome, attempts, recorded_commit)
         VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (room_nid, event_id) DO UPDATE SET outcome = excluded.outcome, attempts = excluded.attempts,
           recorded_commit = excluded.recorded_commit
         """
-    }
+    )
 }
 
 /// Outcomes decode from their code.

@@ -48,19 +48,13 @@ enum EventSeeder {
 }
 
 /// Inserts one seeded event.
-enum SeedEventInsert: SyncStatement {
-    /// The insert.
-    case event
-
+enum SeedEventInsert {
     /// Event, room, sender, timestamp, raw bytes and their size.
-    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, Int64, [UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let event: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, Int64, [UInt8], Int64>> = SyncModule.statement(
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction,
                            redacted_by, raw, raw_size, first_arrival, first_commit, timeline_entry)
         VALUES (?1, ?2, ?3, 'm.room.message', NULL, ?4, 1, 1, NULL, ?5, ?6, 1, 1, 2)
         """
-    }
+    )
 }

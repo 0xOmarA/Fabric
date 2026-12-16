@@ -327,21 +327,13 @@ extension EngineFixture {
 }
 
 /// A room's non-member state keys, `type|state_key -> event_id`, sorted.
-enum NonMemberStateProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// One key.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+enum NonMemberStateProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT s.type || '|' || s.state_key || ' -> ' || er.event_id FROM room_state AS s
         JOIN room_ref AS r ON r.room_nid = s.room_nid JOIN event_ref AS er ON er.event_nid = s.event_nid
         WHERE r.room_id = ?1 AND s.type <> 'm.room.member' ORDER BY 1
         """
-    }
+    )
 }

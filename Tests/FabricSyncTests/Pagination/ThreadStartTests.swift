@@ -181,10 +181,10 @@ struct ThreadStartTests {
     }
 }
 
-private enum LimitedThreadHistorySync: SyncStatement {
-    case bump
-    typealias Bindings = RoomNid
-    var sql: StaticString { "UPDATE room_meta SET live_gap_seq = live_gap_seq + 1 WHERE room_nid = ?1" }
+private enum LimitedThreadHistorySync {
+    static let bump: some StoreStatement<RoomNid> = SyncModule.statement(
+        "UPDATE room_meta SET live_gap_seq = live_gap_seq + 1 WHERE room_nid = ?1"
+    )
 }
 
 /// A scripted room whose main holds `e21` to `e30`, with the sync position stored, and the thread of `e21`.
@@ -364,118 +364,70 @@ private struct RelationsAsked: Sendable, Equatable {
 }
 
 /// Stores a streaming sync position with a token, as the first sync leaves it.
-private enum SyncPositionSeed: SyncStatement {
-    /// The row.
-    case streaming
-
-    /// The token.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum SyncPositionSeed {
+    /// Binds the token.
+    static let streaming: some StoreStatement<String> = SyncModule.statement(
         """
         INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest)
         VALUES (1, 2, ?1, 1, x'ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB')
         """
-    }
+    )
 }
 
 /// A room's live-gap counter.
-private enum LiveGapSequenceProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The counter.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum LiveGapSequenceProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT m.live_gap_seq FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    }
+    )
 }
 
 /// A thread's items in order.
-private enum StartedThreadItems: StoreQuery, SyncStatement {
-    /// By the root's event ID.
-    case ofRoot
-
-    /// The root's event ID.
-    typealias Bindings = String
+private enum StartedThreadItems {
+    /// Binds the root's event ID.
     /// The event ID, or `gap:<id>`.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofRoot: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT COALESCE(er.event_id, 'gap:' || t.gap_id) FROM thread_item AS t
         LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
         WHERE t.root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
         ORDER BY t.order_key
         """
-    }
+    )
 }
 
 /// The number of a thread's gaps.
-private enum StartedThreadGapCount: StoreQuery, SyncStatement {
-    /// By the root's event ID.
-    case ofRoot
-
-    /// The root's event ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM thread_gap WHERE root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)" }
+private enum StartedThreadGapCount {
+    /// Binds the root's event ID.
+    static let ofRoot: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT count(*) FROM thread_gap WHERE root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)"
+    )
 }
 
 /// The reaction count on an event, over its keys.
-private enum ReactionCountProbe: StoreQuery, SyncStatement {
-    /// By the target's event ID.
-    case ofTarget
-
-    /// The target's event ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum ReactionCountProbe {
+    /// Binds the target's event ID.
+    static let ofTarget: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT COALESCE(sum(count), 0) FROM reaction_aggregate WHERE target_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)"
-    }
+    )
 }
 
 /// An event's thread assignment code.
-private enum ThreadAssignmentProbe: StoreQuery, SyncStatement {
-    /// By event ID.
-    case ofEvent
-
-    /// The event ID.
-    typealias Bindings = String
+private enum ThreadAssignmentProbe {
+    /// Binds the event ID.
     /// `event_thread.thread`.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT thread FROM event_thread WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)" }
+    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT thread FROM event_thread WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)"
+    )
 }
 
 /// The edit applied to an event.
-private enum EffectiveEditProbe: StoreQuery, SyncStatement {
-    /// By event ID.
-    case ofEvent
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The edit's event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum EffectiveEditProbe {
+    /// Binds the event ID.
+    static let ofEvent: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT er.event_id FROM event_effective AS f JOIN event_ref AS er ON er.event_nid = f.edit_nid
         WHERE f.event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
         """
-    }
+    )
 }

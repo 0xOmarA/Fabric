@@ -357,15 +357,8 @@ extension NotificationSound {
 /// Reads the commit being built.
 /// Reads FabricStore's counter.
 /// Once per ledger transaction.
-enum LedgerPendingCommitQuery: StoreQuery, NotifyStatement, HotStatement {
+enum LedgerPendingCommitQuery {
     /// `commit_seq + 1`.
-    case next
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The commit.
-    typealias Row = Int64
-
-    /// The SQL; the writer advances `commit_seq` by one when this transaction commits.
-    var sql: StaticString { "SELECT commit_seq + 1 FROM store_meta WHERE id = 1" }
+    /// The writer advances `commit_seq` by one when this transaction commits.
+    static let next: some HotQuery<NoBindings, Int64> = NotifyModule.hotQuery("SELECT commit_seq + 1 FROM store_meta WHERE id = 1")
 }

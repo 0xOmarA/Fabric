@@ -175,19 +175,13 @@ struct KeyReRequestJobTests {
 }
 
 /// Stores one event row of DC's `event` table with its `origin_ts`, the time the pass orders by.
-private enum StoredEventInsert: SyncStatement {
-    /// The insert.
-    case insert
-
+private enum StoredEventInsert {
     /// Event, room, sender and `origin_ts`.
-    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<EventNid, RoomNid, UserNid, Int64>> = SyncModule.statement(
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
                            raw, raw_size, first_arrival, first_commit, timeline_entry)
         VALUES (?, ?, ?, 'm.room.encrypted', NULL, ?, 1, 1, NULL, x'7b7d', 2, 1, 1, 2)
         """
-    }
+    )
 }

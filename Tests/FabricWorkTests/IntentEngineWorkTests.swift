@@ -328,15 +328,10 @@ struct SnapshotCensusReading: Equatable {
 /// Copies of one intent row, each with a random intent ID and idempotency key and a later creation commit: a queue of
 /// thousands of live rows in one statement, for tests whose subject is the engine's reading of the rows rather than
 /// their creation.
-enum IntentCopies: WorkStatement {
+enum IntentCopies {
     /// The bound number of copies of the row with the bound ID.
-    case ofSeed
-
-    /// The number of copies and the seed's intent ID.
-    typealias Bindings = Parameters<Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the number of copies and the seed's intent ID.
+    static let ofSeed: some StoreStatement<Parameters<Int64, [UInt8]>> = WorkModule.statement(
         """
         WITH RECURSIVE copy(number) AS (SELECT 1 UNION ALL SELECT number + 1 FROM copy WHERE number < ?1)
         INSERT INTO intent (intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, payload,
@@ -345,5 +340,5 @@ enum IntentCopies: WorkStatement {
                last_failure, park_reason, terminal_reason, created_commit + number, trace
         FROM intent, copy WHERE intent_id = ?2
         """
-    }
+    )
 }

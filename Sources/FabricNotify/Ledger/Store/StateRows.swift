@@ -40,61 +40,39 @@ struct LedgerStateRow: Sendable, Equatable, SQLRowDecodable {
 
 /// Reads the state and preferences together.
 /// Once per ledger transaction.
-enum LedgerStateQuery: StoreQuery, NotifyStatement, HotStatement {
+enum LedgerStateQuery {
     /// The one row of each table.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = LedgerStateRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let current: some HotQuery<NoBindings, LedgerStateRow> = NotifyModule.hotQuery(
         """
         SELECT s.next_decision_seq, s.store_tag, p.device_delivery, p.privacy
         FROM notify_state AS s JOIN notify_prefs AS p ON p.id = 1 WHERE s.id = 1
         """
-    }
+    )
 }
 
 /// Creates the state row on first use.
-enum LedgerStateCreate: NotifyStatement {
+enum LedgerStateCreate {
     /// The state row, with the store's tag.
-    case state
-
-    /// The store tag.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR IGNORE INTO notify_state (id, next_decision_seq, store_tag) VALUES (1, 1, ?1)" }
+    /// Binds the store tag.
+    static let state: some StoreStatement<String> = NotifyModule.statement(
+        "INSERT OR IGNORE INTO notify_state (id, next_decision_seq, store_tag) VALUES (1, 1, ?1)"
+    )
 }
 
 /// Creates the preference row on first use.
-enum LedgerPrefsCreate: NotifyStatement {
+enum LedgerPrefsCreate {
     /// The preferences with their defaults.
-    case defaults
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let defaults: some StoreStatement<NoBindings> = NotifyModule.statement(
         "INSERT OR IGNORE INTO notify_prefs (id, device_delivery, privacy, receipt_visibility) VALUES (1, 1, 1, 1)"
-    }
+    )
 }
 
 /// Moves the decision counter.
 /// Once per ledger transaction that decides.
-enum DecisionSeqWrite: NotifyStatement, HotStatement {
+enum DecisionSeqWrite {
     /// Sets the next value.
-    case set
-
-    /// The next value.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE notify_state SET next_decision_seq = ?1 WHERE id = 1" }
+    /// Binds the next value.
+    static let set: some HotStatement<Int64> = NotifyModule.hotStatement("UPDATE notify_state SET next_decision_seq = ?1 WHERE id = 1")
 }
 
 /// Changes the preferences (`NotificationSettingsEditor`'s local switches, PN 1.12).
@@ -150,34 +128,23 @@ struct HorizonRow: Sendable, Equatable, SQLRowDecodable {
 
 /// Reads a room's horizon.
 /// Runs per dirty room.
-enum HorizonQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = HorizonRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT horizon_key, cause, membership_epoch FROM notify_horizon WHERE room_nid = ?1" }
+enum HorizonQuery {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, HorizonRow> = NotifyModule.hotQuery(
+        "SELECT horizon_key, cause, membership_epoch FROM notify_horizon WHERE room_nid = ?1"
+    )
 }
 
 /// Writes a room's horizon.
 /// Runs when a horizon moves.
-enum HorizonWrite: NotifyStatement, HotStatement {
+enum HorizonWrite {
     /// Inserts or replaces the row.
-    case upsert
-
     /// Room, key, cause, commit, membership epoch.
-    typealias Bindings = Parameters<RoomNid, [UInt8], HorizonCause, Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some HotStatement<Parameters<RoomNid, [UInt8], HorizonCause, Int64, Int64>> = NotifyModule.hotStatement(
         """
         INSERT INTO notify_horizon (room_nid, horizon_key, cause, set_commit, membership_epoch) VALUES (?1, ?2, ?3, ?4, ?5)
         ON CONFLICT (room_nid) DO UPDATE SET horizon_key = excluded.horizon_key, cause = excluded.cause,
           set_commit = excluded.set_commit, membership_epoch = excluded.membership_epoch
         """
-    }
+    )
 }

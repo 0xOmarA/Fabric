@@ -228,129 +228,82 @@ private struct JournalHeaderRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads one row's sealed material.
-private enum JournalMaterialRead: StoreQuery, E2EEStatement {
-    /// By operation ID.
-    case one
-
-    /// The operation ID.
-    typealias Bindings = [UInt8]
-    /// The sealed material.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT material FROM identity_operation WHERE operation_id = ?1" }
+private enum JournalMaterialRead {
+    /// Binds the operation ID.
+    static let one: some StoreQuery<[UInt8], [UInt8]> = E2EEModule.query(
+        "SELECT material FROM identity_operation WHERE operation_id = ?1"
+    )
 }
 
 /// Reads one row's public columns.
-private enum JournalHeaderRead: StoreQuery, E2EEStatement {
-    /// By operation ID.
-    case one
-
-    /// The operation ID.
-    typealias Bindings = [UInt8]
-    /// The header.
-    typealias Row = JournalHeaderRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT operation_id, kind, step FROM identity_operation WHERE operation_id = ?1" }
+private enum JournalHeaderRead {
+    /// Binds the operation ID.
+    static let one: some StoreQuery<[UInt8], JournalHeaderRow> = E2EEModule.query(
+        "SELECT operation_id, kind, step FROM identity_operation WHERE operation_id = ?1"
+    )
 }
 
 /// Reads every row's public columns.
-private enum JournalAllRead: StoreQuery, E2EEStatement {
+private enum JournalAllRead {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The header.
-    typealias Row = JournalHeaderRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT operation_id, kind, step FROM identity_operation ORDER BY operation_id" }
+    static let all: some StoreQuery<NoBindings, JournalHeaderRow> = E2EEModule.query(
+        "SELECT operation_id, kind, step FROM identity_operation ORDER BY operation_id"
+    )
 }
 
 /// Inserts a row.
-private enum JournalInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum JournalInsert {
     /// ID, kind, step, sealed material.
-    typealias Bindings = Parameters<[UInt8], IdentityOperationCode, Int64, SealedBlob>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO identity_operation (operation_id, kind, step, material) VALUES (?1, ?2, ?3, ?4)" }
+    static let insert: some StoreStatement<Parameters<[UInt8], IdentityOperationCode, Int64, SealedBlob>> = E2EEModule.statement(
+        "INSERT INTO identity_operation (operation_id, kind, step, material) VALUES (?1, ?2, ?3, ?4)"
+    )
 }
 
 /// Updates a row's step.
-private enum JournalStepUpdate: E2EEStatement {
-    /// The step.
-    case step
-
+private enum JournalStepUpdate {
     /// Step and ID.
-    typealias Bindings = Parameters<Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE identity_operation SET step = ?1 WHERE operation_id = ?2" }
+    static let step: some StoreStatement<Parameters<Int64, [UInt8]>> = E2EEModule.statement(
+        "UPDATE identity_operation SET step = ?1 WHERE operation_id = ?2"
+    )
 }
 
 /// Records a row's end.
-private enum JournalEndUpdate: E2EEStatement {
+private enum JournalEndUpdate {
     /// Step and emptied material.
-    case ended
-
     /// Step, material and ID.
-    typealias Bindings = Parameters<Int64, SealedBlob, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE identity_operation SET step = ?1, material = ?2 WHERE operation_id = ?3" }
+    static let ended: some StoreStatement<Parameters<Int64, SealedBlob, [UInt8]>> = E2EEModule.statement(
+        "UPDATE identity_operation SET step = ?1, material = ?2 WHERE operation_id = ?3"
+    )
 }
 
 /// Records a `consentRequired` end with its count.
-private enum JournalConsentUpdate: E2EEStatement {
+private enum JournalConsentUpdate {
     /// Step, emptied material and count.
-    case ended
-
     /// Step, material, count and ID.
-    typealias Bindings = Parameters<Int64, SealedBlob, Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE identity_operation SET step = ?1, material = ?2, keys_at_risk = ?3 WHERE operation_id = ?4" }
+    static let ended: some StoreStatement<Parameters<Int64, SealedBlob, Int64, [UInt8]>> = E2EEModule.statement(
+        "UPDATE identity_operation SET step = ?1, material = ?2, keys_at_risk = ?3 WHERE operation_id = ?4"
+    )
 }
 
 /// Reads the count a `consentRequired` end names.
-private enum JournalConsentRead: StoreQuery, E2EEStatement {
-    /// By operation ID.
-    case one
-
-    /// The operation ID.
-    typealias Bindings = [UInt8]
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL; only a row that ended `consentRequired` has a count (the table's check).
-    var sql: StaticString { "SELECT keys_at_risk FROM identity_operation WHERE operation_id = ?1 AND keys_at_risk IS NOT NULL" }
+private enum JournalConsentRead {
+    /// Binds the operation ID.
+    /// Only a row that ended `consentRequired` has a count (the table's check).
+    static let one: some StoreQuery<[UInt8], Int64> = E2EEModule.query(
+        "SELECT keys_at_risk FROM identity_operation WHERE operation_id = ?1 AND keys_at_risk IS NOT NULL"
+    )
 }
 
 /// Deletes one row.
-private enum JournalDeleteOne: E2EEStatement {
-    /// By operation ID.
-    case one
-
-    /// The operation ID.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM identity_operation WHERE operation_id = ?1" }
+private enum JournalDeleteOne {
+    /// Binds the operation ID.
+    static let one: some StoreStatement<[UInt8]> = E2EEModule.statement("DELETE FROM identity_operation WHERE operation_id = ?1")
 }
 
 /// Deletes running rows whose intent is gone.
-private enum JournalDeleteOrphans: E2EEStatement {
+private enum JournalDeleteOrphans {
     /// Every orphan.
-    case orphans
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM identity_operation WHERE step < 1000 AND operation_id NOT IN (SELECT intent_id FROM intent)" }
+    static let orphans: some StoreStatement<NoBindings> = E2EEModule.statement(
+        "DELETE FROM identity_operation WHERE step < 1000 AND operation_id NOT IN (SELECT intent_id FROM intent)"
+    )
 }

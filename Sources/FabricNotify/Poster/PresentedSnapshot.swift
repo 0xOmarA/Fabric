@@ -167,17 +167,9 @@ private enum PayloadRead {
 }
 
 /// Whether any presented row is pending, through `notify_presented_pending`.
-private enum PendingPresence: StoreQuery, NotifyStatement {
+private enum PendingPresence {
     /// One row, `1` when a row is pending.
-    case any
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The flag.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let any: some StoreQuery<NoBindings, Int64> = NotifyModule.query(
         "SELECT EXISTS (SELECT 1 FROM notify_presented WHERE state = 1)"
-    }
+    )
 }

@@ -97,17 +97,11 @@ private struct QueuedMessage: Sendable {
 }
 
 /// The intents of one kind, in creation order.
-private enum SendIntents: StoreQuery, WorkStatement {
-    /// Every one.
-    case all
-
-    /// The kind's ID.
-    typealias Bindings = String
-    /// One ID.
-    typealias Row = SendIntentRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid" }
+private enum SendIntents {
+    /// Binds the kind's ID.
+    static let all: some StoreQuery<String, SendIntentRow> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid"
+    )
 }
 
 /// One intent ID.
@@ -126,17 +120,12 @@ private struct SendIntentRow: Sendable, SQLRowDecodable {
 }
 
 /// An intent's dependencies.
-private enum SendDependencies: StoreQuery, WorkStatement {
-    /// Of one intent.
-    case of
-
-    /// The intent.
-    typealias Bindings = [UInt8]
-    /// One dependency.
-    typealias Row = SendDependencyRow
-
-    /// The SQL: `kind` 1 mustSucceedFirst, 2 mustAttemptFirst.
-    var sql: StaticString { "SELECT depends_on, kind FROM intent_dependency WHERE intent_id = ? ORDER BY depends_on" }
+private enum SendDependencies {
+    /// Binds the intent.
+    /// `kind` 1 mustSucceedFirst, 2 mustAttemptFirst.
+    static let of: some StoreQuery<[UInt8], SendDependencyRow> = WorkModule.query(
+        "SELECT depends_on, kind FROM intent_dependency WHERE intent_id = ? ORDER BY depends_on"
+    )
 }
 
 /// One dependency row.

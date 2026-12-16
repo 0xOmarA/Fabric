@@ -94,15 +94,10 @@ package struct LedgerHomeserverClock: FabricNotify.HomeserverClock {
 }
 
 /// The ledger's candidates waiting for decryption of one event.
-enum WaitingCandidateQuery: StoreQuery, NotifyStatement {
-    /// By room and event.
-    case byEvent
-
-    /// The room nid and the event nid.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// The state code.
-    typealias Row = Int64
-
-    /// The SQL; state 1 is `awaitingDecryption`, source 1 a timeline event.
-    var sql: StaticString { "SELECT state FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2 AND source = 1 AND state = 1" }
+enum WaitingCandidateQuery {
+    /// Binds the room nid and the event nid.
+    /// State 1 is `awaitingDecryption`, source 1 a timeline event.
+    static let byEvent: some StoreQuery<Parameters<Int64, Int64>, Int64> = NotifyModule.query(
+        "SELECT state FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2 AND source = 1 AND state = 1"
+    )
 }

@@ -145,15 +145,7 @@ enum LedgerEngine {
 }
 
 /// Reads an event's numeric ID.
-enum EventNidQuery: StoreQuery, SyncStatement {
-    /// By event ID.
-    case byId
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The numeric ID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_nid FROM event_ref WHERE event_id = ?1" }
+enum EventNidQuery {
+    /// Binds the event ID.
+    static let byId: some StoreQuery<String, Int64> = SyncModule.query("SELECT event_nid FROM event_ref WHERE event_id = ?1")
 }

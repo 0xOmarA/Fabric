@@ -113,70 +113,42 @@ private struct AuditWindow {
 }
 
 /// Reads a room's horizon key for the audit.
-enum AuditHorizonQuery: StoreQuery, NotifyStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The key.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT horizon_key FROM notify_horizon WHERE room_nid = ?1" }
+enum AuditHorizonQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, [UInt8]> = NotifyModule.query(
+        "SELECT horizon_key FROM notify_horizon WHERE room_nid = ?1"
+    )
 }
 
 /// Reads the newest commit.
 /// Reads FabricStore's counter.
-enum AuditCommitQuery: StoreQuery, NotifyStatement {
+enum AuditCommitQuery {
     /// The current counter.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The commit.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT commit_seq FROM store_meta WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, Int64> = NotifyModule.query("SELECT commit_seq FROM store_meta WHERE id = 1")
 }
 
 /// Reads the events placed in a main sequence at or above a horizon, within the window, not sent by the user.
 /// Reads DC's tables.
-enum AuditPlacedEventsQuery: StoreQuery, NotifyStatement {
+enum AuditPlacedEventsQuery {
     /// One sequence.
-    case ofSequence
-
     /// Sequence, horizon, oldest commit, own user.
-    typealias Bindings = Parameters<SequenceID, [UInt8], Int64, UserNid>
-    /// The event nid.
-    typealias Row = Int64
-
-    /// The SQL; walks one room's main sequence by primary key (the audit runs off the writer, app only).
-    var sql: StaticString {
+    /// Walks one room's main sequence by primary key (the audit runs off the writer, app only).
+    static let ofSequence: some StoreQuery<Parameters<SequenceID, [UInt8], Int64, UserNid>, Int64> = NotifyModule.query(
         """
         SELECT ti.event_nid FROM timeline_item AS ti JOIN event AS e ON e.event_nid = ti.event_nid
         WHERE ti.sequence_id = ?1 AND ti.kind = 1 AND ti.order_key >= ?2 AND ti.inserted_commit > ?3 AND e.sender_nid <> ?4
         ORDER BY ti.event_nid
         """
-    }
+    )
 }
 
 /// Reads a room's timeline candidates within the window.
-enum AuditCandidatesQuery: StoreQuery, NotifyStatement {
-    /// One room.
-    case ofRoom
-
+enum AuditCandidatesQuery {
     /// Room, horizon, oldest commit.
-    typealias Bindings = Parameters<RoomNid, [UInt8], Int64>
-    /// The subject.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofRoom: some StoreQuery<Parameters<RoomNid, [UInt8], Int64>, Int64> = NotifyModule.query(
         """
         SELECT subject_nid FROM notify_candidate WHERE room_nid = ?1 AND source = 1 AND stream_order >= ?2 AND arrival_commit > ?3
         ORDER BY subject_nid
         """
-    }
+    )
 }

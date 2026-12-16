@@ -248,23 +248,17 @@ struct InRoomVerificationIngestTests {
 
 /// Whether an event is placed in its room's main sequence: a bootstrap chunk's request must be in main for the test
 /// to show that the delivery, not the merge, keeps it from EI.
-private enum MainPlacement: StoreQuery, SyncStatement {
+private enum MainPlacement {
     /// One event by its ID.
-    case ofEvent
-
-    /// The event ID.
-    typealias Bindings = String
+    /// Binds the event ID.
     /// The number of main items holding it.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
         """
         SELECT COUNT(*) FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
         JOIN event_ref AS er ON er.event_nid = ti.event_nid
         WHERE er.event_id = ?1 AND ts.role = 1
         """
-    }
+    )
 }
 
 /// An in-room transport whose every request of this device is still on its way, so an in-room event for an unknown

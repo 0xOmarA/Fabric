@@ -121,25 +121,15 @@ struct GapCoalescingTests {
 }
 
 /// Deletes every gap-work row (a test's setup of a survivor without work).
-enum TestWorkDelete: NotifyStatement {
+enum TestWorkDelete {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM notify_gap_work" }
+    static let all: some StoreStatement<NoBindings> = NotifyModule.statement("DELETE FROM notify_gap_work")
 }
 
 /// Sets a work row's priority.
-enum TestWorkPriority: NotifyStatement {
-    /// By gap.
-    case ofGap
-
+enum TestWorkPriority {
     /// Priority and gap.
-    typealias Bindings = Parameters<GapPriority, GapID>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE notify_gap_work SET priority = ?1 WHERE gap_id = ?2" }
+    static let ofGap: some StoreStatement<Parameters<GapPriority, GapID>> = NotifyModule.statement(
+        "UPDATE notify_gap_work SET priority = ?1 WHERE gap_id = ?2"
+    )
 }

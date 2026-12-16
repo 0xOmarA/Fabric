@@ -171,17 +171,9 @@ struct StartCase: Sendable, CustomStringConvertible {
 
 /// The main-sequence key of a placed event.
 /// A test's probe.
-enum EventKeyProbe: StoreQuery, SyncStatement {
-    /// By event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// Its key.
-    typealias Row = OrderKey
-
-    /// The SQL.
-    var sql: StaticString {
+enum EventKeyProbe {
+    /// Binds the event.
+    static let ofEvent: some StoreQuery<EventNid, OrderKey> = SyncModule.query(
         "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
-    }
+    )
 }

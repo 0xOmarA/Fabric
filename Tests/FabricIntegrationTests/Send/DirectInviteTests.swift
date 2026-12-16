@@ -70,31 +70,17 @@ enum DirectProbes {
 }
 
 /// One room's summary directness.
-private enum DirectnessProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The directness code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT s.directness FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1" }
+private enum DirectnessProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT s.directness FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1"
+    )
 }
 
 /// The synced `m.direct` entries naming a room.
-private enum DirectEntryProbe: StoreQuery, SyncStatement {
-    /// By room ID text.
-    case forRoom
-
-    /// The room ID text.
-    typealias Bindings = String
-    /// The entry's user key.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT user_key FROM direct_entry WHERE room_key = ?1" }
+private enum DirectEntryProbe {
+    /// Binds the room ID text.
+    static let forRoom: some StoreQuery<String, String> = SyncModule.query("SELECT user_key FROM direct_entry WHERE room_key = ?1")
 }
 
 /// Waiting for a direct invite and its listing.

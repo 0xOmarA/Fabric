@@ -114,20 +114,15 @@ private struct PendingPlanRow: Sendable, SQLRowDecodable {
 }
 
 /// Plans a room.
-private enum PlanWrite: SyncStatement {
+private enum PlanWrite {
     /// Inserts or resets a row to pending.
-    case upsertPending
-
     /// Room and priority.
-    typealias Bindings = Parameters<RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsertPending: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
         """
         INSERT INTO bootstrap_plan (room_nid, priority, state, attempts) VALUES (?1, ?2, 1, 0)
         ON CONFLICT (room_nid) DO UPDATE SET priority = excluded.priority, state = 1, attempts = 0
         """
-    }
+    )
 }
 
 /// Moves one row between states.
@@ -153,55 +148,29 @@ private enum PlanStateWrite: SyncStatement {
 }
 
 /// Returns rows in flight to pending.
-private enum PlanReset: SyncStatement {
+private enum PlanReset {
     /// Every row in flight.
-    case inFlight
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE bootstrap_plan SET state = 1 WHERE state = 2" }
+    static let inFlight: some StoreStatement<NoBindings> = SyncModule.statement("UPDATE bootstrap_plan SET state = 1 WHERE state = 2")
 }
 
 /// Reads `room_meta.bootstrap`.
-private enum RoomBootstrapRead: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The stored code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT bootstrap FROM room_meta WHERE room_nid = ?1" }
+private enum RoomBootstrapRead {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT bootstrap FROM room_meta WHERE room_nid = ?1")
 }
 
 /// Writes `room_meta.bootstrap`.
-private enum RoomBootstrapWrite: SyncStatement {
-    /// One room.
-    case set
-
-    /// The code and the room.
-    typealias Bindings = Parameters<RoomBootstrap, RoomNid>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE room_meta SET bootstrap = ?1 WHERE room_nid = ?2" }
+private enum RoomBootstrapWrite {
+    /// Binds the code and the room.
+    static let set: some StoreStatement<Parameters<RoomBootstrap, RoomNid>> = SyncModule.statement(
+        "UPDATE room_meta SET bootstrap = ?1 WHERE room_nid = ?2"
+    )
 }
 
 /// Reads the next pending rooms.
-private enum PendingPlanQuery: StoreQuery, SyncStatement {
-    /// By priority.
-    case byPriority
-
-    /// The attempt limit and the row limit.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// One row.
-    typealias Row = PendingPlanRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum PendingPlanQuery {
+    /// Binds the attempt limit and the row limit.
+    static let byPriority: some StoreQuery<Parameters<Int64, Int64>, PendingPlanRow> = SyncModule.query(
         """
         SELECT r.room_id, h.joined_count FROM bootstrap_plan AS p
         JOIN room_ref AS r ON r.room_nid = p.room_nid
@@ -209,19 +178,11 @@ private enum PendingPlanQuery: StoreQuery, SyncStatement {
         WHERE p.state = 1 AND p.attempts < ?1
         ORDER BY p.priority, p.room_nid LIMIT ?2
         """
-    }
+    )
 }
 
 /// Whether a row is in flight.
-private enum InFlightProbe: StoreQuery, SyncStatement {
+private enum InFlightProbe {
     /// Any row.
-    case any
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A row's room.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid FROM bootstrap_plan WHERE state = 2 LIMIT 1" }
+    static let any: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT room_nid FROM bootstrap_plan WHERE state = 2 LIMIT 1")
 }

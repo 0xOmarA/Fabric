@@ -40,59 +40,35 @@ package enum RedecryptMarks {
 }
 
 /// Marks one session.
-private enum MarkUpsert: E2EEStatement {
+private enum MarkUpsert {
     /// The upsert at this commit.
-    case upsert
-
     /// Session and priority.
-    typealias Bindings = Parameters<String, RedecryptPriority>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, RedecryptPriority>> = E2EEModule.statement(
         """
         INSERT INTO redecrypt_mark (session_id, priority, marked_seq)
         VALUES (?1, ?2, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (session_id) DO UPDATE SET priority = min(priority, excluded.priority)
         """
-    }
+    )
 }
 
 /// The next marks in drain order.
-private enum MarkQuery: StoreQuery, E2EEStatement {
+private enum MarkQuery {
     /// Most urgent first.
-    case next
-
-    /// The limit.
-    typealias Bindings = Int64
-    /// The session ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT session_id FROM redecrypt_mark ORDER BY priority, marked_seq, session_id LIMIT ?" }
+    /// Binds the limit.
+    static let next: some StoreQuery<Int64, String> = E2EEModule.query(
+        "SELECT session_id FROM redecrypt_mark ORDER BY priority, marked_seq, session_id LIMIT ?"
+    )
 }
 
 /// Deletes one mark.
-private enum MarkDelete: E2EEStatement {
-    /// The deletion.
-    case one
-
-    /// The session.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM redecrypt_mark WHERE session_id = ?" }
+private enum MarkDelete {
+    /// Binds the session.
+    static let one: some StoreStatement<String> = E2EEModule.statement("DELETE FROM redecrypt_mark WHERE session_id = ?")
 }
 
 /// Counts the marks.
-private enum MarkCount: StoreQuery, E2EEStatement {
+private enum MarkCount {
     /// Every mark.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM redecrypt_mark" }
+    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM redecrypt_mark")
 }

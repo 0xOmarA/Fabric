@@ -40,36 +40,25 @@ struct SummaryRow: Sendable, Equatable, SQLRowDecodable {
 
 /// Reads a room's summary row.
 /// Runs per summarised decision.
-enum SummaryQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = SummaryRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, generation, counted, highlights, more, state FROM notify_summary WHERE room_nid = ?1" }
+enum SummaryQuery {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, SummaryRow> = NotifyModule.hotQuery(
+        "SELECT room_nid, generation, counted, highlights, more, state FROM notify_summary WHERE room_nid = ?1"
+    )
 }
 
 /// Writes a room's summary row.
 /// Runs per summarised decision.
-enum SummaryWrite: NotifyStatement, HotStatement {
+enum SummaryWrite {
     /// Inserts or replaces the row.
-    case upsert
-
     /// Every column.
-    typealias Bindings = Parameters<RoomNid, Int64, Int64, Int64, MoreMessages, SummaryState>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some HotStatement<Parameters<RoomNid, Int64, Int64, Int64, MoreMessages, SummaryState>> = NotifyModule.hotStatement(
         """
         INSERT INTO notify_summary (room_nid, generation, counted, highlights, more, state) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
         ON CONFLICT (room_nid) DO UPDATE SET generation = excluded.generation, counted = excluded.counted,
           highlights = excluded.highlights, more = excluded.more, state = excluded.state
         """
-    }
+    )
 }
 
 /// One `notify_episode` row (PN 1.7.5).
@@ -97,19 +86,11 @@ struct EpisodeRow: Sendable, Equatable, SQLRowDecodable {
 
 /// Reads episodes.
 /// Once per sync segment of an episode.
-enum EpisodeQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By digest.
-    case byDigest
-
-    /// The digest bytes.
-    typealias Bindings = [UInt8]
-    /// The row.
-    typealias Row = EpisodeRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum EpisodeQuery {
+    /// Binds the digest bytes.
+    static let byDigest: some HotQuery<[UInt8], EpisodeRow> = NotifyModule.hotQuery(
         "SELECT episode_id, since_digest, response, individual_used, sound FROM notify_episode WHERE since_digest = ?1"
-    }
+    )
 }
 
 /// Reads one episode, or the applying ones.
@@ -136,48 +117,35 @@ enum EpisodeByIdQuery: StoreQuery, NotifyStatement, HotStatement {
 }
 
 /// Writes episodes.
-enum EpisodeWrite: NotifyStatement {
+enum EpisodeWrite {
     /// Opens a new episode.
-    case insert
-
     /// Digest.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<[UInt8]> = NotifyModule.statement(
         "INSERT INTO notify_episode (since_digest, response, individual_used, sound) VALUES (?1, 1, 0, 1)"
-    }
+    )
 }
 
 /// Updates an episode.
 /// Once per decision of an episode.
-enum EpisodeUpdate: NotifyStatement, HotStatement {
+enum EpisodeUpdate {
     /// Response, individual grants and sound.
-    case progress
-
     /// Response, used, sound, ID.
-    typealias Bindings = Parameters<EpisodeResponse, Int64, EpisodeSound, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE notify_episode SET response = ?1, individual_used = ?2, sound = ?3 WHERE episode_id = ?4" }
+    static let progress: some HotStatement<Parameters<EpisodeResponse, Int64, EpisodeSound, Int64>> = NotifyModule.hotStatement(
+        "UPDATE notify_episode SET response = ?1, individual_used = ?2, sound = ?3 WHERE episode_id = ?4"
+    )
 }
 
 /// Deletes an episode that is applied and has no gap work (PN 1.7.5: every episode ends).
 /// Runs when an episode may have ended.
-enum EpisodeDelete: NotifyStatement, HotStatement {
+enum EpisodeDelete {
     /// The episode, only when applied and no work row carries it.
-    case ifEnded
-
-    /// The episode ID.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the episode ID.
+    static let ifEnded: some HotStatement<Int64> = NotifyModule.hotStatement(
         """
         DELETE FROM notify_episode WHERE episode_id = ?1 AND response = 2
           AND NOT EXISTS (SELECT 1 FROM notify_gap_work WHERE episode = ?1)
         """
-    }
+    )
 }
 
 /// One `notify_gap_work` row (PN 1.7.7).
@@ -228,40 +196,27 @@ struct GapWorkRow: Sendable, Equatable, SQLRowDecodable {
 
 /// Reads gap work.
 /// Runs per dirty room with timeline marks.
-enum GapWorkQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// The rows of a room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = GapWorkRow
-
-    /// The SQL; served by the `UNIQUE (room_nid, gap_id)` index.
-    var sql: StaticString {
+enum GapWorkQuery {
+    /// Binds the room.
+    /// Served by the `UNIQUE (room_nid, gap_id)` index.
+    static let ofRoom: some HotQuery<RoomNid, GapWorkRow> = NotifyModule.hotQuery(
         """
         SELECT intent_id, room_nid, gap_id, gap_key, priority, origin_commit, pages_done, episode FROM notify_gap_work WHERE room_nid = ?1
         """
-    }
+    )
 }
 
 /// Reads gap work by its intent.
 /// Runs before every gap-fill page.
-enum GapWorkByIntentQuery: StoreQuery, NotifyStatement, HotStatement {
+enum GapWorkByIntentQuery {
     /// The row whose `intent_id` is the parameter (`GapFillWorkSource.assignment(for:)`).
-    case byIntent
-
-    /// The intent bytes.
-    typealias Bindings = [UInt8]
-    /// The row.
-    typealias Row = GapWorkRow
-
-    /// The SQL; served by the primary key.
-    var sql: StaticString {
+    /// Binds the intent bytes.
+    /// Served by the primary key.
+    static let byIntent: some HotQuery<[UInt8], GapWorkRow> = NotifyModule.hotQuery(
         """
         SELECT intent_id, room_nid, gap_id, gap_key, priority, origin_commit, pages_done, episode FROM notify_gap_work WHERE intent_id = ?1
         """
-    }
+    )
 }
 
 /// The intent of one work row.
@@ -277,21 +232,14 @@ struct GapWorkIntent: Sendable, Equatable, SQLRowDecodable {
 
 /// Reads the order in which gap fills start (`GapFillWorkSource.fillOrder(in:)`).
 /// Runs in every engine scheduling snapshot while gap fills are live.
-enum GapWorkOrderQuery: StoreQuery, NotifyStatement, HotStatement {
+enum GapWorkOrderQuery {
     /// Every row's intent, most urgent priority first, then the oldest origin commit, then the intent ID.
-    case byUrgency
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The intent.
-    typealias Row = GapWorkIntent
-
-    /// The SQL; reads the whole table, one row per gap that may still hide notifications.
-    var sql: StaticString {
+    /// Reads the whole table, one row per gap that may still hide notifications.
+    static let byUrgency: some HotQuery<NoBindings, GapWorkIntent> = NotifyModule.hotQuery(
         """
         SELECT intent_id FROM notify_gap_work ORDER BY priority, origin_commit, intent_id
         """
-    }
+    )
 }
 
 /// Gap IDs only, for the history scheduler's snapshot.
@@ -335,13 +283,7 @@ enum GapWorkWrite: NotifyStatement, HotStatement {
 
 /// Deletes gap work.
 /// Runs when work ends.
-enum GapWorkDelete: NotifyStatement, HotStatement {
-    /// By intent.
-    case byIntent
-
-    /// The intent bytes.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM notify_gap_work WHERE intent_id = ?1" }
+enum GapWorkDelete {
+    /// Binds the intent bytes.
+    static let byIntent: some HotStatement<[UInt8]> = NotifyModule.hotStatement("DELETE FROM notify_gap_work WHERE intent_id = ?1")
 }

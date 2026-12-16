@@ -235,17 +235,11 @@ nonisolated package struct FailedJoin: Sendable, Equatable {
 }
 
 /// The failed membership intents of one serial lane.
-nonisolated enum FailedMembershipQuery: StoreQuery, WorkStatement {
+nonisolated enum FailedMembershipQuery {
     /// By the lane's stored key, newest first.
-    case onLane
-
-    /// The lane's key text.
-    typealias Bindings = String
-    /// The intent ID bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL; state 5 is `failed`, served by `intent_runnable` (state, lane, lane_seq).
-    var sql: StaticString {
+    /// Binds the lane's key text.
+    /// State 5 is `failed`, served by `intent_runnable` (state, lane, lane_seq).
+    static let onLane: some StoreQuery<String, [UInt8]> = WorkModule.query(
         "SELECT intent_id FROM intent WHERE state = 5 AND lane = ?1 AND kind = 'sync.membership' ORDER BY lane_seq DESC"
-    }
+    )
 }

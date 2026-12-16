@@ -172,32 +172,21 @@ private enum MainHistoryGapsQuery: StoreQuery, SyncStatement {
 
 /// Whether an event's sender is one the account ignores (local and server hits alike).
 /// Once per query candidate.
-enum IgnoredSenderOfEventQuery: StoreQuery, SyncStatement, HotStatement {
-    /// One event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
+enum IgnoredSenderOfEventQuery {
+    /// Binds the event.
     /// A row exists when the sender is ignored.
-    typealias Row = Int64
-
-    /// The SQL; `ignored_user` is keyed by the user.
-    var sql: StaticString { "SELECT 1 FROM event AS e JOIN ignored_user AS i ON i.user_nid = e.sender_nid WHERE e.event_nid = ?1" }
+    /// `ignored_user` is keyed by the user.
+    static let ofEvent: some HotQuery<EventNid, Int64> = SyncModule.hotQuery(
+        "SELECT 1 FROM event AS e JOIN ignored_user AS i ON i.user_nid = e.sender_nid WHERE e.event_nid = ?1"
+    )
 }
 
 /// The FTS5 candidates of a MATCH expression below a key, newest message first.
 /// Once per batch of every keystroke's query.
-enum CandidateQuery: StoreQuery, SearchStatement, HotStatement {
+enum CandidateQuery {
     /// One batch.
-    case below
-
-    /// The MATCH expression, the exclusive upper key, the batch size.
-    typealias Bindings = Parameters<String, Int64, Int64>
-    /// A document key.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the MATCH expression, the exclusive upper key, the batch size.
+    static let below: some HotQuery<Parameters<String, Int64, Int64>, Int64> = SearchModule.hotQuery(
         "SELECT rowid FROM search_fts WHERE search_fts MATCH ? AND rowid < ? ORDER BY rowid DESC LIMIT ?"
-    }
+    )
 }

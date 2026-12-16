@@ -201,17 +201,9 @@ private enum LoadingProbe: StoreQuery {
 }
 
 /// A room's `member_coverage` code, by room ID.
-private enum CoverageProbe: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum CoverageProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT m.member_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    }
+    )
 }

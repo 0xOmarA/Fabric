@@ -153,19 +153,13 @@ nonisolated struct LatestMessageReader {
 }
 
 /// Reads the sender of one event.
-nonisolated enum LatestSenderQuery: StoreQuery, SyncStatement {
-    /// By event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
+nonisolated enum LatestSenderQuery {
+    /// Binds the event.
     /// Sender, type, verification request fields, and whether the stored preview includes a refused edit.
-    typealias Row = LatestSenderRow
-
     /// The latest event and the trust of its effective edit, in the same statement. The edit pointer and
     /// decryption are primary-key probes. A legacy `owner` in sender evidence records a session-owner mismatch.
     /// Pin state 4 is `verifiedThenChanged`. Provenance 2 is this Mac's own outbound session.
-    var sql: StaticString {
+    static let ofEvent: some StoreQuery<EventNid, LatestSenderRow> = SyncModule.query(
         """
         SELECT e.sender_nid, e.type, json_extract(CAST(e.raw AS TEXT), '$.content.msgtype'),
                json_extract(CAST(e.raw AS TEXT), '$.content.to'),
@@ -181,21 +175,17 @@ nonisolated enum LatestSenderQuery: StoreQuery, SyncStatement {
                )
         FROM event AS e WHERE e.event_nid = ?1
         """
-    }
+    )
 }
 
 /// Reads the type, state key and stored bytes of one event, for the latest event the list describes.
-nonisolated enum LatestEventQuery: StoreQuery, SyncStatement {
-    /// By event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
+nonisolated enum LatestEventQuery {
+    /// Binds the event.
     /// The event's type, state key and bytes.
-    typealias Row = LatestEventRow
-
-    /// The SQL; by primary key.
-    var sql: StaticString { "SELECT type, state_key, raw FROM event WHERE event_nid = ?1" }
+    /// By primary key.
+    static let ofEvent: some StoreQuery<EventNid, LatestEventRow> = SyncModule.query(
+        "SELECT type, state_key, raw FROM event WHERE event_nid = ?1"
+    )
 }
 
 /// The latest event's sender, type, and a clear message's `msgtype` and `to`.

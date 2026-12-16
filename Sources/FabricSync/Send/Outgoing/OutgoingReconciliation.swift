@@ -65,15 +65,8 @@ package enum OutgoingReconciliation {
 
 /// Whether an event row exists.
 /// Per recorded send.
-enum StoredEventProbe: StoreQuery, SyncStatement, HotStatement {
+enum StoredEventProbe {
     /// By the event's integer.
-    case byNid
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The event's integer.
-    typealias Row = EventNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_nid FROM event WHERE event_nid = ?1" }
+    /// Binds the event.
+    static let byNid: some HotQuery<EventNid, EventNid> = SyncModule.hotQuery("SELECT event_nid FROM event WHERE event_nid = ?1")
 }

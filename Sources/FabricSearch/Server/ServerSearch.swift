@@ -145,39 +145,24 @@ package enum ServerSearchRooms {
 }
 
 /// Every unencrypted room whose coverage is `gapsRemain`.
-enum GapsRemainQuery: StoreQuery, SearchStatement {
+enum GapsRemainQuery {
     /// Every room.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The rooms.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, RoomNid> = SearchModule.query(
         """
         SELECT c.room_nid FROM search_coverage AS c JOIN room_encryption AS e ON e.room_nid = c.room_nid
         WHERE c.reaches_start = 1 AND e.state = 1 ORDER BY c.room_nid
         """
-    }
+    )
 }
 
 /// Whether one room is unencrypted with coverage `gapsRemain` (a room without a coverage row counts).
-enum EligibleRoomQuery: StoreQuery, SearchStatement {
-    /// By room.
-    case one
-
-    /// The room.
-    typealias Bindings = RoomNid
+enum EligibleRoomQuery {
+    /// Binds the room.
     /// The room, when eligible.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString {
+    static let one: some StoreQuery<RoomNid, RoomNid> = SearchModule.query(
         """
         SELECT e.room_nid FROM room_encryption AS e LEFT JOIN search_coverage AS c ON c.room_nid = e.room_nid
         WHERE e.room_nid = ? AND e.state = 1 AND coalesce(c.reaches_start, 1) = 1
         """
-    }
+    )
 }

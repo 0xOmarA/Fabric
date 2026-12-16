@@ -73,93 +73,58 @@ enum HistoryWrite: NotifyStatement, HotStatement {
 }
 
 /// Reads whether `notify_history` holds more records of a kind than the prune keeps.
-enum HistoryExcessQuery: StoreQuery, NotifyStatement {
+enum HistoryExcessQuery {
     /// The newest record beyond the kept count, when there is one.
-    case beyond
-
-    /// The kind and the kept count.
-    typealias Bindings = Parameters<HistoryKind, Int64>
-    /// The record.
-    typealias Row = Int64
-
-    /// The SQL; walks `notify_history_newest` from the newest.
-    var sql: StaticString {
+    /// Binds the kind and the kept count.
+    /// Walks `notify_history_newest` from the newest.
+    static let beyond: some StoreQuery<Parameters<HistoryKind, Int64>, Int64> = NotifyModule.query(
         "SELECT record_id FROM notify_history WHERE kind = ?1 ORDER BY origin_ts DESC, record_id DESC LIMIT 1 OFFSET ?2"
-    }
+    )
 }
 
 /// Reads the oldest records of a kind beyond the kept count.
-enum HistoryPruneQuery: StoreQuery, NotifyStatement {
+enum HistoryPruneQuery {
     /// At most a chunk of them, oldest first.
-    case oldest
-
-    /// The kind, the kept count and the chunk.
-    typealias Bindings = Parameters<HistoryKind, Int64, Int64>
-    /// The record.
-    typealias Row = Int64
-
-    /// The SQL; the records beyond the newest `?2` of the kind, oldest first, at most `?3`.
-    var sql: StaticString {
+    /// Binds the kind, the kept count and the chunk.
+    /// The records beyond the newest `?2` of the kind, oldest first, at most `?3`.
+    static let oldest: some StoreQuery<Parameters<HistoryKind, Int64, Int64>, Int64> = NotifyModule.query(
         """
         SELECT record_id FROM notify_history WHERE kind = ?1 ORDER BY origin_ts ASC, record_id ASC
         LIMIT min(?3, max(0, (SELECT count(*) FROM notify_history WHERE kind = ?1) - ?2))
         """
-    }
+    )
 }
 
 /// Deletes one history record.
-enum HistoryDelete: NotifyStatement {
-    /// By record.
-    case row
-
-    /// The record.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM notify_history WHERE record_id = ?1" }
+enum HistoryDelete {
+    /// Binds the record.
+    static let row: some StoreStatement<Int64> = NotifyModule.statement("DELETE FROM notify_history WHERE record_id = ?1")
 }
 
 /// Reads whether `notify_ring_ignored` holds more rows than the prune keeps.
-enum IgnoredRingExcessQuery: StoreQuery, NotifyStatement {
+enum IgnoredRingExcessQuery {
     /// The newest row beyond the kept count, when there is one.
-    case beyond
-
-    /// The kept count.
-    typealias Bindings = Int64
-    /// The invite.
-    typealias Row = Int64
-
-    /// The SQL; walks the primary key from the newest invite.
-    var sql: StaticString { "SELECT invite_nid FROM notify_ring_ignored ORDER BY invite_nid DESC LIMIT 1 OFFSET ?1" }
+    /// Binds the kept count.
+    /// Walks the primary key from the newest invite.
+    static let beyond: some StoreQuery<Int64, Int64> = NotifyModule.query(
+        "SELECT invite_nid FROM notify_ring_ignored ORDER BY invite_nid DESC LIMIT 1 OFFSET ?1"
+    )
 }
 
 /// Reads the oldest suppressed-ring rows beyond the kept count.
-enum IgnoredRingPruneQuery: StoreQuery, NotifyStatement {
+enum IgnoredRingPruneQuery {
     /// At most a chunk of them, oldest invite first.
-    case oldest
-
-    /// The kept count and the chunk.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// The invite.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the kept count and the chunk.
+    static let oldest: some StoreQuery<Parameters<Int64, Int64>, Int64> = NotifyModule.query(
         """
         SELECT invite_nid FROM notify_ring_ignored ORDER BY invite_nid ASC
         LIMIT min(?2, max(0, (SELECT count(*) FROM notify_ring_ignored) - ?1))
         """
-    }
+    )
 }
 
 /// Deletes one suppressed-ring row.
-enum IgnoredRingDelete: NotifyStatement {
-    /// By invite.
-    case row
-
-    /// The invite.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM notify_ring_ignored WHERE invite_nid = ?1" }
+enum IgnoredRingDelete {
+    /// Binds the invite.
+    static let row: some StoreStatement<Int64> = NotifyModule.statement("DELETE FROM notify_ring_ignored WHERE invite_nid = ?1")
 }

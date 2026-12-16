@@ -64,115 +64,59 @@ extension EngineProbes {
 }
 
 /// The listed rooms by sort key.
-private enum ListOrderProbe: StoreQuery, SyncStatement {
+private enum ListOrderProbe {
     /// Every entry.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A room ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
         "SELECT r.room_id FROM room_list_entry AS e JOIN room_ref AS r ON r.room_nid = e.room_nid ORDER BY e.sort_key"
-    }
+    )
 }
 
 /// A room's preview state.
-private enum PreviewStateProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum PreviewStateProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT s.preview_state FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE r.room_id = ?1"
-    }
+    )
 }
 
 /// A room's latest event.
-private enum LatestEventProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum LatestEventProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT er.event_id FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid
         JOIN event_ref AS er ON er.event_nid = s.latest_event_nid WHERE r.room_id = ?1
         """
-    }
+    )
 }
 
 /// The key request rows.
-private enum KeyRequestProbe: StoreQuery, E2EEStatement {
+private enum KeyRequestProbe {
     /// Every row's state.
-    case states
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A state code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state FROM key_request ORDER BY session_id" }
+    static let states: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT state FROM key_request ORDER BY session_id")
 }
 
 /// The re-decryption marks.
-private enum RedecryptMarkProbe: StoreQuery, E2EEStatement {
+private enum RedecryptMarkProbe {
     /// Their number.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM redecrypt_mark" }
+    static let count: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM redecrypt_mark")
 }
 
 /// A user's stored devices.
-private enum DeviceProbe: StoreQuery, E2EEStatement {
-    /// By user ID.
-    case ofUser
-
-    /// The user ID.
-    typealias Bindings = String
-    /// A device ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum DeviceProbe {
+    /// Binds the user ID.
+    static let ofUser: some StoreQuery<String, String> = E2EEModule.query(
         "SELECT d.device_id FROM device AS d JOIN user_ref AS u ON u.user_nid = d.user_nid WHERE u.user_id = ?1 AND d.listing = 1"
-    }
+    )
 }
 
 /// A user's valid self-signing key.
-private enum SelfSigningProbe: StoreQuery, E2EEStatement {
-    /// By user ID.
-    case validOfUser
-
-    /// The user ID.
-    typealias Bindings = String
-    /// The number of such keys.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum SelfSigningProbe {
+    /// Binds the user ID.
+    static let validOfUser: some StoreQuery<String, Int64> = E2EEModule.query(
         """
         SELECT COUNT(*) FROM cross_signing_key AS k JOIN user_ref AS u ON u.user_nid = k.user_nid
         WHERE u.user_id = ?1 AND k.usage = 2 AND k.validity = 1
         """
-    }
+    )
 }

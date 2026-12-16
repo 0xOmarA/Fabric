@@ -91,43 +91,27 @@ private struct JoinedHint: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's joined-count hint.
-private enum JoinedHintQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The hint.
-    typealias Row = JoinedHint
-
-    /// The SQL.
-    var sql: StaticString { "SELECT joined_count FROM server_hint WHERE room_nid = ?1" }
+private enum JoinedHintQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, JoinedHint> = SyncModule.query(
+        "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
+    )
 }
 
 /// Counts a room's joined members.
-private enum JoinedCountQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL; the `room_member_by_membership` index answers it.
-    var sql: StaticString { "SELECT COUNT(*) FROM room_member WHERE room_nid = ?1 AND membership = 1" }
+private enum JoinedCountQuery {
+    /// Binds the room.
+    /// The `room_member_by_membership` index answers it.
+    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+        "SELECT COUNT(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
+    )
 }
 
 /// Reads one room's member-count streak.
-private enum StreakQuery: StoreQuery, WorkStatement {
-    /// By job and item.
-    case ofItem
-
+private enum StreakQuery {
     /// Job name, item.
-    typealias Bindings = Parameters<String, [UInt8]>
-    /// The streak.
-    typealias Row = Int64
-
-    /// The SQL; a primary-key lookup.
-    var sql: StaticString { "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2" }
+    /// A primary-key lookup.
+    static let ofItem: some StoreQuery<Parameters<String, [UInt8]>, Int64> = WorkModule.query(
+        "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2"
+    )
 }

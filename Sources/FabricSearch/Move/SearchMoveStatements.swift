@@ -2,17 +2,12 @@ internal import FabricStore
 
 /// The next conversation holding events after a room number, by `event_room_type`: one seek per conversation, so
 /// listing every conversation the store holds costs the number of conversations, not of events.
-enum MoveNextConversationQuery: StoreQuery, SyncStatement {
+enum MoveNextConversationQuery {
     /// After a room number.
-    case after
-
-    /// The room number listed last (0 before the first).
-    typealias Bindings = Int64
-    /// The next room number.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid FROM event WHERE room_nid > ? ORDER BY room_nid LIMIT 1" }
+    /// Binds the room number listed last (0 before the first).
+    static let after: some StoreQuery<Int64, RoomNid> = SyncModule.query(
+        "SELECT room_nid FROM event WHERE room_nid > ? ORDER BY room_nid LIMIT 1"
+    )
 }
 
 /// One type's part of a batch of a conversation's walk: its events of that type below a position, newest first (by
@@ -44,65 +39,38 @@ enum MoveWalkQuery: StoreQuery, SyncStatement, HotStatement {
 
 /// The newest event the store holds; one past it bounds the move's walk to what its first snapshot (S0) held. One seek
 /// of the table's key.
-enum MoveNewestEventQuery: StoreQuery, SyncStatement {
+enum MoveNewestEventQuery {
     /// The newest.
-    case newest
-
-    /// No parameters.
-    typealias Bindings = NoBindings
     /// Its number, absent in an empty store.
-    typealias Row = MoveNewestRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT max(event_nid) FROM event" }
+    static let newest: some StoreQuery<NoBindings, MoveNewestRow> = SyncModule.query("SELECT max(event_nid) FROM event")
 }
 
 /// One type's walk events of a conversation below a position, with `MoveWalkQuery`'s conditions, so the move's
 /// `to_move` and its batches count one unit: one range of `event_room_type`, then each row's flags.
-enum MoveCountQuery: StoreQuery, SyncStatement {
+enum MoveCountQuery {
     /// Below a position.
-    case below
-
-    /// The room, the type, the exclusive upper event number.
-    typealias Bindings = Parameters<RoomNid, String, Int64>
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL; the walk's conditions, word for word.
-    var sql: StaticString {
+    /// Binds the room, the type, the exclusive upper event number.
+    /// The walk's conditions, word for word.
+    static let below: some StoreQuery<Parameters<RoomNid, String, Int64>, Int64> = SyncModule.query(
         """
         SELECT count(*) FROM event
         WHERE room_nid = ?1 AND type = ?2 AND event_nid < ?3 AND state_key IS NULL AND timeline_entry = 2 AND redaction = 1
         """
-    }
+    )
 }
 
 /// When the person last opened each conversation (`room_opened`, DC 16), the walk's first order after the open one.
-enum MoveOpenedQuery: StoreQuery, SyncStatement {
+enum MoveOpenedQuery {
     /// Every opened conversation.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
     /// A room and its newest opening.
-    typealias Row = MoveRoomMoment
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, opened_ms FROM room_opened" }
+    static let all: some StoreQuery<NoBindings, MoveRoomMoment> = SyncModule.query("SELECT room_nid, opened_ms FROM room_opened")
 }
 
 /// When each conversation last moved (`room_summary.bump_ts`), the walk's order after the opened ones.
-enum MoveActivityQuery: StoreQuery, SyncStatement {
+enum MoveActivityQuery {
     /// Every summarised conversation.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
     /// A room and its last activity.
-    typealias Row = MoveRoomMoment
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, bump_ts FROM room_summary" }
+    static let all: some StoreQuery<NoBindings, MoveRoomMoment> = SyncModule.query("SELECT room_nid, bump_ts FROM room_summary")
 }
 
 /// One event of a walk.

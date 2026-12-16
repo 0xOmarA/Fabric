@@ -343,34 +343,26 @@ struct SearchFileMentionsTests {
 }
 
 /// Writes the same highlight records the tab reads.
-private enum MentionTestLedger: NotifyStatement {
+private enum MentionTestLedger {
     /// Adds one highlight.
-    case insert
-
-    /// The room, event ID, and origin time.
-    typealias Bindings = Parameters<RoomNid, String, Int64>
-
+    /// Binds the room, event ID, and origin time.
     /// The fixture's highlight without a thread.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<RoomNid, String, Int64>> = NotifyModule.statement(
         "INSERT INTO notify_history (room_nid, event_id, thread_kind, kind, origin_ts) VALUES (?1, ?2, 1, 1, ?3)"
-    }
+    )
 }
 
 /// The session metadata the decryption reader requires for a fixture payload.
-private enum MentionTestSession: E2EEStatement {
+private enum MentionTestSession {
     /// A locally trusted, already decrypted fixture session.
-    case insert
-
     /// Session and room IDs, sender, and public keys.
-    typealias Bindings = Parameters<String, RoomNid, UserNid, [UInt8], [UInt8]>
-
     /// The reader needs the session's provenance; the fixture never opens the ratchet.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<String, RoomNid, UserNid, [UInt8], [UInt8]>> = E2EEModule.statement(
         """
         INSERT INTO inbound_megolm
           (session_id, room_nid, sender_user_nid, sender_curve, claimed_ed25519, signing_key,
            first_index, ratchet, capability, provenance, provenance_ref, shared_history, row_version)
         VALUES (?1, ?2, ?3, ?4, ?5, ?5, 0, X'', 2, 2, X'7B7D', 1, 1)
         """
-    }
+    )
 }

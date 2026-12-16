@@ -190,37 +190,23 @@ private struct WaitingCopy: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// The share copies' dependencies.
-private enum ShareCopyQuery: StoreQuery, WorkStatement {
+private enum ShareCopyQuery {
     /// Every live share with a dependency.
-    case waiting
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One copy.
-    typealias Row = WaitingCopy
-
-    /// The SQL.
-    var sql: StaticString {
+    static let waiting: some StoreQuery<NoBindings, WaitingCopy> = WorkModule.query(
         """
         SELECT d.kind, (SELECT t.kind = 'e2ee.queryKeys' FROM intent AS t WHERE t.intent_id = d.depends_on)
         FROM intent AS i JOIN intent_dependency AS d ON d.intent_id = i.intent_id
         WHERE i.kind = 'e2ee.shareHistory' ORDER BY i.intent_id
         """
-    }
+    )
 }
 
 /// The to-device intents.
-private enum ShareIntentQuery: StoreQuery, WorkStatement {
+private enum ShareIntentQuery {
     /// Every `e2ee.sendToDevice` intent.
-    case toDevice
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The intent ID's bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY intent_id" }
+    static let toDevice: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY intent_id"
+    )
 }
 
 /// A homeserver that records every request and answers none.

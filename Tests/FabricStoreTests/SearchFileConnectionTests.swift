@@ -177,29 +177,16 @@ struct SearchFileConnectionTests {
 }
 
 /// Sets one `search_meta` value.
-enum SearchMetaTestWrite: SearchFileStatement {
+enum SearchMetaTestWrite {
     /// One value.
-    case set
-
-    /// The key and the value.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the key and the value.
+    static let set: some StoreStatement<Parameters<String, Int64>> = SearchFileModule.statement(
         "INSERT INTO search.search_meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
-    }
+    )
 }
 
 /// Reads one `search_meta` value.
-enum SearchMetaTestRead: StoreQuery, SearchFileStatement {
-    /// One value.
-    case value
-
-    /// The key.
-    typealias Bindings = String
-    /// The value.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT value FROM search.search_meta WHERE key = ?1" }
+enum SearchMetaTestRead {
+    /// Binds the key.
+    static let value: some StoreQuery<String, Int64> = SearchFileModule.query("SELECT value FROM search.search_meta WHERE key = ?1")
 }

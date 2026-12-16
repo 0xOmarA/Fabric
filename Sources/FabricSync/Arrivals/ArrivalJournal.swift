@@ -97,13 +97,13 @@ package struct ArrivalJournal: ToDeviceArrivalSink {
         guard case .recording = recording.current else {
             return false
         }
-        return try txn.query(ArrivalQuery.awaitingSettle, event).first != nil
+        return try txn.query(ArrivalPendingQuery.awaitingSettle, event).first != nil
     }
 
     /// Appends the `settle` row of `event`, decrypted in this transaction, pointing at its pending row, with what is known
     /// now; once per event, and only while the pending row is in the journal.
     package func recordSettle(of event: EventNid, mention: ArrivalMention, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard case .recording = recording.current, let pending = try txn.query(ArrivalQuery.awaitingSettle, event).first else {
+        guard case .recording = recording.current, let pending = try txn.query(ArrivalPendingQuery.awaitingSettle, event).first else {
             return
         }
         var flags = pending.flags
@@ -164,7 +164,7 @@ package struct ArrivalJournal: ToDeviceArrivalSink {
 
     /// Deletes every row and the epoch: the account's last grant went, or agent access was turned off.
     func stop(in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard try txn.query(ArrivalQuery.epoch, NoBindings()).first != nil else {
+        guard try txn.query(ArrivalEpochQuery.current, NoBindings()).first != nil else {
             return
         }
         try txn.execute(ArrivalReset.deleteRows, NoBindings(), effect: .bookkeeping)
@@ -180,14 +180,14 @@ package struct ArrivalJournal: ToDeviceArrivalSink {
         } else if let stated = row.arrivedMilliseconds {
             arrived = stated
         } else {
-            arrived = try txn.query(ArrivalQuery.newestArrival, NoBindings()).first ?? 0
+            arrived = try txn.query(ArrivalScalarQuery.newestArrival, NoBindings()).first ?? 0
         }
         try txn.execute(
             ArrivalInsert.row,
             Parameters(
                 row.source, row.type, row.room?.value, row.event?.value, row.sender?.value, row.stateKey, row.settles, row.flags.rawValue, arrived),
             effect: .bookkeeping)
-        guard let seq = try txn.query(ArrivalQuery.newestSeq, NoBindings()).first, seq.isMultiple(of: Self.pruneInterval) else {
+        guard let seq = try txn.query(ArrivalScalarQuery.newestSeq, NoBindings()).first, seq.isMultiple(of: Self.pruneInterval) else {
             return
         }
         try txn.execute(ArrivalPrune.upToSeq, seq &- (Self.rowBound &- Self.pruneInterval &+ 1), effect: .bookkeeping)

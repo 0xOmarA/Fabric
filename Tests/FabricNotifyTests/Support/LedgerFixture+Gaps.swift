@@ -86,51 +86,34 @@ struct TestGapItem: Sendable, SQLRowDecodable {
 }
 
 /// Reads a gap's item.
-enum TestGapItemQuery: StoreQuery, SyncStatement {
-    /// By gap.
-    case ofGap
-
-    /// The gap ID.
-    typealias Bindings = Int64
-    /// The item.
-    typealias Row = TestGapItem
-
-    /// The SQL.
-    var sql: StaticString { "SELECT sequence_id, order_key FROM timeline_item WHERE gap_id = ?1" }
+enum TestGapItemQuery {
+    /// Binds the gap ID.
+    static let ofGap: some StoreQuery<Int64, TestGapItem> = SyncModule.query(
+        "SELECT sequence_id, order_key FROM timeline_item WHERE gap_id = ?1"
+    )
 }
 
 /// Inserts a gap row.
-enum TestGapWrite: SyncStatement {
+enum TestGapWrite {
     /// A fillable gap with a backward token.
-    case row
-
-    /// The sequence.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the sequence.
+    static let row: some StoreStatement<Int64> = SyncModule.statement(
         """
         INSERT INTO timeline_gap (sequence_id, backward_token, forward_token, cause, fill, attempts, last_failure, created_commit)
         VALUES (?1, 'b_inserted', NULL, 1, 1, 0, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }
 
 /// Inserts a gap's item.
-enum TestGapItemWrite: SyncStatement {
-    /// The item.
-    case item
-
+enum TestGapItemWrite {
     /// Sequence, key, gap.
-    typealias Bindings = Parameters<Int64, [UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let item: some StoreStatement<Parameters<Int64, [UInt8], Int64>> = SyncModule.statement(
         """
         INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit)
         VALUES (?1, ?2, 2, NULL, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }
 
 /// Removes a coalesced gap.
@@ -153,17 +136,9 @@ enum TestGapRemove: SyncStatement {
 }
 
 /// Reads the last inserted rowid.
-enum TestLastRowQuery: StoreQuery, SyncStatement {
+enum TestLastRowQuery {
     /// The rowid.
-    case id
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The rowid.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT last_insert_rowid()" }
+    static let id: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT last_insert_rowid()")
 }
 
 /// Reads an intent by ID.

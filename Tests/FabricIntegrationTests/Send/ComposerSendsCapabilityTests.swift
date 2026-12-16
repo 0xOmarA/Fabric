@@ -363,39 +363,25 @@ extension InternLookup {
 /// the row. Reconciliation moves a send from the first to the second in one transaction, and may happen before the
 /// server's answer is recorded, so only the union is a fact that, once read, stays true; reading `outgoing` alone can
 /// miss a send for good.
-enum DeliveredTransactionQuery: StoreQuery, SyncStatement {
+enum DeliveredTransactionQuery {
     /// The event of one transaction.
-    case event
-
-    /// The transaction ID.
-    typealias Bindings = String
-    /// The event's integer.
-    typealias Row = EventNid
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the transaction ID.
+    static let event: some StoreQuery<String, EventNid> = SyncModule.query(
         """
         SELECT event_nid FROM event_txn WHERE txn_id = ?1
         UNION SELECT event_nid FROM outgoing WHERE txn_id = ?1 AND event_nid IS NOT NULL
         """
-    }
+    )
 }
 
 /// The events this device's sends in one room became, as `DeliveredTransactionQuery` reads them for one transaction.
-enum DeliveredInRoomQuery: StoreQuery, SyncStatement {
+enum DeliveredInRoomQuery {
     /// Every delivered send of the room.
-    case events
-
-    /// The room's integer.
-    typealias Bindings = Int64
-    /// The event's integer.
-    typealias Row = EventNid
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room's integer.
+    static let events: some StoreQuery<Int64, EventNid> = SyncModule.query(
         """
         SELECT t.event_nid FROM event_txn AS t JOIN event AS e ON e.event_nid = t.event_nid WHERE e.room_nid = ?1
         UNION SELECT event_nid FROM outgoing WHERE room_nid = ?1 AND event_nid IS NOT NULL
         """
-    }
+    )
 }

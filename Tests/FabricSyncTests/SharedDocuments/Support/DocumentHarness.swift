@@ -195,17 +195,12 @@ struct DocumentRun {
 }
 
 /// The recorded failure of one intent's current step.
-private enum LastFailureProbe: StoreQuery, WorkStatement {
-    /// By intent ID.
-    case ofIntent
-
-    /// The intent ID's bytes.
-    typealias Bindings = [UInt8]
+private enum LastFailureProbe {
+    /// Binds the intent ID's bytes.
     /// `last_failure`.
-    typealias Row = LastFailureRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT last_failure FROM intent WHERE intent_id = ?" }
+    static let ofIntent: some StoreQuery<[UInt8], LastFailureRow> = WorkModule.query(
+        "SELECT last_failure FROM intent WHERE intent_id = ?"
+    )
 }
 
 /// One intent's `last_failure`.
@@ -220,17 +215,9 @@ private struct LastFailureRow: Sendable, SQLRowDecodable {
 }
 
 /// Every echo row, whatever its intent.
-enum EchoRowsProbe: StoreQuery, SyncStatement {
+enum EchoRowsProbe {
     /// All rows.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The intent ID.
-    typealias Row = EchoRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM shared_document_pending" }
+    static let all: some StoreQuery<NoBindings, EchoRow> = SyncModule.query("SELECT intent_id FROM shared_document_pending")
 }
 
 /// One echo row's intent.

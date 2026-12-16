@@ -199,15 +199,9 @@ private enum PolicyShares {
 }
 
 /// Reads one device's share of one session.
-private enum PolicyShareQuery: StoreQuery, E2EEStatement {
-    /// By session and device.
-    case byDevice
-
-    /// The session ID and the device ID.
-    typealias Bindings = Parameters<String, String>
-    /// The row.
-    typealias Row = PolicyShareRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state, from_index, withheld_code FROM key_share WHERE session_id = ? AND device_id = ?" }
+private enum PolicyShareQuery {
+    /// Binds the session ID and the device ID.
+    static let byDevice: some StoreQuery<Parameters<String, String>, PolicyShareRow> = E2EEModule.query(
+        "SELECT state, from_index, withheld_code FROM key_share WHERE session_id = ? AND device_id = ?"
+    )
 }

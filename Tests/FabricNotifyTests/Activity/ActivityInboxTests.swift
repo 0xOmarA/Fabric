@@ -573,15 +573,9 @@ struct ActivityInboxTests {
 }
 
 /// Gives a member the name the room's rows show for them.
-private enum MemberNameWrite: SyncStatement {
-    /// The row.
-    case named
-
+private enum MemberNameWrite {
     /// Room, user, name.
-    typealias Bindings = Parameters<RoomNid, UserNid, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let named: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
         "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)"
-    }
+    )
 }

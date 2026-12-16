@@ -93,15 +93,12 @@ struct SearchFileUseFactsReadTests {
 }
 
 /// Writes one `direct_entry` row, as the sync applies `m.direct`.
-enum DirectEntryProbe: SyncStatement {
+enum DirectEntryProbe {
     /// One entry.
-    case insert
-
-    /// The user, the room and the validity.
-    typealias Bindings = Parameters<String, String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?, ?, ?)" }
+    /// Binds the user, the room and the validity.
+    static let insert: some StoreStatement<Parameters<String, String, Int64>> = SyncModule.statement(
+        "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?, ?, ?)"
+    )
 }
 
 extension String {

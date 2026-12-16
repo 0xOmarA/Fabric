@@ -209,15 +209,7 @@ struct JournalSnapshot: Sendable, Equatable {
 }
 
 /// PN's gap work rows.
-enum JournalGapWorkCount: StoreQuery, NotifyStatement {
+enum JournalGapWorkCount {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM notify_gap_work" }
+    static let all: some StoreQuery<NoBindings, Int64> = NotifyModule.query("SELECT COUNT(*) FROM notify_gap_work")
 }

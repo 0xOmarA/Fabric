@@ -201,19 +201,11 @@ private struct AccountRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the account row.
-private enum AccountQuery: StoreQuery, E2EEStatement {
-    /// The one row.
-    case read
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum AccountQuery {
     /// The row with sealed secrets.
-    typealias Row = AccountRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let read: some StoreQuery<NoBindings, AccountRow> = E2EEModule.query(
         "SELECT curve25519, ed25519, secrets, next_key_counter, device_keys, device_keys_state FROM olm_account WHERE id = 1"
-    }
+    )
 }
 
 /// The publication state of the account row.
@@ -228,70 +220,38 @@ private struct DeviceKeysStateRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the device keys' publication state alone.
-private enum DeviceKeysStateQuery: StoreQuery, E2EEStatement {
+private enum DeviceKeysStateQuery {
     /// The state.
-    case read
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The state.
-    typealias Row = DeviceKeysStateRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT device_keys_state FROM olm_account WHERE id = 1" }
+    static let read: some StoreQuery<NoBindings, DeviceKeysStateRow> = E2EEModule.query(
+        "SELECT device_keys_state FROM olm_account WHERE id = 1"
+    )
 }
 
 /// Reads the key-ID counter alone.
-private enum CounterQuery: StoreQuery, E2EEStatement {
+private enum CounterQuery {
     /// The counter.
-    case read
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The raw counter.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT next_key_counter FROM olm_account WHERE id = 1" }
+    static let read: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT next_key_counter FROM olm_account WHERE id = 1")
 }
 
 /// Inserts the account row with counter 0.
-private enum AccountInsert: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum AccountInsert {
     /// Identity key, signing key, sealed secrets, device keys and publication state.
-    typealias Bindings = Parameters<[UInt8], [UInt8], SealedBlob, [UInt8], Publication>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8], SealedBlob, [UInt8], Publication>> = E2EEModule.statement(
         """
         INSERT INTO olm_account (id, curve25519, ed25519, secrets, next_key_counter, device_keys, device_keys_state)
         VALUES (1, ?, ?, ?, 0, ?, ?)
         """
-    }
+    )
 }
 
 /// Sets the device keys' publication state.
-private enum DeviceKeysStateUpdate: E2EEStatement {
-    /// The update.
-    case set
-
-    /// The publication state.
-    typealias Bindings = Publication
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE olm_account SET device_keys_state = ? WHERE id = 1" }
+private enum DeviceKeysStateUpdate {
+    /// Binds the publication state.
+    static let set: some StoreStatement<Publication> = E2EEModule.statement("UPDATE olm_account SET device_keys_state = ? WHERE id = 1")
 }
 
 /// Sets the key-ID counter.
-private enum CounterUpdate: E2EEStatement {
-    /// The update.
-    case set
-
-    /// The new counter.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE olm_account SET next_key_counter = ? WHERE id = 1" }
+private enum CounterUpdate {
+    /// Binds the new counter.
+    static let set: some StoreStatement<Int64> = E2EEModule.statement("UPDATE olm_account SET next_key_counter = ? WHERE id = 1")
 }

@@ -250,17 +250,10 @@ private struct CarriedOutboxRow: Sendable, SQLRowDecodable {
 }
 
 /// A source's outbox rows ahead of what was sent, with their IDs.
-private enum CarriedOutboxQuery: StoreQuery, SyncStatement {
+private enum CarriedOutboxQuery {
     /// Every such row.
-    case ahead
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = CarriedOutboxRow
-
-    /// The SQL; a guest's outbox holds a handful of rows.
-    var sql: StaticString {
+    /// A guest's outbox holds a handful of rows.
+    static let ahead: some StoreQuery<NoBindings, CarriedOutboxRow> = SyncModule.query(
         """
         SELECT r.room_id, o.kind, o.thread, t.event_id, e.event_id FROM receipt_outbox AS o
         JOIN room_ref AS r ON r.room_nid = o.room_nid
@@ -268,7 +261,7 @@ private enum CarriedOutboxQuery: StoreQuery, SyncStatement {
         LEFT JOIN event_ref AS t ON t.event_nid = o.thread_root_nid
         WHERE o.sent_key IS NULL OR o.desired_key > o.sent_key
         """
-    }
+    )
 }
 
 /// One room's `m.marked_unread` document by room ID.
@@ -286,19 +279,12 @@ private struct CarriedMarkedUnreadRow: Sendable, SQLRowDecodable {
 }
 
 /// A source's `m.marked_unread` documents.
-private enum CarriedMarkedUnreadQuery: StoreQuery, SyncStatement {
+private enum CarriedMarkedUnreadQuery {
     /// Every room's.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One document.
-    typealias Row = CarriedMarkedUnreadRow
-
-    /// The SQL: scope 2 is a room's account data.
-    var sql: StaticString {
+    /// Scope 2 is a room's account data.
+    static let all: some StoreQuery<NoBindings, CarriedMarkedUnreadRow> = SyncModule.query(
         "SELECT r.room_id, a.content FROM account_data AS a JOIN room_ref AS r ON r.room_nid = a.room_nid WHERE a.scope = 2 AND a.type = 'm.marked_unread'"
-    }
+    )
 }
 
 /// One held direct chat by IDs.
@@ -316,62 +302,33 @@ private struct CarriedDirectRow: Sendable, SQLRowDecodable {
 }
 
 /// A source's held direct chats.
-private enum CarriedDirectQuery: StoreQuery, SyncStatement {
+private enum CarriedDirectQuery {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = CarriedDirectRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, CarriedDirectRow> = SyncModule.query(
         """
         SELECT r.room_id, u.user_id FROM direct_held AS d JOIN room_ref AS r ON r.room_nid = d.room_nid
         JOIN user_ref AS u ON u.user_nid = d.inviter_nid
         """
-    }
+    )
 }
 
 /// Whether a source was carried.
-private enum CarriedFromQuery: StoreQuery, SyncStatement {
-    /// By key.
-    case ofKey
-
-    /// The account key.
-    typealias Bindings = String
-    /// The key.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT account_key FROM carried_from WHERE account_key = ?" }
+private enum CarriedFromQuery {
+    /// Binds the account key.
+    static let ofKey: some StoreQuery<String, String> = SyncModule.query("SELECT account_key FROM carried_from WHERE account_key = ?")
 }
 
 /// Records a carried source.
-private enum CarriedFromInsert: SyncStatement {
+private enum CarriedFromInsert {
     /// In the commit that carries it.
-    case record
-
-    /// The account key.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the account key.
+    static let record: some StoreStatement<String> = SyncModule.statement(
         "INSERT OR IGNORE INTO carried_from (account_key, carried_commit) VALUES (?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))"
-    }
+    )
 }
 
 /// The store's lifecycle.
-private enum StoreLifecycleQuery: StoreQuery, CoreStatement {
-    /// The one row.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum StoreLifecycleQuery {
     /// The lifecycle code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT lifecycle FROM store_meta WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT lifecycle FROM store_meta WHERE id = 1")
 }

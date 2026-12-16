@@ -102,58 +102,35 @@ private struct HeldImportRow: SQLRowDecodable {
 }
 
 /// Holds one copy.
-private enum HeldImportWrite: E2EEStatement {
+private enum HeldImportWrite {
     /// Insert or replace.
-    case upsert
-
-    /// The session, room, keys, first index, shared-history flag and sealed ratchet.
-    typealias Bindings = Parameters<String, RoomNid, [UInt8], [UInt8], Int64, SharedHistory, SealedBlob>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the session, room, keys, first index, shared-history flag and sealed ratchet.
+    static let upsert: some StoreStatement<
+        Parameters<String, RoomNid, [UInt8], [UInt8], Int64, SharedHistory, SealedBlob>
+    > = E2EEModule.statement(
         "INSERT INTO import_held_copy (session_id, room_nid, sender_curve, claimed_ed25519, first_index, shared_history, ratchet) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session_id) DO UPDATE SET room_nid = excluded.room_nid, sender_curve = excluded.sender_curve, claimed_ed25519 = excluded.claimed_ed25519, first_index = excluded.first_index, shared_history = excluded.shared_history, ratchet = excluded.ratchet"
-    }
+    )
 }
 
 /// Reads one session's held copy.
 /// Runs for every message whose session this Mac does not hold.
-private enum HeldImportQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// By session.
-    case bySession
-
-    /// The session.
-    typealias Bindings = String
-    /// The row.
-    typealias Row = HeldImportRow
-
-    /// The SQL.
-    var sql: StaticString {
+private enum HeldImportQuery {
+    /// Binds the session.
+    static let bySession: some HotQuery<String, HeldImportRow> = E2EEModule.hotQuery(
         "SELECT room_nid, sender_curve, claimed_ed25519, shared_history, ratchet FROM import_held_copy WHERE session_id = ?"
-    }
+    )
 }
 
 /// Reads the first index of one session's held copy.
-private enum HeldImportFirstIndex: StoreQuery, E2EEStatement {
-    /// By session.
-    case bySession
-
-    /// The session.
-    typealias Bindings = String
-    /// The first index.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT first_index FROM import_held_copy WHERE session_id = ?" }
+private enum HeldImportFirstIndex {
+    /// Binds the session.
+    static let bySession: some StoreQuery<String, Int64> = E2EEModule.query(
+        "SELECT first_index FROM import_held_copy WHERE session_id = ?"
+    )
 }
 
 /// Drops one session's held copy.
-private enum HeldImportDelete: E2EEStatement {
-    /// By session.
-    case bySession
-
-    /// The session.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM import_held_copy WHERE session_id = ?" }
+private enum HeldImportDelete {
+    /// Binds the session.
+    static let bySession: some StoreStatement<String> = E2EEModule.statement("DELETE FROM import_held_copy WHERE session_id = ?")
 }

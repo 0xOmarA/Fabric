@@ -104,15 +104,10 @@ extension SharedDocumentEdit {
 }
 
 /// The failed intents of one kind, oldest first.
-private enum FailedDocumentEditQuery: StoreQuery, WorkStatement {
-    /// By kind.
-    case all
-
-    /// The kind identifier.
-    typealias Bindings = String
-    /// The intent ID bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL; state 5 is `failed`, served by `intent_runnable` (state, lane, lane_seq).
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE state = 5 AND kind = ?1 ORDER BY created_commit, intent_id" }
+private enum FailedDocumentEditQuery {
+    /// Binds the kind identifier.
+    /// State 5 is `failed`, served by `intent_runnable` (state, lane, lane_seq).
+    static let all: some StoreQuery<String, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE state = 5 AND kind = ?1 ORDER BY created_commit, intent_id"
+    )
 }

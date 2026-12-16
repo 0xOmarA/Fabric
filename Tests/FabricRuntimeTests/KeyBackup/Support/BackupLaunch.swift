@@ -274,29 +274,18 @@ struct BackupAnswers: Sendable, Equatable {
 }
 
 /// Whether a global account-data document of a type is stored.
-private enum LaunchAccountData: StoreQuery, SyncStatement {
-    /// The count.
-    case count
-
-    /// The type.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?" }
+private enum LaunchAccountData {
+    /// Binds the type.
+    static let count: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT count(*) FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?"
+    )
 }
 
 /// The live intents of one kind.
-private enum LaunchIntentCount: StoreQuery, WorkStatement {
-    /// By kind.
-    case ofKind
-
-    /// The kind.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL; states 1 to 3 are pending, awaiting observation and parked.
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)" }
+private enum LaunchIntentCount {
+    /// Binds the kind.
+    /// States 1 to 3 are pending, awaiting observation and parked.
+    static let ofKind: some StoreQuery<String, Int64> = WorkModule.query(
+        "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
+    )
 }

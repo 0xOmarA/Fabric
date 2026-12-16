@@ -112,65 +112,41 @@ package struct SearchFileIdentity: Sendable, Equatable {
 }
 
 /// One blob value of `search_state`.
-enum SearchFileStateBlob: StoreQuery, SearchStatement {
-    /// By key.
-    case value
-
-    /// The key.
-    typealias Bindings = String
-    /// The value.
-    typealias Row = [UInt8]
-
-    /// The SQL; a seek on the primary key.
-    var sql: StaticString { "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'blob'" }
+enum SearchFileStateBlob {
+    /// Binds the key.
+    /// A seek on the primary key.
+    static let value: some StoreQuery<String, [UInt8]> = SearchModule.query(
+        "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'blob'"
+    )
 }
 
 /// One integer value of `search_state`.
-enum SearchFileStateInteger: StoreQuery, SearchStatement {
-    /// By key.
-    case value
-
-    /// The key.
-    typealias Bindings = String
-    /// The value.
-    typealias Row = Int64
-
-    /// The SQL; a seek on the primary key.
-    var sql: StaticString { "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'integer'" }
+enum SearchFileStateInteger {
+    /// Binds the key.
+    /// A seek on the primary key.
+    static let value: some StoreQuery<String, Int64> = SearchModule.query(
+        "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'integer'"
+    )
 }
 
 /// Writes one blob value of `search_state`.
-enum SearchFileStateBlobWrite: SearchStatement {
-    /// By key.
-    case value
-
-    /// The key and the value.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
+enum SearchFileStateBlobWrite {
+    /// Binds the key and the value.
+    static let value: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
+        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+    )
 }
 
 /// Writes one integer value of `search_state`.
-enum SearchFileStateIntegerWrite: SearchStatement {
-    /// By key.
-    case value
-
-    /// The key and the value.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
+enum SearchFileStateIntegerWrite {
+    /// Binds the key and the value.
+    static let value: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
+        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+    )
 }
 
 /// Deletes one key of `search_state`.
-enum SearchFileStateDelete: SearchStatement {
-    /// By key.
-    case key
-
-    /// The key.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM search_state WHERE key = ?1" }
+enum SearchFileStateDelete {
+    /// Binds the key.
+    static let key: some StoreStatement<String> = SearchModule.statement("DELETE FROM search_state WHERE key = ?1")
 }

@@ -325,80 +325,52 @@ struct PresentedNotification: Sendable {
 }
 
 /// Inserts a joined room's `room_meta`: sealed live end, full state, complete members.
-enum TestMetaInsert: SyncStatement {
-    /// The row.
-    case joined
-
+enum TestMetaInsert {
     /// Room, membership, epoch.
-    typealias Bindings = Parameters<RoomNid, Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let joined: some StoreStatement<Parameters<RoomNid, Int64, Int64>> = SyncModule.statement(
         """
         INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
                                state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit,
                                member_partial_reason, bootstrap, last_stream_commit, live_gap_seq)
         VALUES (?1, ?2, ?3, ?3, 1, NULL, 2, NULL, 0, 2, 0, NULL, 1, 0, 0)
         """
-    }
+    )
 }
 
 /// Inserts a joined member without a display name.
-enum TestMemberInsert: SyncStatement {
-    /// The row.
-    case joined
-
+enum TestMemberInsert {
     /// Room, user, user ID.
-    typealias Bindings = Parameters<RoomNid, UserNid, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let joined: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
         "INSERT OR REPLACE INTO room_member (room_nid, user_nid, user_id, membership, display_name, avatar_mxc, name_fold) VALUES (?1, ?2, ?3, 1, NULL, NULL, NULL)"
-    }
+    )
 }
 
 /// Writes a room's member count.
-enum TestMemberCountWrite: SyncStatement {
-    /// The row.
-    case present
-
+enum TestMemberCountWrite {
     /// Room, count.
-    typealias Bindings = Parameters<RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO room_member_count (room_nid, present) VALUES (?1, ?2)" }
+    static let present: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
+        "INSERT OR REPLACE INTO room_member_count (room_nid, present) VALUES (?1, ?2)"
+    )
 }
 
 /// Sets the user's membership and epochs, sealing the live end.
-enum TestMembershipUpdate: SyncStatement {
-    /// The update.
-    case set
-
+enum TestMembershipUpdate {
     /// Room, membership, epoch.
-    typealias Bindings = Parameters<RoomNid, Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let set: some StoreStatement<Parameters<RoomNid, Int64, Int64>> = SyncModule.statement(
         "UPDATE room_meta SET own_membership = ?2, membership_epoch = ?3, room_epoch = ?3, live_state = 1, live_epoch = NULL WHERE room_nid = ?1"
-    }
+    )
 }
 
 /// Writes the user's unthreaded `m.read` receipt.
-enum TestReceiptWrite: SyncStatement {
-    /// The row.
-    case unthreaded
-
+enum TestReceiptWrite {
     /// Room, user, event, resolved key.
-    typealias Bindings = Parameters<RoomNid, UserNid, EventNid, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let unthreaded: some StoreStatement<Parameters<RoomNid, UserNid, EventNid, [UInt8]>> = SyncModule.statement(
         """
         INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts, resolved_key,
                                         updated_commit)
         VALUES (?1, ?2, 1, 'm.read', 1, -1, ?3, NULL, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }
 
 /// Writes of event rows.
@@ -421,34 +393,20 @@ enum TestEventWrite: SyncStatement {
 }
 
 /// Reads an event's item key.
-enum TestItemKeyQuery: StoreQuery, SyncStatement {
-    /// By event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The key.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT order_key FROM timeline_item WHERE event_nid = ?1" }
+enum TestItemKeyQuery {
+    /// Binds the event.
+    static let ofEvent: some StoreQuery<EventNid, [UInt8]> = SyncModule.query(
+        "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
+    )
 }
 
 /// Reads a room's main gaps.
-enum TestGapsQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The gap ID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+enum TestGapsQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
         """
         SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id
         JOIN timeline_item AS ti ON ti.gap_id = g.gap_id WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key
         """
-    }
+    )
 }

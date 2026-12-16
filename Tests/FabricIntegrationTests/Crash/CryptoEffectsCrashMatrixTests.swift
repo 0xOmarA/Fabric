@@ -407,31 +407,19 @@ private enum EffectsTotal: StoreQuery, E2EEStatement {
 }
 
 /// The state codes of every key share.
-private enum EffectsCodes: StoreQuery, E2EEStatement {
+private enum EffectsCodes {
     /// By session and device.
-    case shareStates
-
-    /// No parameters.
-    typealias Bindings = NoBindings
     /// A `ShareState` code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state FROM key_share ORDER BY session_id, device_id" }
+    static let shareStates: some StoreQuery<NoBindings, Int64> = E2EEModule.query(
+        "SELECT state FROM key_share ORDER BY session_id, device_id"
+    )
 }
 
 /// Intents that have not succeeded.
-private enum EffectsTexts: StoreQuery, WorkStatement {
+private enum EffectsTexts {
     /// Every intent whose state is not `succeeded`, oldest first, as `kind:state:step:last failure`.
-    case unfinishedIntents
-
-    /// No parameters.
-    typealias Bindings = NoBindings
     /// `kind:state:step:last failure`.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let unfinishedIntents: some StoreQuery<NoBindings, String> = WorkModule.query(
         "SELECT kind || ':' || state || ':' || step || ':' || COALESCE(last_failure, '') FROM intent WHERE state != 4 ORDER BY created_commit, rowid"
-    }
+    )
 }

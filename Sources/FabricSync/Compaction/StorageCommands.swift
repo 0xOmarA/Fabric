@@ -1,7 +1,7 @@
 package import FabricCore
 package import FabricE2EE
 package import FabricJSON
-package import FabricStore
+internal import FabricStore
 package import FabricWork
 internal import os
 
@@ -106,18 +106,13 @@ struct StorageSettingsHandler: CommandHandler {
 }
 
 /// Records a room's newest opening.
-enum RoomOpenedWrite: SyncStatement {
+enum RoomOpenedWrite {
     /// Inserts the row or moves it forward.
-    case upsert
-
-    /// The room and the opening time in homeserver milliseconds.
-    typealias Bindings = Parameters<RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the room and the opening time in homeserver milliseconds.
+    static let upsert: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
         """
         INSERT INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)
         ON CONFLICT (room_nid) DO UPDATE SET opened_ms = max(opened_ms, excluded.opened_ms)
         """
-    }
+    )
 }

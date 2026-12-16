@@ -263,17 +263,9 @@ private enum StagingEntryName {
 }
 
 /// The intents that may refer to staged files: sends, room photos and holds that are not succeeded or cancelled.
-enum StagingIntentQuery: StoreQuery, WorkStatement {
+enum StagingIntentQuery {
     /// Live and failed rows of the three kinds.
-    case live
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The intent ID bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+    static let live: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
         "SELECT intent_id FROM intent WHERE kind IN ('sync.sendRoomEvent', 'sync.setRoomPhoto', 'sync.stagedMedia') AND state NOT IN (4, 6)"
-    }
+    )
 }

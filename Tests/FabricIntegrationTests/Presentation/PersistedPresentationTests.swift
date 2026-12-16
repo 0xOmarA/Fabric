@@ -97,25 +97,17 @@ struct PersistedPresentationTests {
 }
 
 /// Replaces a presented row's sealed payload.
-enum PayloadOverwrite: NotifyStatement {
-    /// The update.
-    case set
-
+enum PayloadOverwrite {
     /// Identifier, payload.
-    typealias Bindings = Parameters<String, SealedBlob>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE notify_presented SET payload = ?2 WHERE identifier = ?1" }
+    static let set: some StoreStatement<Parameters<String, SealedBlob>> = NotifyModule.statement(
+        "UPDATE notify_presented SET payload = ?2 WHERE identifier = ?1"
+    )
 }
 
 /// Writes a state code no build knows.
-enum StateOverwrite: NotifyStatement {
-    /// The update.
-    case unknown
-
+enum StateOverwrite {
     /// Identifier.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE notify_presented SET state = 9, payload = NULL WHERE identifier = ?1" }
+    static let unknown: some StoreStatement<String> = NotifyModule.statement(
+        "UPDATE notify_presented SET state = 9, payload = NULL WHERE identifier = ?1"
+    )
 }

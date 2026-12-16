@@ -69,15 +69,9 @@ package struct StoredWithResolution: SearchWithResolving {
 
 /// Reads the rooms `m.direct` lists for a user.
 /// Once per person of a query's `with:`.
-enum DirectRoomsQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By user.
-    case ofUser
-
-    /// The user ID and the valid entries' code.
-    typealias Bindings = Parameters<String, Int64>
-    /// The room IDs.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_key FROM direct_entry WHERE user_key = ? AND validity = ?" }
+enum DirectRoomsQuery {
+    /// Binds the user ID and the valid entries' code.
+    static let ofUser: some HotQuery<Parameters<String, Int64>, String> = SyncModule.hotQuery(
+        "SELECT room_key FROM direct_entry WHERE user_key = ? AND validity = ?"
+    )
 }

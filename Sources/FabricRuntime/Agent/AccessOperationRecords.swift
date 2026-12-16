@@ -72,43 +72,29 @@ struct AccessOperationRow: Sendable, SQLRowDecodable {
 }
 
 /// Writes of `access_operation`.
-enum AccessOperationStatement: AgentStatement {
+enum AccessOperationStatement {
     /// Inserts one row; a repeated command keeps its first row.
-    case insert
-
     /// Command ID, account key, tool.
-    typealias Bindings = Parameters<[UInt8], [UInt8], String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8], String>> = AgentModule.statement(
         "INSERT INTO access_operation (operation_id, account_key, tool) VALUES (?, ?, ?) ON CONFLICT (operation_id) DO NOTHING"
-    }
+    )
 }
 
 /// Keeps only the newest `access_operation` rows.
-enum AccessOperationTrim: AgentStatement {
+enum AccessOperationTrim {
     /// Deletes all but the newest rows.
-    case keepNewest
-
     /// How many are kept.
-    typealias Bindings = Int64
-
-    /// The SQL: newest by rowid, which grows with every insert.
-    var sql: StaticString {
+    /// Newest by rowid, which grows with every insert.
+    static let keepNewest: some StoreStatement<Int64> = AgentModule.statement(
         "DELETE FROM access_operation WHERE rowid NOT IN (SELECT rowid FROM access_operation ORDER BY rowid DESC LIMIT ?)"
-    }
+    )
 }
 
 /// Reads of `access_operation`.
-enum AccessOperationQuery: StoreQuery, AgentStatement {
+enum AccessOperationQuery {
     /// The row of one command.
-    case byID
-
-    /// The command ID.
-    typealias Bindings = [UInt8]
-    /// The row.
-    typealias Row = AccessOperationRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT account_key, tool FROM access_operation WHERE operation_id = ?" }
+    /// Binds the command ID.
+    static let byID: some StoreQuery<[UInt8], AccessOperationRow> = AgentModule.query(
+        "SELECT account_key, tool FROM access_operation WHERE operation_id = ?"
+    )
 }

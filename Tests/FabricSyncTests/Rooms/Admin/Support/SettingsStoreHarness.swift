@@ -98,13 +98,10 @@ struct SettingsStoreHarness {
 }
 
 /// Writes one `direct_entry` row.
-enum AdminDirectEntry: SyncStatement {
+enum AdminDirectEntry {
     /// Inserts the entry as a valid one.
-    case insert
-
-    /// The user and the room.
-    typealias Bindings = Parameters<String, String>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?1, ?2, 1)" }
+    /// Binds the user and the room.
+    static let insert: some StoreStatement<Parameters<String, String>> = SyncModule.statement(
+        "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?1, ?2, 1)"
+    )
 }

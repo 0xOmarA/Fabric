@@ -3,22 +3,15 @@ internal import FabricStore
 
 /// One page of held sessions in `session_nid` order, after a cursor (EI 1.31): the primary key serves the
 /// range, so a page costs the same at the start of a store as at its end.
-enum ExportPageQuery: StoreQuery, E2EEStatement {
+enum ExportPageQuery {
     /// The next page.
-    case next
-
-    /// The cursor and the page size.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// One session.
-    typealias Row = ExportPageRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the cursor and the page size.
+    static let next: some StoreQuery<Parameters<Int64, Int64>, ExportPageRow> = E2EEModule.query(
         """
         SELECT m.session_nid, m.session_id, r.room_id FROM inbound_megolm AS m JOIN room_ref AS r ON r.room_nid = m.room_nid
         WHERE m.session_nid > ?1 ORDER BY m.session_nid LIMIT ?2
         """
-    }
+    )
 }
 
 /// One row of an export page.

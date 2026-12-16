@@ -51,13 +51,7 @@ struct LedgerAuditTests {
 }
 
 /// Deletes a candidate by subject (a test's injected damage).
-enum TestCandidateDelete: NotifyStatement {
-    /// By subject.
-    case subject
-
-    /// The subject.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM notify_candidate WHERE subject_nid = ?1" }
+enum TestCandidateDelete {
+    /// Binds the subject.
+    static let subject: some StoreStatement<Int64> = NotifyModule.statement("DELETE FROM notify_candidate WHERE subject_nid = ?1")
 }

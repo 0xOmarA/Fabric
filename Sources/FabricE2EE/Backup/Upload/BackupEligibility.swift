@@ -79,111 +79,69 @@ package struct EligibleSession: Sendable, Hashable, SQLRowDecodable {
 
 /// Sessions never uploaded.
 /// Runs on every wakeup of the upload job.
-private enum NeverUploadedQuery: StoreQuery, E2EEStatement, HotStatement {
+private enum NeverUploadedQuery {
     /// The next ones.
-    case next
-
-    /// The limit.
-    typealias Bindings = Int64
-    /// One session.
-    typealias Row = EligibleSession
-
-    /// The SQL; the index on `backed_up_gen` serves the `IS NULL` range.
-    var sql: StaticString {
+    /// Binds the limit.
+    /// The index on `backed_up_gen` serves the `IS NULL` range.
+    static let next: some HotQuery<Int64, EligibleSession> = E2EEModule.hotQuery(
         """
         SELECT m.session_id, r.room_id, m.row_version FROM inbound_megolm AS m JOIN room_ref AS r ON r.room_nid = m.room_nid
         WHERE m.backed_up_gen IS NULL LIMIT ?
         """
-    }
+    )
 }
 
 /// Sessions uploaded to an older version.
 /// Runs on every wakeup of the upload job.
-private enum OlderGenerationQuery: StoreQuery, E2EEStatement, HotStatement {
+private enum OlderGenerationQuery {
     /// The next ones.
-    case next
-
-    /// The generation and the limit.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// One session.
-    typealias Row = EligibleSession
-
-    /// The SQL; the index on `backed_up_gen` serves the range below the generation.
-    var sql: StaticString {
+    /// Binds the generation and the limit.
+    /// The index on `backed_up_gen` serves the range below the generation.
+    static let next: some HotQuery<Parameters<Int64, Int64>, EligibleSession> = E2EEModule.hotQuery(
         """
         SELECT m.session_id, r.room_id, m.row_version FROM inbound_megolm AS m JOIN room_ref AS r ON r.room_nid = m.room_nid
         WHERE m.backed_up_gen < ?1 LIMIT ?2
         """
-    }
+    )
 }
 
 /// Counts the eligible sessions.
-private enum EligibleCountQuery: StoreQuery, E2EEStatement {
-    /// The count.
-    case count
-
-    /// The generation.
-    typealias Bindings = Int64
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum EligibleCountQuery {
+    /// Binds the generation.
+    static let count: some StoreQuery<Int64, Int64> = E2EEModule.query(
         """
         SELECT (SELECT count(*) FROM inbound_megolm WHERE backed_up_gen IS NULL)
              + (SELECT count(*) FROM inbound_megolm WHERE backed_up_gen < ?1)
         """
-    }
+    )
 }
 
 /// Counts every stored session.
-private enum StoredCountQuery: StoreQuery, E2EEStatement {
+private enum StoredCountQuery {
     /// The count.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM inbound_megolm" }
+    static let count: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM inbound_megolm")
 }
 
 /// Marks one session uploaded unless its row changed.
-private enum UploadedMark: E2EEStatement {
-    /// The mark.
-    case mark
-
+private enum UploadedMark {
     /// Generation, session ID and the row version read.
-    typealias Bindings = Parameters<Int64, String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE inbound_megolm SET backed_up_gen = ?1 WHERE session_id = ?2 AND row_version = ?3" }
+    static let mark: some StoreStatement<Parameters<Int64, String, Int64>> = E2EEModule.statement(
+        "UPDATE inbound_megolm SET backed_up_gen = ?1 WHERE session_id = ?2 AND row_version = ?3"
+    )
 }
 
 /// Marks one session as held by the backup it was restored from.
-private enum RestoredMark: E2EEStatement {
-    /// The mark.
-    case mark
-
+private enum RestoredMark {
     /// Generation and session ID.
-    typealias Bindings = Parameters<Int64, String>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE inbound_megolm SET backed_up_gen = ?1 WHERE session_id = ?2" }
+    static let mark: some StoreStatement<Parameters<Int64, String>> = E2EEModule.statement(
+        "UPDATE inbound_megolm SET backed_up_gen = ?1 WHERE session_id = ?2"
+    )
 }
 
 /// Whether one session is marked for a generation.
-private enum MarkedProbe: StoreQuery, E2EEStatement {
-    /// The probe.
-    case probe
-
+private enum MarkedProbe {
     /// Session ID and generation.
-    typealias Bindings = Parameters<String, Int64>
-    /// 1 when marked.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM inbound_megolm WHERE session_id = ?1 AND backed_up_gen = ?2" }
+    static let probe: some StoreQuery<Parameters<String, Int64>, Int64> = E2EEModule.query(
+        "SELECT count(*) FROM inbound_megolm WHERE session_id = ?1 AND backed_up_gen = ?2"
+    )
 }

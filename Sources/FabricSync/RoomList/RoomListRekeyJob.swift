@@ -57,41 +57,22 @@ package struct RoomListRekeyJob: DeferredJob {
 }
 
 /// The next rooms to rewrite, in room order.
-enum RekeyRoomsQuery: StoreQuery, SyncStatement {
+enum RekeyRoomsQuery {
     /// The first rooms.
-    case next
-
-    /// The limit.
-    typealias Bindings = Int64
-    /// One room.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid FROM room_list_rekey ORDER BY room_nid LIMIT ?" }
+    /// Binds the limit.
+    static let next: some StoreQuery<Int64, RoomNid> = SyncModule.query(
+        "SELECT room_nid FROM room_list_rekey ORDER BY room_nid LIMIT ?"
+    )
 }
 
 /// Whether a room is still named.
-enum RekeyRoomQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case named
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The room.
-    typealias Row = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid FROM room_list_rekey WHERE room_nid = ?" }
+enum RekeyRoomQuery {
+    /// Binds the room.
+    static let named: some StoreQuery<RoomNid, RoomNid> = SyncModule.query("SELECT room_nid FROM room_list_rekey WHERE room_nid = ?")
 }
 
 /// Removes a rewritten room's name.
-enum RekeyRoomDelete: SyncStatement {
-    /// One room.
-    case named
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM room_list_rekey WHERE room_nid = ?" }
+enum RekeyRoomDelete {
+    /// Binds the room.
+    static let named: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_list_rekey WHERE room_nid = ?")
 }

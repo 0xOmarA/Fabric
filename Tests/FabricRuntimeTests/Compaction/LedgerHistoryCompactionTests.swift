@@ -108,31 +108,17 @@ extension CompactionStore {
 }
 
 /// Counts a room's history records.
-enum HistoryProbe: StoreQuery, NotifyStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+enum HistoryProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = NotifyModule.query(
         "SELECT count(*) FROM notify_history WHERE room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)"
-    }
+    )
 }
 
 /// Reads every history record's event ID.
-enum HistoryEventsProbe: StoreQuery, NotifyStatement {
+enum HistoryEventsProbe {
     /// Oldest first.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_id FROM notify_history ORDER BY origin_ts, record_id" }
+    static let all: some StoreQuery<NoBindings, String> = NotifyModule.query(
+        "SELECT event_id FROM notify_history ORDER BY origin_ts, record_id"
+    )
 }

@@ -112,29 +112,17 @@ package enum OwnEmojiUses {
 }
 
 /// Reads the one row of the list.
-private enum OwnEmojiQuery: StoreQuery, SyncStatement {
-    /// The row.
-    case row
-
-    /// None.
-    typealias Bindings = NoBindings
+private enum OwnEmojiQuery {
     /// The sealed list.
-    typealias Row = OwnEmojiRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT uses FROM own_emoji_use WHERE slot = 1" }
+    static let row: some StoreQuery<NoBindings, OwnEmojiRow> = SyncModule.query("SELECT uses FROM own_emoji_use WHERE slot = 1")
 }
 
 /// Writes the one row of the list.
-private enum OwnEmojiWrite: SyncStatement {
-    /// The row.
-    case row
-
-    /// The sealed list.
-    typealias Bindings = SealedBlob
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO own_emoji_use (slot, uses) VALUES (1, ?1) ON CONFLICT (slot) DO UPDATE SET uses = excluded.uses" }
+private enum OwnEmojiWrite {
+    /// Binds the sealed list.
+    static let row: some StoreStatement<SealedBlob> = SyncModule.statement(
+        "INSERT INTO own_emoji_use (slot, uses) VALUES (1, ?1) ON CONFLICT (slot) DO UPDATE SET uses = excluded.uses"
+    )
 }
 
 /// The one row.

@@ -156,35 +156,23 @@ final class AskStarts: Sendable {
 
 /// Whether an event's session has a mark of `HistoryKeyRequestJob`.
 /// Read with every undecryptable row the window shows.
-enum QueuedQuery: StoreQuery, E2EEStatement, HotStatement {
-    /// By event.
-    case byEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// One when queued.
-    typealias Row = Int64
-
-    /// The SQL: the session index of `undecryptable`, then the mark's primary key.
-    var sql: StaticString {
+enum QueuedQuery {
+    /// Binds the event.
+    /// The session index of `undecryptable`, then the mark's primary key.
+    static let byEvent: some HotQuery<EventNid, Int64> = E2EEModule.hotQuery(
         """
         SELECT 1 FROM undecryptable AS u
         JOIN job_mark AS m ON m.job = 'e2ee.historyKeyRequests' AND m.item = CAST(u.session_id AS BLOB)
         WHERE u.event_nid = ? AND u.session_id IS NOT NULL
         """
-    }
+    )
 }
 
 /// The undecryptable events of one session, at most `?2`.
-enum WaitingOfSession: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// The session and the limit.
-    typealias Bindings = Parameters<String, Int64>
-    /// The event.
-    typealias Row = EventNid
-
-    /// The SQL, by `undecryptable_by_session`.
-    var sql: StaticString { "SELECT event_nid FROM undecryptable WHERE session_id = ?1 LIMIT ?2" }
+enum WaitingOfSession {
+    /// Binds the session and the limit.
+    /// By `undecryptable_by_session`.
+    static let read: some StoreQuery<Parameters<String, Int64>, EventNid> = E2EEModule.query(
+        "SELECT event_nid FROM undecryptable WHERE session_id = ?1 LIMIT ?2"
+    )
 }

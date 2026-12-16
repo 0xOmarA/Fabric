@@ -219,27 +219,17 @@ private struct SwitchState {
 }
 
 /// Every stored checklist row.
-enum BootstrapRowsProbe: StoreQuery, AccountStatement {
+enum BootstrapRowsProbe {
     /// All rows.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = BootstrapRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT item, state, intent_id FROM device_bootstrap ORDER BY item" }
+    static let all: some StoreQuery<NoBindings, BootstrapRow> = AccountModule.query(
+        "SELECT item, state, intent_id FROM device_bootstrap ORDER BY item"
+    )
 }
 
 /// Marks an intent failed.
-enum FailIntent: WorkStatement {
-    /// By its ID.
-    case byID
-
-    /// The ID bytes.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { #"UPDATE intent SET state = 5, terminal_reason = '["gaveUp"]' WHERE intent_id = ?"# }
+enum FailIntent {
+    /// Binds the ID bytes.
+    static let byID: some StoreStatement<[UInt8]> = WorkModule.statement(
+        #"UPDATE intent SET state = 5, terminal_reason = '["gaveUp"]' WHERE intent_id = ?"#
+    )
 }

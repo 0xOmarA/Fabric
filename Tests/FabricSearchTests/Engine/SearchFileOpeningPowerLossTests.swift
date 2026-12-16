@@ -206,39 +206,25 @@ private struct OpeningCutScenario: PowerCutScenario {
 }
 
 /// One blob value of `search_state`.
-private enum CutsBlobWrite: SearchStatement {
-    /// By key.
-    case value
-
-    /// The key and the value.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
+private enum CutsBlobWrite {
+    /// Binds the key and the value.
+    static let value: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
+        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+    )
 }
 
 /// One integer value of `search_state`.
-private enum CutsIntegerWrite: SearchStatement {
-    /// By key.
-    case value
-
-    /// The key and the value.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
+private enum CutsIntegerWrite {
+    /// Binds the key and the value.
+    static let value: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
+        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+    )
 }
 
 /// `moved`'s bytes.
-private enum CutsMovedQuery: StoreQuery, SearchStatement {
-    /// By key.
-    case value
-
-    /// The key.
-    typealias Bindings = String
-    /// The bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'blob'" }
+private enum CutsMovedQuery {
+    /// Binds the key.
+    static let value: some StoreQuery<String, [UInt8]> = SearchModule.query(
+        "SELECT value FROM search_state WHERE key = ?1 AND typeof(value) = 'blob'"
+    )
 }

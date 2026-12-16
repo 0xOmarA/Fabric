@@ -44,21 +44,15 @@ package enum StateEchoes {
 }
 
 /// The newest event of one type and state key in a room that a sync response delivered after a commit.
-private enum SyncedStateEventQuery: StoreQuery, SyncStatement {
+private enum SyncedStateEventQuery {
     /// By room, type and state key, after a commit, of the two sync arrivals.
-    case newestAfter
-
-    /// The room, the type, the state key, the commit the event must have been stored after, and the two arrivals.
-    typealias Bindings = Parameters<RoomNid, String, String, CommitSeq, Arrival, Arrival>
-    /// The event's stored bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL: `first_arrival` and `first_commit` are written once, by the transaction that first stores the event.
-    var sql: StaticString {
+    /// Binds the room, the type, the state key, the commit the event must have been stored after, and the two arrivals.
+    /// `first_arrival` and `first_commit` are written once, by the transaction that first stores the event.
+    static let newestAfter: some StoreQuery<Parameters<RoomNid, String, String, CommitSeq, Arrival, Arrival>, [UInt8]> = SyncModule.query(
         """
         SELECT raw FROM event
         WHERE room_nid = ?1 AND type = ?2 AND state_key = ?3 AND first_commit > ?4 AND first_arrival IN (?5, ?6)
         ORDER BY first_commit DESC, event_nid DESC LIMIT 1
         """
-    }
+    )
 }

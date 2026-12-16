@@ -58,18 +58,12 @@ struct StoredHistoryRecord: Sendable, SQLRowDecodable {
 /// Reads highlight records of every room newest first, after a cursor, leaving out records whose event was redacted
 /// and records of a forgotten room waiting for deletion.
 /// Reads DC's `event_ref` and `event`.
-private enum HistoryHighlightsQuery: StoreQuery, NotifyStatement {
+private enum HistoryHighlightsQuery {
     /// In every room.
-    case every
-
-    /// The cursor's time and record, the limit, and the compaction job's name.
-    typealias Bindings = Parameters<Int64, Int64, Int64, String>
-    /// One record.
-    typealias Row = StoredHistoryRecord
-
-    /// The SQL; walks `notify_history_newest` from the cursor, DC's `event_ref` by its unique ID and `event` by primary
+    /// Binds the cursor's time and record, the limit, and the compaction job's name.
+    /// Walks `notify_history_newest` from the cursor, DC's `event_ref` by its unique ID and `event` by primary
     /// key for the redaction, and `room_ref` and `job_mark` by primary key for the forget.
-    var sql: StaticString {
+    static let every: some StoreQuery<Parameters<Int64, Int64, Int64, String>, StoredHistoryRecord> = NotifyModule.query(
         """
         SELECT h.record_id, h.room_nid, h.event_id, h.thread_kind, h.thread_root_id, h.kind, h.origin_ts
         FROM notify_history AS h LEFT JOIN event_ref AS r ON r.event_id = h.event_id LEFT JOIN event AS e ON e.event_nid = r.event_nid
@@ -78,7 +72,7 @@ private enum HistoryHighlightsQuery: StoreQuery, NotifyStatement {
             SELECT 1 FROM room_ref AS f JOIN job_mark AS m ON m.job = ?4 AND m.item = CAST(f.room_id AS BLOB) WHERE f.room_nid = h.room_nid)
         ORDER BY h.origin_ts DESC, h.record_id DESC LIMIT ?3
         """
-    }
+    )
 }
 
 /// The part of the account's mention history available to a search in one snapshot.
@@ -92,24 +86,18 @@ package struct MentionHistoryWindow: Sendable {
 }
 
 /// The time range of the ledger itself, including redacted entries that still take up retention space.
-private enum HistoryMentionFloorQuery: StoreQuery, NotifyStatement {
+private enum HistoryMentionFloorQuery {
     /// The newest retained highlights.
-    case every
-
-    /// The retention limit.
-    typealias Bindings = Int64
-
+    /// Binds the retention limit.
     /// The time and density of the retained window.
-    typealias Row = HistoryMentionFloor
-
     /// The oldest time among the bounded window.
-    var sql: StaticString {
+    static let every: some StoreQuery<Int64, HistoryMentionFloor> = NotifyModule.query(
         """
         SELECT min(origin_ts), count(*) FROM (
             SELECT origin_ts FROM notify_history WHERE kind = 1 ORDER BY origin_ts DESC LIMIT ?1
         )
         """
-    }
+    )
 }
 
 /// The range of the retained ledger before hiding records that cannot be opened.

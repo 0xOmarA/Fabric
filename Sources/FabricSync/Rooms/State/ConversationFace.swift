@@ -186,17 +186,11 @@ private struct ServerSummary {
 }
 
 /// `m.heroes`, `m.joined_member_count` and `m.invited_member_count` as the server last sent them.
-private enum ServerSummaryQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The summary.
-    typealias Row = ServerSummaryRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?1" }
+private enum ServerSummaryQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, ServerSummaryRow> = SyncModule.query(
+        "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?1"
+    )
 }
 
 /// One `server_hint` row's summary columns.

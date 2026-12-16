@@ -194,17 +194,9 @@ private struct EchoCandidate: Sendable, SQLRowDecodable {
 }
 
 /// A stored event's NID, first commit and first arrival, by event ID.
-private enum EchoCandidateProbe: StoreQuery, SyncStatement {
-    /// By event ID.
-    case ofEvent
-
-    /// The event ID.
-    typealias Bindings = String
-    /// One event.
-    typealias Row = EchoCandidate
-
-    /// The SQL.
-    var sql: StaticString {
+private enum EchoCandidateProbe {
+    /// Binds the event ID.
+    static let ofEvent: some StoreQuery<String, EchoCandidate> = SyncModule.query(
         "SELECT e.event_nid, e.first_commit, e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?"
-    }
+    )
 }

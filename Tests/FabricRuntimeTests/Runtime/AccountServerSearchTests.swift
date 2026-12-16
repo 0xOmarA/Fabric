@@ -241,13 +241,7 @@ final class AnsweringSearchSender: RequestSender {
 }
 
 /// The commit that first stored an event.
-private enum FirstCommitQuery: StoreQuery, SyncStatement {
-    /// By event.
-    case ofEvent
-    /// The event.
-    typealias Bindings = EventNid
-    /// The commit.
-    typealias Row = Int64
-    /// The SQL.
-    var sql: StaticString { "SELECT first_commit FROM event WHERE event_nid = ?" }
+private enum FirstCommitQuery {
+    /// Binds the event.
+    static let ofEvent: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT first_commit FROM event WHERE event_nid = ?")
 }

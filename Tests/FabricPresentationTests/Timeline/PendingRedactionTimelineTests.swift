@@ -273,46 +273,31 @@ struct PendingTestRow: SQLBindable {
 }
 
 /// Writes a redaction's `outgoing` row (kind 5, target kind 2).
-enum PendingTestOutgoing: SyncStatement {
-    /// The row.
-    case insert
-
-    /// The row's columns.
-    typealias Bindings = PendingTestRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum PendingTestOutgoing {
+    /// Binds the row's columns.
+    static let insert: some StoreStatement<PendingTestRow> = SyncModule.statement(
         """
         INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn,
                               thread_root_nid, content, phase, progress, failure, event_nid, created_commit)
         VALUES (?1, randomblob(16), ?2, (SELECT count(*) FROM outgoing), 5, 2, ?3, NULL, NULL, ?4, ?5, NULL, NULL, ?6,
                 (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }
 
 /// Writes a redaction row's refusal (`failed`, `rejected(M_FORBIDDEN)`).
-enum PendingTestRefusal: SyncStatement {
-    /// The update.
-    case update
-
-    /// The row's transaction ID.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString {
+enum PendingTestRefusal {
+    /// Binds the row's transaction ID.
+    static let update: some StoreStatement<String> = SyncModule.statement(
         #"UPDATE outgoing SET phase = 7, failure = '{"failure":"rejected","code":"M_FORBIDDEN"}', event_nid = NULL WHERE txn_id = ?1"#
-    }
+    )
 }
 
 /// Adds one `ignored_user` row.
-enum PendingTestIgnore: SyncStatement {
+enum PendingTestIgnore {
     /// Adds the user.
-    case insert
-
-    /// The user.
-    typealias Bindings = UserNid
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR IGNORE INTO ignored_user (user_nid, since_commit) VALUES (?1, 1)" }
+    /// Binds the user.
+    static let insert: some StoreStatement<UserNid> = SyncModule.statement(
+        "INSERT OR IGNORE INTO ignored_user (user_nid, since_commit) VALUES (?1, 1)"
+    )
 }

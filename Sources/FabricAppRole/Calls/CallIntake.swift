@@ -405,39 +405,28 @@ nonisolated private enum DecryptedOutcome: Sendable {
 }
 
 /// The newest event of the store.
-nonisolated private enum NewestEventQuery: StoreQuery, SyncStatement {
-    /// The query.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+nonisolated private enum NewestEventQuery {
     /// The event.
-    typealias Row = EventNid
-
     /// The SQL (the primary key's last row).
-    var sql: StaticString { "SELECT event_nid FROM event ORDER BY event_nid DESC LIMIT 1" }
+    static let all: some StoreQuery<NoBindings, EventNid> = SyncModule.query(
+        "SELECT event_nid FROM event ORDER BY event_nid DESC LIMIT 1"
+    )
 }
 
 /// The events after an event that can matter to a call: call events, encrypted events and member events, of a live or
 /// catch-up sync.
-nonisolated private enum LiveCallCandidatesQuery: StoreQuery, SyncStatement {
+nonisolated private enum LiveCallCandidatesQuery {
     /// After an event.
-    case after
-
-    /// The event bound and the limit.
-    typealias Bindings = Parameters<Int64, Int64>
-    /// One event.
-    typealias Row = CallCandidateRow
-
+    /// Binds the event bound and the limit.
     /// Seek the partial index `event_live_call` by event number. Keep its predicate and this query in sync.
-    var sql: StaticString {
+    static let after: some StoreQuery<Parameters<Int64, Int64>, CallCandidateRow> = SyncModule.query(
         """
         SELECT event_nid, room_nid, sender_nid, type, state_key, raw, first_arrival FROM event
         WHERE event_nid > ?1 AND first_arrival IN (1, 2)
           AND ((type >= 'm.call.' AND type < 'm.call/') OR type = 'm.room.encrypted' OR type = 'm.room.member')
         ORDER BY event_nid LIMIT ?2
         """
-    }
+    )
 }
 
 /// The invite event of a call the projection records as only invited (`CallRecordPhase` 1).
@@ -457,36 +446,24 @@ nonisolated private enum InvitedCallQuery: StoreQuery {
 }
 
 /// One event as the intake reads it, by its integer.
-nonisolated private enum CallEventByIDQuery: StoreQuery, SyncStatement {
-    /// By event.
-    case byEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The event.
-    typealias Row = CallCandidateRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_nid, room_nid, sender_nid, type, state_key, raw, first_arrival FROM event WHERE event_nid = ?1" }
+nonisolated private enum CallEventByIDQuery {
+    /// Binds the event.
+    static let byEvent: some StoreQuery<EventNid, CallCandidateRow> = SyncModule.query(
+        "SELECT event_nid, room_nid, sender_nid, type, state_key, raw, first_arrival FROM event WHERE event_nid = ?1"
+    )
 }
 
 /// A room's current `m.room.join_rules` event, as PN's ledger reads it (`StateEventRawQuery`).
-nonisolated private enum JoinRuleQuery: StoreQuery, SyncStatement {
-    /// Of a room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
+nonisolated private enum JoinRuleQuery {
+    /// Binds the room.
     /// The event's bytes and validity.
-    typealias Row = JoinRuleRow
-
-    /// The SQL; served by `room_state`'s primary key and `event`'s.
-    var sql: StaticString {
+    /// Served by `room_state`'s primary key and `event`'s.
+    static let ofRoom: some StoreQuery<RoomNid, JoinRuleRow> = SyncModule.query(
         """
         SELECT e.raw, s.validity FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
         WHERE s.room_nid = ?1 AND s.type = 'm.room.join_rules' AND s.state_key = ''
         """
-    }
+    )
 }
 
 /// A join rules event as the intake reads it.
@@ -504,17 +481,11 @@ nonisolated private struct JoinRuleRow: SQLRowDecodable, Sendable {
 }
 
 /// The room and sender of one event.
-nonisolated private enum CallEventEnvelopeQuery: StoreQuery, SyncStatement {
-    /// By event.
-    case byEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The room and sender.
-    typealias Row = CallEnvelopeRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, sender_nid FROM event WHERE event_nid = ?1" }
+nonisolated private enum CallEventEnvelopeQuery {
+    /// Binds the event.
+    static let byEvent: some StoreQuery<EventNid, CallEnvelopeRow> = SyncModule.query(
+        "SELECT room_nid, sender_nid FROM event WHERE event_nid = ?1"
+    )
 }
 
 /// One event the intake looks at.

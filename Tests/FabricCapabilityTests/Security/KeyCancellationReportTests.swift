@@ -228,35 +228,20 @@ extension CapabilityApp {
 }
 
 /// The state of a session's key request in the app's store, by the session's text (EI 1.22; `key_request`).
-nonisolated private enum SessionRequestQuery: StoreQuery, E2EEStatement {
+nonisolated private enum SessionRequestQuery {
     /// Its state's name, as `RequestState` names it.
-    case state
-
-    /// The session ID.
-    typealias Bindings = String
-    /// The state's name.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the session ID.
+    static let state: some StoreQuery<String, String> = E2EEModule.query(
         """
         SELECT CASE state WHEN 1 THEN 'pending' WHEN 2 THEN 'sent' WHEN 3 THEN 'fulfilled' WHEN 4 THEN 'cancelled'
                           WHEN 5 THEN 'cancelling' ELSE 'code ' || state END
         FROM key_request WHERE session_id = ?
         """
-    }
+    )
 }
 
 /// A session's undecryptable events in the app's store, counted, by the session's text (`undecryptable`).
-nonisolated private enum SessionWaitingQuery: StoreQuery, E2EEStatement {
-    /// The count.
-    case count
-
-    /// The session ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM undecryptable WHERE session_id = ?" }
+nonisolated private enum SessionWaitingQuery {
+    /// Binds the session ID.
+    static let count: some StoreQuery<String, Int64> = E2EEModule.query("SELECT count(*) FROM undecryptable WHERE session_id = ?")
 }

@@ -287,17 +287,11 @@ enum GrantEditBindings: SQLBindable {
 }
 
 /// Whole-table copies of `access_grant` and `access_module`, for the restored-registry case.
-enum GrantTableSave: StoreQuery, AgentAccessStatement {
+enum GrantTableSave {
     /// Every grant row's columns.
-    case rows
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = SavedGrantRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT client_key, account_key, generation, body FROM access_grant" }
+    static let rows: some StoreQuery<NoBindings, SavedGrantRow> = AgentAccessModule.query(
+        "SELECT client_key, account_key, generation, body FROM access_grant"
+    )
 }
 
 /// One saved grant row.

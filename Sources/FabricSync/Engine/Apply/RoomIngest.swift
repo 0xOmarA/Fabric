@@ -376,20 +376,13 @@ extension Decoded where Value == ReceiptEntry {
 
 /// Whether an event is placed in a room's main sequence.
 /// Per event of a bootstrap chunk.
-private enum MainPlacementQuery: StoreQuery, SyncStatement, HotStatement {
+private enum MainPlacementQuery {
     /// One event.
-    case ofEvent
-
-    /// The event and the room.
-    typealias Bindings = Parameters<EventNid, RoomNid>
-    /// A match.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the event and the room.
+    static let ofEvent: some HotQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.hotQuery(
         """
         SELECT ti.event_nid FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
         WHERE ti.event_nid = ?1 AND ts.room_nid = ?2 AND ts.role = 1
         """
-    }
+    )
 }

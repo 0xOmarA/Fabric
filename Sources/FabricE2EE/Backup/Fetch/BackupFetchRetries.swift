@@ -121,17 +121,10 @@ extension WaitingFetch: SQLRowDecodable {
 
 /// The sessions a fetch was started for against the current version whose messages still wait for a reason the backup
 /// can answer: 1 `keyNotYetReceived`, 2 `sentBeforeThisDevice`, 7 `ratchetedPastIndex`.
-private enum WaitingFetches: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// None.
-    typealias Bindings = NoBindings
+private enum WaitingFetches {
     /// One session.
-    typealias Row = WaitingFetch
-
-    /// The SQL; the room is that of its most urgent message.
-    var sql: StaticString {
+    /// The room is that of its most urgent message.
+    static let read: some StoreQuery<NoBindings, WaitingFetch> = E2EEModule.query(
         """
         SELECT a.session_id, r.room_id, min(u.priority)
         FROM backup_fetch_asked AS a
@@ -140,5 +133,5 @@ private enum WaitingFetches: StoreQuery, E2EEStatement {
         JOIN room_ref AS r ON r.room_nid = u.room_nid
         GROUP BY a.session_id
         """
-    }
+    )
 }

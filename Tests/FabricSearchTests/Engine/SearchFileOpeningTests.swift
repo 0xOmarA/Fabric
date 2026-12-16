@@ -232,15 +232,11 @@ struct SearchStoreState: SearchFileStateWriting {
 }
 
 /// One integer value of `search_state`.
-private enum OpeningStateWrite: SearchStatement {
-    /// By key.
-    case integer
-
-    /// The key and the value.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
+private enum OpeningStateWrite {
+    /// Binds the key and the value.
+    static let integer: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
+        "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
+    )
 }
 
 /// Counts in each of the two files a search reader's snapshot reads.

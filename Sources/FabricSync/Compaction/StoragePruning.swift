@@ -28,32 +28,22 @@ enum StoragePruning {
 }
 
 /// The deletion of old negative fetch records.
-enum PruneStatement: SyncStatement {
+enum PruneStatement {
     /// Negative fetch records written at or before a commit, at most a count.
-    case negativeFetches
-
     /// A commit and a row count.
-    typealias Bindings = Parameters<Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let negativeFetches: some StoreStatement<Parameters<Int64, Int64>> = SyncModule.statement(
         """
         DELETE FROM event_fetch WHERE (room_nid, event_id) IN (
           SELECT room_nid, event_id FROM event_fetch WHERE outcome IN (2, 3) AND recorded_commit <= ?1 LIMIT ?2)
         """
-    }
+    )
 }
 
 /// The deletion of cached hierarchy pages of spaces the user no longer joins.
-enum SpacePagePrune: SyncStatement {
+enum SpacePagePrune {
     /// Pages of spaces whose own membership is one of two codes (left, banned), at most a count.
-    case noLongerJoined
-
-    /// The two membership codes and a row count.
-    typealias Bindings = Parameters<OwnMembership, OwnMembership, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the two membership codes and a row count.
+    static let noLongerJoined: some StoreStatement<Parameters<OwnMembership, OwnMembership, Int64>> = SyncModule.statement(
         """
         DELETE FROM space_hierarchy_cache WHERE (space_room_id, page) IN (
           SELECT c.space_room_id, c.page FROM space_hierarchy_cache AS c
@@ -61,19 +51,11 @@ enum SpacePagePrune: SyncStatement {
           JOIN room_meta AS m ON m.room_nid = r.room_nid
           WHERE m.own_membership IN (?1, ?2) LIMIT ?3)
         """
-    }
+    )
 }
 
 /// The connection's running count of changed rows.
-enum TotalChangesQuery: StoreQuery, SyncStatement {
+enum TotalChangesQuery {
     /// Now.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT total_changes()" }
+    static let current: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT total_changes()")
 }

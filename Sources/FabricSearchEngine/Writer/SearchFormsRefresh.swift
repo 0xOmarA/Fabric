@@ -1,4 +1,4 @@
-package import FabricStore
+internal import FabricStore
 
 /// The stored forms' rebuild (search engine options 4.6, step 5): the system tagger's word forms depend on the macOS
 /// build, and Fabric's analysis rules on its own revision, so when either differs from what the file's tokens were cut
@@ -54,27 +54,17 @@ enum SearchFormsMeta {
 }
 
 /// Deletes one `search_meta` key.
-enum SearchMetaDelete: SearchFileStatement {
-    /// By key.
-    case byKey
-
-    /// The key.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM search_meta WHERE key = ?" }
+enum SearchMetaDelete {
+    /// Binds the key.
+    static let byKey: some StoreStatement<String> = SearchFileModule.statement("DELETE FROM search_meta WHERE key = ?")
 }
 
 /// Sets a `search_meta` key the writer owns beside `SearchMetaKey`'s.
-enum SearchMetaRawSet: SearchFileStatement {
-    /// The upsert.
-    case set
-
-    /// The key and the value.
-    typealias Bindings = Parameters<String, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO search_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value" }
+enum SearchMetaRawSet {
+    /// Binds the key and the value.
+    static let set: some StoreStatement<Parameters<String, Int64>> = SearchFileModule.statement(
+        "INSERT INTO search_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
+    )
 }
 
 extension SearchFileWriter {

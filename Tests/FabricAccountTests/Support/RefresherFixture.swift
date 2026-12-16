@@ -132,13 +132,7 @@ struct NextOwner {
 }
 
 /// Marks the row in flight, as a refresh that was cut off after its request left.
-private enum InFlightMark: AccountStatement {
+private enum InFlightMark {
     /// The one statement.
-    case mark
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE credentials SET refresh_state = 2 WHERE id = 1" }
+    static let mark: some StoreStatement<NoBindings> = AccountModule.statement("UPDATE credentials SET refresh_state = 2 WHERE id = 1")
 }

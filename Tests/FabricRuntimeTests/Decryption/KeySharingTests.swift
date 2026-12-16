@@ -495,13 +495,7 @@ enum KeySharingTestError: Error {
 }
 
 /// Records a session's waiting messages as a shown conversation's (`RedecryptPriority.focused`).
-private enum FocusWaiting: E2EEStatement {
-    /// The update.
-    case update
-
-    /// The session.
-    typealias Bindings = String
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE undecryptable SET priority = 1 WHERE session_id = ?1" }
+private enum FocusWaiting {
+    /// Binds the session.
+    static let update: some StoreStatement<String> = E2EEModule.statement("UPDATE undecryptable SET priority = 1 WHERE session_id = ?1")
 }

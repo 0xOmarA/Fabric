@@ -117,41 +117,26 @@ package struct GuestUpgradeRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the journal's row.
-private enum GuestUpgradeQuery: StoreQuery, AccountStatement {
+private enum GuestUpgradeQuery {
     /// The one row.
-    case row
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = GuestUpgradeRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT step, device_id FROM guest_upgrade WHERE id = 1" }
+    static let row: some StoreQuery<NoBindings, GuestUpgradeRow> = AccountModule.query(
+        "SELECT step, device_id FROM guest_upgrade WHERE id = 1"
+    )
 }
 
 /// Writes the journal's row.
-private enum GuestUpgradeWrite: AccountStatement {
+private enum GuestUpgradeWrite {
     /// Insert or replace the one row.
-    case upsert
-
     /// Step code, device ID.
-    typealias Bindings = Parameters<GuestUpgradeStepCode, String?>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, ?, ?)" }
+    static let upsert: some StoreStatement<Parameters<GuestUpgradeStepCode, String?>> = AccountModule.statement(
+        "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, ?, ?)"
+    )
 }
 
 /// Deletes the journal's row.
-private enum GuestUpgradeDelete: AccountStatement {
+private enum GuestUpgradeDelete {
     /// The one row.
-    case row
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM guest_upgrade WHERE id = 1" }
+    static let row: some StoreStatement<NoBindings> = AccountModule.statement("DELETE FROM guest_upgrade WHERE id = 1")
 }
 
 /// What a credentials commit of an upgrade does to the journal.

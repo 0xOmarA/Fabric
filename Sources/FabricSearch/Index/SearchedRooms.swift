@@ -23,17 +23,12 @@ package enum SearchedRooms {
 }
 
 /// The rooms the account is joined to, has left, or reads without joining, by integer.
-enum JoinedOrLeftRoomsQuery: StoreQuery, SyncStatement {
+enum JoinedOrLeftRoomsQuery {
     /// Every one.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A room.
-    typealias Row = RoomNid
-
-    /// The SQL: `room_meta` holds one row per room the store knows, a small table read once per search call.
-    var sql: StaticString { "SELECT room_nid FROM room_meta WHERE own_membership IN (1, 4, 6) ORDER BY room_nid" }
+    /// `room_meta` holds one row per room the store knows, a small table read once per search call.
+    static let all: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
+        "SELECT room_nid FROM room_meta WHERE own_membership IN (1, 4, 6) ORDER BY room_nid"
+    )
 }
 
 extension SearchedRooms {
@@ -54,15 +49,8 @@ extension SearchedRooms {
 }
 
 /// The rooms holding a member row of a user, in any membership.
-enum RoomsOfMemberQuery: StoreQuery, SyncStatement {
-    /// By user.
-    case ofUser
-
-    /// The user.
-    typealias Bindings = UserNid
-    /// A room.
-    typealias Row = RoomNid
-
-    /// The SQL, over `room_member_by_user`.
-    var sql: StaticString { "SELECT room_nid FROM room_member WHERE user_nid = ?" }
+enum RoomsOfMemberQuery {
+    /// Binds the user.
+    /// Over `room_member_by_user`.
+    static let ofUser: some StoreQuery<UserNid, RoomNid> = SyncModule.query("SELECT room_nid FROM room_member WHERE user_nid = ?")
 }

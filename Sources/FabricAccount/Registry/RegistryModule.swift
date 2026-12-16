@@ -122,6 +122,3 @@ extension SchemaModuleSet {
         }
     }
 }
-
-/// SQL owned by `RegistryModule`.
-package protocol RegistryStatement: ModuleStatement where Owner == RegistryModule {}

@@ -115,67 +115,41 @@ struct AccessCatalogToolRow: Sendable, SQLRowDecodable {
 }
 
 /// Clears the tool rows before a publication writes its own.
-enum AccessCatalogClear: AgentStatement {
+enum AccessCatalogClear {
     /// Deletes every tool row.
-    case tools
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM access_catalog_tool" }
+    static let tools: some StoreStatement<NoBindings> = AgentModule.statement("DELETE FROM access_catalog_tool")
 }
 
 /// Inserts one tool row of the catalog summary.
-enum AccessCatalogToolStatement: AgentStatement {
+enum AccessCatalogToolStatement {
     /// Inserts one row.
-    case insert
-
     /// Position, name, title, classes, files code, kind code.
-    typealias Bindings = Parameters<Int64, String, String, String, Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO access_catalog_tool (position, name, title, classes, files, kind) VALUES (?, ?, ?, ?, ?, ?)" }
+    static let insert: some StoreStatement<Parameters<Int64, String, String, String, Int64, Int64>> = AgentModule.statement(
+        "INSERT INTO access_catalog_tool (position, name, title, classes, files, kind) VALUES (?, ?, ?, ?, ?, ?)"
+    )
 }
 
 /// Writes the catalog summary's header.
-enum AccessCatalogHeaderStatement: AgentStatement {
+enum AccessCatalogHeaderStatement {
     /// Inserts or replaces the one header row.
-    case upsert
-
     /// Digest, build.
-    typealias Bindings = Parameters<[UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<[UInt8], [UInt8]>> = AgentModule.statement(
         "INSERT INTO access_catalog (id, digest, build_id) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET digest = excluded.digest, build_id = excluded.build_id"
-    }
+    )
 }
 
 /// The header's read.
-enum AccessCatalogQuery: StoreQuery, AgentStatement {
+enum AccessCatalogQuery {
     /// The one header row.
-    case header
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The header.
-    typealias Row = AccessCatalogHeaderRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT digest, build_id FROM access_catalog WHERE id = 1" }
+    static let header: some StoreQuery<NoBindings, AccessCatalogHeaderRow> = AgentModule.query(
+        "SELECT digest, build_id FROM access_catalog WHERE id = 1"
+    )
 }
 
 /// The tool rows' read.
-enum AccessCatalogToolQuery: StoreQuery, AgentStatement {
+enum AccessCatalogToolQuery {
     /// Every tool row in listing order.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One tool row.
-    typealias Row = AccessCatalogToolRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT name, title, classes, files, kind FROM access_catalog_tool ORDER BY position" }
+    static let all: some StoreQuery<NoBindings, AccessCatalogToolRow> = AgentModule.query(
+        "SELECT name, title, classes, files, kind FROM access_catalog_tool ORDER BY position"
+    )
 }

@@ -206,19 +206,14 @@ enum AccountFixtureRows: AccountStatement {
 }
 
 /// The `account` fixture's credentials row.
-enum AccountFixtureCredentials: AccountStatement {
+enum AccountFixtureCredentials {
     /// Generation 2, legacy API, idle refresh, refresh due and expiry instants.
-    case insert
-
     /// Sealed access and refresh tokens.
-    typealias Bindings = Parameters<[UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8]>> = AccountModule.statement(
         """
         INSERT INTO credentials
           (id, generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at)
         VALUES (1, 2, 1, ?, ?, NULL, 1, 1700000300000, 1700000600000)
         """
-    }
+    )
 }

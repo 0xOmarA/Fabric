@@ -160,15 +160,7 @@ final class MainActorTicks {
 }
 
 /// Counts the held backup copies.
-private enum HeldCopyCount: StoreQuery, E2EEStatement {
+private enum HeldCopyCount {
     /// All of them.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM backup_held_copy" }
+    static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")
 }

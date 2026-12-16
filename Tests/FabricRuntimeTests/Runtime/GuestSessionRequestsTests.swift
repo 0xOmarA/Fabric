@@ -117,17 +117,12 @@ struct GuestSessionRequestsTests {
 }
 
 /// A room's own membership in the guest's store.
-private enum SessionMembershipQuery: StoreQuery, SyncStatement {
+private enum SessionMembershipQuery {
     /// `room_meta.own_membership`, by room ID.
-    case own
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1" }
+    /// Binds the room ID.
+    static let own: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+    )
 }
 
 /// A guest owned by a runtime and Bob, with rooms Bob made and the guest joined.

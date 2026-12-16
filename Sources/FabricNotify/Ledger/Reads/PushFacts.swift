@@ -165,17 +165,11 @@ struct LedgerRoomCreation: Sendable {
 /// Reads one global account-data document's content.
 /// Reads DC's table.
 /// Once per ledger transaction.
-enum GlobalAccountDataQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By type.
-    case ofType
-
-    /// The type.
-    typealias Bindings = String
-    /// The content bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
+enum GlobalAccountDataQuery {
+    /// Binds the type.
+    static let ofType: some HotQuery<String, [UInt8]> = NotifyModule.hotQuery(
+        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+    )
 }
 
 /// One ignored user.
@@ -198,17 +192,11 @@ struct LedgerIgnoredUser: Sendable, SQLRowDecodable {
 
 /// Reads the ignored users.
 /// Reads DC's tables.
-enum LedgerIgnoredUsersQuery: StoreQuery, NotifyStatement {
+enum LedgerIgnoredUsersQuery {
     /// Every ignored user.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One user.
-    typealias Row = LedgerIgnoredUser
-
-    /// The SQL.
-    var sql: StaticString { "SELECT i.user_nid, u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid" }
+    static let all: some StoreQuery<NoBindings, LedgerIgnoredUser> = NotifyModule.query(
+        "SELECT i.user_nid, u.user_id FROM ignored_user AS i JOIN user_ref AS u ON u.user_nid = i.user_nid"
+    )
 }
 
 /// A member row's name.
@@ -225,33 +213,22 @@ struct OwnMemberRow: Sendable, SQLRowDecodable {
 /// Reads a member row's name.
 /// Reads DC's table.
 /// Runs per evaluated room.
-enum OwnMemberRowQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By room and user.
-    case ofMember
-
+enum OwnMemberRowQuery {
     /// Room and user.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-    /// The row.
-    typealias Row = OwnMemberRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2" }
+    static let ofMember: some HotQuery<Parameters<RoomNid, UserNid>, OwnMemberRow> = NotifyModule.hotQuery(
+        "SELECT display_name FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
+    )
 }
 
 /// Counts a room's joined members.
 /// Reads DC's table.
 /// Runs per evaluated room with a complete member list.
-enum LedgerJoinedCountQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL; served by `room_member_by_membership`.
-    var sql: StaticString { "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1" }
+enum LedgerJoinedCountQuery {
+    /// Binds the room.
+    /// Served by `room_member_by_membership`.
+    static let ofRoom: some HotQuery<RoomNid, Int64> = NotifyModule.hotQuery(
+        "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
+    )
 }
 
 /// The server's joined-count hint.
@@ -268,15 +245,9 @@ struct JoinedHintRow: Sendable, SQLRowDecodable {
 /// Reads a room's joined-count hint.
 /// Reads DC's table.
 /// Runs per evaluated room with a partial member list.
-enum JoinedHintQuery: StoreQuery, NotifyStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = JoinedHintRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT joined_count FROM server_hint WHERE room_nid = ?1" }
+enum JoinedHintQuery {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, JoinedHintRow> = NotifyModule.hotQuery(
+        "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
+    )
 }

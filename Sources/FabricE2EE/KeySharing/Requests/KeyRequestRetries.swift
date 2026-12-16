@@ -220,19 +220,12 @@ private struct SettledRequest: SQLRowDecodable, Sendable {
 }
 
 /// The requests the pace still has a step for, each with whether it is settled.
-private enum SettledRequests: StoreQuery, E2EEStatement {
-    /// The read.
-    case read
-
-    /// None.
-    typealias Bindings = NoBindings
+private enum SettledRequests {
     /// One request.
-    typealias Row = SettledRequest
-
-    /// The SQL: requests with fewer than three asks again, of sessions with a message undecryptable as
+    /// Requests with fewer than three asks again, of sessions with a message undecryptable as
     /// `keyNotYetReceived` (1) or `ratchetedPastIndex` (7); settled when sent (2) or cancelled (4), or pending (1) with no
     /// live intent (pending 1, awaiting observation 2, parked 3).
-    var sql: StaticString {
+    static let read: some StoreQuery<NoBindings, SettledRequest> = E2EEModule.query(
         """
         SELECT k.session_id, k.room_nid, k.asks, k.asked_at, min(u.priority),
           (k.state IN (2, 4)
@@ -241,29 +234,23 @@ private enum SettledRequests: StoreQuery, E2EEStatement {
         WHERE k.asks < 3 AND k.state IN (1, 2, 4)
         GROUP BY k.session_id
         """
-    }
+    )
 }
 
 /// Stamps a request the timer sees settled for the first time.
-private enum RequestStamp: E2EEStatement {
+private enum RequestStamp {
     /// The stamp.
-    case firstSeen
-
-    /// The homeserver time and the session.
-    typealias Bindings = Parameters<Int64, String>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE key_request SET asked_at = ?1 WHERE session_id = ?2 AND asked_at IS NULL" }
+    /// Binds the homeserver time and the session.
+    static let firstSeen: some StoreStatement<Parameters<Int64, String>> = E2EEModule.statement(
+        "UPDATE key_request SET asked_at = ?1 WHERE session_id = ?2 AND asked_at IS NULL"
+    )
 }
 
 /// Sets a due request aside so `KeyRequests.ensure` opens it anew, counting the ask.
-private enum RequestSetAside: E2EEStatement {
-    /// The update.
-    case askAgain
-
-    /// The homeserver time and the session.
-    typealias Bindings = Parameters<Int64, String>
-
-    /// The SQL: state 4 (cancelled) does not stand, so the request is opened again; the open keeps `asks` and `asked_at`.
-    var sql: StaticString { "UPDATE key_request SET state = 4, asks = asks + 1, asked_at = ?1 WHERE session_id = ?2" }
+private enum RequestSetAside {
+    /// Binds the homeserver time and the session.
+    /// State 4 (cancelled) does not stand, so the request is opened again; the open keeps `asks` and `asked_at`.
+    static let askAgain: some StoreStatement<Parameters<Int64, String>> = E2EEModule.statement(
+        "UPDATE key_request SET state = 4, asks = asks + 1, asked_at = ?1 WHERE session_id = ?2"
+    )
 }

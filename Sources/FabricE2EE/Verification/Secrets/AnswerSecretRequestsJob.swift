@@ -131,18 +131,12 @@ private struct OpenSecretRequest: SQLRowDecodable, Sendable {
 }
 
 /// Open secret requests whose requester is a stored device of this account, decidable now.
-private enum OpenSecretRequests: StoreQuery, E2EEStatement {
+private enum OpenSecretRequests {
     /// Answerable now.
-    case answerable
-
-    /// The account's user and the limit.
-    typealias Bindings = Parameters<UserNid, Int64>
-    /// The request.
-    typealias Row = OpenSecretRequest
-
-    /// The SQL: open secret requests of stored own devices, once the own list is fresh (`list_state` 2) and no flow of
+    /// Binds the account's user and the limit.
+    /// Open secret requests of stored own devices, once the own list is fresh (`list_state` 2) and no flow of
     /// this device with the requester is open (`outcome` NULL).
-    var sql: StaticString {
+    static let answerable: some StoreQuery<Parameters<UserNid, Int64>, OpenSecretRequest> = E2EEModule.query(
         """
         SELECT r.requester, r.request_id, r.subject FROM incoming_request AS r
         WHERE r.state = 1 AND r.kind = 2
@@ -152,19 +146,14 @@ private enum OpenSecretRequests: StoreQuery, E2EEStatement {
             SELECT 1 FROM verification_flow AS f WHERE f.peer_user_nid = ?1 AND f.peer_device = r.requester AND f.outcome IS NULL)
         ORDER BY r.requester, r.request_id LIMIT ?2
         """
-    }
+    )
 }
 
 /// Closes one request with its final state.
-private enum SecretRequestClose: E2EEStatement {
-    /// The update.
-    case close
-
+private enum SecretRequestClose {
     /// State, requester and request ID.
-    typealias Bindings = Parameters<IncomingState, String, String>
-
-    /// The SQL; a request cancelled meanwhile stays cancelled.
-    var sql: StaticString {
+    /// A request cancelled meanwhile stays cancelled.
+    static let close: some StoreStatement<Parameters<IncomingState, String, String>> = E2EEModule.statement(
         "UPDATE incoming_request SET state = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1 AND kind = 2"
-    }
+    )
 }

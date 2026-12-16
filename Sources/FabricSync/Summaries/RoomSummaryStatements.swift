@@ -6,40 +6,26 @@ internal import FabricStore
 
 /// The stored summary row of one room (hot).
 /// Per summarised room.
-enum StoredRoomSummaryQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = StoredSummaryRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum StoredRoomSummaryQuery {
+    /// Binds the room.
+    static let ofRoom: some HotQuery<RoomNid, StoredSummaryRow> = SyncModule.hotQuery(
         """
         SELECT room_nid, display_name, name_source, avatar_mxc, kind, directness, encryption, latest_kind,
                latest_event_nid, latest_txn, preview_text, preview_state, bump_commit, bump_ts, send_queue, tags,
                predecessor_nid, successor_nid, health
         FROM room_summary WHERE room_nid = ?
         """
-    }
+    )
 }
 
 /// Writes or replaces a summary row (hot).
 /// Per changed summary.
-enum SummaryUpsert: SyncStatement, HotStatement {
-    /// The upsert.
-    case row
-
+enum SummaryUpsert {
     /// Every column in table order.
-    typealias Bindings = Parameters<
+    static let row: some HotStatement<Parameters<
         RoomNid, [UInt8], NameSource, String?, RoomKind, Directness, EncryptionDisplay, LatestKind, EventNid?, String?,
         [UInt8]?, PreviewState, Int64, Int64, SendQueueState, [UInt8], RoomNid?, RoomNid?, SummaryHealth
-    >
-
-    /// The SQL.
-    var sql: StaticString {
+    >> = SyncModule.hotStatement(
         """
         INSERT INTO room_summary (room_nid, display_name, name_source, avatar_mxc, kind, directness, encryption,
                                   latest_kind, latest_event_nid, latest_txn, preview_text, preview_state, bump_commit,
@@ -54,7 +40,7 @@ enum SummaryUpsert: SyncStatement, HotStatement {
           send_queue = excluded.send_queue, tags = excluded.tags, predecessor_nid = excluded.predecessor_nid,
           successor_nid = excluded.successor_nid, health = excluded.health
         """
-    }
+    )
 }
 
 /// One `room_summary` row as stored, before the preview is opened.

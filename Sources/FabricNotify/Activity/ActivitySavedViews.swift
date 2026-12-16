@@ -89,13 +89,10 @@ package struct ActivitySavedView: Sendable, Equatable {
     private static let column = SealedColumn(module: .notify, table: "activity_view", column: "definition")
 }
 
-private enum ActivitySavedViewRead: StoreQuery, NotifyStatement {
-    case all
-    typealias Bindings = NoBindings
-    typealias Row = ActivitySavedViewRow
-    var sql: StaticString {
+private enum ActivitySavedViewRead {
+    static let all: some StoreQuery<NoBindings, ActivitySavedViewRow> = NotifyModule.query(
         "SELECT view_id, definition, dense, hidden FROM activity_view WHERE deleted = 0 ORDER BY position, view_id"
-    }
+    )
 }
 
 private struct ActivitySavedViewRow: Sendable, SQLRowDecodable {
@@ -112,21 +109,17 @@ private struct ActivitySavedViewRow: Sendable, SQLRowDecodable {
     }
 }
 
-private enum ActivitySavedViewWrite: NotifyStatement {
-    case save
-    typealias Bindings = Parameters<String, SealedBlob, Int, Int>
-    var sql: StaticString {
+private enum ActivitySavedViewWrite {
+    static let save: some StoreStatement<Parameters<String, SealedBlob, Int, Int>> = NotifyModule.statement(
         """
         INSERT INTO activity_view (view_id, position, definition, dense, hidden, deleted)
         VALUES (?1, (SELECT coalesce(max(position), 0) + 1 FROM activity_view), ?2, ?3, ?4, 0)
         ON CONFLICT (view_id) DO UPDATE SET definition = excluded.definition, dense = excluded.dense, hidden = excluded.hidden
         WHERE deleted = 0
         """
-    }
+    )
 }
 
-private enum ActivitySavedViewDelete: NotifyStatement {
-    case one
-    typealias Bindings = String
-    var sql: StaticString { "UPDATE activity_view SET deleted = 1 WHERE view_id = ?1" }
+private enum ActivitySavedViewDelete {
+    static let one: some StoreStatement<String> = NotifyModule.statement("UPDATE activity_view SET deleted = 1 WHERE view_id = ?1")
 }

@@ -145,18 +145,13 @@ struct CountsAgreementTests {
 }
 
 /// Writes the user's push rules.
-enum TestRulesWrite: SyncStatement {
+enum TestRulesWrite {
     /// The global ruleset document.
-    case global
-
-    /// The content bytes.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the content bytes.
+    static let global: some StoreStatement<[UInt8]> = SyncModule.statement(
         """
         INSERT OR REPLACE INTO account_data (scope, room_nid, type, content, decode, updated_commit)
         VALUES (1, -1, 'm.push_rules', ?1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }

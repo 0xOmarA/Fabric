@@ -148,15 +148,9 @@ private enum MarkedUnreadWaitEnded: Error {
 }
 
 /// How many `sync.publishMarker` intents are pending, awaiting their observation or parked.
-private enum LiveMarkerIntentsProbe: StoreQuery, WorkStatement {
+private enum LiveMarkerIntentsProbe {
     /// The count.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state IN (1, 2, 3)" }
+    static let count: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+        "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state IN (1, 2, 3)"
+    )
 }

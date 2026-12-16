@@ -117,17 +117,11 @@ nonisolated package struct ReactionListPerson: Sendable, Equatable {
 /// Every counted annotation of a target with its sender and time: the rows the reaction count folds (valid, in the
 /// target's home, the subquery `ReactorsQuery` uses), without ignored senders, in the order they were stored.
 /// Runs when a reactions list opens.
-nonisolated enum EveryReactorQuery: StoreQuery, SyncStatement, HotStatement {
+nonisolated enum EveryReactorQuery {
     /// The annotations of one target.
-    case ofTarget
-
-    /// The target's event integer.
-    typealias Bindings = Int64
-    /// One annotation.
-    typealias Row = EveryReactorRow
-
-    /// The SQL; seeks `event_relation_target`.
-    var sql: StaticString {
+    /// Binds the target's event integer.
+    /// Seeks `event_relation_target`.
+    static let ofTarget: some HotQuery<Int64, EveryReactorRow> = SyncModule.hotQuery(
         """
         SELECT r.key_norm, r.key, ur.user_id, e.origin_ts
           FROM event_relation AS r
@@ -140,7 +134,7 @@ nonisolated enum EveryReactorQuery: StoreQuery, SyncStatement, HotStatement {
             AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
           ORDER BY r.relating_nid
         """
-    }
+    )
 }
 
 /// One counted annotation.

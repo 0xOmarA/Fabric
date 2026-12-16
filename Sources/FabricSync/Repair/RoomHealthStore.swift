@@ -95,29 +95,17 @@ private struct RoomHealthRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's health row.
-private enum HealthRowQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case byRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The row.
-    typealias Row = RoomHealthRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state, reason, detected_commit, repairs FROM room_health WHERE room_nid = ?1" }
+private enum HealthRowQuery {
+    /// Binds the room.
+    static let byRoom: some StoreQuery<RoomNid, RoomHealthRow> = SyncModule.query(
+        "SELECT state, reason, detected_commit, repairs FROM room_health WHERE room_nid = ?1"
+    )
 }
 
 /// Writes a room's health row; the detecting commit is the one being built.
-private enum RoomHealthUpsert: SyncStatement {
-    /// The upsert.
-    case row
-
+private enum RoomHealthUpsert {
     /// Room, state, reason, repairs.
-    typealias Bindings = Parameters<RoomNid, RoomHealthState, RoomAnomaly, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some StoreStatement<Parameters<RoomNid, RoomHealthState, RoomAnomaly, Int64>> = SyncModule.statement(
         """
         INSERT INTO room_health (room_nid, state, reason, detected_commit, repairs)
         VALUES (?1, ?2, ?3, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), ?4)
@@ -125,17 +113,11 @@ private enum RoomHealthUpsert: SyncStatement {
           state = excluded.state, reason = excluded.reason, detected_commit = excluded.detected_commit,
           repairs = excluded.repairs
         """
-    }
+    )
 }
 
 /// Deletes a room's health row.
-private enum RoomHealthDelete: SyncStatement {
-    /// By room.
-    case byRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM room_health WHERE room_nid = ?1" }
+private enum RoomHealthDelete {
+    /// Binds the room.
+    static let byRoom: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_health WHERE room_nid = ?1")
 }

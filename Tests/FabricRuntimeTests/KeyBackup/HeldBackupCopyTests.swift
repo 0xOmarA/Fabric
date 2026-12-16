@@ -193,15 +193,7 @@ enum UnitBackupFailure: Error {
 }
 
 /// Counts the backup's held copies.
-private enum HeldCopyRows: StoreQuery, E2EEStatement {
+private enum HeldCopyRows {
     /// All of them.
-    case count
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM backup_held_copy" }
+    static let count: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")
 }

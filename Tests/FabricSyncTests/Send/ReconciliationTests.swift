@@ -81,17 +81,9 @@ struct ReconciliationTests {
 }
 
 /// The event an own transaction ID is linked to.
-enum LinkedEventProbe: StoreQuery, SyncStatement {
-    /// By transaction ID.
-    case of
-
-    /// The transaction ID.
-    typealias Bindings = String
-    /// The event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+enum LinkedEventProbe {
+    /// Binds the transaction ID.
+    static let of: some StoreQuery<String, String> = SyncModule.query(
         "SELECT er.event_id FROM event_txn AS t JOIN event_ref AS er ON er.event_nid = t.event_nid WHERE t.txn_id = ?1"
-    }
+    )
 }

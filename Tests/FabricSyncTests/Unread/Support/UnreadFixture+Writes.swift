@@ -59,36 +59,26 @@ extension UnreadFixture {
 }
 
 /// Writes a global account-data document the way the sync pipeline stores it.
-enum TestGlobalAccountData: SyncStatement {
+enum TestGlobalAccountData {
     /// Insert or replace.
-    case upsert
-
     /// Type and content.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 1)
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content
         """
-    }
+    )
 }
 
 /// Writes a room account-data document the way the sync pipeline stores it.
-enum TestRoomAccountData: SyncStatement {
+enum TestRoomAccountData {
     /// Insert or replace.
-    case upsert
-
     /// Room, type and content.
-    typealias Bindings = Parameters<Int64, String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<Int64, String, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit)
         VALUES (2, ?1, ?2, ?3, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content, updated_commit = excluded.updated_commit
         """
-    }
+    )
 }

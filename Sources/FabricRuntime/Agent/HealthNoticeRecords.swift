@@ -131,33 +131,22 @@ struct HealthNoticeRow: Sendable, SQLRowDecodable {
 }
 
 /// Writes of `health_notice`.
-enum HealthNoticeStatement: AgentStatement {
+enum HealthNoticeStatement {
     /// Inserts or replaces one scope's row.
-    case upsert
-
     /// Identifier, scope code, account key, problem, shown.
-    typealias Bindings = Parameters<String, Int64, [UInt8]?, String, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, Int64, [UInt8]?, String, Int64>> = AgentModule.statement(
         """
         INSERT INTO health_notice (identifier, scope, account_key, problem, shown) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (identifier) DO UPDATE SET scope = excluded.scope, account_key = excluded.account_key, problem = excluded.problem,
           shown = excluded.shown
         """
-    }
+    )
 }
 
 /// Reads of `health_notice`.
-enum HealthNoticeQuery: StoreQuery, AgentStatement {
+enum HealthNoticeQuery {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = HealthNoticeRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT scope, account_key, problem, shown FROM health_notice ORDER BY identifier" }
+    static let all: some StoreQuery<NoBindings, HealthNoticeRow> = AgentModule.query(
+        "SELECT scope, account_key, problem, shown FROM health_notice ORDER BY identifier"
+    )
 }

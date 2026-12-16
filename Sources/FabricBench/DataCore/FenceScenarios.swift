@@ -128,17 +128,9 @@ struct FenceBenchStore: Sendable {
 }
 
 /// The fence check's statement (FabricStore's `CoreWriterQuery.generation`).
-enum FenceProbe: StoreQuery, CoreStatement {
+enum FenceProbe {
     /// The stored generation.
-    case generation
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One integer.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT generation FROM ownership WHERE id = 1" }
+    static let generation: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT generation FROM ownership WHERE id = 1")
 }
 
 /// The prepared store of the scenario, set once by `prepare`.

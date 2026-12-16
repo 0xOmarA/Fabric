@@ -32,13 +32,9 @@ enum SessionAuthenticity {
 }
 
 /// Sets one session's most authentic provenance.
-private enum AuthenticityUpdate: E2EEStatement {
-    /// The update.
-    case update
-
+private enum AuthenticityUpdate {
     /// Provenance kind, payload and session ID.
-    typealias Bindings = Parameters<SessionProvenanceKind, [UInt8], String>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE inbound_megolm SET provenance = ?1, provenance_ref = ?2 WHERE session_id = ?3" }
+    static let update: some StoreStatement<Parameters<SessionProvenanceKind, [UInt8], String>> = E2EEModule.statement(
+        "UPDATE inbound_megolm SET provenance = ?1, provenance_ref = ?2 WHERE session_id = ?3"
+    )
 }

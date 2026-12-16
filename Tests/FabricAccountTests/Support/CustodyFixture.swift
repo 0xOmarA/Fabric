@@ -277,39 +277,28 @@ private struct HostAnswers {
 }
 
 /// Advances the custody watermark once, as FabricE2EE's repositories do.
-enum WatermarkAdvance: AccountStatement {
+enum WatermarkAdvance {
     /// `+1`, recording this transaction's commit.
-    case advance
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let advance: some StoreStatement<NoBindings> = AccountModule.statement(
         """
         UPDATE identity_binding
         SET watermark = watermark + 1, watermark_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         WHERE id = 1
         """
-    }
+    )
 }
 
 /// Writes the one `credentials` row (legacy API, idle refresh, no schedule).
-enum CredentialsWrite: AccountStatement {
+enum CredentialsWrite {
     /// Insert or replace the row.
-    case upsert
-
     /// Generation and sealed access token.
-    typealias Bindings = Parameters<Int64, SealedBlob>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<Int64, SealedBlob>> = AccountModule.statement(
         """
         INSERT OR REPLACE INTO credentials
           (id, generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at)
         VALUES (1, ?, 1, ?, NULL, NULL, 1, NULL, NULL)
         """
-    }
+    )
 }
 
 /// A fixture step that could not be set up.
@@ -321,17 +310,9 @@ enum FixtureError: Error {
 }
 
 /// Reads the custody watermark.
-enum WatermarkRead: StoreQuery, AccountStatement {
-    /// The value.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+enum WatermarkRead {
     /// The watermark.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT watermark FROM identity_binding WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT watermark FROM identity_binding WHERE id = 1")
 }
 
 /// CryptoKit computations of EI's documented formulas, independent of FabricAccount's code.

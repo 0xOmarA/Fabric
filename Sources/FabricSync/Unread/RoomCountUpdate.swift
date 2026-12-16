@@ -245,20 +245,15 @@ struct IncrementalPlan {
 
 /// Whether the room's `m.marked_unread` was written in the pending commit.
 /// Per counted room with an account-data mark.
-private enum MarkedUnreadWrittenQuery: StoreQuery, SyncStatement, HotStatement {
+private enum MarkedUnreadWrittenQuery {
     /// By room, against the pending commit.
-    case inPendingCommit
-
-    /// The room.
-    typealias Bindings = RoomNid
+    /// Binds the room.
     /// A row exists when the document was written in the pending commit.
-    typealias Row = Int64
-
-    /// The SQL; every writer of room account data stamps `updated_commit` with the pending commit.
-    var sql: StaticString {
+    /// Every writer of room account data stamps `updated_commit` with the pending commit.
+    static let inPendingCommit: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery(
         """
         SELECT 1 FROM account_data
         WHERE scope = 2 AND room_nid = ? AND type = 'm.marked_unread' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         """
-    }
+    )
 }

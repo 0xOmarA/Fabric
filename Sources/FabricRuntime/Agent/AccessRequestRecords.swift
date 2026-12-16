@@ -161,77 +161,49 @@ struct AccessRequestStoredRow: Sendable, SQLRowDecodable {
 }
 
 /// Every request row with its MACs, the most recently seen first.
-enum AccessRequestQuery: StoreQuery, AgentStatement {
-    /// The query.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
+enum AccessRequestQuery {
     /// One row per MAC.
-    typealias Row = AccessRequestStoredRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, AccessRequestStoredRow> = AgentModule.query(
         """
         SELECT r.client_key, r.code, r.host_kind, r.display_name, r.team_name, r.icon_path, r.declared_name, r.request_code, r.activation,
         m.account_key, m.mac FROM access_request r LEFT JOIN access_request_mac m ON m.client_key = r.client_key ORDER BY r.seen_order DESC
         """
-    }
+    )
 }
 
 /// Inserts one request row as the most recently seen.
-enum AccessRequestInsert: AgentStatement {
-    /// The insert.
-    case row
-
+enum AccessRequestInsert {
     /// Client, code, host kind, display name, team name, icon path, declared name, request code, activation hash.
-    typealias Bindings = Parameters<[UInt8], String, String, String, String?, String?, String?, String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some StoreStatement<
+        Parameters<[UInt8], String, String, String, String?, String?, String?, String, [UInt8]>
+    > = AgentModule.statement(
         """
         INSERT INTO access_request (client_key, code, host_kind, display_name, team_name, icon_path, declared_name, request_code, activation,
         seen_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(seen_order), 0) + 1 FROM access_request))
         """
-    }
+    )
 }
 
 /// Inserts one request MAC.
-enum AccessRequestMACInsert: AgentStatement {
-    /// The insert.
-    case row
-
+enum AccessRequestMACInsert {
     /// Client, account, MAC.
-    typealias Bindings = Parameters<[UInt8], [UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO access_request_mac (client_key, account_key, mac) VALUES (?, ?, ?)" }
+    static let row: some StoreStatement<Parameters<[UInt8], [UInt8], [UInt8]>> = AgentModule.statement(
+        "INSERT INTO access_request_mac (client_key, account_key, mac) VALUES (?, ?, ?)"
+    )
 }
 
 /// Marks one request the most recently seen.
-enum AccessRequestTouch: AgentStatement {
-    /// The update.
-    case seen
-
-    /// The client.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString {
+enum AccessRequestTouch {
+    /// Binds the client.
+    static let seen: some StoreStatement<[UInt8]> = AgentModule.statement(
         "UPDATE access_request SET seen_order = (SELECT max(seen_order) + 1 FROM access_request) WHERE client_key = ?"
-    }
+    )
 }
 
 /// Deletes one request row.
-enum AccessRequestDelete: AgentStatement {
-    /// The row.
-    case row
-
-    /// The client.
-    typealias Bindings = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM access_request WHERE client_key = ?" }
+enum AccessRequestDelete {
+    /// Binds the client.
+    static let row: some StoreStatement<[UInt8]> = AgentModule.statement("DELETE FROM access_request WHERE client_key = ?")
 }
 
 /// Deletes every request row or MAC.
@@ -254,27 +226,18 @@ enum AccessRequestClear: AgentStatement {
 }
 
 /// Keeps the most recently seen request rows.
-enum AccessRequestTrim: AgentStatement {
+enum AccessRequestTrim {
     /// Deletes all but the newest `?` rows by seen order.
-    case keepNewest
-
     /// How many are kept.
-    typealias Bindings = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let keepNewest: some StoreStatement<Int64> = AgentModule.statement(
         "DELETE FROM access_request WHERE client_key NOT IN (SELECT client_key FROM access_request ORDER BY seen_order DESC LIMIT ?)"
-    }
+    )
 }
 
 /// Deletes MACs whose request row is gone.
-enum AccessRequestMACTrim: AgentStatement {
+enum AccessRequestMACTrim {
     /// The delete.
-    case orphans
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM access_request_mac WHERE client_key NOT IN (SELECT client_key FROM access_request)" }
+    static let orphans: some StoreStatement<NoBindings> = AgentModule.statement(
+        "DELETE FROM access_request_mac WHERE client_key NOT IN (SELECT client_key FROM access_request)"
+    )
 }

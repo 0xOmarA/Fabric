@@ -167,43 +167,29 @@ package final class IdleAuditPacing: AuditPacing {
 }
 
 /// Reads the audit cursor.
-private enum AuditCursorQuery: StoreQuery, WorkStatement {
+private enum AuditCursorQuery {
     /// The current cursor.
-    case current
-
     /// Job name, item.
-    typealias Bindings = Parameters<String, [UInt8]>
     /// The last audited room integer.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2" }
+    static let current: some StoreQuery<Parameters<String, [UInt8]>, Int64> = WorkModule.query(
+        "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2"
+    )
 }
 
 /// Writes the audit cursor.
-private enum AuditCursorWrite: WorkStatement {
-    /// The upsert.
-    case upsert
-
+private enum AuditCursorWrite {
     /// Job name, item, cursor.
-    typealias Bindings = Parameters<String, [UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, [UInt8], Int64>> = WorkModule.statement(
         "INSERT INTO job_mark (job, item, priority) VALUES (?1, ?2, ?3) ON CONFLICT (job, item) DO UPDATE SET priority = excluded.priority"
-    }
+    )
 }
 
 /// Finds the next room to audit.
-private enum AuditRoomQuery: StoreQuery, SyncStatement {
+private enum AuditRoomQuery {
     /// The first room after an integer.
-    case after
-
-    /// The cursor.
-    typealias Bindings = Int64
-    /// The room integer.
-    typealias Row = Int64
-
-    /// The SQL; the primary key answers it.
-    var sql: StaticString { "SELECT room_nid FROM room_meta WHERE room_nid > ?1 ORDER BY room_nid LIMIT 1" }
+    /// Binds the cursor.
+    /// The primary key answers it.
+    static let after: some StoreQuery<Int64, Int64> = SyncModule.query(
+        "SELECT room_nid FROM room_meta WHERE room_nid > ?1 ORDER BY room_nid LIMIT 1"
+    )
 }

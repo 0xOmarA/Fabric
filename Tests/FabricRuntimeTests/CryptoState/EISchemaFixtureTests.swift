@@ -345,19 +345,11 @@ struct CredentialsRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the credentials row.
-enum CredentialsQuery: StoreQuery, AccountStatement {
+enum CredentialsQuery {
     /// The read.
-    case read
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = CredentialsRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let read: some StoreQuery<NoBindings, CredentialsRow> = AccountModule.query(
         "SELECT generation, auth_api, access_token, refresh_token, refresh_state FROM credentials WHERE id = 1"
-    }
+    )
 }
 
 /// One checklist row.
@@ -375,17 +367,11 @@ struct BootstrapRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the checklist.
-enum BootstrapQuery: StoreQuery, AccountStatement {
+enum BootstrapQuery {
     /// The read.
-    case read
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The rows.
-    typealias Row = BootstrapRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT item, state FROM device_bootstrap ORDER BY item" }
+    static let read: some StoreQuery<NoBindings, BootstrapRow> = AccountModule.query(
+        "SELECT item, state FROM device_bootstrap ORDER BY item"
+    )
 }
 
 /// A fixture copy whose module claims the version after this build's, offered to the owner and the readers.

@@ -183,17 +183,11 @@ private struct OpenKeyRequest: SQLRowDecodable, Sendable {
 /// fresh (`list_state` 2), as for secret requests: a request that arrives in the batch that marks the own list changed
 /// (a reset of the identity on another device) waits for the list's `/keys/query`, so the requester is judged by the
 /// current self-signing key, never by the one it may just have lost.
-private enum OpenRequestsQuery: StoreQuery, E2EEStatement {
+private enum OpenRequestsQuery {
     /// Answerable now.
-    case answerable
-
-    /// The account's user and the limit.
-    typealias Bindings = Parameters<UserNid, Int64>
-    /// The request.
-    typealias Row = OpenKeyRequest
-
-    /// The SQL: open room-key requests of stored own devices, once the own list is fresh (`list_state` 2).
-    var sql: StaticString {
+    /// Binds the account's user and the limit.
+    /// Open room-key requests of stored own devices, once the own list is fresh (`list_state` 2).
+    static let answerable: some StoreQuery<Parameters<UserNid, Int64>, OpenKeyRequest> = E2EEModule.query(
         """
         SELECT r.requester, r.request_id, r.subject FROM incoming_request AS r
         WHERE r.state = 1 AND r.kind = 1
@@ -201,19 +195,14 @@ private enum OpenRequestsQuery: StoreQuery, E2EEStatement {
           AND EXISTS (SELECT 1 FROM tracked_user AS t WHERE t.user_nid = ?1 AND t.list_state = 2)
         ORDER BY r.requester, r.request_id LIMIT ?2
         """
-    }
+    )
 }
 
 /// Closes one request with its final state.
-private enum RequestClose: E2EEStatement {
-    /// The update.
-    case close
-
+private enum RequestClose {
     /// State, requester and request ID.
-    typealias Bindings = Parameters<IncomingState, String, String>
-
-    /// The SQL; a request cancelled meanwhile stays cancelled.
-    var sql: StaticString {
+    /// A request cancelled meanwhile stays cancelled.
+    static let close: some StoreStatement<Parameters<IncomingState, String, String>> = E2EEModule.statement(
         "UPDATE incoming_request SET state = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1"
-    }
+    )
 }

@@ -70,33 +70,25 @@ extension LedgerFixture {
 }
 
 /// Makes a member list partial.
-enum TestFactsWrite: SyncStatement {
+enum TestFactsWrite {
     /// Partial, not yet loaded.
-    case partialMembers
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?1" }
+    /// Binds the room.
+    static let partialMembers: some StoreStatement<RoomNid> = SyncModule.statement(
+        "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?1"
+    )
 }
 
 /// Writes the server's joined-count hint.
-enum TestHintWrite: SyncStatement {
+enum TestHintWrite {
     /// The joined count.
-    case joined
-
     /// Room and count.
-    typealias Bindings = Parameters<RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let joined: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
         """
         INSERT INTO server_hint (room_nid, heroes, joined_count, invited_count, notification_count, highlight_count, updated_commit)
         VALUES (?1, NULL, ?2, NULL, NULL, NULL, 0)
         ON CONFLICT (room_nid) DO UPDATE SET joined_count = excluded.joined_count
         """
-    }
+    )
 }
 
 /// Writes sender lookups.
@@ -121,13 +113,9 @@ enum TestLookupWrite: SyncStatement {
 }
 
 /// Writes a member's disambiguated display name.
-enum TestDisplayWrite: SyncStatement {
-    /// The name.
-    case name
-
+enum TestDisplayWrite {
     /// Room, user, name.
-    typealias Bindings = Parameters<RoomNid, UserNid, String>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)" }
+    static let name: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
+        "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)"
+    )
 }

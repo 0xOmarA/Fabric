@@ -201,22 +201,15 @@ private struct AskingRequest: SQLRowDecodable, Sendable {
 }
 
 /// Reads the request of an event's session.
-private enum AskingQuery: StoreQuery, E2EEStatement {
-    /// By the waiting event.
-    case byEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The request.
-    typealias Row = AskingRequest
-
-    /// The SQL: the session index of `key_request` from the event's `undecryptable` row.
-    var sql: StaticString {
+private enum AskingQuery {
+    /// Binds the event.
+    /// The session index of `key_request` from the event's `undecryptable` row.
+    static let byEvent: some StoreQuery<EventNid, AskingRequest> = E2EEModule.query(
         """
         SELECT k.state, k.intent_id, k.asks FROM undecryptable AS u JOIN key_request AS k ON k.session_id = u.session_id
         WHERE u.event_nid = ?
         """
-    }
+    )
 }
 
 /// One event waiting on a session.
@@ -238,104 +231,66 @@ private struct WaitingRow: SQLRowDecodable, Sendable {
 }
 
 /// The events waiting on a session.
-private enum WaitingRowsQuery: StoreQuery, E2EEStatement {
-    /// By session.
-    case bySession
-
-    /// The session.
-    typealias Bindings = String
-    /// The event and its room.
-    typealias Row = WaitingRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, event_nid FROM undecryptable WHERE session_id = ?" }
+private enum WaitingRowsQuery {
+    /// Binds the session.
+    static let bySession: some StoreQuery<String, WaitingRow> = E2EEModule.query(
+        "SELECT room_nid, event_nid FROM undecryptable WHERE session_id = ?"
+    )
 }
 
 /// Ends the asking of a sent request.
-private enum AskingEnd: E2EEStatement {
+private enum AskingEnd {
     /// Clears the intent of the sent request with this session and request ID.
-    case end
-
-    /// The session and the request ID.
-    typealias Bindings = Parameters<String, String>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE key_request SET intent_id = NULL WHERE session_id = ?1 AND request_id = ?2 AND state = 2" }
+    /// Binds the session and the request ID.
+    static let end: some StoreStatement<Parameters<String, String>> = E2EEModule.statement(
+        "UPDATE key_request SET intent_id = NULL WHERE session_id = ?1 AND request_id = ?2 AND state = 2"
+    )
 }
 
 /// Reads one session's request.
-private enum RequestQuery: StoreQuery, E2EEStatement {
-    /// By session.
-    case bySession
-
-    /// The session.
-    typealias Bindings = String
-    /// The request.
-    typealias Row = StoredKeyRequest
-
-    /// The SQL.
-    var sql: StaticString { "SELECT request_id, room_nid, state, intent_id FROM key_request WHERE session_id = ?" }
+private enum RequestQuery {
+    /// Binds the session.
+    static let bySession: some StoreQuery<String, StoredKeyRequest> = E2EEModule.query(
+        "SELECT request_id, room_nid, state, intent_id FROM key_request WHERE session_id = ?"
+    )
 }
 
 /// Every request row.
-private enum EveryRequestQuery: StoreQuery, E2EEStatement {
+private enum EveryRequestQuery {
     /// All of them.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The request.
-    typealias Row = StoredKeyRequest
-
-    /// The SQL.
-    var sql: StaticString { "SELECT request_id, room_nid, state, intent_id FROM key_request ORDER BY request_id" }
+    static let all: some StoreQuery<NoBindings, StoredKeyRequest> = E2EEModule.query(
+        "SELECT request_id, room_nid, state, intent_id FROM key_request ORDER BY request_id"
+    )
 }
 
 /// Opens or reopens one session's request.
-private enum RequestUpsert: E2EEStatement {
-    /// The upsert.
-    case upsert
-
+private enum RequestUpsert {
     /// Session, request ID, room and intent.
-    typealias Bindings = Parameters<String, String, RoomNid, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, String, RoomNid, [UInt8]>> = E2EEModule.statement(
         """
         INSERT INTO key_request (session_id, request_id, room_nid, state, intent_id) VALUES (?1, ?2, ?3, 1, ?4)
         ON CONFLICT (session_id) DO UPDATE SET
           request_id = excluded.request_id, room_nid = excluded.room_nid, state = 1, intent_id = excluded.intent_id
         """
-    }
+    )
 }
 
 /// Moves one request to a state; an ended request clears its intent.
-private enum RequestStateUpdate: E2EEStatement {
-    /// The update.
-    case update
-
+private enum RequestStateUpdate {
     /// State and session.
-    typealias Bindings = Parameters<RequestState, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let update: some StoreStatement<Parameters<RequestState, String>> = E2EEModule.statement(
         """
         UPDATE key_request SET state = ?1, intent_id = CASE WHEN ?1 IN (3, 4, 5) THEN NULL ELSE intent_id END
         WHERE session_id = ?2
         """
-    }
+    )
 }
 
 /// Whether a message waiting on a session is in a conversation on screen.
-private enum ShownProbe: StoreQuery, E2EEStatement {
-    /// The probe.
-    case probe
-
-    /// The session.
-    typealias Bindings = String
-    /// One when one is.
-    typealias Row = Int64
-
-    /// The SQL: priority 1 is `RedecryptPriority.focused`.
-    var sql: StaticString { "SELECT 1 FROM undecryptable WHERE session_id = ? AND priority = 1 LIMIT 1" }
+private enum ShownProbe {
+    /// Binds the session.
+    /// Priority 1 is `RedecryptPriority.focused`.
+    static let probe: some StoreQuery<String, Int64> = E2EEModule.query(
+        "SELECT 1 FROM undecryptable WHERE session_id = ? AND priority = 1 LIMIT 1"
+    )
 }

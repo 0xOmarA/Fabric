@@ -204,20 +204,12 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
 }
 
 /// The raw JSON of a room's newest stored `m.room.avatar` event, whichever way it arrived.
-private enum NewestAvatarEventProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The event's JSON.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+private enum NewestAvatarEventProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
         """
         SELECT CAST(e.raw AS TEXT) FROM event AS e JOIN room_ref AS r ON r.room_nid = e.room_nid
         WHERE r.room_id = ?1 AND e.type = 'm.room.avatar' ORDER BY e.event_nid DESC LIMIT 1
         """
-    }
+    )
 }

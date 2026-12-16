@@ -17,13 +17,10 @@ enum GrantRows {
 }
 
 /// The insert of one grant row.
-private enum GrantRowInsert: AgentAccessStatement {
+private enum GrantRowInsert {
     /// One row: client key, account key, generation, body.
-    case row
-
-    /// The row's columns in order.
-    typealias Bindings = Parameters<[UInt8], [UInt8], Int64, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO access_grant (client_key, account_key, generation, body) VALUES (?, ?, ?, ?)" }
+    /// Binds the row's columns in order.
+    static let row: some StoreStatement<Parameters<[UInt8], [UInt8], Int64, [UInt8]>> = AgentAccessModule.statement(
+        "INSERT INTO access_grant (client_key, account_key, generation, body) VALUES (?, ?, ?, ?)"
+    )
 }

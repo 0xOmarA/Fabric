@@ -130,15 +130,7 @@ struct NonOwnerProbe: Equatable, Sendable {
 }
 
 /// The lease generation of the store's ownership row.
-enum OwnershipGeneration: StoreQuery, CoreStatement {
-    /// The one row.
-    case row
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+enum OwnershipGeneration {
     /// The generation.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT generation FROM ownership WHERE id = 1" }
+    static let row: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT generation FROM ownership WHERE id = 1")
 }

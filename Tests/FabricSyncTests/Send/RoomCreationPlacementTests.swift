@@ -134,15 +134,9 @@ enum PlacementTestFailure: Error {
 }
 
 /// The IDs of the intents of one kind, oldest first.
-enum PlacementIntentsOfKind: StoreQuery, WorkStatement {
-    /// By kind.
-    case byKind
-
-    /// The kind.
-    typealias Bindings = Parameters<String>
-    /// The intent ID.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid" }
+enum PlacementIntentsOfKind {
+    /// Binds the kind.
+    static let byKind: some StoreQuery<Parameters<String>, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit, rowid"
+    )
 }

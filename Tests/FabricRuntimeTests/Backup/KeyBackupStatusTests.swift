@@ -139,18 +139,12 @@ private struct StatusFixture {
 }
 
 /// An undecryptable row whose reason is `backupCopyUnusable(decryptionFailed)` (code 6, detail 2).
-private enum UnusableRow: E2EEStatement {
-    /// The insert.
-    case insert
-
+private enum UnusableRow {
     /// Event, room and session.
-    typealias Bindings = Parameters<EventNid, RoomNid, String>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<EventNid, RoomNid, String>> = E2EEModule.statement(
         """
         INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, reason_detail, priority, first_seq)
         VALUES (?1, ?2, ?3, 1, 6, X'02', 4, 1)
         """
-    }
+    )
 }

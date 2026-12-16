@@ -197,63 +197,47 @@ struct AccessStepStoredRow: Sendable, SQLRowDecodable {
 }
 
 /// Inserts one `access_step` row; a repeated step id keeps its first row.
-enum AccessStepInsert: AgentStatement {
-    /// The insert.
-    case row
-
+enum AccessStepInsert {
     /// Step, client, account, kind, tool, arguments, command, state, body, expiry.
-    typealias Bindings = Parameters<[UInt8], [UInt8], [UInt8], String, String, [UInt8], [UInt8], Int64, [UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let row: some StoreStatement<
+        Parameters<[UInt8], [UInt8], [UInt8], String, String, [UInt8], [UInt8], Int64, [UInt8], Int64>
+    > = AgentModule.statement(
         """
         INSERT INTO access_step (step_id, client_key, account_key, kind, tool, arguments, command_id, state, body, expires_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (step_id) DO NOTHING
         """
-    }
+    )
 }
 
 /// Moves one `access_step` row's state when its current state's bit is in the mask (compare-and-set).
-enum AccessStepMove: AgentStatement {
+enum AccessStepMove {
     /// The move.
-    case state
-
-    /// The new state, the step id and the mask of states it may move from.
-    typealias Bindings = Parameters<Int64, [UInt8], Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the new state, the step id and the mask of states it may move from.
+    static let state: some StoreStatement<Parameters<Int64, [UInt8], Int64>> = AgentModule.statement(
         "UPDATE access_step SET state = ? WHERE step_id = ? AND ((? >> state) & 1) = 1"
-    }
+    )
 }
 
 /// Keeps only the newest closed `access_step` rows.
-enum AccessStepTrim: AgentStatement {
+enum AccessStepTrim {
     /// Deletes all but the newest closed rows; open rows are never trimmed.
-    case keepNewestClosed
-
     /// How many closed rows are kept.
-    typealias Bindings = Int64
-
-    /// The SQL: newest by rowid, which grows with every insert.
-    var sql: StaticString {
+    /// Newest by rowid, which grows with every insert.
+    static let keepNewestClosed: some StoreStatement<Int64> = AgentModule.statement(
         """
         DELETE FROM access_step WHERE state NOT IN (1, 2) AND rowid NOT IN
         (SELECT rowid FROM access_step WHERE state NOT IN (1, 2) ORDER BY rowid DESC LIMIT ?)
         """
-    }
+    )
 }
 
 /// The rewrite of one row's sealed body, which only `swapAccessStepBodies` runs (AA-S4's file-level change).
-enum AccessStepBodyUpdate: AgentStatement {
+enum AccessStepBodyUpdate {
     /// Sets the body of the row of one step id.
-    case body
-
-    /// The new body and the step id.
-    typealias Bindings = Parameters<[UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE access_step SET body = ? WHERE step_id = ?" }
+    /// Binds the new body and the step id.
+    static let body: some StoreStatement<Parameters<[UInt8], [UInt8]>> = AgentModule.statement(
+        "UPDATE access_step SET body = ? WHERE step_id = ?"
+    )
 }
 
 /// Reads of one `access_step` row by a 16-byte key.
@@ -280,41 +264,25 @@ enum AccessStepQuery: StoreQuery, AgentStatement {
 }
 
 /// The open `access_step` row of one client, account, tool and argument digest.
-enum AccessStepOpenQuery: StoreQuery, AgentStatement {
-    /// The query.
-    case matching
-
+enum AccessStepOpenQuery {
     /// Client, account, tool, arguments.
-    typealias Bindings = Parameters<[UInt8], [UInt8], String, [UInt8]>
-    /// The row.
-    typealias Row = AccessStepStoredRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let matching: some StoreQuery<Parameters<[UInt8], [UInt8], String, [UInt8]>, AccessStepStoredRow> = AgentModule.query(
         """
         SELECT step_id, client_key, account_key, kind, tool, arguments, command_id, state, body, expires_at FROM access_step
         WHERE client_key = ? AND account_key = ? AND tool = ? AND arguments = ? AND state IN (1, 2) ORDER BY rowid LIMIT 1
         """
-    }
+    )
 }
 
 /// Every open `access_step` row, oldest first.
-enum AccessStepOpenRows: StoreQuery, AgentStatement {
+enum AccessStepOpenRows {
     /// The query.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = AccessStepStoredRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, AccessStepStoredRow> = AgentModule.query(
         """
         SELECT step_id, client_key, account_key, kind, tool, arguments, command_id, state, body, expires_at FROM access_step
         WHERE state IN (1, 2) ORDER BY rowid
         """
-    }
+    )
 }
 
 /// The step displays the app's ask card reads (agent access 4.7).
@@ -370,45 +338,30 @@ package struct OpenStepDisplay: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Writes one step display.
-enum AccessStepDisplayInsert: AgentStatement {
+enum AccessStepDisplayInsert {
     /// The display of a new step.
-    case row
-
-    /// The step id and the sealed display.
-    typealias Bindings = Parameters<[UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO access_step_display (step_id, display) VALUES (?, ?) ON CONFLICT (step_id) DO NOTHING" }
+    /// Binds the step id and the sealed display.
+    static let row: some StoreStatement<Parameters<[UInt8], [UInt8]>> = AgentModule.statement(
+        "INSERT INTO access_step_display (step_id, display) VALUES (?, ?) ON CONFLICT (step_id) DO NOTHING"
+    )
 }
 
 /// Deletes the displays whose step row is gone.
-enum AccessStepDisplayTrim: AgentStatement {
+enum AccessStepDisplayTrim {
     /// Every orphan.
-    case orphans
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM access_step_display WHERE step_id NOT IN (SELECT step_id FROM access_step)" }
+    static let orphans: some StoreStatement<NoBindings> = AgentModule.statement(
+        "DELETE FROM access_step_display WHERE step_id NOT IN (SELECT step_id FROM access_step)"
+    )
 }
 
 /// The open steps with their displays.
-enum AccessStepDisplayQuery: StoreQuery, AgentStatement {
+enum AccessStepDisplayQuery {
     /// Pending or allowed, oldest first.
-    case open
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// A row.
-    typealias Row = OpenStepDisplay
-
-    /// The SQL.
-    var sql: StaticString {
+    static let open: some StoreQuery<NoBindings, OpenStepDisplay> = AgentModule.query(
         """
         SELECT s.step_id, s.account_key, s.expires_at, d.display, s.client_key, s.tool, s.arguments FROM access_step s
         LEFT JOIN access_step_display d ON d.step_id = s.step_id
         WHERE s.state IN (1, 2) ORDER BY s.rowid
         """
-    }
+    )
 }

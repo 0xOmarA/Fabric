@@ -370,17 +370,10 @@ enum CatalogPresenceQuery: StoreQuery {
 
 /// `PRAGMA wal_checkpoint(TRUNCATE)` and its answer.
 /// The catalog's module: the pragma names no table.
-private enum TruncatingCheckpoint: StoreQuery, CoreStatement {
+private enum TruncatingCheckpoint {
     /// The checkpoint.
-    case run
-
-    /// No parameters.
-    typealias Bindings = NoBindings
     /// `busy, log, checkpointed`.
-    typealias Row = TruncatingCheckpointRow
-
-    /// The SQL.
-    var sql: StaticString { "PRAGMA wal_checkpoint(TRUNCATE)" }
+    static let run: some StoreQuery<NoBindings, TruncatingCheckpointRow> = CoreModule.query("PRAGMA wal_checkpoint(TRUNCATE)")
 }
 
 /// The row `PRAGMA wal_checkpoint(TRUNCATE)` returns.

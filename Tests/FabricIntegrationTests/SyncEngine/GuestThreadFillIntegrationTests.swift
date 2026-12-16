@@ -154,37 +154,21 @@ struct GuestThreadPages: Sendable {
 }
 
 /// A thread's gaps.
-private enum GuestThreadGapsProbe: StoreQuery, SyncStatement {
-    /// By the root's event ID.
-    case ofRoot
-
-    /// The root's event ID.
-    typealias Bindings = String
-    /// A gap's rowid.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum GuestThreadGapsProbe {
+    /// Binds the root's event ID.
+    static let ofRoot: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT g.gap_id FROM thread_gap AS g JOIN event_ref AS er ON er.event_nid = g.root_nid WHERE er.event_id = ?1 ORDER BY g.gap_id"
-    }
+    )
 }
 
 /// A room's main gaps, newest first.
-private enum GuestMainGapsProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// A gap's ID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum GuestMainGapsProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
         """
         SELECT ti.gap_id FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
         JOIN room_ref AS r ON r.room_nid = ts.room_nid
         WHERE r.room_id = ?1 AND ts.role = 1 AND ti.kind = 2 ORDER BY ti.order_key DESC
         """
-    }
+    )
 }

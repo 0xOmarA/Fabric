@@ -187,20 +187,16 @@ extension LedgerFixture {
 }
 
 /// Writes one key of `room_state`.
-enum TestStateWrite: SyncStatement {
+enum TestStateWrite {
     /// Inserts or replaces the key.
-    case upsert
-
     /// Room, type, state key, event.
-    typealias Bindings = Parameters<RoomNid, String, String, EventNid>
-
-    /// The SQL; a valid key from a stream delta, written by the next commit.
-    var sql: StaticString {
+    /// A valid key from a stream delta, written by the next commit.
+    static let upsert: some StoreStatement<Parameters<RoomNid, String, String, EventNid>> = SyncModule.statement(
         """
         INSERT OR REPLACE INTO room_state (room_nid, type, state_key, event_nid, validity, source, written_commit)
         VALUES (?1, ?2, ?3, ?4, 1, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }
 
 /// One suppressed ring as a test reads it.
@@ -218,17 +214,9 @@ struct TestIgnoredRing: Sendable, SQLRowDecodable {
 }
 
 /// Reads every suppressed ring.
-enum TestIgnoredRingsQuery: StoreQuery, NotifyStatement {
+enum TestIgnoredRingsQuery {
     /// With the invite's ID.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One ring.
-    typealias Row = TestIgnoredRing
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, TestIgnoredRing> = NotifyModule.query(
         "SELECT r.event_id, i.reason FROM notify_ring_ignored AS i JOIN event_ref AS r ON r.event_nid = i.invite_nid"
-    }
+    )
 }

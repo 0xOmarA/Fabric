@@ -147,17 +147,10 @@ struct ServerSearchIslandsTests {
 }
 
 /// Reads an event's first arrival code.
-private enum ArrivalQuery: StoreQuery, SyncStatement {
-    /// By event ID.
-    case ofEvent
-
-    /// The event ID text.
-    typealias Bindings = String
+private enum ArrivalQuery {
+    /// Binds the event ID text.
     /// The `first_arrival` code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofEvent: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?1"
-    }
+    )
 }

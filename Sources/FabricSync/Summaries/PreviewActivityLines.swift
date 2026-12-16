@@ -92,34 +92,22 @@ private enum PreviewActivityLinesQuery: StoreQuery, SyncStatement, HotStatement 
 
 /// Whether the running transaction stored a room's activity line document (hot: once per summarised room).
 /// Per summarised room.
-private enum RoomActivityLinesWrittenQuery: StoreQuery, SyncStatement, HotStatement {
+private enum RoomActivityLinesWrittenQuery {
     /// Against the pending commit.
-    case inPendingCommit
-
-    /// The room and the type.
-    typealias Bindings = Parameters<RoomNid, String>
+    /// Binds the room and the type.
     /// A row exists when the document was written in the pending commit.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let inPendingCommit: some HotQuery<Parameters<RoomNid, String>, Int64> = SyncModule.hotQuery(
         """
         SELECT 1 FROM account_data
         WHERE scope = 2 AND room_nid = ?1 AND type = ?2 AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         """
-    }
+    )
 }
 
 /// Every room with a summary.
-private enum SummarisedRoomsQuery: StoreQuery, SyncStatement {
+private enum SummarisedRoomsQuery {
     /// All of them.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A room ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT r.room_id FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid" }
+    static let all: some StoreQuery<NoBindings, String> = SyncModule.query(
+        "SELECT r.room_id FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid"
+    )
 }

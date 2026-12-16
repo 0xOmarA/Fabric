@@ -2,151 +2,97 @@ internal import FabricCore
 internal import FabricStore
 
 /// Reads intent headers (every column but the sealed payload).
-enum IntentHeaderQuery: StoreQuery, WorkStatement {
+enum IntentHeaderQuery {
     /// Every row that is pending, awaiting observation, parked or failed: the rows that occupy a lane.
-    case live
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One header.
-    typealias Row = IntentHeader
-
-    /// The SQL.
-    var sql: StaticString {
+    static let live: some StoreQuery<NoBindings, IntentHeader> = WorkModule.query(
         """
         SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
                park_reason, terminal_reason, created_commit, trace
         FROM intent WHERE state IN (1, 2, 3, 5) ORDER BY created_commit, intent_id
         """
-    }
+    )
 }
 
 /// Reads one intent's header and sealed payload.
-enum IntentRecordQuery: StoreQuery, WorkStatement {
-    /// By intent ID.
-    case byID
-
-    /// The intent ID.
-    typealias Bindings = [UInt8]
-    /// One record.
-    typealias Row = IntentRecord
-
-    /// The SQL.
-    var sql: StaticString {
+enum IntentRecordQuery {
+    /// Binds the intent ID.
+    static let byID: some StoreQuery<[UInt8], IntentRecord> = WorkModule.query(
         """
         SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
                park_reason, terminal_reason, created_commit, trace, payload
         FROM intent WHERE intent_id = ?
         """
-    }
+    )
 }
 
 /// Finds the live row holding an idempotency key.
-enum IntentLiveKeyQuery: StoreQuery, WorkStatement {
+enum IntentLiveKeyQuery {
     /// Rows with the key that are neither failed nor cancelled (the `intent_live_key` index).
-    case holder
-
-    /// The key bytes.
-    typealias Bindings = [UInt8]
-    /// The holder's intent ID.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE idempotency_key = ? AND state NOT IN (5, 6)" }
+    /// Binds the key bytes.
+    static let holder: some StoreQuery<[UInt8], [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE idempotency_key = ? AND state NOT IN (5, 6)"
+    )
 }
 
 /// The highest lane position in use.
-enum IntentLaneTailQuery: StoreQuery, WorkStatement {
+enum IntentLaneTailQuery {
     /// The highest `lane_seq` of a lane; no row when the lane is empty.
-    case tail
-
-    /// The stored lane text.
-    typealias Bindings = String
-    /// The position.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT lane_seq FROM intent WHERE lane = ? ORDER BY lane_seq DESC LIMIT 1" }
+    /// Binds the stored lane text.
+    static let tail: some StoreQuery<String, Int64> = WorkModule.query(
+        "SELECT lane_seq FROM intent WHERE lane = ? ORDER BY lane_seq DESC LIMIT 1"
+    )
 }
 
 /// Finds a live row ahead of a position in a serial lane (the `intent_lane_order` index).
-enum IntentLaneAheadQuery: StoreQuery, WorkStatement {
+enum IntentLaneAheadQuery {
     /// A pending, awaiting, parked or failed row of the lane with a lower `lane_seq`; no row when the position heads it.
-    case ahead
-
-    /// The stored lane text and the position.
-    typealias Bindings = Parameters<String, Int64>
+    /// Binds the stored lane text and the position.
     /// The ahead row's intent ID.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE lane = ? AND lane_seq < ? AND state IN (1, 2, 3, 5) LIMIT 1" }
+    static let ahead: some StoreQuery<Parameters<String, Int64>, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE lane = ? AND lane_seq < ? AND state IN (1, 2, 3, 5) LIMIT 1"
+    )
 }
 
 /// Inserts a new intent; `created_commit` is the commit this transaction will be.
-enum IntentInsertStatement: WorkStatement {
-    /// The insert.
-    case insert
-
+enum IntentInsertStatement {
     /// ID, kind, key, lane, lane position, state, step, payload version, sealed payload, park reason, trace.
-    typealias Bindings = Parameters<
+    static let insert: some StoreStatement<Parameters<
         [UInt8], String, [UInt8], String?, Int64?, IntentState, String, Int64, SealedBlob, String?, TraceID
-    >
-
-    /// The SQL.
-    var sql: StaticString {
+    >> = WorkModule.statement(
         """
         INSERT INTO intent (intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, payload,
                             attempts, park_reason, created_commit, trace)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), ?)
         """
-    }
+    )
 }
 
 /// Moves an intent to its next step with a new payload, clearing attempts and reasons.
-enum IntentAdvanceStatement: WorkStatement {
-    /// The update.
-    case advance
-
+enum IntentAdvanceStatement {
     /// State (pending or awaiting observation), step, payload version, sealed payload, intent ID.
-    typealias Bindings = Parameters<IntentState, String, Int64, SealedBlob, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let advance: some StoreStatement<Parameters<IntentState, String, Int64, SealedBlob, [UInt8]>> = WorkModule.statement(
         """
         UPDATE intent SET state = ?, step = ?, payload_version = ?, payload = ?, attempts = 0, last_failure = NULL,
                           park_reason = NULL, terminal_reason = NULL
         WHERE intent_id = ?
         """
-    }
+    )
 }
 
 /// Parks an intent with its reason.
-enum IntentParkStatement: WorkStatement {
-    /// The update.
-    case park
-
+enum IntentParkStatement {
     /// Stored park reason, intent ID.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let park: some StoreStatement<Parameters<String, [UInt8]>> = WorkModule.statement(
         "UPDATE intent SET state = 3, park_reason = ?, terminal_reason = NULL WHERE intent_id = ?"
-    }
+    )
 }
 
 /// Fails an intent for good with its reason.
-enum IntentFailStatement: WorkStatement {
-    /// The update.
-    case fail
-
+enum IntentFailStatement {
     /// Stored terminal reason, intent ID.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let fail: some StoreStatement<Parameters<String, [UInt8]>> = WorkModule.statement(
         "UPDATE intent SET state = 5, terminal_reason = ?, park_reason = NULL WHERE intent_id = ?"
-    }
+    )
 }
 
 /// Changes only the state of an intent: succeeded kept for display, or back to pending.
@@ -178,27 +124,19 @@ enum IntentStateStatement: WorkStatement {
 }
 
 /// Rewrites an intent's payload in place (an edit before any bytes are frozen, backbone 4.4).
-enum IntentPayloadStatement: WorkStatement {
-    /// The update.
-    case rewrite
-
+enum IntentPayloadStatement {
     /// Payload version, sealed payload, intent ID.
-    typealias Bindings = Parameters<Int64, SealedBlob, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE intent SET payload_version = ?, payload = ? WHERE intent_id = ?" }
+    static let rewrite: some StoreStatement<Parameters<Int64, SealedBlob, [UInt8]>> = WorkModule.statement(
+        "UPDATE intent SET payload_version = ?, payload = ? WHERE intent_id = ?"
+    )
 }
 
 /// Records a failed attempt: the attempt count, the failure class and the step to resume at.
-enum IntentAttemptStatement: WorkStatement {
-    /// The update.
-    case record
-
+enum IntentAttemptStatement {
     /// Attempts, failure class name, step, intent ID.
-    typealias Bindings = Parameters<Int64, String, String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE intent SET attempts = ?, last_failure = ?, step = ? WHERE intent_id = ?" }
+    static let record: some StoreStatement<Parameters<Int64, String, String, [UInt8]>> = WorkModule.statement(
+        "UPDATE intent SET attempts = ?, last_failure = ?, step = ? WHERE intent_id = ?"
+    )
 }
 
 /// Deletes one intent row or resets its attempts.
@@ -221,17 +159,11 @@ enum IntentRowStatement: WorkStatement {
 }
 
 /// Inserts a dependency row.
-enum DependencyInsertStatement: WorkStatement {
-    /// The insert.
-    case insert
-
+enum DependencyInsertStatement {
     /// Dependent, dependency, kind.
-    typealias Bindings = Parameters<[UInt8], [UInt8], DependencyKind>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<[UInt8], [UInt8], DependencyKind>> = WorkModule.statement(
         "INSERT INTO intent_dependency (intent_id, depends_on, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING"
-    }
+    )
 }
 
 /// Deletes dependency rows.
@@ -254,41 +186,25 @@ enum DependencyDeleteStatement: WorkStatement {
 }
 
 /// Deletes the rows of one dependency kind that wait for an intent.
-enum DependencyDeleteKindStatement: WorkStatement {
-    /// The delete.
-    case onTarget
-
+enum DependencyDeleteKindStatement {
     /// Dependency, kind.
-    typealias Bindings = Parameters<[UInt8], DependencyKind>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM intent_dependency WHERE depends_on = ? AND kind = ?" }
+    static let onTarget: some StoreStatement<Parameters<[UInt8], DependencyKind>> = WorkModule.statement(
+        "DELETE FROM intent_dependency WHERE depends_on = ? AND kind = ?"
+    )
 }
 
 /// Reads every dependency row.
-enum DependencyAllQuery: StoreQuery, WorkStatement {
+enum DependencyAllQuery {
     /// All rows.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = DependencyRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id, depends_on, kind FROM intent_dependency" }
+    static let all: some StoreQuery<NoBindings, DependencyRow> = WorkModule.query(
+        "SELECT intent_id, depends_on, kind FROM intent_dependency"
+    )
 }
 
 /// Reads the rows that wait for one intent.
-enum DependentsQuery: StoreQuery, WorkStatement {
-    /// By dependency.
-    case of
-
-    /// The dependency's ID.
-    typealias Bindings = [UInt8]
-    /// One row.
-    typealias Row = DependencyRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id, depends_on, kind FROM intent_dependency WHERE depends_on = ?" }
+enum DependentsQuery {
+    /// Binds the dependency's ID.
+    static let of: some StoreQuery<[UInt8], DependencyRow> = WorkModule.query(
+        "SELECT intent_id, depends_on, kind FROM intent_dependency WHERE depends_on = ?"
+    )
 }

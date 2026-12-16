@@ -114,15 +114,11 @@ struct IdentityPublishingTests {
 
 /// The identity journal's row of a `bootstrapCrossSigning` (kind 1) at its second step (step code 2, before the
 /// confirmation at step 3), with a material the header read never opens.
-enum JournalRowInsert: E2EEStatement {
-    /// The row.
-    case running
-
-    /// The operation ID.
-    typealias Bindings = Parameters<[UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO identity_operation (operation_id, kind, step, material) VALUES (?1, 1, 2, x'00')" }
+enum JournalRowInsert {
+    /// Binds the operation ID.
+    static let running: some StoreStatement<Parameters<[UInt8]>> = E2EEModule.statement(
+        "INSERT INTO identity_operation (operation_id, kind, step, material) VALUES (?1, 1, 2, x'00')"
+    )
 }
 
 /// Changes to every row of the identity journal.

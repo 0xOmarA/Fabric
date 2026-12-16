@@ -623,22 +623,14 @@ private enum CommandTombstones: StoreQuery {
 }
 
 /// The gap IDs of a room's main timeline.
-private enum MainTimelineGaps: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The gap ID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum MainTimelineGaps {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
         """
         SELECT i.gap_id FROM timeline_item AS i
         JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
         JOIN room_ref AS r ON r.room_nid = s.room_nid
         WHERE r.room_id = ?1 AND s.role = 1 AND i.gap_id IS NOT NULL ORDER BY i.order_key
         """
-    }
+    )
 }

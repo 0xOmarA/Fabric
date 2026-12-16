@@ -64,58 +64,34 @@ struct HeldDirectChat: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Holds one room.
-private enum HeldDirectWrite: SyncStatement {
+private enum HeldDirectWrite {
     /// The row, in the commit that writes it.
-    case hold
-
     /// Room and inviter.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let hold: some StoreStatement<Parameters<RoomNid, UserNid>> = SyncModule.statement(
         """
         INSERT OR REPLACE INTO direct_held (room_nid, inviter_nid, held_commit)
         VALUES (?1, ?2, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         """
-    }
+    )
 }
 
 /// The inviter of one held room.
-private enum HeldDirectQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The inviter.
-    typealias Row = UserNid
-
-    /// The SQL.
-    var sql: StaticString { "SELECT inviter_nid FROM direct_held WHERE room_nid = ?" }
+private enum HeldDirectQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, UserNid> = SyncModule.query("SELECT inviter_nid FROM direct_held WHERE room_nid = ?")
 }
 
 /// Every held row.
-private enum HeldDirectRowsQuery: StoreQuery, SyncStatement {
+private enum HeldDirectRowsQuery {
     /// All rows.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One row.
-    typealias Row = HeldDirectChat
-
-    /// The SQL; a guest holds a handful of rows.
-    var sql: StaticString { "SELECT room_nid, inviter_nid FROM direct_held ORDER BY room_nid" }
+    /// A guest holds a handful of rows.
+    static let all: some StoreQuery<NoBindings, HeldDirectChat> = SyncModule.query(
+        "SELECT room_nid, inviter_nid FROM direct_held ORDER BY room_nid"
+    )
 }
 
 /// Deletes one held row.
-private enum HeldDirectDelete: SyncStatement {
-    /// By room.
-    case room
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM direct_held WHERE room_nid = ?" }
+private enum HeldDirectDelete {
+    /// Binds the room.
+    static let room: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM direct_held WHERE room_nid = ?")
 }

@@ -146,43 +146,22 @@ struct RunningIntents: Sendable {
 }
 
 /// The IDs of the live intents of one kind.
-enum LiveIntentIDsOfKind: StoreQuery, WorkStatement {
+enum LiveIntentIDsOfKind {
     /// Pending or awaiting observation, as `LiveIntentsOfKind.live` counts them.
-    case live
-
-    /// The kind.
-    typealias Bindings = String
-    /// The intent ID.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ?1 AND state IN (1, 2) ORDER BY created_commit, intent_id" }
+    /// Binds the kind.
+    static let live: some StoreQuery<String, [UInt8]> = WorkModule.query(
+        "SELECT intent_id FROM intent WHERE kind = ?1 AND state IN (1, 2) ORDER BY created_commit, intent_id"
+    )
 }
 
 /// Reads a room's numeric ID.
-enum RoomNidQuery: StoreQuery, SyncStatement {
-    /// By room ID.
-    case byId
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The numeric ID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid FROM room_ref WHERE room_id = ?1" }
+enum RoomNidQuery {
+    /// Binds the room ID.
+    static let byId: some StoreQuery<String, Int64> = SyncModule.query("SELECT room_nid FROM room_ref WHERE room_id = ?1")
 }
 
 /// Reads an event's ID.
-enum EventIdQuery: StoreQuery, SyncStatement {
-    /// By numeric ID.
-    case byNid
-
-    /// The numeric ID.
-    typealias Bindings = Int64
-    /// The event ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_id FROM event_ref WHERE event_nid = ?1" }
+enum EventIdQuery {
+    /// Binds the numeric ID.
+    static let byNid: some StoreQuery<Int64, String> = SyncModule.query("SELECT event_id FROM event_ref WHERE event_nid = ?1")
 }

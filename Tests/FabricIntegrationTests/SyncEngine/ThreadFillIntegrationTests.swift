@@ -90,17 +90,9 @@ private struct ThreadPages: Sendable {
 }
 
 /// A thread's gaps.
-private enum ThreadGapsProbe: StoreQuery, SyncStatement {
-    /// By the root's event ID.
-    case ofRoot
-
-    /// The root's event ID.
-    typealias Bindings = String
-    /// A gap's rowid.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum ThreadGapsProbe {
+    /// Binds the root's event ID.
+    static let ofRoot: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT g.gap_id FROM thread_gap AS g JOIN event_ref AS er ON er.event_nid = g.root_nid WHERE er.event_id = ?1 ORDER BY g.gap_id"
-    }
+    )
 }

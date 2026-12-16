@@ -67,29 +67,15 @@ package enum SearchCompaction {
 }
 
 /// Reads whether `search_doc` exists.
-private enum OldIndexTablesQuery: StoreQuery, SearchStatement {
+private enum OldIndexTablesQuery {
     /// The document table.
-    case document
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A hit.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'search_doc'" }
+    static let document: some StoreQuery<NoBindings, Int64> = SearchModule.query(
+        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'search_doc'"
+    )
 }
 
 /// The connection's running count of changed rows, which tells whether a merge step wrote anything.
-private enum SearchChangesQuery: StoreQuery, SearchStatement {
+private enum SearchChangesQuery {
     /// Now.
-    case total
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT total_changes()" }
+    static let total: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT total_changes()")
 }

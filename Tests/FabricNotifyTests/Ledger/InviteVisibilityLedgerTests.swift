@@ -94,32 +94,21 @@ extension LedgerFixture {
 }
 
 /// Inserts an invite's `room_invite` row.
-private enum TestInviteInsert: SyncStatement {
-    /// The row.
-    case row
-
+private enum TestInviteInsert {
     /// Room, stripped state, inviter.
-    typealias Bindings = Parameters<RoomNid, [UInt8], UserNid>
-
-    /// The SQL; kind 1 is an invite.
-    var sql: StaticString {
+    /// Kind 1 is an invite.
+    static let row: some StoreStatement<Parameters<RoomNid, [UInt8], UserNid>> = SyncModule.statement(
         "INSERT INTO room_invite (room_nid, kind, stripped, inviter_nid, digest, received_commit) VALUES (?1, 1, ?2, ?3, x'00', 0)"
-    }
+    )
 }
 
 /// Upserts one global account-data document.
-private enum TestGlobalAccountDataUpsert: SyncStatement {
-    /// The document.
-    case document
-
+private enum TestGlobalAccountDataUpsert {
     /// Type and content.
-    typealias Bindings = Parameters<String, [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let document: some StoreStatement<Parameters<String, [UInt8]>> = SyncModule.statement(
         """
         INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 0)
         ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content
         """
-    }
+    )
 }

@@ -208,17 +208,9 @@ struct ShapeRow: SQLRowDecodable, Sendable {
 }
 
 /// Every item of a room's sequences, main first, islands by rowid, items by key.
-enum ShapeQuery: StoreQuery, SyncStatement {
-    /// The items.
-    case items
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One item.
-    typealias Row = ShapeRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum ShapeQuery {
+    /// Binds the room.
+    static let items: some StoreQuery<RoomNid, ShapeRow> = SyncModule.query(
         """
         SELECT ts.sequence_id, ts.role, ti.kind, er.event_id, ti.gap_id, g.backward_token, g.forward_token, g.cause, ti.boundary
         FROM timeline_sequence AS ts
@@ -228,21 +220,13 @@ enum ShapeQuery: StoreQuery, SyncStatement {
         WHERE ts.room_nid = ?1
         ORDER BY ts.role, ts.sequence_id, ti.order_key
         """
-    }
+    )
 }
 
 /// A room's `live_gap_seq`.
-enum LiveGapSeqQuery: StoreQuery, SyncStatement {
-    /// One room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The value.
-    typealias Row = Int64Row
-
-    /// The SQL.
-    var sql: StaticString { "SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1" }
+enum LiveGapSeqQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, Int64Row> = SyncModule.query("SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1")
 }
 
 /// A one-column integer row.

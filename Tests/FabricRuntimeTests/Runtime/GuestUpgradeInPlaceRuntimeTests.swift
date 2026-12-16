@@ -359,15 +359,9 @@ private struct RegistrationTokenAnswer: UIAResponder {
 }
 
 /// `room_meta.own_membership` of a room.
-private enum OwnMembershipQuery: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The membership code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1" }
+private enum OwnMembershipQuery {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+    )
 }

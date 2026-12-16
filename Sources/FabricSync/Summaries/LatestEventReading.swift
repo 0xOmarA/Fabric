@@ -171,17 +171,10 @@ struct LatestEventReading {
 /// Whether a user is in the account's ignore list (hot: once per event whose candidacy is decided; a primary-key
 /// lookup of `ignored_user`).
 /// Per candidacy decision.
-enum IgnoredSenderQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By user.
-    case ofUser
-
-    /// The sender.
-    typealias Bindings = UserNid
+enum IgnoredSenderQuery {
+    /// Binds the sender.
     /// A row exists when the user is ignored.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1 FROM ignored_user WHERE user_nid = ?1" }
+    static let ofUser: some HotQuery<UserNid, Int64> = SyncModule.hotQuery("SELECT 1 FROM ignored_user WHERE user_nid = ?1")
 }
 
 /// The parts of a stored event's envelope only state events need: its state key and the previous membership
@@ -264,15 +257,8 @@ struct MentionedPreviewNames: MentionNameLookup {
 
 /// The room an event was first received in (hot: per preview of a latest message that mentions people).
 /// Per preview that mentions people.
-enum LatestEventRoomQuery: StoreQuery, SyncStatement, HotStatement {
-    /// By event.
-    case ofEvent
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The room.
-    typealias Row = RoomNid
-
-    /// The SQL; `event`'s primary key.
-    var sql: StaticString { "SELECT room_nid FROM event WHERE event_nid = ?" }
+enum LatestEventRoomQuery {
+    /// Binds the event.
+    /// `event`'s primary key.
+    static let ofEvent: some HotQuery<EventNid, RoomNid> = SyncModule.hotQuery("SELECT room_nid FROM event WHERE event_nid = ?")
 }

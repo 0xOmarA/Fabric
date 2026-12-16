@@ -208,39 +208,27 @@ package enum BootstrapWork: Sendable, Equatable {
 }
 
 /// Inserts a pending item unless it exists.
-private enum BootstrapSeed: AccountStatement {
+private enum BootstrapSeed {
     /// `INSERT OR IGNORE` at `pending`.
-    case pending
-
-    /// The item.
-    typealias Bindings = BootstrapItem
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR IGNORE INTO device_bootstrap (item, state, intent_id) VALUES (?, 1, NULL)" }
+    /// Binds the item.
+    static let pending: some StoreStatement<BootstrapItem> = AccountModule.statement(
+        "INSERT OR IGNORE INTO device_bootstrap (item, state, intent_id) VALUES (?, 1, NULL)"
+    )
 }
 
 /// Sets an item's state and intent.
-private enum BootstrapUpdate: AccountStatement {
+private enum BootstrapUpdate {
     /// State and intent of one item.
-    case state
-
     /// State code, intent ID, item code.
-    typealias Bindings = Parameters<Int64, [UInt8]?, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE device_bootstrap SET state = ?, intent_id = ? WHERE item = ?" }
+    static let state: some StoreStatement<Parameters<Int64, [UInt8]?, Int64>> = AccountModule.statement(
+        "UPDATE device_bootstrap SET state = ?, intent_id = ? WHERE item = ?"
+    )
 }
 
 /// Every item.
-private enum BootstrapQuery: StoreQuery, AccountStatement {
+private enum BootstrapQuery {
     /// In item order.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One item.
-    typealias Row = BootstrapRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT item, state, intent_id FROM device_bootstrap ORDER BY item" }
+    static let all: some StoreQuery<NoBindings, BootstrapRow> = AccountModule.query(
+        "SELECT item, state, intent_id FROM device_bootstrap ORDER BY item"
+    )
 }

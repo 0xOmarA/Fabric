@@ -116,23 +116,17 @@ package enum HeldRelationKind: Sendable, Hashable {
 /// The reaction, edit and redaction rows of one room that target a stored event, in queue order (hot: per timeline read
 /// of the room; `outgoing_room`).
 /// Per timeline read of a room.
-enum OutgoingHeldQuery: StoreQuery, SyncStatement, HotStatement {
+enum OutgoingHeldQuery {
     /// One room's relations.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One row.
-    typealias Row = OutgoingRow
-
-    /// The SQL: kinds 3, 4 and 5 are `reaction`, `edit` and `redaction`; target kind 2 a stored event.
-    var sql: StaticString {
+    /// Binds the room.
+    /// Kinds 3, 4 and 5 are `reaction`, `edit` and `redaction`; target kind 2 a stored event.
+    static let ofRoom: some HotQuery<RoomNid, OutgoingRow> = SyncModule.hotQuery(
         """
         SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
                content, phase, progress, failure, event_nid, created_commit
         FROM outgoing WHERE room_nid = ?1 AND kind IN (3, 4, 5) AND target_kind = 2 ORDER BY lane_seq
         """
-    }
+    )
 }
 
 /// The account's own edit while on its way, which its message's row shows at once as Slack's saved edit does.

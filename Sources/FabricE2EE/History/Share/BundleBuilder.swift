@@ -52,15 +52,10 @@ enum BundleBuilder {
 }
 
 /// The session IDs of one room.
-private enum RoomSessionsQuery: StoreQuery, E2EEStatement {
-    /// By room.
-    case byRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The session ID.
-    typealias Row = String
-
-    /// The SQL; the index `inbound_megolm_by_room` serves it.
-    var sql: StaticString { "SELECT session_id FROM inbound_megolm WHERE room_nid = ? ORDER BY session_nid" }
+private enum RoomSessionsQuery {
+    /// Binds the room.
+    /// The index `inbound_megolm_by_room` serves it.
+    static let byRoom: some StoreQuery<RoomNid, String> = E2EEModule.query(
+        "SELECT session_id FROM inbound_megolm WHERE room_nid = ? ORDER BY session_nid"
+    )
 }

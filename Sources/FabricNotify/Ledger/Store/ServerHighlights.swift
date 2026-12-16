@@ -54,46 +54,28 @@ package enum ServerHighlightRecording: Sendable, Equatable {
 
 /// Reads whether a room is in the account's room list.
 /// Reads DC's `room_list_entry`.
-enum ListedRoomQuery: StoreQuery, NotifyStatement {
-    /// By room.
-    case byRoom
-
-    /// The room's integer.
-    typealias Bindings = Int64
-    /// The room.
-    typealias Row = Int64
-
-    /// The SQL; `room_list_entry` by primary key.
-    var sql: StaticString { "SELECT room_nid FROM room_list_entry WHERE room_nid = ?1" }
+enum ListedRoomQuery {
+    /// Binds the room's integer.
+    /// `room_list_entry` by primary key.
+    static let byRoom: some StoreQuery<Int64, Int64> = NotifyModule.query("SELECT room_nid FROM room_list_entry WHERE room_nid = ?1")
 }
 
 /// Reads whether `notify_history` holds an event.
-enum HistoryEventQuery: StoreQuery, NotifyStatement {
-    /// By event ID.
-    case byEvent
-
-    /// The event ID.
-    typealias Bindings = String
-    /// The record.
-    typealias Row = Int64
-
-    /// The SQL; the unique index of `event_id`.
-    var sql: StaticString { "SELECT record_id FROM notify_history WHERE event_id = ?1" }
+enum HistoryEventQuery {
+    /// Binds the event ID.
+    /// The unique index of `event_id`.
+    static let byEvent: some StoreQuery<String, Int64> = NotifyModule.query("SELECT record_id FROM notify_history WHERE event_id = ?1")
 }
 
 /// Writes a reported highlight to `notify_history`.
 /// Reads DC's `event` and `event_ref`.
-enum ServerHighlightWrite: NotifyStatement {
+enum ServerHighlightWrite {
     /// Inserts the record, leaving a record of the event alone.
-    case insert
-
     /// Room, event, and the thread root's ID for a thread reply.
-    typealias Bindings = Parameters<RoomNid, EventNid, String?>
-
-    /// The SQL; the ID and time are the stored event's (`event` and `event_ref` by primary key), as the ledger's own records
+    /// The ID and time are the stored event's (`event` and `event_ref` by primary key), as the ledger's own records
     /// copy them. The thread root comes from the event's cleartext `m.relates_to`, read by the caller: the relations index
     /// runs at the end of the commit, after this insert, and a reply whose root the store lacks is still a thread reply.
-    var sql: StaticString {
+    static let insert: some StoreStatement<Parameters<RoomNid, EventNid, String?>> = NotifyModule.statement(
         """
         INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
         SELECT ?1, r.event_id, CASE WHEN ?3 IS NULL THEN 1 ELSE 2 END, ?3, 1, e.origin_ts
@@ -101,5 +83,5 @@ enum ServerHighlightWrite: NotifyStatement {
         WHERE e.event_nid = ?2
         ON CONFLICT (event_id) DO NOTHING
         """
-    }
+    )
 }

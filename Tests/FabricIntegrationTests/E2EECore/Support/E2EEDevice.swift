@@ -192,19 +192,11 @@ struct AlwaysOnline: WorkConditions {
 }
 
 /// The live E2EE intents, oldest first.
-enum LiveIntentProbe: StoreQuery, WorkStatement {
+enum LiveIntentProbe {
     /// Pending or awaiting observation.
-    case live
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One intent.
-    typealias Row = LiveIntent
-
-    /// The SQL.
-    var sql: StaticString {
+    static let live: some StoreQuery<NoBindings, LiveIntent> = WorkModule.query(
         "SELECT intent_id, kind FROM intent WHERE kind LIKE 'e2ee.%' AND state IN (1, 2) ORDER BY rowid"
-    }
+    )
 }
 
 /// One live intent.

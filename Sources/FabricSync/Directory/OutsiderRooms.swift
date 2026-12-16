@@ -113,15 +113,10 @@ package enum OutsiderRooms {
 }
 
 /// The rooms whose own membership is `outsider`.
-enum OutsiderRoomsQuery: StoreQuery, SyncStatement {
+enum OutsiderRoomsQuery {
     /// Every one.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// A room.
-    typealias Row = RoomNid
-
-    /// The SQL: `room_meta` holds one row per room the store knows.
-    var sql: StaticString { "SELECT room_nid FROM room_meta WHERE own_membership = 6 ORDER BY room_nid" }
+    /// `room_meta` holds one row per room the store knows.
+    static let all: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
+        "SELECT room_nid FROM room_meta WHERE own_membership = 6 ORDER BY room_nid"
+    )
 }

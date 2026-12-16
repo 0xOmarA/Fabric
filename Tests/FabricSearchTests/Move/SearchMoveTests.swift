@@ -351,13 +351,10 @@ final class RecordingMoveWriter: SearchMoveWriting {
 }
 
 /// A test's opening of a conversation (`room_opened`, DC 16), as the window's opening command writes it.
-enum TestOpenedWrite: SyncStatement {
+enum TestOpenedWrite {
     /// One opening.
-    case opened
-
-    /// The room and the time.
-    typealias Bindings = Parameters<RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)" }
+    /// Binds the room and the time.
+    static let opened: some StoreStatement<Parameters<RoomNid, Int64>> = SyncModule.statement(
+        "INSERT INTO room_opened (room_nid, opened_ms) VALUES (?1, ?2)"
+    )
 }

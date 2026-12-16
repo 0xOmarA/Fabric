@@ -214,59 +214,37 @@ struct SearchFileFacetRow: SQLRowDecodable, Sendable {
 
 /// Counts matches per conversation and sender pair.
 /// After a first page, for the filters.
-enum SearchFileFacetQuery: StoreQuery, SearchFileStatement {
+enum SearchFileFacetQuery {
     /// Every pair.
-    case pairs
-
-    /// The MATCH expression, the lowest and highest keys.
-    typealias Bindings = Parameters<String, Int64, Int64>
-    /// One pair.
-    typealias Row = SearchFileFacetRow
-
-    /// The SQL.
-    var sql: StaticString {
+    /// Binds the MATCH expression, the lowest and highest keys.
+    static let pairs: some StoreQuery<Parameters<String, Int64, Int64>, SearchFileFacetRow> = SearchFileModule.query(
         """
         SELECT r.room_id, r.sender_id, count(*)
         FROM search.search_text JOIN search.search_record AS r ON r.doc_id = search_text.rowid
         WHERE search_text MATCH ?1 AND search_text.rowid BETWEEN ?2 AND ?3 GROUP BY r.room_id, r.sender_id
         """
-    }
+    )
 }
 
 /// Counts matches up to a limit.
 /// Once per search, for the count line.
-enum SearchFileCountQuery: StoreQuery, SearchFileStatement {
-    /// Up to the limit.
-    case upToLimit
-
-    /// The MATCH expression, the lowest and highest keys, the limit.
-    typealias Bindings = Parameters<String, Int64, Int64, Int64>
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+enum SearchFileCountQuery {
+    /// Binds the MATCH expression, the lowest and highest keys, the limit.
+    static let upToLimit: some StoreQuery<Parameters<String, Int64, Int64, Int64>, Int64> = SearchFileModule.query(
         """
         SELECT count(*) FROM (
           SELECT rowid FROM search.search_text WHERE search_text MATCH ?1 AND rowid BETWEEN ?2 AND ?3 LIMIT ?4
         )
         """
-    }
+    )
 }
 
 /// Reads the roots of the threads a sender wrote in, through the sender's field token.
 /// Once per person of a query's `with:`.
-enum SearchFileThreadRootsQuery: StoreQuery, SearchFileStatement {
-    /// By sender token.
-    case ofSender
-
-    /// The MATCH expression of the sender's field token.
-    typealias Bindings = String
-    /// A root's event ID.
-    typealias Row = String
-
-    /// The SQL: each reply's root, and each message that has replies as its own root.
-    var sql: StaticString {
+enum SearchFileThreadRootsQuery {
+    /// Binds the MATCH expression of the sender's field token.
+    /// Each reply's root, and each message that has replies as its own root.
+    static let ofSender: some StoreQuery<String, String> = SearchFileModule.query(
         """
         SELECT root FROM (
           SELECT DISTINCT coalesce(r.thread_root_id, CASE WHEN r.kinds & 32 THEN r.event_id END) AS root
@@ -274,7 +252,7 @@ enum SearchFileThreadRootsQuery: StoreQuery, SearchFileStatement {
           WHERE search_text MATCH ?1
         ) WHERE root IS NOT NULL
         """
-    }
+    )
 }
 
 /// One record of the search file.
@@ -308,17 +286,9 @@ struct SearchFileRecordRow: SQLRowDecodable, Sendable {
 
 /// Reads one record by its key.
 /// Once per hit of every page.
-enum SearchFileRecordQuery: StoreQuery, SearchFileStatement, HotStatement {
-    /// By document key.
-    case byKey
-
-    /// The key.
-    typealias Bindings = Int64
-    /// The record.
-    typealias Row = SearchFileRecordRow
-
-    /// The SQL.
-    var sql: StaticString {
+enum SearchFileRecordQuery {
+    /// Binds the key.
+    static let byKey: some HotQuery<Int64, SearchFileRecordRow> = SearchFileModule.hotQuery(
         "SELECT event_id, room_id, sender_id, thread_root_id, kinds, content_version, text FROM search.search_record WHERE doc_id = ?"
-    }
+    )
 }

@@ -97,20 +97,13 @@ package actor FailingListRetries {
 
 
 /// Reads the tracked users whose last queries failed.
-private enum FailingLists: StoreQuery, E2EEStatement {
+private enum FailingLists {
     /// Every one.
-    case read
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One list.
-    typealias Row = FailingList
-
-    /// The SQL: `list_state` 4 is `failing`.
-    var sql: StaticString {
+    /// `list_state` 4 is `failing`.
+    static let read: some StoreQuery<NoBindings, FailingList> = E2EEModule.query(
         """
         SELECT t.user_nid, u.user_id, t.failures FROM tracked_user t JOIN user_ref u ON u.user_nid = t.user_nid
         WHERE t.tracking = 1 AND t.list_state = 4
         """
-    }
+    )
 }

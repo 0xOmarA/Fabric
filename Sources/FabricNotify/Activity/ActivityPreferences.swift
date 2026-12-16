@@ -94,11 +94,8 @@ package struct ActivityRoomPreferences: Sendable, Equatable {
     package let everyThread: Bool
 }
 
-private enum ActivitySourceWrite: NotifyStatement {
-    case one
-    typealias Bindings = Parameters<String, Int>
-
-    var sql: StaticString {
+private enum ActivitySourceWrite {
+    static let one: some StoreStatement<Parameters<String, Int>> = NotifyModule.statement(
         """
         INSERT INTO activity_sources (id, direct, room_posts, reminders, suggestions, count_thread)
           VALUES (1, CASE WHEN ?1 = 'directMessages' THEN ?2 ELSE 1 END,
@@ -109,14 +106,11 @@ private enum ActivitySourceWrite: NotifyStatement {
           room_posts = CASE WHEN ?1 = 'roomPosts' THEN ?2 ELSE room_posts END,
           count_thread = CASE WHEN ?1 = 'countThreadReplies' THEN ?2 ELSE count_thread END
         """
-    }
+    )
 }
 
-private enum ActivityRoomPreferenceWrite: NotifyStatement {
-    case one
-    typealias Bindings = Parameters<RoomNid, String, Int>
-
-    var sql: StaticString {
+private enum ActivityRoomPreferenceWrite {
+    static let one: some StoreStatement<Parameters<RoomNid, String, Int>> = NotifyModule.statement(
         """
         INSERT INTO activity_room_interest (room_nid, all_posts, every_thread)
           VALUES (?1, CASE WHEN ?2 = 'allPosts' THEN ?3 END, CASE WHEN ?2 = 'everyThread' THEN ?3 END)
@@ -124,23 +118,20 @@ private enum ActivityRoomPreferenceWrite: NotifyStatement {
           all_posts = CASE WHEN ?2 = 'allPosts' THEN ?3 ELSE all_posts END,
           every_thread = CASE WHEN ?2 = 'everyThread' THEN ?3 ELSE every_thread END
         """
-    }
+    )
 }
 
-private enum ActivityFollowWrite: NotifyStatement {
-    case one
-    typealias Bindings = Parameters<RoomNid, EventNid, Int>
-
-    var sql: StaticString {
+private enum ActivityFollowWrite {
+    static let one: some StoreStatement<Parameters<RoomNid, EventNid, Int>> = NotifyModule.statement(
         """
         INSERT INTO activity_thread_follow (room_nid, root_nid, setting) VALUES (?1, ?2, ?3)
         ON CONFLICT(room_nid, root_nid) DO UPDATE SET setting = excluded.setting
         """
-    }
+    )
 }
 
-private enum ActivityFollowRemoval: NotifyStatement {
-    case one
-    typealias Bindings = Parameters<RoomNid, EventNid>
-    var sql: StaticString { "DELETE FROM activity_thread_follow WHERE room_nid = ?1 AND root_nid = ?2" }
+private enum ActivityFollowRemoval {
+    static let one: some StoreStatement<Parameters<RoomNid, EventNid>> = NotifyModule.statement(
+        "DELETE FROM activity_thread_follow WHERE room_nid = ?1 AND root_nid = ?2"
+    )
 }

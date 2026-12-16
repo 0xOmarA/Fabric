@@ -76,43 +76,25 @@ struct RedecryptFocusTests {
 }
 
 /// Seeds one waiting event of a session in a room (`undecryptable`): event, room, session.
-private enum WaitingRowWrite: E2EEStatement {
-    /// The row.
-    case insert
-
-    /// The event, the room and the session.
-    typealias Bindings = Parameters<Int64, RoomNid, String>
-
-    /// The SQL.
-    var sql: StaticString {
+private enum WaitingRowWrite {
+    /// Binds the event, the room and the session.
+    static let insert: some StoreStatement<Parameters<Int64, RoomNid, String>> = E2EEModule.statement(
         "INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, priority, first_seq) VALUES (?1, ?2, ?3, 1, 1, 4, ?1)"
-    }
+    )
 }
 
 /// Seeds a session's re-decryption mark (`redecrypt_mark`): session, priority, order.
-private enum MarkRowWrite: E2EEStatement {
-    /// The row.
-    case insert
-
-    /// The session, the priority and the order.
-    typealias Bindings = Parameters<String, Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO redecrypt_mark (session_id, priority, marked_seq) VALUES (?1, ?2, ?3)" }
+private enum MarkRowWrite {
+    /// Binds the session, the priority and the order.
+    static let insert: some StoreStatement<Parameters<String, Int64, Int64>> = E2EEModule.statement(
+        "INSERT INTO redecrypt_mark (session_id, priority, marked_seq) VALUES (?1, ?2, ?3)"
+    )
 }
 
 /// The sessions still marked, by ID.
-private enum FocusMarksLeft: StoreQuery, E2EEStatement {
+private enum FocusMarksLeft {
     /// Every mark.
-    case all
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// The session ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT session_id FROM redecrypt_mark ORDER BY session_id" }
+    static let all: some StoreQuery<NoBindings, String> = E2EEModule.query("SELECT session_id FROM redecrypt_mark ORDER BY session_id")
 }
 
 /// One fixed sealing key.

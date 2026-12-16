@@ -124,15 +124,9 @@ struct DirectInviteJoinFromSyncTests {
 }
 
 /// How many shared-document edits have a row: a succeeded edit's row goes, a live or failed one stays.
-private enum DirectEditIntents: StoreQuery, WorkStatement {
+private enum DirectEditIntents {
     /// Every row of the edit kinds.
-    case live
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind LIKE 'sync.sharedDocumentEdit%'" }
+    static let live: some StoreQuery<NoBindings, Int64> = WorkModule.query(
+        "SELECT count(*) FROM intent WHERE kind LIKE 'sync.sharedDocumentEdit%'"
+    )
 }

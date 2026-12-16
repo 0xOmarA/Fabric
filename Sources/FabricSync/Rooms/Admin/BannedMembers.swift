@@ -111,17 +111,11 @@ package struct BannedPageSize: Sendable, Equatable {
 }
 
 /// The first page of a room's bans.
-enum FirstBannedPageQuery: StoreQuery, SyncStatement {
+enum FirstBannedPageQuery {
     /// Newest ban first, then by user ID.
-    case newestFirst
-
-    /// The room and the probe limit.
-    typealias Bindings = Parameters<RoomNid, Int64>
-    /// One ban.
-    typealias Row = BannedMemberRow
-
-    /// The SQL: a seek of `room_member_by_membership` to the room's bans, each joined to its member event and sender.
-    var sql: StaticString {
+    /// Binds the room and the probe limit.
+    /// A seek of `room_member_by_membership` to the room's bans, each joined to its member event and sender.
+    static let newestFirst: some StoreQuery<Parameters<RoomNid, Int64>, BannedMemberRow> = SyncModule.query(
         """
         SELECT m.user_id, e.origin_ts, u.user_id, e.raw
         FROM room_member AS m
@@ -132,21 +126,15 @@ enum FirstBannedPageQuery: StoreQuery, SyncStatement {
         ORDER BY e.origin_ts DESC, m.user_id
         LIMIT ?2
         """
-    }
+    )
 }
 
 /// A later page of a room's bans.
-enum NextBannedPageQuery: StoreQuery, SyncStatement {
+enum NextBannedPageQuery {
     /// Newest ban first, then by user ID, after a cursor.
-    case newestFirst
-
-    /// The room, the cursor's timestamp and user ID, and the probe limit.
-    typealias Bindings = Parameters<RoomNid, Int64, String, Int64>
-    /// One ban.
-    typealias Row = BannedMemberRow
-
-    /// The SQL: `FirstBannedPageQuery`'s, after the cursor.
-    var sql: StaticString {
+    /// Binds the room, the cursor's timestamp and user ID, and the probe limit.
+    /// `FirstBannedPageQuery`'s, after the cursor.
+    static let newestFirst: some StoreQuery<Parameters<RoomNid, Int64, String, Int64>, BannedMemberRow> = SyncModule.query(
         """
         SELECT m.user_id, e.origin_ts, u.user_id, e.raw
         FROM room_member AS m
@@ -157,7 +145,7 @@ enum NextBannedPageQuery: StoreQuery, SyncStatement {
         ORDER BY e.origin_ts DESC, m.user_id
         LIMIT ?4
         """
-    }
+    )
 }
 
 /// One ban as the page queries read it.

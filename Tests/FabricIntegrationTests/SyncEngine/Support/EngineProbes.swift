@@ -72,17 +72,9 @@ enum EngineProbes {
 }
 
 /// Whether an event is in a room's main sequence.
-private enum PlacedEventProbe: StoreQuery, SyncStatement {
-    /// By event ID and room ID.
-    case inMain
-
-    /// The event ID and the room ID.
-    typealias Bindings = Parameters<String, String>
-    /// A match.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum PlacedEventProbe {
+    /// Binds the event ID and the room ID.
+    static let inMain: some StoreQuery<Parameters<String, String>, Int64> = SyncModule.query(
         """
         SELECT ti.event_nid FROM timeline_item AS ti
         JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
@@ -90,79 +82,42 @@ private enum PlacedEventProbe: StoreQuery, SyncStatement {
         JOIN room_ref AS r ON r.room_nid = ts.room_nid
         WHERE er.event_id = ?1 AND r.room_id = ?2
         """
-    }
+    )
 }
 
 /// A room's coverage codes.
-private enum CoverageProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
+private enum CoverageProbe {
+    /// Binds the room ID.
     /// `member|state`.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
+    static let ofRoom: some StoreQuery<String, String> = SyncModule.query(
         "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-    }
+    )
 }
 
 /// A room's own membership code.
-private enum OwnMembershipProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1" }
+private enum OwnMembershipProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
+        "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+    )
 }
 
 /// A room's joined members.
-private enum JoinedMemberProbe: StoreQuery, SyncStatement {
-    /// By room ID.
-    case ofRoom
-
-    /// The room ID.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+private enum JoinedMemberProbe {
+    /// Binds the room ID.
+    static let ofRoom: some StoreQuery<String, Int64> = SyncModule.query(
         "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1 AND m.membership = 1"
-    }
+    )
 }
 
 /// EI's tracked users.
-private enum TrackedUsersProbe: StoreQuery, E2EEStatement {
+private enum TrackedUsersProbe {
     /// Every row.
-    case count
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM tracked_user" }
+    static let count: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM tracked_user")
 }
 
 /// The bootstrap plan's states.
-private enum PlanStateProbe: StoreQuery, SyncStatement {
+private enum PlanStateProbe {
     /// Every row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One state code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state FROM bootstrap_plan ORDER BY priority" }
+    static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT state FROM bootstrap_plan ORDER BY priority")
 }

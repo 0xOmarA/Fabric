@@ -46,31 +46,20 @@ enum RoomSettingsReading {
 }
 
 /// One global account-data document.
-enum AccountDocumentQuery: StoreQuery, SyncStatement {
-    /// By type.
-    case global
-
-    /// The type.
-    typealias Bindings = String
-    /// The content bytes.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
+enum AccountDocumentQuery {
+    /// Binds the type.
+    static let global: some StoreQuery<String, [UInt8]> = SyncModule.query(
+        "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1"
+    )
 }
 
 /// The state keys of one type in one room.
-enum StateKeysOfTypeQuery: StoreQuery, SyncStatement {
-    /// By room and type.
-    case keys
-
-    /// The room and the type.
-    typealias Bindings = Parameters<RoomNid, String>
-    /// One state key.
-    typealias Row = StateKeyRow
-
-    /// The SQL: a prefix seek of the primary key `(room_nid, type, state_key)`.
-    var sql: StaticString { "SELECT state_key FROM room_state WHERE room_nid = ?1 AND type = ?2 ORDER BY state_key" }
+enum StateKeysOfTypeQuery {
+    /// Binds the room and the type.
+    /// A prefix seek of the primary key `(room_nid, type, state_key)`.
+    static let keys: some StoreQuery<Parameters<RoomNid, String>, StateKeyRow> = SyncModule.query(
+        "SELECT state_key FROM room_state WHERE room_nid = ?1 AND type = ?2 ORDER BY state_key"
+    )
 }
 
 /// One `room_state.state_key`.

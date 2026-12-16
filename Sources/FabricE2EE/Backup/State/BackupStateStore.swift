@@ -275,29 +275,19 @@ extension BackupState: SQLRowDecodable {
 }
 
 /// Reads the row.
-private enum BackupStateQuery: StoreQuery, E2EEStatement {
+private enum BackupStateQuery {
     /// The one row.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = BackupState
-
-    /// The SQL.
-    var sql: StaticString { "SELECT version, read_state, auth_data, trust, generation, preference FROM backup_state WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, BackupState> = E2EEModule.query(
+        "SELECT version, read_state, auth_data, trust, generation, preference FROM backup_state WHERE id = 1"
+    )
 }
 
 /// Writes a read: the version, its state and auth data, the trust and the generation, keeping the preference.
-private enum StateUpsert: E2EEStatement {
-    /// The upsert.
-    case upsert
-
+private enum StateUpsert {
     /// Version, read state, auth data, trust, generation, preference (for a new row).
-    typealias Bindings = Parameters<String?, BackupReadState, [UInt8]?, BackupTrustCode, Int64, BackupPreference>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<
+        Parameters<String?, BackupReadState, [UInt8]?, BackupTrustCode, Int64, BackupPreference>
+    > = E2EEModule.statement(
         """
         INSERT INTO backup_state (id, version, read_state, auth_data, trust, generation, preference)
         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
@@ -305,48 +295,32 @@ private enum StateUpsert: E2EEStatement {
           version = excluded.version, read_state = excluded.read_state, auth_data = excluded.auth_data,
           trust = excluded.trust, generation = excluded.generation
         """
-    }
+    )
 }
 
 /// Inserts the row of a store that never read a version, unless it exists.
-private enum InitialInsert: E2EEStatement {
+private enum InitialInsert {
     /// The insert.
-    case insert
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let insert: some StoreStatement<NoBindings> = E2EEModule.statement(
         """
         INSERT OR IGNORE INTO backup_state (id, version, read_state, auth_data, trust, generation, preference)
         VALUES (1, NULL, 1, NULL, 5, 0, 1)
         """
-    }
+    )
 }
 
 /// Sets the trust.
-private enum TrustUpdate: E2EEStatement {
-    /// The update.
-    case update
-
-    /// The trust.
-    typealias Bindings = BackupTrustCode
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE backup_state SET trust = ? WHERE id = 1" }
+private enum TrustUpdate {
+    /// Binds the trust.
+    static let update: some StoreStatement<BackupTrustCode> = E2EEModule.statement("UPDATE backup_state SET trust = ? WHERE id = 1")
 }
 
 /// Sets the preference.
-private enum PreferenceUpdate: E2EEStatement {
-    /// The update.
-    case update
-
-    /// The preference.
-    typealias Bindings = BackupPreference
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE backup_state SET preference = ? WHERE id = 1" }
+private enum PreferenceUpdate {
+    /// Binds the preference.
+    static let update: some StoreStatement<BackupPreference> = E2EEModule.statement(
+        "UPDATE backup_state SET preference = ? WHERE id = 1"
+    )
 }
 
 /// What one read of the current backup version said of the keys it holds: the version, its `etag` and its `count`. Two
@@ -385,32 +359,20 @@ package struct BackupKeysMark: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the mark.
-private enum MarkQuery: StoreQuery, E2EEStatement {
-    /// The one row.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
+private enum MarkQuery {
     /// The mark.
-    typealias Row = BackupKeysMark
-
-    /// The SQL.
-    var sql: StaticString { "SELECT version, etag, key_count FROM backup_keys_mark WHERE id = 1" }
+    static let current: some StoreQuery<NoBindings, BackupKeysMark> = E2EEModule.query(
+        "SELECT version, etag, key_count FROM backup_keys_mark WHERE id = 1"
+    )
 }
 
 /// Writes the mark.
-private enum MarkUpsert: E2EEStatement {
-    /// The upsert.
-    case upsert
-
+private enum MarkUpsert {
     /// Version, etag, count.
-    typealias Bindings = Parameters<String, String, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
+    static let upsert: some StoreStatement<Parameters<String, String, Int64>> = E2EEModule.statement(
         """
         INSERT INTO backup_keys_mark (id, version, etag, key_count) VALUES (1, ?1, ?2, ?3)
         ON CONFLICT (id) DO UPDATE SET version = excluded.version, etag = excluded.etag, key_count = excluded.key_count
         """
-    }
+    )
 }

@@ -170,43 +170,28 @@ private struct VerifiedPinRow: SQLRowDecodable, Sendable {
 }
 
 /// Every `verified` pin.
-private enum VerifiedPinQuery: StoreQuery, E2EEStatement {
+private enum VerifiedPinQuery {
     /// In user order.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One pin.
-    typealias Row = VerifiedPinRow
-
     /// The SQL (state 2 is `PinState.verified`).
-    var sql: StaticString { "SELECT user_nid, master_key FROM identity_pin WHERE state = 2 ORDER BY user_nid" }
+    static let all: some StoreQuery<NoBindings, VerifiedPinRow> = E2EEModule.query(
+        "SELECT user_nid, master_key FROM identity_pin WHERE state = 2 ORDER BY user_nid"
+    )
 }
 
 /// Whether a refusal is recorded for a pin under a signer.
-private enum RefusalQuery: StoreQuery, E2EEStatement {
+private enum RefusalQuery {
     /// 1 when one is, 0 otherwise.
-    case exists
-
     /// User, master key, signer key.
-    typealias Bindings = Parameters<UserNid, [UInt8], [UInt8]>
-    /// The flag.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+    static let exists: some StoreQuery<Parameters<UserNid, [UInt8], [UInt8]>, Int64> = E2EEModule.query(
         "SELECT EXISTS (SELECT 1 FROM held_signature_refusal WHERE user_nid = ? AND master_key = ? AND signer_key = ?)"
-    }
+    )
 }
 
 /// Records a refusal.
-private enum RefusalInsert: E2EEStatement {
+private enum RefusalInsert {
     /// Once per pin and signer.
-    case insert
-
     /// User, master key, signer key.
-    typealias Bindings = Parameters<UserNid, [UInt8], [UInt8]>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR IGNORE INTO held_signature_refusal (user_nid, master_key, signer_key) VALUES (?, ?, ?)" }
+    static let insert: some StoreStatement<Parameters<UserNid, [UInt8], [UInt8]>> = E2EEModule.statement(
+        "INSERT OR IGNORE INTO held_signature_refusal (user_nid, master_key, signer_key) VALUES (?, ?, ?)"
+    )
 }

@@ -51,25 +51,17 @@ struct InvitationRefreshTests {
 }
 
 /// An older build's stored picture of an invitation's row.
-private enum OlderInvitationRow: SyncStatement {
+private enum OlderInvitationRow {
     /// The stored picture.
-    case picture
-
-    /// The room and the picture.
-    typealias Bindings = Parameters<RoomNid, String>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE room_summary SET avatar_mxc = ?2 WHERE room_nid = ?1" }
+    /// Binds the room and the picture.
+    static let picture: some StoreStatement<Parameters<RoomNid, String>> = SyncModule.statement(
+        "UPDATE room_summary SET avatar_mxc = ?2 WHERE room_nid = ?1"
+    )
 }
 
 /// The refold's name of a room, as the version-12 upgrade puts it.
-private enum OlderInvitationRefold: SyncStatement {
+private enum OlderInvitationRefold {
     /// The room named.
-    case named
-
-    /// The room.
-    typealias Bindings = RoomNid
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO member_name_refold (room_nid) VALUES (?1)" }
+    /// Binds the room.
+    static let named: some StoreStatement<RoomNid> = SyncModule.statement("INSERT INTO member_name_refold (room_nid) VALUES (?1)")
 }

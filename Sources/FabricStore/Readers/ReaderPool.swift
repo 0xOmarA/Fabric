@@ -157,19 +157,11 @@ actor StoreReader {
 }
 
 /// Reads the version of a snapshot.
-private enum SnapshotVersionQuery: StoreQuery, CoreStatement {
+private enum SnapshotVersionQuery {
     /// Generation and commit counter.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The two counters.
-    typealias Row = SnapshotVersionRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let current: some StoreQuery<NoBindings, SnapshotVersionRow> = CoreModule.query(
         "SELECT o.generation, m.commit_seq FROM ownership AS o, store_meta AS m WHERE o.id = 1 AND m.id = 1"
-    }
+    )
 }
 
 /// One snapshot's version.

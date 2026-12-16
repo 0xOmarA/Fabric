@@ -114,20 +114,12 @@ enum PosterPassFailure: Error, Equatable {
 }
 
 /// Reads a room's main gaps.
-enum PosterGapsQuery: StoreQuery, SyncStatement {
-    /// By room.
-    case ofRoom
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The gap ID.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString {
+enum PosterGapsQuery {
+    /// Binds the room.
+    static let ofRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
         """
         SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id
         JOIN timeline_item AS ti ON ti.gap_id = g.gap_id WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key
         """
-    }
+    )
 }

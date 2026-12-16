@@ -187,19 +187,13 @@ enum LeftPeople {
 }
 
 /// A title an older build stored: Bob by his ID, in the one room titled as an empty room.
-enum OlderBuildTitle: SyncStatement {
+enum OlderBuildTitle {
     /// The stored room's title.
-    case withTheId
-
-    /// None.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
+    static let withTheId: some StoreStatement<NoBindings> = SyncModule.statement(
         """
         UPDATE room_summary SET display_name = CAST('{"empty":["@bob:example.org"]}' AS BLOB) WHERE name_source = 4
         """
-    }
+    )
 }
 
 extension SummaryFixture {

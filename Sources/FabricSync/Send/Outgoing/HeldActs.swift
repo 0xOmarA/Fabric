@@ -224,39 +224,24 @@ extension RoomAdminAction {
 }
 
 /// The held intents of the person's room and setting kinds (`state` 3 parked, `noConnection`), oldest first.
-enum HeldActQuery: StoreQuery, WorkStatement {
+enum HeldActQuery {
     /// Every one.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The intent ID.
-    typealias Row = HeldActRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, HeldActRow> = WorkModule.query(
         """
         SELECT intent_id FROM intent
         WHERE state = 3 AND park_reason = '["noConnection"]'
           AND kind IN ('sync.membership', 'sync.setState', 'sync.setRoomPhoto', 'sync.sharedDocumentEdit', 'sync.roomAdmin')
         ORDER BY created_commit
         """
-    }
+    )
 }
 
 /// The pending room acts on a serial lane with something ahead of them that was not sent or done (parked or failed), each
 /// with the kind of the first such one, oldest first.
-enum WaitingActQuery: StoreQuery, WorkStatement {
+enum WaitingActQuery {
     /// Every one.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
     /// The intent ID and the kind ahead.
-    typealias Row = WaitingActRow
-
-    /// The SQL.
-    var sql: StaticString {
+    static let all: some StoreQuery<NoBindings, WaitingActRow> = WorkModule.query(
         """
         SELECT intent_id, blocker FROM (
           SELECT a.intent_id, a.created_commit,
@@ -270,7 +255,7 @@ enum WaitingActQuery: StoreQuery, WorkStatement {
         WHERE blocker IS NOT NULL
         ORDER BY created_commit
         """
-    }
+    )
 }
 
 /// A waiting act's intent ID and the kind of what holds its lane.
