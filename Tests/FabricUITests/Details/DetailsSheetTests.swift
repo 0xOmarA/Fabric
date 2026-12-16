@@ -47,7 +47,7 @@ struct DetailsSheetTests {
         #expect(views.last?.subviews.contains(sheet.copyRoomID) == true)
         #expect(sheet.aboutCards.last === topic)
         #expect(links.map(\.title) == ["Edit", "Edit"])
-        #expect(links.compactMap { $0.cell?.accessibilityLabel() } == ["Edit Room name", "Edit Topic"])
+        #expect(links.compactMap { $0.cell?.accessibilityLabel() } == ["Edit, Room name", "Edit, Topic"])
     }
 
     /// Shared conversation placeholders and resolved names take one compact slot and only real targets can open.

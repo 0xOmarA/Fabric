@@ -463,7 +463,7 @@ package final class DetailsRowView: DetailsRowFace {
             detail?.setVoiceOverLabel("\(label.label), \(label.value)")
             // The links can be reached without reading their adjacent captions.
             if let action = label.link, action.command == .editName || action.command == .editTopic {
-                link?.setVoiceOverLabel("\(action.title) \(label.label)")
+                link?.setVoiceOverLabel("\(action.title), \(label.label)")
             }
         case .toggle:
             title.hideFromVoiceOver()
