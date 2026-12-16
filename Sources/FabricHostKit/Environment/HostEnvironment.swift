@@ -81,11 +81,6 @@ struct HostEnvironment: Sendable {
     /// The environment the runtime is built over.
     let runtime: RuntimeEnvironment
 
-    /// The keychain file of a root.
-    static func keychainFile(of paths: FabricPaths) -> URL {
-        paths.root.appending(path: "host-keychain.json", directoryHint: .notDirectory)
-    }
-
     /// Builds the environment of `options` on `platform` (`HostPlatform.process` in a `FabricHost` process, a rig's for
     /// a member), reporting presenter calls to `output`, its requests going out through the transport `wire` makes over
     /// the host's census: the system's URL loading in the process, an in-process homeserver's transport in
@@ -104,7 +99,7 @@ struct HostEnvironment: Sendable {
         // A rig member is built inside its crash world (`CrashPoints.scope`), and the files every member shares refuse
         // that world's calls once it is dead; a process has no scope, and the kernel ends it.
         let world = CrashPoints.scope
-        let keychain = HostKeychain(file: keychainFile(of: paths), output: output, world: world)
+        let keychain = HostKeychain(root: paths.root, output: output, world: world)
         let namespace = KeychainNamespace.testRun("host")
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time.source)
         let platformSignals = platform.signals

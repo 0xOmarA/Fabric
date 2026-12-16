@@ -85,8 +85,6 @@ Sources/FabricRuntime/Responses/ReplyContent.swift
 # FabricSync: a notification reply kept for the account's process puts its UserText into the sealed command and the send it becomes (K3).
 Sources/FabricSync/Send/Commands/NotificationReplyCommand.swift
 
-# FabricHost: the host keychain double stores item values with withSecretBytes (W10.3).
-Sources/FabricHostKit/Environment/HostKeychain.swift
 # A test run's keychain file stores item values with withSecretBytes, so a suite bundle never reaches the login keychain.
 Sources/FabricAccount/Keychain/RunKeychain.swift
 # FabricHost: the identity control line notes the recovery key a sheet shows, in both spellings (W10.3, EI 1.25).

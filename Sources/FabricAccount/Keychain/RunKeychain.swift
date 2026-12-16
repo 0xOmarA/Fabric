@@ -10,8 +10,8 @@ package import Foundation
 /// and name of the keychain file a `FabricHost` keeps in a test root, so the bundled roles of the `gui` suite read the
 /// items a host wrote at sign-in. Production keeps the login keychain (`SystemKeychain`).
 ///
-/// Every operation takes an exclusive `flock` on `<file>.lock`, reads the whole file and replaces it with a rename
-/// (`KeychainItemsFile`), so processes sharing the file see one keychain and one killed mid-write leaves the old or the
+/// Every operation takes an exclusive `flock` on `<file>.lock`, reads the whole file and replaces it with a rename,
+/// so processes sharing the file see one keychain and one killed mid-write leaves the old or the
 /// new file. A file that cannot be locked, read or written answers `errSecNotAvailable`, a transient unavailability.
 /// Values are secrets: this file is on the reveal allowlist (lint L5) because it stores them.
 ///
@@ -23,139 +23,100 @@ package final class RunKeychain: KeychainBackend {
     /// The file's name in the run's data root, the one `FabricHost` has always kept its keychain in.
     package static let fileName = "host-keychain.json"
 
-    /// The items file.
-    private let items: KeychainItemsFile
+    private let file: URL
+    private let lockFile: URL
+    private let admit: @Sendable () -> Bool
 
-    /// The keychain of the run whose data root is `root`.
-    package convenience init(root: URL) {
-        self.init(file: root.appending(path: Self.fileName, directoryHint: .notDirectory))
-    }
-
-    /// The keychain over `file`, created on the first write.
-    package init(file: URL) {
-        items = KeychainItemsFile(file: file)
+    /// The run's keychain. Check admission after acquiring the lock as a test host can die while waiting for it.
+    package init(root: URL, admit: @escaping @Sendable () -> Bool = { true }) {
+        file = root.appending(path: Self.fileName, directoryHint: .notDirectory)
+        self.lockFile = file.appendingPathExtension("lock")
+        self.admit = admit
     }
 
     /// Reads the item from the file.
     package func read(_ item: KeychainItemName) -> KeychainRead {
-        let outcome: KeychainItemsOutcome<KeychainRead> = items.locked { items in
+        locked(unavailable: .failed(.notAvailable)) { items in
             guard let value = items[item] else {
                 return .keep(.failed(.itemNotFound))
             }
             return .keep(.found(SecretBytes(value)))
         }
-        switch outcome {
-        case .answered(let read): return read
-        case .unreadable, .refused: return .failed(.notAvailable)
-        }
     }
 
     /// Adds without replacing.
     package func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        status {
-            items.locked { items in
-                guard items[item] == nil else {
-                    return .keep(.duplicateItem)
-                }
-                items[item] = value.withSecretBytes { $0 }
-                return .write(.success)
+        locked(unavailable: .notAvailable) { items in
+            guard items[item] == nil else {
+                return .keep(.duplicateItem)
             }
+            items[item] = value.withSecretBytes { $0 }
+            return .write(.success)
         }
     }
 
     /// Replaces an existing item.
     package func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        status {
-            items.locked { items in
-                guard items[item] != nil else {
-                    return .keep(.itemNotFound)
-                }
-                items[item] = value.withSecretBytes { $0 }
-                return .write(.success)
+        locked(unavailable: .notAvailable) { items in
+            guard items[item] != nil else {
+                return .keep(.itemNotFound)
             }
+            items[item] = value.withSecretBytes { $0 }
+            return .write(.success)
         }
     }
 
     /// Deletes.
     package func delete(_ item: KeychainItemName) -> KeychainStatus {
-        status {
-            items.locked { items in
-                guard items.removeValue(forKey: item) != nil else {
-                    return .keep(.itemNotFound)
-                }
-                return .write(.success)
+        locked(unavailable: .notAvailable) { items in
+            guard items.removeValue(forKey: item) != nil else {
+                return .keep(.itemNotFound)
             }
+            return .write(.success)
         }
     }
 
     /// Writes an item as account creation leaves it, replacing any value: how a test seeds a run's root.
     package func place(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        status {
-            items.locked { items in
-                items[item] = value.withSecretBytes { $0 }
-                return .write(.success)
-            }
+        locked(unavailable: .notAvailable) { items in
+            items[item] = value.withSecretBytes { $0 }
+            return .write(.success)
         }
     }
 
-    /// The status of a locked operation; `errSecNotAvailable` when the file could not be used.
-    private func status(_ operation: () -> KeychainItemsOutcome<KeychainStatus>) -> KeychainStatus {
-        switch operation() {
-        case .answered(let status): return status
-        case .unreadable, .refused: return .notAvailable
-        }
-    }
-}
-
-/// The items file of a run keychain: `{"items": [{"service", "account", "value": hex}]}`, read and replaced whole under
-/// an exclusive `flock` of `<file>.lock` (`RunKeychain`).
-package struct KeychainItemsFile: Sendable {
-    /// The items file.
-    package let file: URL
-    /// The lock file beside it.
-    private let lockFile: URL
-
-    /// The items file `file`, created on the first write.
-    package init(file: URL) {
-        self.file = file
-        lockFile = file.appendingPathExtension("lock")
+    private enum Edit<Answer> {
+        case keep(Answer)
+        case write(Answer)
     }
 
-    /// Runs `body` over the items under the exclusive file lock and writes them back when it asks to. `admit`, asked
-    /// under the lock before the file is read, can refuse the operation (a host whose crash world died).
-    package func locked<Answer>(
-        admit: () -> Bool = { true }, _ body: (inout [KeychainItemName: [UInt8]]) -> KeychainItemsEdit<Answer>
-    ) -> KeychainItemsOutcome<Answer> {
+    /// A transaction on the test file. Keep a failed edit entirely off disk.
+    private func locked<Answer>(
+        unavailable: Answer, _ body: (inout [KeychainItemName: [UInt8]]) -> Edit<Answer>
+    ) -> Answer {
         let directory = file.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: lockFile.path(percentEncoded: false)) {
             _ = FileManager.default.createFile(atPath: lockFile.path(percentEncoded: false), contents: Data(), attributes: [.posixPermissions: 0o600])
         }
         guard let handle = FileHandle(forUpdatingAtPath: lockFile.path(percentEncoded: false)) else {
-            return .unreadable
+            return unavailable
         }
         defer { try? handle.close() }
         _ = fcntl(handle.fileDescriptor, F_SETFD, FD_CLOEXEC)
         while flock(handle.fileDescriptor, LOCK_EX) != 0 {
             guard errno == EINTR else {
-                return .unreadable
+                return unavailable
             }
         }
         defer { _ = flock(handle.fileDescriptor, LOCK_UN) }
-        guard admit() else {
-            return .refused
-        }
-        guard var items = Self.read(file) else {
-            return .unreadable
+        guard admit(), var items = Self.read(file) else {
+            return unavailable
         }
         switch body(&items) {
         case .keep(let answer):
-            return .answered(answer)
+            return answer
         case .write(let answer):
-            guard Self.write(items, to: file) else {
-                return .unreadable
-            }
-            return .answered(answer)
+            return Self.write(items, to: file) ? answer : unavailable
         }
     }
 
@@ -205,24 +166,6 @@ package struct KeychainItemsFile: Sendable {
             return false
         }
     }
-}
-
-/// What one operation does to the items file.
-package enum KeychainItemsEdit<Answer> {
-    /// Leaves the file as it is and answers.
-    case keep(Answer)
-    /// Writes the edited items back, then answers.
-    case write(Answer)
-}
-
-/// What one locked operation on the items file produced.
-package enum KeychainItemsOutcome<Answer> {
-    /// The operation's answer.
-    case answered(Answer)
-    /// The file could not be locked, read or written.
-    case unreadable
-    /// The caller's admission check refused the operation under the lock; the file was not touched.
-    case refused
 }
 
 /// The keychain a role keeps its secrets in: the run's keychain file in the data root for a test run's namespace
