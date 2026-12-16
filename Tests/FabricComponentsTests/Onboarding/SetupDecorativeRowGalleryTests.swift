@@ -29,7 +29,8 @@ struct SetupDecorativeRowGalleryTests {
         let rules = divider.views.filter { $0 !== word }.map(\.frame).sorted { $0.minX < $1.minX }
 
         // Assert
-        #expect(headerImage.frame == CGRect(x: 282, y: 20, width: 36, height: 36))
+        #expect(headerImage.frame.size == CGSize(width: 36, height: 36))
+        #expect(headerImage.frame.midX == host.bounds.midX && headerImage.frame.midY == SetupPageMetrics.headerCentre)
         #expect(rules.first?.height == 1 && rules.last?.height == 1)
         #expect(word.frame.minX - (rules.first?.maxX ?? 0) == 20)
         #expect((rules.last?.minX ?? 0) - word.frame.maxX == 20)
