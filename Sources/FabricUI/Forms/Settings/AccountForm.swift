@@ -702,47 +702,30 @@ nonisolated package enum ContactSheetState: Sendable, Hashable {
 /// ```swift
 /// let form = AccountFormModel(facts: facts) { action in perform(action) }
 /// ```
-package final class AccountFormModel: Observable {
-    /// Observation bookkeeping.
-    private let registrar = ObservationRegistrar()
-    /// The facts.
-    private var storedFacts: AccountFormFacts
+@Observable
+package final class AccountFormModel {
+    /// The facts shown.
+    package private(set) var facts: AccountFormFacts
     /// The Change Password sheet, while it shows.
-    private var storedPasswordSheet: PasswordSheetState?
+    package private(set) var passwordSheet: PasswordSheetState?
     /// The add-address sheet, while it shows.
-    private var storedContactSheet: ContactSheetState?
-    /// The Photo sheet, while it shows.
-    private var storedPhotoSheet: ProfilePhotoDraft?
-    /// The picture of the account's photo, once it arrived.
-    private var storedPhotoPicture: ProfilePhotoPicture?
-    /// A departure consent, while it shows.
-    private var storedDepartureSheet: DepartureSheetState?
+    package private(set) var contactSheet: ContactSheetState?
+    /// The Photo sheet's picture, while the sheet shows.
+    package private(set) var photoSheet: ProfilePhotoDraft?
+    /// The picture of the account's photo, once it arrived: the photo of `facts.photo` it shows, and its image.
+    package private(set) var photoPicture: ProfilePhotoPicture?
+    /// The departure consent, while it shows.
+    package private(set) var departureSheet: DepartureSheetState?
     /// A guest's Create an Account sheet, while it shows.
-    private var storedUpgradeSheet: GuestUpgradeSheetState?
+    package private(set) var upgradeSheet: GuestUpgradeSheetState?
     /// The Identity Server sheet, while it shows.
-    private var storedIdentityServerSheet: IdentityServerSheetState?
-    /// The question before leaving an identity server, while it shows.
-    private var storedIdentityServerLeave: IdentityServerLeaveState?
-    /// The identity server's terms sheet, while it shows.
-    private var storedTermsSheet: IdentityTermsShown?
+    package private(set) var identityServerSheet: IdentityServerSheetState?
     /// The question before leaving an identity server that may find the account, while it shows.
-    package var identityServerLeave: IdentityServerLeaveState? {
-        registrar.access(self, keyPath: \.identityServerLeave)
-        return storedIdentityServerLeave
-    }
-
-    /// Shows the question in `state`, or closes it.
-    package func showIdentityServerLeave(_ state: IdentityServerLeaveState?) {
-        guard state != storedIdentityServerLeave else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.identityServerLeave) {
-            storedIdentityServerLeave = state
-        }
-    }
-
+    package private(set) var identityServerLeave: IdentityServerLeaveState?
+    /// The identity server's terms sheet, while it shows.
+    package private(set) var termsSheet: IdentityTermsShown?
     /// The find-me confirmation sheet, while it shows.
-    private var storedFindMeSheet: FindMeSheetState?
+    package private(set) var findMeSheet: FindMeSheetState?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
     /// Asks for Choose Photo…'s picture.
@@ -750,7 +733,7 @@ package final class AccountFormModel: Observable {
 
     /// A form over `facts` whose Choose Photo… asks `chooser` (the system's open panel by default).
     package init(facts: AccountFormFacts, chooser: any FileChoosing = PanelFileChooser(), perform: @escaping (AccountFormAction) -> Void) {
-        storedFacts = facts
+        self.facts = facts
         self.chooser = chooser
         self.perform = perform
     }
@@ -793,74 +776,32 @@ package final class AccountFormModel: Observable {
         return { [weak self] in self?.perform(action) }
     }
 
-    /// The facts shown.
-    package var facts: AccountFormFacts {
-        registrar.access(self, keyPath: \.facts)
-        return storedFacts
+    // Compare against untracked storage on refresh. An equal value must leave the original bytes intact
+    // (e.g. two Unicode spellings of the same name), and the refresher must not subscribe to the form.
+
+    /// Shows the question in `state`, or closes it.
+    package func showIdentityServerLeave(_ state: IdentityServerLeaveState?) {
+        if state != _identityServerLeave { identityServerLeave = state }
     }
 
     /// The composition read new facts.
     package func show(_ facts: AccountFormFacts) {
-        guard facts != storedFacts else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.facts) {
-            storedFacts = facts
-        }
-    }
-
-    /// The Change Password sheet, while it shows.
-    package var passwordSheet: PasswordSheetState? {
-        registrar.access(self, keyPath: \.passwordSheet)
-        return storedPasswordSheet
+        if facts != _facts { self.facts = facts }
     }
 
     /// Shows the Change Password sheet in `state`, or closes it.
     package func showPasswordSheet(_ state: PasswordSheetState?) {
-        guard state != storedPasswordSheet else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.passwordSheet) {
-            storedPasswordSheet = state
-        }
-    }
-
-    /// The add-address sheet, while it shows.
-    package var contactSheet: ContactSheetState? {
-        registrar.access(self, keyPath: \.contactSheet)
-        return storedContactSheet
+        if state != _passwordSheet { passwordSheet = state }
     }
 
     /// Shows the add-address sheet in `state`, or closes it.
     package func showContactSheet(_ state: ContactSheetState?) {
-        guard state != storedContactSheet else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.contactSheet) {
-            storedContactSheet = state
-        }
-    }
-
-    /// The Photo sheet's picture, while the sheet shows.
-    package var photoSheet: ProfilePhotoDraft? {
-        registrar.access(self, keyPath: \.photoSheet)
-        return storedPhotoSheet
+        if state != _contactSheet { contactSheet = state }
     }
 
     /// Shows the Photo sheet for `draft`, or closes it.
     package func showPhotoSheet(_ draft: ProfilePhotoDraft?) {
-        guard draft != storedPhotoSheet else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.photoSheet) {
-            storedPhotoSheet = draft
-        }
-    }
-
-    /// The picture of the account's photo, once it arrived: the photo of `facts.photo` it shows, and its image.
-    package var photoPicture: ProfilePhotoPicture? {
-        registrar.access(self, keyPath: \.photoPicture)
-        return storedPhotoPicture
+        if draft != _photoSheet { photoSheet = draft }
     }
 
     /// The picture the 64 pt photo draws now: the arrived picture of the facts' photo; nil while it draws the monogram.
@@ -870,92 +811,32 @@ package final class AccountFormModel: Observable {
 
     /// Shows `picture` as the account's photo, or none.
     package func showPhotoPicture(_ picture: ProfilePhotoPicture?) {
-        guard picture != storedPhotoPicture else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.photoPicture) {
-            storedPhotoPicture = picture
-        }
-    }
-
-    /// The departure consent, while it shows.
-    package var departureSheet: DepartureSheetState? {
-        registrar.access(self, keyPath: \.departureSheet)
-        return storedDepartureSheet
+        if picture != _photoPicture { photoPicture = picture }
     }
 
     /// Shows the departure consent in `state`, or closes it.
     package func showDepartureSheet(_ state: DepartureSheetState?) {
-        guard state != storedDepartureSheet else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.departureSheet) {
-            storedDepartureSheet = state
-        }
-    }
-
-    /// The Identity Server sheet, while it shows.
-    package var identityServerSheet: IdentityServerSheetState? {
-        registrar.access(self, keyPath: \.identityServerSheet)
-        return storedIdentityServerSheet
+        if state != _departureSheet { departureSheet = state }
     }
 
     /// Shows the Identity Server sheet in `state`, or closes it.
     package func showIdentityServerSheet(_ state: IdentityServerSheetState?) {
-        guard state != storedIdentityServerSheet else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.identityServerSheet) {
-            storedIdentityServerSheet = state
-        }
-    }
-
-    /// The find-me confirmation sheet, while it shows.
-    package var findMeSheet: FindMeSheetState? {
-        registrar.access(self, keyPath: \.findMeSheet)
-        return storedFindMeSheet
+        if state != _identityServerSheet { identityServerSheet = state }
     }
 
     /// Shows the find-me confirmation sheet in `state`, or closes it.
     package func showFindMeSheet(_ state: FindMeSheetState?) {
-        guard state != storedFindMeSheet else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.findMeSheet) {
-            storedFindMeSheet = state
-        }
-    }
-
-    /// The identity server's terms sheet, while it shows.
-    package var termsSheet: IdentityTermsShown? {
-        registrar.access(self, keyPath: \.termsSheet)
-        return storedTermsSheet
+        if state != _findMeSheet { findMeSheet = state }
     }
 
     /// Shows the terms sheet for `terms`, or closes it.
     package func showTermsSheet(_ terms: IdentityTermsShown?) {
-        guard terms != storedTermsSheet else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.termsSheet) {
-            storedTermsSheet = terms
-        }
-    }
-
-    /// A guest's Create an Account sheet, while it shows.
-    package var upgradeSheet: GuestUpgradeSheetState? {
-        registrar.access(self, keyPath: \.upgradeSheet)
-        return storedUpgradeSheet
+        if terms != _termsSheet { termsSheet = terms }
     }
 
     /// Shows Create an Account in `state`, or closes it.
     package func showUpgradeSheet(_ state: GuestUpgradeSheetState?) {
-        guard state != storedUpgradeSheet else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.upgradeSheet) {
-            storedUpgradeSheet = state
-        }
+        if state != _upgradeSheet { upgradeSheet = state }
     }
 }
 

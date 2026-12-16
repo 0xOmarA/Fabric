@@ -112,34 +112,22 @@ nonisolated package enum ActivityLinesSettingsAction: Sendable, Hashable {
 
 /// Settings' activity section for one account: its facts, and the actions the composition carries out.
 @MainActor
-package final class ActivityLinesSettingsModel: Observable {
-    /// Observation bookkeeping.
-    private let registrar = ObservationRegistrar()
-    /// The facts.
-    private var storedFacts: ActivityLinesSectionFacts
+@Observable
+package final class ActivityLinesSettingsModel {
+    /// The facts shown.
+    package private(set) var facts: ActivityLinesSectionFacts
     /// Carries out an action.
     package let perform: (ActivityLinesSettingsAction) -> Void
 
     /// A model over `facts`.
     package init(facts: ActivityLinesSectionFacts, perform: @escaping (ActivityLinesSettingsAction) -> Void) {
-        storedFacts = facts
+        self.facts = facts
         self.perform = perform
-    }
-
-    /// The facts shown.
-    package var facts: ActivityLinesSectionFacts {
-        registrar.access(self, keyPath: \.facts)
-        return storedFacts
     }
 
     /// The composition read new facts.
     package func show(_ facts: ActivityLinesSectionFacts) {
-        guard facts != storedFacts else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.facts) {
-            storedFacts = facts
-        }
+        if facts != _facts { self.facts = facts }
     }
 }
 

@@ -154,7 +154,8 @@ package struct SettingsLocalActions {
 /// let local = SettingsLocalModel(values: stored, actions: actions)
 /// local.change { $0.downloadLimit = 5_242_880 }
 /// ```
-package final class SettingsLocalModel: Observable {
+@Observable
+package final class SettingsLocalModel {
     /// The action of the same visible local preference button or option, with its availability.
     package func shortcutAction(_ action: LocalSettingsShortcut, themes: ThemeSettingsModel) -> (() -> Void)? {
         switch action {
@@ -198,32 +199,18 @@ package final class SettingsLocalModel: Observable {
         }
     }
 
-    /// Observation bookkeeping.
-    private let registrar = ObservationRegistrar()
-    /// The values.
-    private var storedValues: SettingsPreferenceValues
-    /// The facts.
-    private var storedFacts: SettingsMachineFacts
+    /// The values the panes show.
+    package private(set) var values: SettingsPreferenceValues
+    /// This Mac's facts.
+    package private(set) var facts: SettingsMachineFacts
     /// The actions.
     package let actions: SettingsLocalActions
 
     /// A model over `values` acting through `actions`.
     package init(values: SettingsPreferenceValues, facts: SettingsMachineFacts = .unread, actions: SettingsLocalActions) {
-        storedValues = values
-        storedFacts = facts
+        self.values = values
+        self.facts = facts
         self.actions = actions
-    }
-
-    /// The values the panes show.
-    package var values: SettingsPreferenceValues {
-        registrar.access(self, keyPath: \.values)
-        return storedValues
-    }
-
-    /// This Mac's facts.
-    package var facts: SettingsMachineFacts {
-        registrar.access(self, keyPath: \.facts)
-        return storedFacts
     }
 
     /// Changes only the cache measurement, preserving dedicated permission and camera facts.
@@ -235,36 +222,25 @@ package final class SettingsLocalModel: Observable {
 
     /// Changes the values with `edit` and writes them when they changed.
     package func change(_ edit: (inout SettingsPreferenceValues) -> Void) {
-        let previous = storedValues
+        let previous = _values
         var next = previous
         edit(&next)
         guard next != previous else {
             return
         }
-        registrar.withMutation(of: self, keyPath: \.values) {
-            storedValues = next
-        }
+        values = next
         actions.write(previous, next)
     }
 
     /// The values changed elsewhere (View › Bigger): the panes follow without writing.
     package func show(_ values: SettingsPreferenceValues) {
-        guard values != storedValues else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.values) {
-            storedValues = values
-        }
+        // Compare with untracked storage so refreshing equal data preserves its original representation.
+        if values != _values { self.values = values }
     }
 
     /// The composition read new facts.
     package func show(_ facts: SettingsMachineFacts) {
-        guard facts != storedFacts else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.facts) {
-            storedFacts = facts
-        }
+        if facts != _facts { self.facts = facts }
     }
 }
 

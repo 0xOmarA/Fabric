@@ -265,13 +265,12 @@ package enum PrivacySheet: Sendable, Equatable {
 /// Privacy & Security's model: the chosen account's facts and the action its rows carry out; the encryption card's
 /// rows read the account's security models. The sheet the pane shows is the model's, so it belongs to the account: a
 /// pane drawn for another account shows none of it, and the account's departure closes it (`showSheet(nil)`).
-package final class PrivacyPaneModel: Observable {
-    /// Observation bookkeeping.
-    private let registrar = ObservationRegistrar()
-    /// The facts.
-    private var storedFacts: PrivacyFacts
-    /// The sheet shown.
-    private var storedSheet: PrivacySheet?
+@Observable
+package final class PrivacyPaneModel {
+    /// The facts shown.
+    package private(set) var facts: PrivacyFacts
+    /// The sheet the pane shows for the account, if any.
+    package private(set) var sheet: PrivacySheet?
     /// Carries out an action.
     package let perform: (PrivacyAction) -> Void
     /// The account's security overview, for the encryption card.
@@ -288,7 +287,7 @@ package final class PrivacyPaneModel: Observable {
         facts: PrivacyFacts, security: SecurityModel?, securityActions: SecurityActionModel?, capabilities: LiveCapabilities = LiveCapabilities(.member),
         encryptionRead: EncryptionRead? = nil, perform: @escaping (PrivacyAction) -> Void
     ) {
-        storedFacts = facts
+        self.facts = facts
         fixedRead = encryptionRead
         self.security = security
         self.securityActions = securityActions
@@ -381,36 +380,15 @@ package final class PrivacyPaneModel: Observable {
         }
     }
 
-    /// The facts shown.
-    package var facts: PrivacyFacts {
-        registrar.access(self, keyPath: \.facts)
-        return storedFacts
-    }
-
-    /// The sheet the pane shows for the account, if any.
-    package var sheet: PrivacySheet? {
-        registrar.access(self, keyPath: \.sheet)
-        return storedSheet
-    }
-
     /// Shows `sheet`, or closes the one shown.
     package func showSheet(_ sheet: PrivacySheet?) {
-        guard sheet != storedSheet else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.sheet) {
-            storedSheet = sheet
-        }
+        // Compare with untracked storage so refreshing equal data preserves its original representation.
+        if sheet != _sheet { self.sheet = sheet }
     }
 
     /// The composition read new facts.
     package func show(_ facts: PrivacyFacts) {
-        guard facts != storedFacts else {
-            return
-        }
-        registrar.withMutation(of: self, keyPath: \.facts) {
-            storedFacts = facts
-        }
+        if facts != _facts { self.facts = facts }
     }
 }
 
