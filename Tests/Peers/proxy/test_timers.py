@@ -1,7 +1,7 @@
 """Unit checks of the listener's server timers: what a sync answer counts as news, token expiry, the rate-limit
 bucket, virtual ages and a forwarded answer's ``Date``.
 
-Run by FabricToolingTests (``ProxyUnitCheckTests``) with the shared venv's Python. Nothing here reads or waits on real
+Run by FabricToolingTests (``PythonUnitTests``) with the shared venv's Python. Nothing here reads or waits on real
 time (lint L28): instants are whole milliseconds the test gives.
 """
 

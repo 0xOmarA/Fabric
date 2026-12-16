@@ -5,7 +5,7 @@ answer it, so "the server holds the request" and "the server answered at once" a
 listener's clock is virtual with a scripted wall, so nothing reads or waits on real time (lint L28). Every wait ends
 when the listener does something else instead (asks, answers the poll, or waits for a ``timeout=0`` answer rather than
 parking), so a listener that goes wrong fails a check instead of leaving it waiting. Run by FabricToolingTests
-(``ProxyUnitCheckTests``) with the shared venv's Python, which has aiohttp.
+(``PythonUnitTests``) with the shared venv's Python, which has aiohttp.
 """
 
 import asyncio

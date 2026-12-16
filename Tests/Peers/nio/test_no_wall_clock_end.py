@@ -4,7 +4,7 @@ time themselves, and on a busy Mac a minute of real time passed between two step
 Importing the peer lifts those limits; a flow begun and last moved at the earliest time Python knows is still live and
 kept.
 
-Run by FabricToolingTests (``NioPeerUnitCheckTests``) with the shared venv's Python. Nothing here waits or reads
+Run by FabricToolingTests (``PythonUnitTests``) with the shared venv's Python. Nothing here waits or reads
 the clock: the flow's times are set back to ``datetime.min`` instead.
 """
 

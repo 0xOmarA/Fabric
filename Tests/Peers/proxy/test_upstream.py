@@ -4,7 +4,7 @@
 The server is a stand-in for the proxy's upstream session: each request the listener sends is recorded and either
 turned away at its connect (the ``ClientConnectorError`` aiohttp raises for a refused or reset connect) or held until
 the test answers it. Nothing reads or waits on real time (lint L28): every wait ends on the listener's next step or
-after a fixed number of event-loop turns. Run by FabricToolingTests (``ProxyUnitCheckTests``) with the shared venv's
+after a fixed number of event-loop turns. Run by FabricToolingTests (``PythonUnitTests``) with the shared venv's
 Python, which has aiohttp.
 """
 

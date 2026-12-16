@@ -6,7 +6,7 @@ over the row's database and failed with FileExistsError on `db`.
 
 No real server runs here: Popen, the readiness wait, the port's listener and Synapse's admin API are stand-ins that
 record what the backend asked for, so each check runs in milliseconds. scripts/acceptance/test_kit_servers.py is run by
-FabricToolingTests (AcceptanceServerRestartCheckTests), which pins the number of checks.
+FabricToolingTests (PythonUnitTests), which pins the number of checks.
 
 Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_kit_servers.py
 """

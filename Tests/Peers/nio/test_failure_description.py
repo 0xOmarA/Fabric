@@ -3,7 +3,7 @@ purpose names the line that raised it, so a bare ``assert`` inside nio (``Sas.re
 its own SAS never reached) reaches the harness as its source line instead of an empty message; an exception with text
 keeps the text first; a ``PeerError``, raised on purpose, keeps its own description unchanged.
 
-Run by FabricToolingTests (``NioPeerUnitCheckTests``) with the shared venv's Python. Nothing here waits or touches
+Run by FabricToolingTests (``PythonUnitTests``) with the shared venv's Python. Nothing here waits or touches
 anything outside the process.
 """
 

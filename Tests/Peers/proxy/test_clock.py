@@ -1,7 +1,7 @@
 """Unit checks of the proxy's clocks: the virtual clock's checkpoint table behind virtual ages and the virtual ``Date``,
 and the real clock's waits.
 
-Run by FabricToolingTests (``ProxyUnitCheckTests``) with the shared venv's Python: ``python -I -m unittest discover``.
+Run by FabricToolingTests (``PythonUnitTests``) with the shared venv's Python: ``python -I -m unittest discover``.
 The wall clock is a scripted one, and the real clock's monotonic clock and sleep are replaced inside ``clock`` by
 scripted ones that record what the clock asked for, so nothing here reads or waits on real time (lint L28).
 """

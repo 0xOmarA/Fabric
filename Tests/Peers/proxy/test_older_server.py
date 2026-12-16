@@ -2,7 +2,7 @@
 answered as an older server answers them, every other answer left as the server sent it, and a profile of the wrong
 shape refused.
 
-Run by FabricToolingTests (``ProxyUnitCheckTests``) with the shared venv's Python. Nothing here reads or waits on real
+Run by FabricToolingTests (``PythonUnitTests``) with the shared venv's Python. Nothing here reads or waits on real
 time (lint L28): each check rewrites a document it gives.
 """
 

@@ -1,7 +1,7 @@
 """Unit checks of a refusing listener's port holder (``_PortHolder``): while it holds the port, a connection to the port
 is refused, no other socket binds the port, and a listener can listen on it again.
 
-Run by FabricToolingTests (``ProxyUnitCheckTests``) with the shared venv's Python. The sockets are loopback sockets of
+Run by FabricToolingTests (``PythonUnitTests``) with the shared venv's Python. The sockets are loopback sockets of
 the check's own; nothing reads or waits on real time (lint L28): a loopback connect is answered by the kernel at once.
 """
 
