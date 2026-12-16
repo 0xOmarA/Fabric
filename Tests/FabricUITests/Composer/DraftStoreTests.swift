@@ -36,7 +36,7 @@ struct DraftStoreTests {
         let url = try TestScratch.newFolder(named: "drafts").appending(path: "ui.sqlite")
         let key = SwitchableKey()
         let document = RichDocument(blocks: [.paragraph([.text("secret plan "), .styled(.bold, [.text("now")]), .text(" "), .mention(.user(ComposerFixture.alice), [.text("Alice")])])])
-        let thread = DraftKey(account: ComposerFixture.account, room: ComposerFixture.room, thread: .thread(root: try EventId("$root")))
+        let thread = TimelineKey(account: ComposerFixture.account, room: ComposerFixture.room, thread: .thread(root: try EventId("$root")))
         let first = try await DraftStore.open(url, sealing: key)
         try await first.save(document, for: ComposerFixture.draftKey)
 

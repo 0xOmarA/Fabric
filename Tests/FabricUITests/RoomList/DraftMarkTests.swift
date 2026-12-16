@@ -26,10 +26,10 @@ struct DraftMarkTests {
         let words = RichDocument(blocks: [.paragraph([.text("not yet")])])
 
         // Act
-        try await store.save(words, for: DraftKey(account: account, room: main, thread: .main))
-        try await store.save(words, for: DraftKey(account: account, room: thread, thread: .thread(root: try EventId("$root:example.org"))))
-        try await store.markSending(words, as: TransactionId.generate(), for: DraftKey(account: account, room: sending, thread: .main))
-        try await store.save(words, for: DraftKey(account: other, room: try RoomId("!elsewhere:example.org"), thread: .main))
+        try await store.save(words, for: TimelineKey(account: account, room: main, thread: .main))
+        try await store.save(words, for: TimelineKey(account: account, room: thread, thread: .thread(root: try EventId("$root:example.org"))))
+        try await store.markSending(words, as: TransactionId.generate(), for: TimelineKey(account: account, room: sending, thread: .main))
+        try await store.save(words, for: TimelineKey(account: other, room: try RoomId("!elsewhere:example.org"), thread: .main))
         let rooms = try await store.roomsWithDrafts(of: account)
 
         // Assert

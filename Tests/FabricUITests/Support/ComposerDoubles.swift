@@ -21,7 +21,7 @@ enum ComposerFixture {
     /// Alice.
     static let alice = try! UserId("@alice:example.org")
     /// The draft key of the room's main timeline.
-    static let draftKey = DraftKey(account: account, room: room, thread: .main)
+    static let draftKey = TimelineKey(account: account, room: room, thread: .main)
 }
 
 /// A gate tasks wait at until the test opens it; the test can wait, on a real signal, until a number of tasks wait.
@@ -146,7 +146,7 @@ final class RecordingDrafts: DraftStoring {
     private let readGate: ComposerGate?
 
     /// Drafts holding `initial`, each read waiting at `readGate` when one is given.
-    init(initial: [DraftKey: RichDocument] = [:], readGate: ComposerGate? = nil) {
+    init(initial: [TimelineKey: RichDocument] = [:], readGate: ComposerGate? = nil) {
         state = Mutex(RecordedDrafts(stored: initial))
         self.readGate = readGate
     }
@@ -157,12 +157,12 @@ final class RecordingDrafts: DraftStoring {
     }
 
     /// Every delete, in order.
-    var deletes: [DraftKey] {
+    var deletes: [TimelineKey] {
         state.withLock { $0.deletes }
     }
 
     /// Records and keeps the save.
-    func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure) {
+    func save(_ document: RichDocument, for key: TimelineKey) async throws(DraftStoreFailure) {
         let reached = state.withLock { state in
             state.saves.append(document)
             state.stored[key] = document
@@ -177,7 +177,7 @@ final class RecordingDrafts: DraftStoring {
 
     /// The kept draft as it was when the read began, handed over once `readGate` lets the read through: a slow store
     /// that read the row before a later change of it.
-    func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
+    func draft(for key: TimelineKey) async throws(StoreFailure) -> DraftRead {
         let read = state.withLock { state -> DraftRead in
             guard let document = state.stored[key] else {
                 return .none
@@ -192,7 +192,7 @@ final class RecordingDrafts: DraftStoring {
     }
 
     /// Keeps the draft and the send it began, as `DraftStore` does.
-    func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {
+    func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
         state.withLock { state in
             state.stored[key] = document
             state.sending[key] = transaction
@@ -200,7 +200,7 @@ final class RecordingDrafts: DraftStoring {
     }
 
     /// Records and forgets.
-    func delete(_ key: DraftKey) async throws(StoreFailure) {
+    func delete(_ key: TimelineKey) async throws(StoreFailure) {
         state.withLock { state in
             state.deletes.append(key)
             state.stored[key] = nil
@@ -237,13 +237,13 @@ final class RecordingDrafts: DraftStoring {
 /// What the recording drafts hold.
 private struct RecordedDrafts {
     /// The drafts.
-    var stored: [DraftKey: RichDocument]
+    var stored: [TimelineKey: RichDocument]
     /// The transaction of the send each draft began, while it still holds what that send took.
-    var sending: [DraftKey: TransactionId] = [:]
+    var sending: [TimelineKey: TransactionId] = [:]
     /// Every save, in order.
     var saves: [RichDocument] = []
     /// Every delete, in order.
-    var deletes: [DraftKey] = []
+    var deletes: [TimelineKey] = []
     /// Tests waiting for a number of saves.
     var watchers: [SaveWatcher] = []
 }

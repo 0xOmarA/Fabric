@@ -68,8 +68,8 @@ struct UIStateFileTests {
         let state = try await UIStateFile.open(paths)
         let drafts = DraftStore(database: state.database, keys: DraftSealingKeys { $0 == first ? FixedSealing() as any SealingKeyProvider : LockedSealing() })
         let room = try RoomId("!draft:fabric.test")
-        let key = DraftKey(account: first, room: room, thread: .main)
-        let lockedKey = DraftKey(account: locked, room: room, thread: .main)
+        let key = TimelineKey(account: first, room: room, thread: .main)
+        let lockedKey = TimelineKey(account: locked, room: room, thread: .main)
         let document = RichContent.document(html: "kept <b>draft</b>")
 
         // Act

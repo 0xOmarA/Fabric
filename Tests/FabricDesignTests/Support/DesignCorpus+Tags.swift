@@ -147,7 +147,7 @@ extension DesignCorpus {
         guard let drafts = scene.drafts else {
             throw CorpusFailure.fabric("the app has no draft store")
         }
-        let key = DraftKey(account: session.surface.key, room: room, thread: .main)
+        let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
         try await scene.settle("the draft of \(room.rawValue) saved") {
             if case .saved = (try? await drafts.draft(for: key)) ?? .none { true } else { false }
         }

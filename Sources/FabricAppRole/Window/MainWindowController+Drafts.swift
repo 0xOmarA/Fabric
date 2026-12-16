@@ -10,7 +10,7 @@ extension MainWindowController {
         await checkpointDrafts(openedSessions()).isEmpty
     }
 
-    private func checkpointDrafts(_ sessions: [AccountSession]) async -> Set<DraftKey> {
+    private func checkpointDrafts(_ sessions: [AccountSession]) async -> Set<TimelineKey> {
         for session in sessions { session.keepDrafts() }
         return await draftKeeper?.saveHeld() ?? []
     }

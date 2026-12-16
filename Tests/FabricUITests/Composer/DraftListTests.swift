@@ -17,8 +17,8 @@ struct DraftListTests {
         let url = try TestScratch.newFolder(named: "draft-attachments").appending(path: "ui.sqlite")
         let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey()) { 1 }
         let account = ComposerFixture.account
-        let main = DraftKey(account: account, room: ComposerFixture.room, thread: .main)
-        let reply = DraftKey(account: account, room: ComposerFixture.room, thread: .thread(root: try EventId("$root")))
+        let main = TimelineKey(account: account, room: ComposerFixture.room, thread: .main)
+        let reply = TimelineKey(account: account, room: ComposerFixture.room, thread: .thread(root: try EventId("$root")))
         let keeper = DraftKeeper(store: store) { 10 }
         let photo = ComposerAttachment.image(Data([1, 2, 3]), typeIdentifier: "public.png")
         let file = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "proof.pdf"))
@@ -63,10 +63,10 @@ struct DraftListTests {
             }
         }
         let account = ComposerFixture.account
-        let first = DraftKey(account: account, room: ComposerFixture.room, thread: .main)
-        let threaded = DraftKey(account: account, room: try RoomId("!two:example.org"), thread: .thread(root: try EventId("$root")))
-        let sending = DraftKey(account: account, room: try RoomId("!three:example.org"), thread: .main)
-        let held = DraftKey(account: account, room: try RoomId("!four:example.org"), thread: .main)
+        let first = TimelineKey(account: account, room: ComposerFixture.room, thread: .main)
+        let threaded = TimelineKey(account: account, room: try RoomId("!two:example.org"), thread: .thread(root: try EventId("$root")))
+        let sending = TimelineKey(account: account, room: try RoomId("!three:example.org"), thread: .main)
+        let held = TimelineKey(account: account, room: try RoomId("!four:example.org"), thread: .main)
         try await store.save(Self.text("first"), for: first)
         try await store.save(Self.text("in a thread"), for: threaded)
         try await store.markSending(Self.text("on its way"), as: TransactionId.generate(), for: sending)
@@ -87,7 +87,7 @@ struct DraftListTests {
         let url = try TestScratch.newFolder(named: "draft-resume").appending(path: "ui.sqlite")
         let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey())
         let account = ComposerFixture.account
-        let key = DraftKey(account: account, room: ComposerFixture.room, thread: .thread(root: try EventId("$thread")))
+        let key = TimelineKey(account: account, room: ComposerFixture.room, thread: .thread(root: try EventId("$thread")))
         let position = DraftEditingPosition(selection: NSRange(location: 2, length: 3), firstCharacter: 0, lineOffset: 0)
         let original = Self.text("Hand off")
 
@@ -124,17 +124,17 @@ private struct FailingSaves: DraftStoring {
     let store: DraftStore
 
     /// Fails.
-    func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure) {
+    func save(_ document: RichDocument, for key: TimelineKey) async throws(DraftStoreFailure) {
         throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "test")))
     }
 
     /// The file's draft.
-    func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
+    func draft(for key: TimelineKey) async throws(StoreFailure) -> DraftRead {
         try await store.draft(for: key)
     }
 
     /// Deletes the file's draft.
-    func delete(_ key: DraftKey) async throws(StoreFailure) {
+    func delete(_ key: TimelineKey) async throws(StoreFailure) {
         try await store.delete(key)
     }
 

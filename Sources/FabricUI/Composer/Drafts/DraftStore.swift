@@ -13,7 +13,7 @@ package import Foundation
 /// save fail with nothing written and a read fail rather than report no draft (C29).
 ///
 /// ```swift
-/// try await drafts.save(document, for: DraftKey(account: key, room: room, thread: .main))
+/// try await drafts.save(document, for: TimelineKey(account: key, room: room, thread: .main))
 /// if case .saved(let document) = try await drafts.draft(for: draftKey) { composer.setDocument(document) }
 /// ```
 package actor DraftStore: DraftStoring {
@@ -52,11 +52,11 @@ package actor DraftStore: DraftStoring {
     }
 
     /// Saves `document` as the draft of `key`; an empty document deletes it.
-    package func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure) {
+    package func save(_ document: RichDocument, for key: TimelineKey) async throws(DraftStoreFailure) {
         try await save(document, position: nil, for: key)
     }
 
-    package func save(_ document: RichDocument, position: DraftEditingPosition?, for key: DraftKey) async throws(DraftStoreFailure) {
+    package func save(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey) async throws(DraftStoreFailure) {
         guard !document.blocks.isEmpty else {
             do {
                 try await delete(key)
@@ -86,7 +86,7 @@ package actor DraftStore: DraftStoring {
     /// Saves `document` as the draft of `key` with the record that its send under `transaction` begins, in one
     /// transaction, before the send is submitted: a kill between the send's record in the inbox and the draft's deletion
     /// leaves a draft the next restore recognises as sent (`DraftRead.sending`).
-    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {
+    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
         let html = Array(HTMLSerializer.html(document).utf8)
         guard html.count <= ComposerLimits.draftCap else {
             throw .tooLarge(bytes: html.count)
@@ -106,11 +106,11 @@ package actor DraftStore: DraftStoring {
     }
 
     /// The draft of `key`: `sending` while the draft still holds exactly what a send that began took.
-    package func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
+    package func draft(for key: TimelineKey) async throws(StoreFailure) -> DraftRead {
         try await positionedDraft(for: key).read
     }
 
-    package func positionedDraft(for key: DraftKey) async throws(StoreFailure) -> PositionedDraftRead {
+    package func positionedDraft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead {
         let row = key.row
         let sealing = keys.key(for: key.account)
         let read: (html: [UInt8], sent: TransactionId?)? = try await database.read { txn throws(StoreFailure) in
@@ -174,13 +174,13 @@ package actor DraftStore: DraftStoring {
     package func drafts(of account: AccountKey) async throws(StoreFailure) -> [DraftListing] {
         let binding = DraftAccountBinding(account: Array(account.rawValue.utf8))
         let sealing = keys.key(for: account)
-        let rows = try await database.read { txn throws(StoreFailure) -> [(DraftKey, [UInt8], Int64)] in
-            var found: [(DraftKey, [UInt8], Int64)] = []
+        let rows = try await database.read { txn throws(StoreFailure) -> [(TimelineKey, [UInt8], Int64)] in
+            var found: [(TimelineKey, [UInt8], Int64)] = []
             for row in try txn.query(DraftListQuery.ofAccount, binding) {
-                guard let room = try? RoomId(row.room), let thread = DraftKey.thread(row.thread) else {
+                guard let room = try? RoomId(row.room), let thread = TimelineKey.thread(row.thread) else {
                     continue
                 }
-                let key = DraftKey(account: account, room: room, thread: thread)
+                let key = TimelineKey(account: account, room: room, thread: thread)
                 guard let html = try? txn.unseal(row.document, column: DraftModule.documentColumn, rowKey: key.row.sealingKey, with: sealing) else {
                     continue
                 }
@@ -195,7 +195,7 @@ package actor DraftStore: DraftStoring {
     }
 
     /// Deletes the draft of `key` and the record of its send.
-    package func delete(_ key: DraftKey) async throws(StoreFailure) {
+    package func delete(_ key: TimelineKey) async throws(StoreFailure) {
         let row = key.row
         try await database.write { txn throws(StoreFailure) in
             try txn.execute(DraftStatement.delete, DraftBindings(key: row, document: .none))
@@ -206,18 +206,18 @@ package actor DraftStore: DraftStoring {
 
 /// Where the composer keeps drafts; `DraftStore` in the app, a double in tests that need to control timing.
 nonisolated package protocol DraftStoring: Sendable {
-    func positionedDraft(for key: DraftKey) async throws(StoreFailure) -> PositionedDraftRead
-    func save(_ document: RichDocument, position: DraftEditingPosition?, for key: DraftKey) async throws(DraftStoreFailure)
-    @MainActor func hold(_ document: RichDocument, position: DraftEditingPosition?, for key: DraftKey, retryingOn time: TimeSource)
+    func positionedDraft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead
+    func save(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey) async throws(DraftStoreFailure)
+    @MainActor func hold(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey, retryingOn time: TimeSource)
     /// Saves `document` as the draft of `key`; an empty document deletes it.
-    func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure)
+    func save(_ document: RichDocument, for key: TimelineKey) async throws(DraftStoreFailure)
     /// Saves `document` as the draft of `key` with the record that its send under `transaction` begins (ES 1.8.6 rule 8);
     /// a store that keeps no file ignores it.
-    func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure)
+    func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure)
     /// The draft of `key`.
-    func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead
+    func draft(for key: TimelineKey) async throws(StoreFailure) -> DraftRead
     /// Deletes the draft of `key`.
-    func delete(_ key: DraftKey) async throws(StoreFailure)
+    func delete(_ key: TimelineKey) async throws(StoreFailure)
     /// The rooms of `account` holding an unsent draft in the room or one of its threads, for the sidebar's draft mark.
     func roomsWithDrafts(of account: AccountKey) async throws(StoreFailure) -> Set<RoomId>
     /// Every unsent draft of `account`, the most recently saved first (the Drafts & sent page).
@@ -226,21 +226,21 @@ nonisolated package protocol DraftStoring: Sendable {
     /// clock while it cannot be saved: a composer about to be let go (another conversation shown, the window closed,
     /// the account handed over) hands its text here, so nothing typed goes with it (`DraftKeeper`). A store that keeps
     /// nothing in memory ignores it.
-    @MainActor func hold(_ document: RichDocument, for key: DraftKey, retryingOn time: TimeSource)
+    @MainActor func hold(_ document: RichDocument, for key: TimelineKey, retryingOn time: TimeSource)
     /// Calls `body` once the draft of `key` that could not be saved is saved; never for a store that does not retry.
-    @MainActor func whenSaved(_ key: DraftKey, _ body: @escaping @MainActor () -> Void)
+    @MainActor func whenSaved(_ key: TimelineKey, _ body: @escaping @MainActor () -> Void)
 }
 
 extension DraftStoring {
-    package func positionedDraft(for key: DraftKey) async throws(StoreFailure) -> PositionedDraftRead {
+    package func positionedDraft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead {
         (try await draft(for: key), nil)
     }
 
-    package func save(_ document: RichDocument, position: DraftEditingPosition?, for key: DraftKey) async throws(DraftStoreFailure) {
+    package func save(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey) async throws(DraftStoreFailure) {
         try await save(document, for: key)
     }
 
-    @MainActor package func hold(_ document: RichDocument, position: DraftEditingPosition?, for key: DraftKey, retryingOn time: TimeSource) {
+    @MainActor package func hold(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey, retryingOn time: TimeSource) {
         hold(document, for: key, retryingOn: time)
     }
 
@@ -251,17 +251,17 @@ extension DraftStoring {
     package func drafts(of account: AccountKey) async throws(StoreFailure) -> [DraftListing] { [] }
 
     /// A store that keeps no file records no send.
-    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {}
+    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {}
 
     /// A store that keeps nothing in memory: nothing is held.
-    @MainActor package func hold(_ document: RichDocument, for key: DraftKey, retryingOn time: TimeSource) {}
+    @MainActor package func hold(_ document: RichDocument, for key: TimelineKey, retryingOn time: TimeSource) {}
 
     /// A store that does not retry never reports a late save.
-    @MainActor package func whenSaved(_ key: DraftKey, _ body: @escaping @MainActor () -> Void) {}
+    @MainActor package func whenSaved(_ key: TimelineKey, _ body: @escaping @MainActor () -> Void) {}
 }
 
 /// The sealing key of each account's drafts (ES 1.8.14): a draft is sealed and opened with the key of the account it
-/// belongs to (`DraftKey.account`), never with the key of whichever account the window shows, so a save that runs after
+/// belongs to (`TimelineKey.account`), never with the key of whichever account the window shows, so a save that runs after
 /// the window moved to another account still seals with its own account's key.
 ///
 /// ```swift
@@ -282,22 +282,8 @@ nonisolated package struct DraftSealingKeys: Sendable {
     }
 }
 
-/// Which draft: an account's room and thread.
-nonisolated package struct DraftKey: Sendable, Hashable {
-    /// The account.
-    package let account: AccountKey
-    /// The room.
-    package let room: RoomId
-    /// The main timeline or a thread.
-    package let thread: ThreadSelection
-
-    /// A key from its parts.
-    package init(account: AccountKey, room: RoomId, thread: ThreadSelection) {
-        self.account = account
-        self.room = room
-        self.thread = thread
-    }
-
+/// The persistent draft key, including the thread discriminator used to seal the document.
+nonisolated extension TimelineKey {
     /// The thread of a stored `thread` column; nil when it does not parse.
     static func thread(_ column: String) -> ThreadSelection? {
         if column == "main" {
@@ -323,7 +309,7 @@ nonisolated package struct DraftKey: Sendable, Hashable {
 /// One unsent draft as the Drafts & sent page lists it.
 nonisolated package struct DraftListing: Sendable, Equatable {
     /// Its conversation and thread.
-    package let key: DraftKey
+    package let key: TimelineKey
     /// Its text.
     package let document: RichDocument
     /// When it was last saved, in Unix milliseconds.
@@ -335,7 +321,7 @@ nonisolated package struct DraftListing: Sendable, Equatable {
     package var files: DraftFiles?
 
     /// A listing from its parts.
-    package init(key: DraftKey, document: RichDocument, savedAt: Int64, position: DraftEditingPosition? = nil) {
+    package init(key: TimelineKey, document: RichDocument, savedAt: Int64, position: DraftEditingPosition? = nil) {
         self.key = key
         self.document = document
         self.savedAt = savedAt

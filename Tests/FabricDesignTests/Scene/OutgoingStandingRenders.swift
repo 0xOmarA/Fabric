@@ -142,7 +142,7 @@ struct OutgoingStandingRenders {
             await scene.rest()
             await scene.advance(by: DesignCorpus.draftSaveDelay)
             let drafts = try #require(scene.drafts)
-            let key = DraftKey(account: session.surface.key, room: room, thread: .main)
+            let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
             try await scene.settle("the draft saved") {
                 if case .saved = (try? await drafts.draft(for: key)) ?? .none { true } else { false }
             }

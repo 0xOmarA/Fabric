@@ -128,7 +128,7 @@ struct DraftConversationRouteTests {
         await open.scene.settle { first.textView.string.isEmpty }
         _ = await open.scene.rest()
         await open.commandsSettled()
-        let key = DraftKey(account: open.account.key, room: made, thread: .main)
+        let key = TimelineKey(account: open.account.key, room: made, thread: .main)
         let stored = try await window.draftKeeper?.drafts(of: open.account.key).first { $0.key == key }
         let kinds = try await open.scene.intentKinds(of: open.account.key)
 

@@ -105,7 +105,7 @@ package final class ComposerController: NSObject {
 
     /// Which draft this composer keeps; none for New Message's composer before its conversation exists, which keeps its
     /// text only while the pane shows.
-    package let draftKey: DraftKey?
+    package let draftKey: TimelineKey?
     /// Where drafts are kept.
     let drafts: any DraftStoring
     /// Whether the account recorded a send whose draft outlived it.

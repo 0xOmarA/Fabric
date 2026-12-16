@@ -88,7 +88,7 @@ package final class DraftsPageController: ProgrammaticViewController {
     /// What the page asks the window to do.
     package struct Actions {
         /// Opens a draft's conversation or thread with the draft in its message box.
-        let openDraft: (DraftKey) -> Void
+        let openDraft: (TimelineKey) -> Void
         /// Opens a sent message, in its thread for a reply.
         let openSent: (SentMessage) -> Void
         /// Starts a new message.
@@ -103,7 +103,7 @@ package final class DraftsPageController: ProgrammaticViewController {
 
         /// Actions from their parts.
         package init(
-            openDraft: @escaping (DraftKey) -> Void, openSent: @escaping (SentMessage) -> Void, newMessage: @escaping () -> Void,
+            openDraft: @escaping (TimelineKey) -> Void, openSent: @escaping (SentMessage) -> Void, newMessage: @escaping () -> Void,
             sendDraft: @escaping (DraftListing) -> Void = { _ in },
             discarded: @escaping (DraftListing) -> Void = { _ in },
             confirmDelete: @escaping (Confirmation, @escaping @MainActor () -> Void) -> Void
@@ -166,9 +166,9 @@ package final class DraftsPageController: ProgrammaticViewController {
     /// The drafts listed, which the Drafts tab counts.
     private var draftCount = 0
     /// The exact drafts shown, used to check for intervening edits before acting on a card.
-    private var entries: [DraftKey: DraftListing] = [:]
+    private var entries: [TimelineKey: DraftListing] = [:]
     /// The drafts Edit has chosen.
-    package private(set) var selection = DraftsPageSelection<DraftKey>()
+    package private(set) var selection = DraftsPageSelection<TimelineKey>()
     /// Edit, over a Drafts tab that lists drafts.
     package private(set) lazy var editButton: SidebarOutlinedButton = {
         let button = SidebarOutlinedButton(title: L10n.draftsPageEdit())
@@ -451,14 +451,14 @@ package final class DraftsPageController: ProgrammaticViewController {
 
     /// Sends the listed draft of `key` as a card's Send does; false when none is listed.
     @discardableResult
-    package func sendDraftNow(_ key: DraftKey) -> Bool {
+    package func sendDraftNow(_ key: TimelineKey) -> Bool {
         guard let draft = entries[key], draft.files === sources.drafts.files(for: key) else { return false }
         actions.sendDraft(draft)
         return true
     }
 
     /// Keep the selection intact until confirmation. A draft edited while the question is up must survive.
-    private func confirmDeletion(of keys: [DraftKey]) {
+    private func confirmDeletion(of keys: [TimelineKey]) {
         guard !keys.isEmpty else { return }
         let originals = keys.compactMap { entries[$0] }
         guard originals.count == keys.count else { return }
@@ -602,7 +602,7 @@ package struct DraftsPageCard: Equatable {
     /// What a click opens.
     package enum Target: Equatable {
         /// A draft's conversation or thread.
-        case draft(DraftKey)
+        case draft(TimelineKey)
         /// A sent message.
         case sent(SentMessage)
     }

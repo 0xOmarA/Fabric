@@ -25,8 +25,8 @@ struct DepartedAccountStateCompositionTests {
             let state = try await UIStateFile.open(scene.paths)
             let drafts = DraftStore(database: state.database, keys: DraftSealingKeys { _ in FixedSealing() })
             let document = RichContent.document(html: "unsent")
-            try await drafts.save(document, for: DraftKey(account: departed, room: Self.room, thread: .main))
-            try await drafts.save(document, for: DraftKey(account: account.key, room: Self.room, thread: .main))
+            try await drafts.save(document, for: TimelineKey(account: departed, room: Self.room, thread: .main))
+            try await drafts.save(document, for: TimelineKey(account: account.key, room: Self.room, thread: .main))
             try await scene.select(Self.room, of: departed)
         }
         let process = try #require(open.composition.process)
@@ -53,11 +53,11 @@ struct DepartedAccountStateCompositionTests {
         let open = try await WindowAccountSwitchTests.launch { scene, second in
             let state = try await UIStateFile.open(scene.paths)
             let drafts = DraftStore(database: state.database, keys: DraftSealingKeys { _ in FixedSealing() })
-            try await drafts.save(RichContent.document(html: "unsent"), for: DraftKey(account: second.key, room: Self.room, thread: .main))
+            try await drafts.save(RichContent.document(html: "unsent"), for: TimelineKey(account: second.key, room: Self.room, thread: .main))
         }
         let process = try #require(open.composition.process)
         try await process.drafts.save(
-            RichContent.document(html: "kept"), for: DraftKey(account: open.account.key, room: open.rooms[0], thread: .main))
+            RichContent.document(html: "kept"), for: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
         let before = try await process.drafts.accountsWithDrafts()
 
         // Act

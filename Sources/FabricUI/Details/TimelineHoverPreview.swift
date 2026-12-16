@@ -1,6 +1,6 @@
+package import FabricCore
 package import AppKit
 internal import FabricComponents
-package import FabricPresentation
 package import FabricRichText
 
 /// The interactive preview of a person or room in a transcript. Only one preview can follow the pointer.

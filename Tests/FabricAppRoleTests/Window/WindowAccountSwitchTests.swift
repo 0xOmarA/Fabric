@@ -147,7 +147,7 @@ struct WindowAccountSwitchTests {
         let process = try #require(open.composition.process)
         let custodian = process.environment.custodian
         let drafts = DraftStore(database: process.uiState.database, keys: DraftSealingKeys { custodian.sealingKey(for: $0) })
-        let key = DraftKey(account: first, room: open.rooms[0], thread: .main)
+        let key = TimelineKey(account: first, room: open.rooms[0], thread: .main)
         window.navigate(to: .room(second, .room(Self.others[0]), via: []))
         await open.scene.settle { window.session?.surface.key == second && window.shownFacts?.room == Self.others[0] }
         try await Self.choose(first, in: open)

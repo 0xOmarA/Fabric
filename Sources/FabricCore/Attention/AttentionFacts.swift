@@ -164,6 +164,23 @@ package struct VisibleTimeline: Sendable, Equatable {
     }
 }
 
+/// The same account, room and thread identify a transcript, its draft and its read position.
+nonisolated package struct TimelineKey: Sendable, Hashable {
+    /// The account.
+    package let account: AccountKey
+    /// The room.
+    package let room: RoomId
+    /// The timeline of the room.
+    package let thread: ThreadSelection
+
+    /// A key from its parts.
+    package init(account: AccountKey, room: RoomId, thread: ThreadSelection) {
+        self.account = account
+        self.room = room
+        self.thread = thread
+    }
+}
+
 /// Which timeline of a room.
 package enum ThreadSelection: Sendable, Hashable {
     /// The main timeline.

@@ -674,7 +674,7 @@ extension ComposerController {
     }
 
     /// The user left New Message before it had a room key. Keep the unsent follow-up in the room it now belongs to.
-    package func keepFollowUp(for key: DraftKey, in keeper: DraftKeeper) {
+    package func keepFollowUp(for key: TimelineKey, in keeper: DraftKeeper) {
         guard startingConversation, draftKey == nil else { return }
         let document = textView.document
         if !document.blocks.isEmpty {

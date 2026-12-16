@@ -26,7 +26,7 @@ struct NotificationReplyKeptCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let room = open.rooms[1]
-        let key = DraftKey(account: open.account.key, room: room, thread: .main)
+        let key = TimelineKey(account: open.account.key, room: room, thread: .main)
         let file = try Self.file(of: open)
         try await file.save(Self.document(["earlier draft"]), for: key)
         let reply = UnsentReply(destination: try await Self.destination(of: try EventId("$m1-0:fabric.test"), in: room, open: open), text: UserText("see you at six"))

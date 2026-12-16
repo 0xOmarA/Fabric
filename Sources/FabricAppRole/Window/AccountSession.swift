@@ -264,7 +264,7 @@ package final class AccountSession {
     /// Identifies the most recent list read so a slower result cannot replace newer reply drafts.
     private var draftRead = 0
     /// The replies this account can preview without opening an editor for every thread.
-    var replyDrafts: [DraftKey: DraftListing] {
+    var replyDrafts: [TimelineKey: DraftListing] {
         (services.drafts as? DraftKeeper)?.replies(of: surface.key) ?? [:]
     }
     /// Refreshes the Threads tab when its saved replies change.
@@ -1358,12 +1358,7 @@ package final class AccountSession {
     private var preparedOpenings: [PreparedTimelineOpening] = []
     /// Prepared on this account only. The live watch takes over as soon as a room opens.
     private var preparedHeaders: [(facts: ShownConversationFacts, dirty: CommitLatch)] = []
-    private var openingPreparation: ModelTask?
-    private struct OpeningCandidate: Equatable {
-        let room: RoomId
-        let anchor: TimelineAnchor?
-    }
-    private var preparingRooms: [OpeningCandidate] = []
+    private var openingPreparation: (rooms: [RoomId], anchor: TimelineAnchor?, task: ModelTask)?
     private var targetOpening: (room: RoomId, task: ModelTask)?
     private var preparingRailRoom: RoomId?
 
@@ -1398,20 +1393,14 @@ package final class AccountSession {
             } else { .readPosition }
             if let opening = await self.prepareOpening(of: target.id, at: anchor, speculative: true),
                self.drawsInWindow, self.listView.tab != tab, target.id != self.shownRoom, opening.isCurrent {
-                self.rememberOpening(opening)
+                self.preparedOpenings.remember(opening)
             }
         }
     }
 
-    private func rememberOpening(_ opening: PreparedTimelineOpening) {
-        preparedOpenings.removeAll { !$0.isCurrent || $0.key == opening.key }
-        preparedOpenings.append(opening)
-        if preparedOpenings.count > 4 { preparedOpenings.removeFirst() }
-    }
-
     /// Prepares a bounded set of likely next rooms once the current screen is usable.
     package func prepareNearbyConversations() {
-        guard preparingRooms.isEmpty else { return }
+        guard openingPreparation == nil else { return }
         prepareRailList(listView.tab == .directMessages ? .home : .directMessages)
         prepareConversations(list.nearbyConversations, after: .milliseconds(75))
     }
@@ -1428,29 +1417,23 @@ package final class AccountSession {
         let candidates = rooms.filter { room in
             room != shownRoom && !preparedOpenings.contains { $0.key.room == room && (target == nil || $0.anchor == target) }
                 && list.displayed.contains { $0.id == room && $0.standing == .member }
-        }.map { OpeningCandidate(room: $0, anchor: target) }
-        guard !candidates.isEmpty, candidates != preparingRooms else { return }
-        openingPreparation?.cancel()
-        preparingRooms = candidates
+        }
+        guard !candidates.isEmpty, openingPreparation?.rooms != candidates || openingPreparation?.anchor != target else { return }
+        openingPreparation?.task.cancel()
         let clock = OpenedClock.continuous(of: surface.time)
-        openingPreparation = tasks.spawnCancellable { [weak self] in
+        let task = tasks.spawnCancellable { [weak self] in
             guard (try? await clock.sleep(for: delay)) != nil, !Task.isCancelled, let self else { return }
-            defer {
-                if !Task.isCancelled {
-                    self.preparingRooms = []
-                    self.openingPreparation = nil
-                }
-            }
-            for candidate in candidates {
-                let room = candidate.room
+            defer { if !Task.isCancelled { self.openingPreparation = nil } }
+            for room in candidates {
                 guard !Task.isCancelled, self.drawsInWindow, room != self.shownRoom else { break }
-                let anchor = candidate.anchor ?? self.listAnchor(for: room)
+                let anchor = target ?? self.listAnchor(for: room)
                 guard let opening = await self.prepareOpening(of: room, at: anchor, speculative: true), !Task.isCancelled else { break }
                 await self.services.timeline.prepareOpening(opening)
                 guard !Task.isCancelled, opening.isCurrent else { break }
-                self.rememberOpening(opening)
+                self.preparedOpenings.remember(opening)
             }
         }
+        openingPreparation = (candidates, target, task)
     }
 
     /// Reads the local opening before the caller replaces a pane with this conversation.
@@ -1535,9 +1518,8 @@ package final class AccountSession {
             return
         }
         targetOpening?.task.cancel()
-        openingPreparation?.cancel()
+        openingPreparation?.task.cancel()
         openingPreparation = nil
-        preparingRooms = []
         if let window = services.pane.hostWindow {
             window.makeFirstResponder(list.table)
         }
@@ -1649,40 +1631,16 @@ package final class AccountSession {
         let firstRoom = shownRoom == nil
         targetOpening?.task.cancel()
         targetOpening = nil
-        openingPreparation?.cancel()
+        openingPreparation?.task.cancel()
         openingPreparation = nil
-        preparingRooms = []
         let key = TimelineKey(account: surface.key, room: room, thread: thread)
-        let opening = prepared ?? preparedOpenings.first { $0.key == key }
-        preparedOpenings.removeAll { $0.key == key || !$0.isCurrent }
+        let cached = preparedOpenings.takeOpening(for: key)
+        let opening = prepared ?? cached
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
             visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: interactive && !firstRoom, prepared: opening,
             justCreated: creation?.room == room)
-        let composerModel = ComposerModel(
-            room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
-            capabilities: capabilities, rules: .live(model.roomCapabilities))
-        composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
-        composerModel.whenEchoDrawn = { [weak model] send, drawn in model?.whenEchoDrawn(of: send, drawn) ?? false }
-        composerModel.onNotRecorded = { [weak model] transaction in model?.noteBoxSendNotRecorded(transaction) }
-        let composer = ComposerController(
-            configuration: ComposerConfiguration(
-                model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
-                suggestions: ComposerSuggestions(
-                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
-                    people: surface.admin.people(for: capabilities.current), packs: surface.imagePacks, locale: services.locale,
-                    presence: { [weak self] users in self?.suggestionPresence(of: users) ?? [:] },
-                    recent: { [weak reactions = services.timeline.environment.reactions] in await MainActor.run { reactions?.recent ?? [] } }),
-                typography: ComposerTypography(pointSize: services.timeline.environment.textLayout.style.textSize.points),
-                time: surface.time, presentation: services.presentation, attention: services.attention,
-                sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
-        composer.signalSink = composing
-        composer.activityOccurrences = { [weak composer, activityOccurrences = services.activityOccurrences] mode in
-            composer.map { activityOccurrences($0, mode) } ?? []
-        }
-        composer.textView.emoteImages = inlineImages
-        composer.configureAvatars(avatars)
-        composers.add(composer)
+        let composer = makeComposer(for: model)
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
             leaving.keepDraftNow()
@@ -1766,27 +1724,18 @@ package final class AccountSession {
         }
     }
 
-    /// The thread of `root` in `room` for the thread card (DESIGN.md C54): its timeline model at `anchor` and a
-    /// composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), whose draft is the thread's own.
-    package func makeThread(
-        root: EventId, in room: RoomId, anchor: TimelineAnchor = .liveEnd, compactOpening: Bool = false, prepared: PreparedTimelineOpening? = nil
-    ) -> (
-        model: TimelineModel, composer: ComposerController
-    ) {
-        let thread = ThreadSelection.thread(root: root)
-        let model = TimelineModel(
-            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
-            visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: compactOpening, prepared: prepared)
-        threadActivityModel = model
+    /// Bind the editor to the timeline that will display its sends. Each host restores its draft when ready.
+    private func makeComposer(for model: TimelineModel) -> ComposerController {
+        let room = model.room
         let composerModel = ComposerModel(
-            room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
+            room: room, own: surface.account.userId, timeline: model.thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
         composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
         composerModel.whenEchoDrawn = { [weak model] send, drawn in model?.whenEchoDrawn(of: send, drawn) ?? false }
         composerModel.onNotRecorded = { [weak model] transaction in model?.noteBoxSendNotRecorded(transaction) }
         let composer = ComposerController(
             configuration: ComposerConfiguration(
-                model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
+                model: composerModel, draftKey: model.key, drafts: services.drafts,
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
                     people: surface.admin.people(for: capabilities.current), packs: surface.imagePacks, locale: services.locale,
@@ -1802,6 +1751,22 @@ package final class AccountSession {
         composer.textView.emoteImages = inlineImages
         composer.configureAvatars(avatars)
         composers.add(composer)
+        return composer
+    }
+
+    /// The thread of `root` in `room` for the thread card (DESIGN.md C54): its timeline model at `anchor` and a
+    /// composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), whose draft is the thread's own.
+    package func makeThread(
+        root: EventId, in room: RoomId, anchor: TimelineAnchor = .liveEnd, compactOpening: Bool = false, prepared: PreparedTimelineOpening? = nil
+    ) -> (
+        model: TimelineModel, composer: ComposerController
+    ) {
+        let thread = ThreadSelection.thread(root: root)
+        let model = TimelineModel(
+            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
+            visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: compactOpening, prepared: prepared)
+        threadActivityModel = model
+        let composer = makeComposer(for: model)
         if !composer.restoreListedReply() {
             tasks.spawn {
                 await composer.restoreDraft()
@@ -2986,4 +2951,21 @@ private struct HeldConversationLine: Sendable {
     let held: HeldConversation
     /// Its people's names, in its order.
     let names: [String]
+}
+
+/// Rooms and threads keep separate four-page budgets. A new snapshot supersedes the old one,
+/// and a visit consumes its snapshot even when navigation supplied a more specific page.
+extension Array where Element == PreparedTimelineOpening {
+    /// Keep the latest snapshot per timeline and evict the oldest page first.
+    mutating func remember(_ opening: PreparedTimelineOpening) {
+        removeAll { !$0.isCurrent || $0.key == opening.key }
+        append(opening)
+        if count > 4 { removeFirst() }
+    }
+
+    /// Consume a visit, returning only a fresh page at the requested anchor.
+    mutating func takeOpening(for key: TimelineKey, at anchor: TimelineAnchor? = nil) -> PreparedTimelineOpening? {
+        defer { removeAll { $0.key == key || !$0.isCurrent } }
+        return first { $0.key == key && (anchor == nil || $0.anchor == anchor) && $0.isCurrent }
+    }
 }

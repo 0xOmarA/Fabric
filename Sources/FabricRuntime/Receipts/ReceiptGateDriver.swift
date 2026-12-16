@@ -79,7 +79,7 @@ package final class ReceiptGateDriver {
         if case .event(let target) = evaluation.target, case .app(let app) = refreshed, case .showing(let timeline) = app.timeline {
             switch admission(of: target, rows: timeline.rows, at: now) {
             case .admitted:
-                receipts[TimelineKey(target)] = Receipted(event: target.event.event, at: now)
+                receipts[target.timeline] = Receipted(event: target.event.event, at: now)
                 decision.receipts.append(target)
                 if let move = markerMove(for: target, rows: timeline.rows) {
                     markers[target.event.room] = target.event.event
@@ -107,7 +107,7 @@ package final class ReceiptGateDriver {
                 }
                 switch admission(of: target, rows: shown.rows, at: now) {
                 case .admitted:
-                    receipts[TimelineKey(target)] = Receipted(event: target.event.event, at: now)
+                    receipts[target.timeline] = Receipted(event: target.event.event, at: now)
                     decision.receipts.append(target)
                 case .deferred(let until):
                     wake = earlier(wake, .at(until))
@@ -138,7 +138,7 @@ package final class ReceiptGateDriver {
     /// Whether `target` may be receipted now: not the event last receipted in its timeline, not displayed before
     /// it, and at least a second after the timeline's last receipt.
     private func admission(of target: ReceiptTarget, rows: [VisibleRowFact], at now: ContinuousClock.Instant) -> Admission {
-        guard let last = receipts[TimelineKey(target)] else {
+        guard let last = receipts[target.timeline] else {
             return .admitted
         }
         if last.event == target.event.event {
@@ -269,21 +269,9 @@ private struct Receipted: Sendable, Equatable {
     let at: ContinuousClock.Instant
 }
 
-/// One timeline of one account.
-private struct TimelineKey: Sendable, Hashable {
-    /// The account.
-    let account: AccountKey
-    /// The room.
-    let room: RoomId
-    /// Main or a thread.
-    let thread: ThreadSelection
-
-    /// The timeline of `target`.
-    init(_ target: ReceiptTarget) {
-        account = target.account
-        room = target.event.room
-        thread = target.thread
-    }
+private extension ReceiptTarget {
+    /// Receipts for different events share a gate only within one account, room and thread.
+    var timeline: TimelineKey { TimelineKey(account: account, room: event.room, thread: thread) }
 }
 
 /// Whether a target may be receipted now.

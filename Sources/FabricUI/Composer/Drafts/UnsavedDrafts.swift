@@ -9,16 +9,16 @@ nonisolated package struct UnsavedDrafts: DraftStoring {
     package init() {}
 
     /// Keeps nothing.
-    package func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure) {}
+    package func save(_ document: RichDocument, for key: TimelineKey) async throws(DraftStoreFailure) {}
 
     /// Keeps nothing.
-    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {}
+    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {}
 
     /// There is never a draft.
-    package func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
+    package func draft(for key: TimelineKey) async throws(StoreFailure) -> DraftRead {
         .none
     }
 
     /// Deletes nothing.
-    package func delete(_ key: DraftKey) async throws(StoreFailure) {}
+    package func delete(_ key: TimelineKey) async throws(StoreFailure) {}
 }

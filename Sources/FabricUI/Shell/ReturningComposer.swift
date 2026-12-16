@@ -1,3 +1,4 @@
+package import FabricCore
 internal import AppKit
 
 /// Editing keys that can be the first input in a new draft. A lone Return, Delete
@@ -30,7 +31,7 @@ package final class ReturningComposer {
     /// The local navigation that owns this input.
     package let navigation: Int
     /// The exact account, room and thread allowed to accept these keystrokes.
-    private let draft: DraftKey
+    private let draft: TimelineKey
     /// Events held in input order until the destination has restored its text and selection.
     private var keys: [Input] = []
     private enum Input {
@@ -43,7 +44,7 @@ package final class ReturningComposer {
     private var hasTextInput = false
 
     /// Begins before reading the conversation or thread.
-    package init(navigation: Int, draft: DraftKey, reply: ComposerTextView? = nil) {
+    package init(navigation: Int, draft: TimelineKey, reply: ComposerTextView? = nil) {
         self.navigation = navigation
         self.draft = draft
         self.reply = reply

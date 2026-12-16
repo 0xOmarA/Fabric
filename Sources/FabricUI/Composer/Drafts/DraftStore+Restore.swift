@@ -41,18 +41,18 @@ extension DraftStore: DraftRestoring {
     }
 
     /// The live key of a salvaged draft, nil when its room or thread root does not parse.
-    private static func key(of draft: SalvagedDraft) -> DraftKey? {
+    private static func key(of draft: SalvagedDraft) -> TimelineKey? {
         guard let room = try? RoomId(draft.room) else {
             return nil
         }
         switch draft.thread {
         case .main:
-            return DraftKey(account: draft.account, room: room, thread: .main)
+            return TimelineKey(account: draft.account, room: room, thread: .main)
         case .thread(let root):
             guard let event = try? EventId(root) else {
                 return nil
             }
-            return DraftKey(account: draft.account, room: room, thread: .thread(root: event))
+            return TimelineKey(account: draft.account, room: room, thread: .thread(root: event))
         }
     }
 }

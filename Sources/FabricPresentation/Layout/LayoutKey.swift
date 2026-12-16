@@ -1,4 +1,3 @@
-package import FabricCore
 package import FabricRichText
 package import FabricSync
 package import FabricTextLayout
@@ -56,22 +55,5 @@ nonisolated package struct ContentRevision: Sendable, Hashable {
     package init(_ document: RichDocument, pills: [String] = []) {
         self.document = document
         self.pills = pills
-    }
-}
-
-/// The rooms a cache entry belongs to: one account's room, main timeline or thread.
-nonisolated package struct TimelineKey: Sendable, Hashable {
-    /// The account.
-    package let account: AccountKey
-    /// The room.
-    package let room: RoomId
-    /// The timeline of the room.
-    package let thread: ThreadSelection
-
-    /// A key from its parts.
-    package init(account: AccountKey, room: RoomId, thread: ThreadSelection) {
-        self.account = account
-        self.room = room
-        self.thread = thread
     }
 }

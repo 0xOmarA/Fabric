@@ -109,7 +109,7 @@ package struct ComposerConfiguration {
     /// The model (room, mode, sender).
     package let model: ComposerModel
     /// Which draft this composer keeps; none for New Message's composer before its conversation exists.
-    package let draftKey: DraftKey?
+    package let draftKey: TimelineKey?
     /// Where drafts are kept.
     package let drafts: any DraftStoring
     /// Where autocomplete suggestions come from.
@@ -129,7 +129,7 @@ package struct ComposerConfiguration {
     /// A configuration from its parts, its draft delay and signal instants on `time`, its popup shown as
     /// `presentation` says.
     package init(
-        model: ComposerModel, draftKey: DraftKey?, drafts: any DraftStoring, suggestions: any AutocompleteSource,
+        model: ComposerModel, draftKey: TimelineKey?, drafts: any DraftStoring, suggestions: any AutocompleteSource,
         typography: ComposerTypography = .standard, time: TimeSource, presentation: SurfacePresentation, attention: AttentionReading = .observed,
         sent: any SentTransactionReading = NoSentTransactions()
     ) {

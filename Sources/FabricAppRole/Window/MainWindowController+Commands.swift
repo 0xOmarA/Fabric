@@ -312,7 +312,7 @@ extension MainWindowController: MenuCommandHandling {
         let ticket = startNavigation()
         let shell = window as? ShellWindow
         if let shell, session?.surface.key == entry.account, shell.firstResponder is ComposerTextView, !shell.isComposing {
-            let draft = DraftKey(account: entry.account, room: entry.room, thread: thread?.timeline.thread ?? .main)
+            let draft = TimelineKey(account: entry.account, room: entry.room, thread: thread?.timeline.thread ?? .main)
             shell.returningComposer = ReturningComposer(navigation: ticket, draft: draft)
         }
         tasks.spawn { [weak self, weak shell] in

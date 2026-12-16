@@ -247,7 +247,7 @@ struct RecordedSends: SentTransactionReading {
 /// How a build of version 1 saved a draft: the document alone, with no word of a send.
 extension DraftStore {
     /// Upserts `document` as version 1's `save` did.
-    func saveAsVersionOne(_ document: RichDocument, for key: DraftKey) async throws {
+    func saveAsVersionOne(_ document: RichDocument, for key: TimelineKey) async throws {
         let html = Array(HTMLSerializer.html(document).utf8)
         let row = key.row
         let sealing = keys.key(for: key.account)

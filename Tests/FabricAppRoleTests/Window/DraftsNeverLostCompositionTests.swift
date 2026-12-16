@@ -105,7 +105,7 @@ struct DraftsNeverLostCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let window = open.window
-        let key = DraftKey(account: open.account.key, room: open.rooms[0], thread: .main)
+        let key = TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)
         try await open.showRoomWithRows(open.rooms[0])
         weak let leaving = window.pane.composer
         try #require(leaving).textView.insertText("typed just before the switch", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -141,7 +141,7 @@ struct DraftsNeverLostCompositionTests {
         }
         let files = try #require(top)
         let window = open.window
-        let key = DraftKey(account: open.account.key, room: open.rooms[0], thread: .main)
+        let key = TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)
         try await open.showRoomWithRows(open.rooms[0])
         files.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((files.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
         let composer = try #require(window.pane.composer)
@@ -189,7 +189,7 @@ struct DraftsNeverLostCompositionTests {
         let keeper = try #require(window.draftKeeper)
         let composer = try #require(window.pane.composer)
         let root = try EventId("$draft-root:example.org")
-        let key = DraftKey(account: open.account.key, room: room, thread: .thread(root: root))
+        let key = TimelineKey(account: open.account.key, room: room, thread: .thread(root: root))
         files.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((files.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
         keeper.hold(Self.document("Held reply"), for: key, retryingOn: open.scene.time.timeSource)
         composer.textView.insertText("Held message", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -250,7 +250,7 @@ struct DraftsNeverLostCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
         let room = open.rooms[0]
-        let key = DraftKey(account: open.account.key, room: room, thread: .main)
+        let key = TimelineKey(account: open.account.key, room: room, thread: .main)
         let keeper = try #require(window.draftKeeper)
         try await keeper.save(Self.document("sent from the drafts page"), for: key)
         window.presentDraftsPage()
@@ -465,7 +465,7 @@ struct DraftsNeverLostCompositionTests {
         let messages = hasSent ? [SceneMessage.ownText("$sent:fabric.test", in: room, body: "Sent draft", at: 1_700_000_100_000)] : []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: messages)
         let window = open.window
-        let key = DraftKey(account: open.account.key, room: open.rooms[0], thread: .main)
+        let key = TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)
         let keeper = try #require(window.draftKeeper)
         try await keeper.save(Self.document("Draft for tomorrow"), for: key)
         window.presentDraftsPage()
@@ -488,7 +488,7 @@ struct DraftsNeverLostCompositionTests {
     @Test func discardingDraftsAsksAndKeepsNewerEdits() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let keeper = try #require(open.window.draftKeeper)
-        let keys = open.rooms.map { DraftKey(account: open.account.key, room: $0, thread: .main) }
+        let keys = open.rooms.map { TimelineKey(account: open.account.key, room: $0, thread: .main) }
         for key in keys { try await keeper.save(Self.document("Ready for review"), for: key) }
         open.window.presentDraftsPage()
         let page = try #require(open.window.draftsPage)

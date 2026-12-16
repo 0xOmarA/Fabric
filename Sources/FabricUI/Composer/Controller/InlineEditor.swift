@@ -1,6 +1,6 @@
 internal import AppKit
 package import FabricCore
-package import FabricPresentation
+internal import FabricPresentation
 internal import FabricSync
 
 /// One message edited in place (DESIGN.md C61), as Slack edits (`message-actions/033`): an edit composer of its own, built from

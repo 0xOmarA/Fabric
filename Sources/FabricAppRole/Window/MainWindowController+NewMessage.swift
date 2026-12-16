@@ -504,7 +504,7 @@ extension MainWindowController {
         _ draft: ComposerController, attachments: [ComposerAttachment], room: RoomId, in session: AccountSession
     ) async {
         let surface = session.surface
-        let key = DraftKey(account: surface.key, room: room, thread: .main)
+        let key = TimelineKey(account: surface.key, room: room, thread: .main)
         if let live = pane.composer, live.draftKey == key {
             carry(draft, attachments: attachments, into: live)
             return

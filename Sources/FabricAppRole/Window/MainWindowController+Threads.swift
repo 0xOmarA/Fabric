@@ -2,7 +2,7 @@ package import AppKit
 internal import FabricComponents
 package import FabricCore
 internal import FabricNotify
-package import FabricPresentation
+internal import FabricPresentation
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
@@ -52,8 +52,7 @@ extension MainWindowController {
                 let width = self.split.isRightCardShown ? self.shell.rightCard.card.frame.width : self.split.rightCardOpeningWidth
                 await self.threadCard.timeline.prepareOpening(opening, cardWidth: width)
                 guard !Task.isCancelled, opening.isCurrent, self.timeline.model?.key == conversation else { continue }
-                self.preparedThreadOpenings.append(opening)
-                if self.preparedThreadOpenings.count > 4 { self.preparedThreadOpenings.removeFirst() }
+                self.preparedThreadOpenings.remember(opening)
             }
         }
     }
@@ -447,10 +446,9 @@ extension MainWindowController {
         }
         let key = TimelineKey(account: timeline.account, room: timeline.room, thread: .thread(root: root))
         let openingAnchor = if let jump, jump.landing != .select, jump.event != root, place == nil { TimelineAnchor.around(jump.event) } else { anchor }
-        let prepared = openings.replies ?? preparedThreadOpenings.first { $0.key == key && $0.anchor == openingAnchor && $0.isCurrent }
-        preparedThreadOpenings.removeAll { $0.key == key || !$0.isCurrent }
+        let cached = preparedThreadOpenings.takeOpening(for: key, at: openingAnchor)
         let thread = session.makeThread(
-            root: root, in: timeline.room, anchor: openingAnchor, compactOpening: place == nil && openingAnchor == .liveEnd, prepared: prepared)
+            root: root, in: timeline.room, anchor: openingAnchor, compactOpening: place == nil && openingAnchor == .liveEnd, prepared: openings.replies ?? cached)
         // The timeline and reply box appear together after a local read. A fast first word (or
         // Return) already belongs to this thread while the channel editor still has focus.
         var ticket = navigation

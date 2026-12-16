@@ -147,12 +147,12 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     /// The history position awaiting both rows and a measured viewport.
     var returningTo: ThreadsPagePlace?
     /// The drafts to display while the shared reply editor is in another card.
-    var replyDrafts: [DraftKey: DraftListing] = [:]
+    var replyDrafts: [TimelineKey: DraftListing] = [:]
     /// Prepared previews kept only while their corresponding drafts remain current.
-    private var draftLayouts: [DraftKey: ComposerDraftPreview] = [:]
+    private var draftLayouts: [TimelineKey: ComposerDraftPreview] = [:]
 
     /// Remeasures inactive boxes whose drafts changed without disturbing the live editor.
-    func showReplyDrafts(_ drafts: [DraftKey: DraftListing]) {
+    func showReplyDrafts(_ drafts: [TimelineKey: DraftListing]) {
         guard drafts != replyDrafts else { return }
         let previous = replyDrafts
         replyDrafts = drafts
@@ -164,8 +164,8 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     }
 
     /// Resolves the account and room as well as the root before looking up a reply.
-    private func draftKey(_ root: EventId) -> DraftKey? {
-        room(of: root).map { DraftKey(account: services.account, room: $0, thread: .thread(root: root)) }
+    private func draftKey(_ root: EventId) -> TimelineKey? {
+        room(of: root).map { TimelineKey(account: services.account, room: $0, thread: .thread(root: root)) }
     }
 
     /// Reuses the formatted preview until its draft or typography changes.

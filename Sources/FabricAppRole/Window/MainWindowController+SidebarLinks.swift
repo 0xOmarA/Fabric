@@ -161,7 +161,7 @@ extension MainWindowController {
 
     /// Opens the conversation or thread of the draft of `key`, which shows the draft in its message box, with the keyboard
     /// there: the page gives way, as any navigation makes it.
-    private func openDraftFromPage(_ key: DraftKey) {
+    private func openDraftFromPage(_ key: TimelineKey) {
         switch key.thread {
         case .main:
             show(key.room, of: key.account, anchor: .readPosition, thread: .main, record: .room(key.account, key.room)) { [weak self] _ in
