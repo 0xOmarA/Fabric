@@ -141,7 +141,7 @@ package struct MessagePageHit: Sendable, Equatable {
     package let event: EventId
     /// Its conversation.
     package let room: RoomId
-    /// Its sender; nil for a server hit whose sender the store does not hold.
+    /// The blind index leaves the sender lookup to the event reader.
     package let sender: UserId?
     /// Its thread's root, for a reply.
     package let threadRoot: EventId?
@@ -186,8 +186,6 @@ package enum MessageHitMarks: Sendable, Equatable {
     case spans([MatchSpan])
     /// The query's terms, found again in the text: today's engine.
     case queryTerms
-    /// The server's highlights (DC 14.9).
-    case serverHighlights([UserText])
 }
 
 /// What the account store said of a hit (the search file's reader asks it of every hit): two facts, since old messages

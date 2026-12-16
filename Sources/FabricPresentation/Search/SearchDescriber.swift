@@ -1,122 +1,36 @@
 package import FabricCore
-package import FabricE2EE
+internal import FabricE2EE
 package import FabricSearch
 package import FabricStore
 internal import FabricJSON
 internal import FabricProtocol
-internal import FabricRichText
 internal import FabricSync
 package import Foundation
 
-/// Reads the suggestions panel's message and conversation descriptions (DESIGN.md 3.6.2), off the main actor. Every read is
-/// `@concurrent`: a surface on the main actor asking on each keystroke runs none of the read's work there (BB 6.2;
-/// without it a `nonisolated` async read would run on its caller's actor until its reader hop).
-nonisolated package protocol SearchPanelDescribing: Sendable {
-    /// The message previews for `hits` matching `query`, their times relative to `now`.
-    @concurrent func previews(of hits: [SearchHit], query: String, now: Date) async -> [SearchMessagePreview]
-    /// The conversations whose name, address, topic or direct members match `text`, best first (SEARCH-06); every
-    /// membership is returned, and the surfaces list only joined and invited ones.
-    @concurrent func conversations(matching text: String) async -> [SearchConversation]
-    /// The conversations of `rooms`, in that order, as the recents of the suggestions panel list them.
-    @concurrent func conversations(of rooms: [RoomId]) async -> [SearchConversation]
-}
-
-/// Reads search descriptions from the account's store: the hit's event through the timeline's own reader and
-/// classifier (its sender's name in the room, its thread, whether it is media), and each room's summary, join rule,
-/// member count, encryption and the account's membership.
-///
-/// ```swift
-/// let describer = StoreSearchDescriber(readers: readers, own: device, directory: searches.directory,
-///     formatter: formatter) { title in RoomListText.title(title, locale: locale) }
-/// let previews = await describer.previews(of: results.hits, query: "glass", now: Date())
-/// ```
-nonisolated package struct StoreSearchDescriber: SearchPanelDescribing {
-    /// The most conversations a query asks the directory for.
-    static let directoryLimit = 24
-
-    /// The account's readers.
+/// Directory requests originate on every keystroke. Keep the lookups and formatting off the main actor.
+nonisolated package struct StoreSearchPanelDirectory: SearchPanelDirectory {
+    private static let limit = 24
     private let readers: ReaderPool
-    /// The account's device, whose trust the event reader needs.
-    private let own: OwnDevice
-    /// The room directory.
     private let directory: DirectorySearch
-    /// How times are formatted.
-    private let formatter: TimeFormatter
-    /// A room's title as the list shows it.
-    private let title: @Sendable (RoomTitle) -> String
-    /// The locale titles are formatted in.
-    private let locale: Locale
+    private let reader: RoomReader
 
-    /// A describer over `readers` for the account of `own`.
     package init(
-        readers: ReaderPool, own: OwnDevice, directory: DirectorySearch, formatter: TimeFormatter, locale: Locale,
+        readers: ReaderPool, user: UserId, directory: DirectorySearch, locale: Locale,
         title: @escaping @Sendable (RoomTitle) -> String
     ) {
         self.readers = readers
-        self.own = own
         self.directory = directory
-        self.formatter = formatter
-        self.locale = locale
-        self.title = title
+        reader = RoomReader(account: user, locale: locale, title: title)
     }
 
-    /// The message previews of `hits`, read in one snapshot; an unreadable store lists nothing.
-    @concurrent package func previews(of hits: [SearchHit], query: String, now: Date) async -> [SearchMessagePreview] {
-        let own = own
-        let formatter = formatter
-        let style = RelativeTimeStyle(formatter: formatter)
-        let reader = RoomReader(account: own.user, locale: locale, title: title)
-        do {
-            return try await readers.read { snapshot throws(StoreFailure) -> [SearchMessagePreview] in
-                var messages = SearchHitReader(rooms: reader, own: own)
-                var previews: [SearchMessagePreview] = []
-                for hit in hits {
-                    let (room, source) = try messages.read(hit.event, room: hit.room, in: snapshot)
-                    let time = style.resultTime(of: Date(timeIntervalSince1970: Double(hit.key.milliseconds) / 1_000), now: now)
-                    guard case .stored(let event) = source else {
-                        let sender = SearchSender(user: nil, name: "")
-                        previews.append(
-                            SearchMessagePreview(
-                                event: hit.event, room: hit.room, sender: sender, context: room.context(inThread: false), time: time,
-                                body: hit.text.revealForDisplay(), marks: SearchMessagePreview.marks(of: hit, query: query)))
-                        continue
-                    }
-                    // A stored hit can predate a sender check or a change of identity.
-                    if case .undecryptable = event.decryption {
-                        continue
-                    }
-                    if case .edited(.notDecrypted) = event.edit {
-                        continue
-                    }
-                    let sender = SearchSender(user: event.sender, name: event.senderName.displayText(for: event.sender), photo: event.senderAvatar)
-                    let thread = Self.thread(of: event.assignment)
-                    let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: .untagged, formatter: formatter)
-                    let classified = classifier.referenced(.stored(event))
-                    if case .shown(.media) = classified {
-                        continue
-                    }
-                    let body = try Self.body(of: hit, classified: classified, in: snapshot)
-                    previews.append(
-                        SearchMessagePreview(
-                            event: hit.event, room: hit.room, sender: sender, context: room.context(inThread: thread != .main), time: time,
-                            body: body.revealForDisplay(), marks: SearchMessagePreview.marks(of: hit, query: query), thread: thread))
-                }
-                return previews
-            }.value
-        } catch {
-            return []
-        }
+    @concurrent package func people(matching text: String) async -> [SearchPerson] {
+        let found = (try? await directory.people(matching: UserText(text), limit: Self.limit)) ?? []
+        return found.map { SearchPerson(user: $0.user, name: $0.displayNames.first?.revealForDisplay() ?? $0.user.rawValue) }
     }
 
-    /// The directory's matches for `text`, each with its facts; an unreadable store or directory matches nothing.
-    @concurrent package func conversations(matching text: String) async -> [SearchConversation] {
-        let rooms: [RoomId]
-        do {
-            rooms = try await directory.rooms(matching: UserText(text), limit: Self.directoryLimit)
-        } catch {
-            return []
-        }
-        return await conversations(of: rooms)
+    @concurrent package func conversations(matching text: String) async -> [SearchPanelConversation] {
+        guard let rooms = try? await directory.rooms(matching: UserText(text), limit: Self.limit) else { return [] }
+        return await conversations(of: rooms).filter { $0.membership != .other }.map { SearchPanelConversation($0, alias: nil) }
     }
 
     /// The facts of `rooms`, in order.
@@ -124,7 +38,7 @@ nonisolated package struct StoreSearchDescriber: SearchPanelDescribing {
         guard !rooms.isEmpty else {
             return []
         }
-        let reader = RoomReader(account: own.user, locale: locale, title: title)
+        let reader = self.reader
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> [SearchConversation] in
                 var listed: [SearchConversation] = []
@@ -136,34 +50,6 @@ nonisolated package struct StoreSearchDescriber: SearchPanelDescribing {
         } catch {
             return []
         }
-    }
-
-    /// The text of `classified`, a message whose pills name people, as the panel shows it: each pill as the
-    /// drawn pill reads it, the name the store holds for its person or else their localpart, never its link text or
-    /// its ID, which the index's text holds (owner report R14). Any other hit keeps the index's text.
-    static func body(of hit: SearchHit, classified: ReferencedEvent, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UserText {
-        guard case .shown(.message(let message)) = classified else {
-            return hit.text
-        }
-        let people = MentionExtractor.mentions(in: message.document).users
-        guard !people.isEmpty else {
-            return hit.text
-        }
-        var names: [String: UserText] = [:]
-        for user in people.prefix(MentionedPeople.limit) {
-            if case .named(let name) = try RoomSummaryRead.memberName(of: user, in: hit.room, snapshot: snapshot), name != UserText(user.rawValue) {
-                names[user.rawValue] = name
-            }
-        }
-        return PlainProjection.text(of: message.document, for: .searchResult, names: SearchCardNames(people: names))
-    }
-
-    /// The timeline an event of `assignment` opens in: its thread's view for a thread reply, else the main timeline.
-    static func thread(of assignment: ThreadAssignmentRead) -> ThreadSelection {
-        if case .thread(let root) = assignment {
-            return .thread(root: root)
-        }
-        return .main
     }
 }
 
@@ -324,17 +210,3 @@ nonisolated enum SpaceChildTally {
 nonisolated private let spaceChildCountQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
     "SELECT count(*) FROM room_state WHERE room_nid = ?1 AND type = 'm.space.child' AND validity = 1"
 )
-
-/// The names a search card's pills read: its message's people, named as the store holds them.
-nonisolated struct SearchCardNames: MentionNameLookup {
-    /// The names, by user ID text.
-    let people: [String: UserText]
-
-    /// The name of a person the table holds; anything else is unknown.
-    func name(for target: MentionTarget) -> MentionName {
-        guard case .user(let user) = target, let name = people[user.rawValue] else {
-            return .unknown
-        }
-        return .known(name)
-    }
-}

@@ -377,24 +377,18 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             return .message(
                 SearchMessageResult(
                     record: record, score: hit.score ?? 0, matches: matches, senderName: sender.name, context: context,
-                    found: .thisMac, standing: hit.standing, authenticity: authenticity, bodyStyle: bodyStyle, senderPhoto: photo))
+                    standing: hit.standing, authenticity: authenticity, bodyStyle: bodyStyle, senderPhoto: photo))
         }
     }
 
     /// Keeps the engine's graded spans or finds the earlier index's folded terms in the displayed text.
     static func spans(marks: MessageHitMarks, in text: String, query: String) -> [SearchMatchSpan] {
-        let words: String
-        switch marks {
-        case .spans(let spans):
+        if case .spans(let spans) = marks {
             return spans.compactMap { span in
                 SearchMatchGrade(rawValue: span.grade.rawValue).map { SearchMatchSpan(span.range, grade: $0) }
             }
-        case .queryTerms:
-            words = query
-        case .serverHighlights(let highlights):
-            words = highlights.map { $0.revealForDisplay() }.joined(separator: " ")
         }
-        return SearchMarks.ranges(in: text, query: words, rule: .message).map { range in
+        return SearchMarks.ranges(in: text, query: query, rule: .message).map { range in
             let span = NSRange(range, in: text)
             return SearchMatchSpan(span.location..<NSMaxRange(span), grade: .folded)
         }

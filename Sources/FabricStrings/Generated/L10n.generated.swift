@@ -157,14 +157,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case callSavedCameraDisconnected
     case callChooseMicrophone
     case callWindowTitle
-    case callStatusPreparing
     case callStatusCalling
-    case callStatusIncoming
-    case callStatusAnswering
     case callStatusConnecting
-    case callStatusConnected
-    case callStatusDegraded
-    case callStatusPoor
     case callStatusReconnecting
     case callEndedLocal
     case callEndedDeclined
@@ -307,8 +301,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case menuQuit
     case menuFile
     case menuNewMessage
-    case menuNewRoom
-    case menuJoinRoom
     case menuCloseWindow
     case menuEdit
     case menuUndo
@@ -320,11 +312,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case menuPasteAsMarkdown
     case menuSelectAll
     case menuFind
-    case menuFindInRoom
     case menuFindNext
     case menuFindPrevious
     case menuUseSelectionForFind
-    case menuSearchAllRooms
     case menuSpellingAndGrammar
     case menuShowSpelling
     case menuCheckDocument
@@ -346,36 +336,26 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case menuItalic
     case menuUnderline
     case menuStrikethrough
-    case menuLink
     case menuInlineCode
     case menuQuote
     case menuBulletedList
     case menuNumberedList
     case menuCodeBlock
     case menuView
-    case menuToggleSidebar
-    case menuToggleInspector
     case menuThreads
     case menuMembers
     case menuBigger
     case menuSmaller
     case menuActualSize
-    case menuGo
-    case menuQuickSwitcher
     case menuBack
     case menuForward
-    case menuPreviousRoom
-    case menuNextRoom
     case menuPreviousUnread
     case menuNextUnread
     case menuJumpToLatest
     case menuJumpToFirstUnread
-    case menuRoom
     case menuReply
     case menuReplyInThread
-    case menuReact
     case menuMarkAsRead
-    case menuRoomInfo
     case menuStartVoiceCall
     case menuStartVideoCall
     case menuLeaveRoom
@@ -383,7 +363,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case menuMinimize
     case menuZoom
     case menuBringAllToFront
-    case menuMainWindow
     case menuCallWindow
     case menuAnswerCall
     case menuDeclineCall
@@ -413,7 +392,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case openLinkReadsConversation
     case openLinkReadsPerson
     case openLinkUnreadable
-    case menuPrint
     case menuDelete
     case menuSearch
     case menuFindInConversation
@@ -426,7 +404,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case menuMessagesScope
     case menuUnreadFilter
     case menuPeopleFilter
-    case mentionsHeader
     case unreadsHeader
     case unreadsListLabel
     case unreadsEmptyTitle
@@ -435,22 +412,13 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case unreadsMarkRead
     case unreadsCollapse
     case unreadsExpand
-    case menuAllUnreads
     case emptyPaneUnreadOne
     case emptyPaneViewUnreads
-    case mentionsEmptyTitle
-    case mentionsEmptyLine
-    case mentionsLoading
-    case mentionsListLabel
     case mentionsOlderNotLoaded
     case mentionsOlderLoading
-    case mentionsOlderNone
-    case mentionsLocalReadFailed
-    case mentionsOlderEncryptedUnread
     case mentionsOlderFailed
     case mentionsOlderRetry
     case menuMentionsFilter
-    case menuShowTimes
     case menuShowJoinsAndLeaves
     case menuEnterFullScreen
     case menuConversation
@@ -686,7 +654,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case roomUpgradeAction
     case roomUpgradeQuestion
     case roomUpgradeConfirm
-    case standingReplacedLine
     case standingGoToNewRoom
     case standingJoinNewRoom
     case standingJoinNewRoomHelp
@@ -707,16 +674,11 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case menuRemoveFromList
     case menuFabricWindow
     case menuContactServerSupport
-    case toolbarVideoCall
     case toolbarVoiceCall
-    case toolbarJoin
-    case toolbarJoinAnswersHint
-    case toolbarJoinShowsCallHint
     case toolbarBack
     case toolbarForward
     case toolbarHistory
     case historyCardRecent
-    case toolbarInCall
     case toolbarSearch
     case toolbarSearchResultsPrefix
     case railHome
@@ -729,7 +691,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case headerTabThreads
     case headerTabPins
     case headerTabFiles
-    case filesTabKinds
     case filesTabPhotosAndVideos
     case filesTabDocuments
     case filesTabAllPill
@@ -783,7 +744,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case draftsPageDeleteChosen
     case draftsPageDeleteWarning
     case draftsPageSelectAll
-    case draftsPageReadFailed
     case directoriesPageTitle
     case directoriesPageTabPeople
     case directoriesPageTabRooms
@@ -831,7 +791,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case filesTabOpenInQuickLook
     case headerLabel
     case a11yHeaderTabs
-    case sideCardThreads
     case sideCardMembers
     case sideCardDetails
     case sideCardSearch
@@ -843,13 +802,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case headerMessagesNotEncrypted
     case headerMessagesEncrypted
     case headerAlerts
-    case headerFind
     case headerMore
     case headerNotEncrypted
     case headerNotEncryptedTooltip
     case headerConversationDetails
-    case headerAddToFavourites
-    case headerRemoveFromFavourites
     case headerCallOptions
     case headerJoinCall
     case headerShowCall
@@ -859,22 +815,14 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case profileMenuShowOnline
     case profileMenuViewProfile
     case profileMenuSignOut
-    case profileMenuRemoveGuest
-    case profileMenuOnline
     case profileMenuOffline
     case accountMenuGuest
     case accountMenuAddAccount
-    case joinLinkCancel
     case joinLinkJoin
     case joinLinkAskToJoin
     case joinLinkMessagePlaceholder
-    case joinLinkTitleUnnamed
-    case knockLinkTitleUnnamed
     case knockLinkManagers
     case guestAlertsExplanation
-    case guestKnockExplanation
-    case guestNotNow
-    case guestCreateAccount
     case composerSendFailedDiskFull
     case composerSendFailedKeyUnavailable
     case composerSendFailedStorage
@@ -905,7 +853,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerLinkText
     case composerLinkAddress
     case composerLinkInvalid
-    case quickSwitcherPlaceholder
     case composerRefusedInvite
     case composerRefusedKick
     case composerRefusedBan
@@ -1017,7 +964,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case bannerIdentitySetupNeedsYou
     case bannerContinueIdentitySetup
     case bannerRecoveryNotSetUp
-    case bannerRecoverySidebar
     case bannerRecoveryKeyNotSaved
     case bannerShowRecoveryKey
     case bannerRefusalNotAllowed
@@ -1246,7 +1192,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case timelineJumpFailed
     case timelineJumpTryAgain
     case timelineLabel
-    case timelineNewMessages
     case timelineCallLive
     case eventRoomNameRemoved
     case eventTopicCleared
@@ -1293,7 +1238,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case actionsOpenInConversation
     case actionsAddReaction
     case actionsAddReactionTip
-    case actionsForward
     case actionsMoreActions
     case reactionNotRecorded
     case actionsQuoteWaiting
@@ -1371,7 +1315,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case listRowRemoved
     case listRowBanned
     case listRowRequestSent
-    case listFilter
     case listFilterTags
     case listFilterAndSort
     case listFilterConversationsBy
@@ -1395,7 +1338,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case listUnreadMessages
     case a11yUnreadMessagesBelow
     case a11yUnreadMessagesAbove
-    case listCatchingUp
     case roomPreviewAttachment
     case invitationFirstContact
     case a11yUnreadQuiet
@@ -1408,33 +1350,16 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case memberListInvited
     case searchResultsLabel
     case searchCloseConversation
-    case searchSearching
     case searchNoResults
-    case searchFailed
-    case searchPartialHistory
-    case searchStillIndexing
-    case searchOnServer
-    case searchFromServer
-    case searchServerFailed
     case searchScopeEverywhere
-    case searchTabAll
     case searchTabMessages
     case searchTabConversations
     case searchTabFiles
-    case searchCoverageEncrypted
-    case searchCoverageIndexingOne
-    case searchCoverageConversationIndexingOne
-    case searchCoverageOffline
     case searchMembersOne
-    case searchNotEncrypted
     case searchThreadInLead
     case searchResultShowBeside
     case searchResultGoToMessage
     case searchResultMoreActions
-    case searchOnServerChip
-    case searchOnServerSpoken
-    case searchSearchingServer
-    case searchServerFailedRow
     case searchTryAgain
     case searchPageKindSpoken
     case searchPageKindPeople
@@ -1530,18 +1455,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageUnavailable
     case searchPageShowMore
     case searchPageRepliesOne
-    case searchPageEdited
     case timelineEdited
-    case searchNoOlderMessages
-    case searchNoResultsTitle
-    case searchNoResultsHint
-    case searchUnavailable
-    case searchResultCountOne
     case searchRecentConversations
-    case searchRecentPhotos
-    case searchShowMore
     case searchConversationsHeader
-    case searchQueryRowHint
     case searchGoToMessage
     case searchGoToConversation
     case searchGoToProfile
@@ -1560,7 +1476,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case searchRemoveRecentSearch
     case searchFiltersHeader
     case searchPeopleHeader
-    case searchMessagesHeader
     case searchModifierFrom
     case searchModifierMentions
     case searchModifierWith
@@ -1603,23 +1518,16 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case searchMissingCreator
     case searchPrefixTooShort
     case searchHintSelect
-    case searchHintOpen
-    case searchHintComplete
     case searchKindRecentSearch
     case searchKindConversation
     case searchKindPerson
-    case searchKindMessage
     case searchKindFilter
     case searchKindSearch
     case searchKindAddress
-    case searchScopeLabel
-    case a11ySearchTabs
     case designGoUp
     case designJumpToMention
     case designNewMessageOne
-    case designSearchNoResultsTitle
     case designSearchNoResultsBody
-    case designOnlyVisibleToYou
     case designLoading
     case designTryAgain
     case designToastLinkCopied
@@ -1630,12 +1538,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case designContactServerSupport
     case designStoreHeadline
     case dockNotDelivered
-    case dockMentions
-    case dockShowAllMentions
-    case dockAccountLocked
-    case dockAccountUnreadable
-    case dockSubmenuAnnouncement
-    case dockDimmedAnnouncement
     case detailsSheetLabel
     case a11yDetailsTabs
     case detailsSpaceSheetLabel
@@ -1684,7 +1586,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case detailsReportConversation
     case detailsLeave
     case detailsForget
-    case detailsRemoveFromList
     case detailsMembersRow
     case detailsBrowseConversations
     case detailsInvitePeople
@@ -1709,9 +1610,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case detailsWronglyListedOne
     case detailsVerified
     case detailsSharedConversations
-    case detailsServerAdministration
     case detailsMessage
-    case detailsViewProfile
     case detailsCall
     case detailsMoreActions
     case detailsOnline
@@ -1761,7 +1660,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case departureEraseHelp
     case departureDeactivateButton
     case departureCancel
-    case departureOK
     case departureCancelRequest
     case departureSigningOut
     case departureDeactivating
@@ -1780,7 +1678,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case guestUpgradeCreateNew
     case guestUpgradeContinuityFailed
     case guestUpgradeFailed
-    case guestUpgradeCreating
     case contactRemoveButton
     case contactRemoveFailed
     case identityServerTitle
@@ -1802,7 +1699,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case identityTermsAgree
     case identityServerTermsMissing
     case identityServerAcceptTerms
-    case detailsInvitedByEmail
     case detailsPendingInvitation
     case detailsRevokingInvitation
     case newRoomEmailInviteesUnavailable
@@ -1855,7 +1751,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case settingsLogExportExplanation
     case settingsMediaCacheUnreadable
     case settingsClearMediaCache
-    case settingsMediaCacheNotCleared
     case setupSignInTitle
     case setupServerBody
     case setupServerPlaceholder
@@ -2008,9 +1903,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case activityCancel
     case activitySave
     case activitySaveFailed
-    case activityTryAgain
     case composerAddPoll
-    case pollEditorTitle
     case pollEditorCancel
     case pollEditorOptions
     case pollEditorDisclosed
@@ -2020,31 +1913,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case pollEditorQuestionPlaceholder
     case pollNotStarted
     case timelineEndPollHelp
-    case packCardTitle
-    case packCardEmpty
-    case packCardUnencrypted
-    case packCardNew
-    case packCardDelete
-    case packCardEdit
-    case packDeleteDetail
-    case packDeleteConfirm
-    case packEditorEditTitle
-    case packEditorNewTitle
-    case packEditorName
-    case packEditorChoosePhoto
-    case packEditorRemovePhoto
-    case packEditorUseAs
-    case packEditorEmoji
-    case packEditorStickers
-    case packEditorImageColumn
-    case packEditorShortcodeColumn
-    case packEditorDescriptionColumn
-    case packEditorAddImages
-    case packEditorRemoveImage
-    case packEditorSave
-    case packEditorSaving
-    case packEditorFailed
-    case packEditorNotAllowed
     case timelineUnreadableSenderMismatch
     case timelineUndecryptableSenderMismatch
     case timelineUnreadableSenderIdentityChanged
@@ -2271,7 +2139,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case shortcutApplySuggestion
     case shortcutOpenSuggestedConversation
     case shortcutOpenSuggestedProfile
-    case shortcutOpenSuggestedMessage
     case shortcutOpenSuggestedAddress
     case shortcutOpenSuggestedLink
     case shortcutMessageSuggestedPerson
@@ -2448,13 +2315,11 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case activityInboxRenameView
     case activityInboxRemoveView
     case activityInboxInvalidViewName
-    case activityInboxCancel
     case activityInboxMarkRead
     case activityInboxMarkUnread
     case activityInboxRestore
     case activityInboxClear
     case activityInboxOpenHome
-    case activityInboxBack
     case activityInboxSources
     case activityInboxSourcesHint
     case activityInboxIncludeDirect
@@ -2774,14 +2639,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .callSavedCameraDisconnected: return .literal("Saved camera is disconnected")
         case .callChooseMicrophone: return .literal("Choose Microphone")
         case .callWindowTitle: return .literal("Call")
-        case .callStatusPreparing: return .literal("Calling…")
         case .callStatusCalling: return .literal("Calling…")
-        case .callStatusIncoming: return .literal("Incoming call")
-        case .callStatusAnswering: return .literal("Connecting…")
         case .callStatusConnecting: return .literal("Connecting…")
-        case .callStatusConnected: return .literal("Connected")
-        case .callStatusDegraded: return .literal("Connected, poor connection")
-        case .callStatusPoor: return .literal("Connected, media is barely flowing")
         case .callStatusReconnecting: return .literal("Reconnecting…")
         case .callEndedLocal: return .literal("Call ended")
         case .callEndedDeclined: return .literal("Call declined")
@@ -2924,8 +2783,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .menuQuit: return .literal("Quit Fabric")
         case .menuFile: return .literal("File")
         case .menuNewMessage: return .literal("New Message")
-        case .menuNewRoom: return .literal("New Room")
-        case .menuJoinRoom: return .literal("Join Room…")
         case .menuCloseWindow: return .literal("Close Window")
         case .menuEdit: return .literal("Edit")
         case .menuUndo: return .literal("Undo")
@@ -2937,11 +2794,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .menuPasteAsMarkdown: return .literal("Paste as Formatted Markdown")
         case .menuSelectAll: return .literal("Select All")
         case .menuFind: return .literal("Find")
-        case .menuFindInRoom: return .literal("Find in Room…")
         case .menuFindNext: return .literal("Find Next")
         case .menuFindPrevious: return .literal("Find Previous")
         case .menuUseSelectionForFind: return .literal("Use Selection for Find")
-        case .menuSearchAllRooms: return .literal("Search All Rooms…")
         case .menuSpellingAndGrammar: return .literal("Spelling and Grammar")
         case .menuShowSpelling: return .literal("Show Spelling and Grammar")
         case .menuCheckDocument: return .literal("Check Document Now")
@@ -2963,36 +2818,26 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .menuItalic: return .literal("Italic")
         case .menuUnderline: return .literal("Underline")
         case .menuStrikethrough: return .literal("Strikethrough")
-        case .menuLink: return .literal("Link…")
         case .menuInlineCode: return .literal("Inline Code")
         case .menuQuote: return .literal("Quote")
         case .menuBulletedList: return .literal("Bulleted List")
         case .menuNumberedList: return .literal("Numbered List")
         case .menuCodeBlock: return .literal("Code Block")
         case .menuView: return .literal("View")
-        case .menuToggleSidebar: return .literal("Toggle Sidebar")
-        case .menuToggleInspector: return .literal("Toggle Inspector")
         case .menuThreads: return .literal("Threads")
         case .menuMembers: return .literal("Members")
         case .menuBigger: return .literal("Bigger")
         case .menuSmaller: return .literal("Smaller")
         case .menuActualSize: return .literal("Actual Size")
-        case .menuGo: return .literal("Go")
-        case .menuQuickSwitcher: return .literal("Quick Switcher")
         case .menuBack: return .literal("Back")
         case .menuForward: return .literal("Forward")
-        case .menuPreviousRoom: return .literal("Previous Room")
-        case .menuNextRoom: return .literal("Next Room")
         case .menuPreviousUnread: return .literal("Previous Unread")
         case .menuNextUnread: return .literal("Next Unread")
         case .menuJumpToLatest: return .literal("Jump to Latest")
         case .menuJumpToFirstUnread: return .literal("Jump to First Unread")
-        case .menuRoom: return .literal("Room")
         case .menuReply: return .literal("Reply")
         case .menuReplyInThread: return .literal("Reply in Thread")
-        case .menuReact: return .literal("React")
         case .menuMarkAsRead: return .literal("Mark as Read")
-        case .menuRoomInfo: return .literal("Room Info")
         case .menuStartVoiceCall: return .literal("Start Voice Call")
         case .menuStartVideoCall: return .literal("Start Video Call")
         case .menuLeaveRoom: return .literal("Leave")
@@ -3000,7 +2845,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .menuMinimize: return .literal("Minimize")
         case .menuZoom: return .literal("Zoom")
         case .menuBringAllToFront: return .literal("Bring All to Front")
-        case .menuMainWindow: return .literal("Main Window")
         case .menuCallWindow: return .literal("Call Window")
         case .menuAnswerCall: return .literal("Answer Call")
         case .menuDeclineCall: return .literal("Decline Call")
@@ -3030,7 +2874,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .openLinkReadsConversation: return .literal("This is a link to a conversation.")
         case .openLinkReadsPerson: return .literal("This is a link to a person.")
         case .openLinkUnreadable: return .literal("This isn't a link to a message, a conversation or a person.")
-        case .menuPrint: return .literal("Print…")
         case .menuDelete: return .literal("Delete")
         case .menuSearch: return .literal("Search")
         case .menuFindInConversation: return .literal("Find in Conversation")
@@ -3043,7 +2886,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .menuMessagesScope: return .literal("Home")
         case .menuUnreadFilter: return .literal("Unread")
         case .menuPeopleFilter: return .literal("DMs")
-        case .mentionsHeader: return .literal("Mentions")
         case .unreadsHeader: return .literal("All unreads")
         case .unreadsListLabel: return .literal("Unread messages")
         case .unreadsEmptyTitle: return .literal("You're all caught up")
@@ -3052,22 +2894,13 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .unreadsMarkRead: return .literal("Mark as read")
         case .unreadsCollapse: return .literal("Collapse")
         case .unreadsExpand: return .literal("Expand")
-        case .menuAllUnreads: return .literal("All Unreads")
         case .emptyPaneUnreadOne: return .literal("One conversation has unread messages.")
         case .emptyPaneViewUnreads: return .literal("View unread messages")
-        case .mentionsEmptyTitle: return .literal("No Mentions")
-        case .mentionsEmptyLine: return .literal("Messages that mention you appear here.")
-        case .mentionsLoading: return .literal("Loading mentions…")
-        case .mentionsListLabel: return .literal("Mentions")
         case .mentionsOlderNotLoaded: return .literal("Older mentions on the server aren't loaded yet.")
         case .mentionsOlderLoading: return .literal("Loading older mentions…")
-        case .mentionsOlderNone: return .literal("No older mentions.")
-        case .mentionsLocalReadFailed: return .literal("Mentions couldn't be read on this Mac.")
-        case .mentionsOlderEncryptedUnread: return .literal("Older encrypted messages are checked for mentions once this Mac can read them.")
         case .mentionsOlderFailed: return .literal("Older mentions couldn't be loaded from the server.")
         case .mentionsOlderRetry: return .literal("Try Again")
         case .menuMentionsFilter: return .literal("Mentions")
-        case .menuShowTimes: return .literal("Show Times")
         case .menuShowJoinsAndLeaves: return .literal("Show Joins and Leaves")
         case .menuEnterFullScreen: return .literal("Enter Full Screen")
         case .menuConversation: return .literal("Conversation")
@@ -3303,7 +3136,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .roomUpgradeAction: return .literal("Upgrade Conversation…")
         case .roomUpgradeQuestion: return .literal("Upgrade this conversation?")
         case .roomUpgradeConfirm: return .literal("Upgrade")
-        case .standingReplacedLine: return .literal("This conversation was replaced by a new one. The conversation continues there.")
         case .standingGoToNewRoom: return .literal("Go to New Room")
         case .standingJoinNewRoom: return .literal("Join New Room")
         case .standingJoinNewRoomHelp: return .literal("Joins the new conversation. The people there will see you join.")
@@ -3324,16 +3156,11 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .menuRemoveFromList: return .literal("Remove from List…")
         case .menuFabricWindow: return .literal("Fabric")
         case .menuContactServerSupport: return .literal("Contact Server Support…")
-        case .toolbarVideoCall: return .literal("Video Call")
         case .toolbarVoiceCall: return .literal("Voice Call")
-        case .toolbarJoin: return .literal("Join")
-        case .toolbarJoinAnswersHint: return .literal("Answers the call")
-        case .toolbarJoinShowsCallHint: return .literal("Shows the call window")
         case .toolbarBack: return .literal("Back")
         case .toolbarForward: return .literal("Forward")
         case .toolbarHistory: return .literal("History")
         case .historyCardRecent: return .literal("Recent")
-        case .toolbarInCall: return .literal("In Call")
         case .toolbarSearch: return .literal("Search")
         case .toolbarSearchResultsPrefix: return .literal("Search: ")
         case .railHome: return .literal("Home")
@@ -3346,7 +3173,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .headerTabThreads: return .literal("Threads")
         case .headerTabPins: return .literal("Pins")
         case .headerTabFiles: return .literal("Files & links")
-        case .filesTabKinds: return .literal("File Types")
         case .filesTabPhotosAndVideos: return .literal("Photos & Videos")
         case .filesTabDocuments: return .literal("Documents")
         case .filesTabAllPill: return .literal("All")
@@ -3400,7 +3226,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .draftsPageDeleteChosen: return .literal("Delete")
         case .draftsPageDeleteWarning: return .literal("You can’t undo this action.")
         case .draftsPageSelectAll: return .literal("Select all")
-        case .draftsPageReadFailed: return .literal("Fabric couldn’t read your drafts and sent messages.")
         case .directoriesPageTitle: return .literal("Directories")
         case .directoriesPageTabPeople: return .literal("People")
         case .directoriesPageTabRooms: return .literal("Rooms")
@@ -3448,7 +3273,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .filesTabOpenInQuickLook: return .literal("Open in Quick Look")
         case .headerLabel: return .literal("Conversation header")
         case .a11yHeaderTabs: return .literal("Conversation Views")
-        case .sideCardThreads: return .literal("Threads")
         case .sideCardMembers: return .literal("Members")
         case .sideCardDetails: return .literal("Details")
         case .sideCardSearch: return .literal("Search Results")
@@ -3460,13 +3284,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .headerMessagesNotEncrypted: return .literal("Messages not encrypted")
         case .headerMessagesEncrypted: return .literal("Messages encrypted")
         case .headerAlerts: return .literal("Notifications")
-        case .headerFind: return .literal("Find in Conversation")
         case .headerMore: return .literal("More")
         case .headerNotEncrypted: return .literal("Not encrypted")
         case .headerNotEncryptedTooltip: return .literal("Messages here aren't end-to-end encrypted.")
         case .headerConversationDetails: return .literal("Conversation Details…")
-        case .headerAddToFavourites: return .literal("Add to Favourites")
-        case .headerRemoveFromFavourites: return .literal("Remove from Favourites")
         case .headerCallOptions: return .literal("Call Options")
         case .headerJoinCall: return .literal("Join")
         case .headerShowCall: return .literal("Show Call")
@@ -3476,22 +3297,14 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .profileMenuShowOnline: return .literal("Show When I'm Online")
         case .profileMenuViewProfile: return .literal("View Profile")
         case .profileMenuSignOut: return .literal("Sign Out…")
-        case .profileMenuRemoveGuest: return .literal("Remove Guest Account…")
-        case .profileMenuOnline: return .literal("Online")
         case .profileMenuOffline: return .literal("Offline")
         case .accountMenuGuest: return .literal("Guest")
         case .accountMenuAddAccount: return .literal("Add Account…")
-        case .joinLinkCancel: return .literal("Cancel")
         case .joinLinkJoin: return .literal("Join")
         case .joinLinkAskToJoin: return .literal("Ask to Join")
         case .joinLinkMessagePlaceholder: return .literal("Add a message (optional)")
-        case .joinLinkTitleUnnamed: return .literal("Join this conversation?")
-        case .knockLinkTitleUnnamed: return .literal("Ask to join this conversation?")
         case .knockLinkManagers: return .literal("The people who manage it decide whether to let you in.")
         case .guestAlertsExplanation: return .literal("Guest accounts can't change alerts.")
-        case .guestKnockExplanation: return .literal("Guest accounts can't ask to join conversations.")
-        case .guestNotNow: return .literal("Not Now")
-        case .guestCreateAccount: return .literal("Create Account…")
         case .composerSendFailedDiskFull: return .literal("Your message wasn't sent because the disk is full. It's back in the composer.")
         case .composerSendFailedKeyUnavailable: return .literal("Your message wasn't sent because Fabric can't unlock its storage right now. It's back in the composer.")
         case .composerSendFailedStorage: return .literal("Your message wasn't sent because of a storage problem. It's back in the composer.")
@@ -3522,7 +3335,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerLinkText: return .literal("Text")
         case .composerLinkAddress: return .literal("Link")
         case .composerLinkInvalid: return .literal("Enter a web or email address, such as https://example.org.")
-        case .quickSwitcherPlaceholder: return .literal("Go to room")
         case .composerRefusedInvite: return .literal("You can't invite people to this conversation.")
         case .composerRefusedKick: return .literal("You can't remove people from this conversation.")
         case .composerRefusedBan: return .literal("You can't ban people from this conversation.")
@@ -3634,7 +3446,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .bannerIdentitySetupNeedsYou: return .literal("Encryption setup needs you: your server asks you to confirm it's you before Fabric can finish.")
         case .bannerContinueIdentitySetup: return .literal("Continue…")
         case .bannerRecoveryNotSetUp: return .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.")
-        case .bannerRecoverySidebar: return .literal("No recovery key. Losing devices risks losing encrypted messages.")
         case .bannerRecoveryKeyNotSaved: return .literal("You haven't confirmed you saved your recovery key, so you could lose your encrypted messages if you lose your devices.")
         case .bannerShowRecoveryKey: return .literal("Show Recovery Key…")
         case .bannerRefusalNotAllowed: return .literal("It doesn't allow this change.")
@@ -3863,7 +3674,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .timelineJumpFailed: return .literal("The linked message couldn't be loaded.")
         case .timelineJumpTryAgain: return .literal("Try Again")
         case .timelineLabel: return .literal("Messages")
-        case .timelineNewMessages: return .literal("New messages")
         case .timelineCallLive: return .literal("LIVE")
         case .eventRoomNameRemoved: return .literal("removed the room name")
         case .eventTopicCleared: return .literal("cleared the room topic")
@@ -3910,7 +3720,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .actionsOpenInConversation: return .literal("Open in conversation")
         case .actionsAddReaction: return .literal("Add Reaction")
         case .actionsAddReactionTip: return .literal("Add reaction…")
-        case .actionsForward: return .literal("Forward")
         case .actionsMoreActions: return .literal("More Actions")
         case .reactionNotRecorded: return .literal("Fabric couldn't add your reaction. Try again.")
         case .actionsQuoteWaiting: return .literal("Waiting for this message…")
@@ -3988,7 +3797,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .listRowRemoved: return .literal("removed")
         case .listRowBanned: return .literal("banned")
         case .listRowRequestSent: return .literal("Request sent")
-        case .listFilter: return .literal("Filter")
         case .listFilterTags: return .literal("Tags")
         case .listFilterAndSort: return .literal("Filter and sort")
         case .listFilterConversationsBy: return .literal("Filter conversations by:")
@@ -4012,7 +3820,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .listUnreadMessages: return .literal("Unread messages")
         case .a11yUnreadMessagesBelow: return .literal("Unread messages below")
         case .a11yUnreadMessagesAbove: return .literal("Unread messages above")
-        case .listCatchingUp: return .literal("Updating…")
         case .roomPreviewAttachment: return .literal("Attachment")
         case .invitationFirstContact: return .literal("You have no conversations with this person.")
         case .a11yUnreadQuiet: return .literal("unread messages")
@@ -4025,33 +3832,16 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .memberListInvited: return .literal("Invited")
         case .searchResultsLabel: return .literal("Search results")
         case .searchCloseConversation: return .literal("Close Conversation")
-        case .searchSearching: return .literal("Searching…")
         case .searchNoResults: return .literal("No results")
-        case .searchFailed: return .literal("Search failed")
-        case .searchPartialHistory: return .literal("Older messages not searched")
-        case .searchStillIndexing: return .literal("Some messages not searchable yet")
-        case .searchOnServer: return .literal("Search Older Messages on the Server")
-        case .searchFromServer: return .literal("From the server")
-        case .searchServerFailed: return .literal("Server search failed")
         case .searchScopeEverywhere: return .literal("Everywhere")
-        case .searchTabAll: return .literal("All")
         case .searchTabMessages: return .literal("Messages")
         case .searchTabConversations: return .literal("Conversations")
         case .searchTabFiles: return .literal("Files")
-        case .searchCoverageEncrypted: return .literal("Encrypted conversations are searched on this Mac.")
-        case .searchCoverageIndexingOne: return .literal("1 is still being indexed.")
-        case .searchCoverageConversationIndexingOne: return .literal("1 conversation is still being indexed.")
-        case .searchCoverageOffline: return .literal("Server results appear when you're back online.")
         case .searchMembersOne: return .literal("1 member")
-        case .searchNotEncrypted: return .literal("Not encrypted")
         case .searchThreadInLead: return .literal("Thread in")
         case .searchResultShowBeside: return .literal("Show beside results")
         case .searchResultGoToMessage: return .literal("Go to message")
         case .searchResultMoreActions: return .literal("More actions")
-        case .searchOnServerChip: return .literal("On Server")
-        case .searchOnServerSpoken: return .literal("on server")
-        case .searchSearchingServer: return .literal("Searching the Server…")
-        case .searchServerFailedRow: return .literal("Couldn't search the server.")
         case .searchTryAgain: return .literal("Try Again")
         case .searchPageKindSpoken: return .literal("Results")
         case .searchPageKindPeople: return .literal("People")
@@ -4147,18 +3937,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchPageUnavailable: return .literal("Search isn't available right now.")
         case .searchPageShowMore: return .literal("... Show more")
         case .searchPageRepliesOne: return .literal("1 reply")
-        case .searchPageEdited: return .literal("(edited)")
         case .timelineEdited: return .literal("(edited)")
-        case .searchNoOlderMessages: return .literal("No older messages found on the server.")
-        case .searchNoResultsTitle: return .literal("Nothing turned up")
-        case .searchNoResultsHint: return .literal("You may want to try using different keywords, checking for typos, or adjusting filters.")
-        case .searchUnavailable: return .literal("Search isn't available right now.")
-        case .searchResultCountOne: return .literal("1 result")
         case .searchRecentConversations: return .literal("Recent Conversations")
-        case .searchRecentPhotos: return .literal("Recent Photos")
-        case .searchShowMore: return .literal("Show More")
         case .searchConversationsHeader: return .literal("Conversations")
-        case .searchQueryRowHint: return .literal("Search messages, conversations and files")
         case .searchGoToMessage: return .literal("Go to message")
         case .searchGoToConversation: return .literal("Go to conversation")
         case .searchGoToProfile: return .literal("Go to profile")
@@ -4177,7 +3958,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchRemoveRecentSearch: return .literal("Remove")
         case .searchFiltersHeader: return .literal("Filters")
         case .searchPeopleHeader: return .literal("People")
-        case .searchMessagesHeader: return .literal("Messages")
         case .searchModifierFrom: return .literal("From someone")
         case .searchModifierMentions: return .literal("Mentions someone")
         case .searchModifierWith: return .literal("With someone")
@@ -4220,23 +4000,16 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchMissingCreator: return .literal("Fabric has no canvases.")
         case .searchPrefixTooShort: return .literal("Type at least 3 letters before *")
         case .searchHintSelect: return .literal("Select")
-        case .searchHintOpen: return .literal("Open")
-        case .searchHintComplete: return .literal("Complete")
         case .searchKindRecentSearch: return .literal("recent search")
         case .searchKindConversation: return .literal("conversation")
         case .searchKindPerson: return .literal("person")
-        case .searchKindMessage: return .literal("message")
         case .searchKindFilter: return .literal("filter")
         case .searchKindSearch: return .literal("search")
         case .searchKindAddress: return .literal("address")
-        case .searchScopeLabel: return .literal("Search scope")
-        case .a11ySearchTabs: return .literal("Result Types")
         case .designGoUp: return .literal("Go Up")
         case .designJumpToMention: return .literal("Jump to Mention")
         case .designNewMessageOne: return .literal("1 New Message")
-        case .designSearchNoResultsTitle: return .literal("No Results")
         case .designSearchNoResultsBody: return .literal("Check the spelling or try a new search.")
-        case .designOnlyVisibleToYou: return .literal("Only visible to you")
         case .designLoading: return .literal("Loading")
         case .designTryAgain: return .literal("Try Again")
         case .designToastLinkCopied: return .literal("Link copied")
@@ -4247,12 +4020,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .designContactServerSupport: return .literal("Contact Server Support…")
         case .designStoreHeadline: return .literal("Fabric Can't Read This Account")
         case .dockNotDelivered: return .literal("Not Delivered")
-        case .dockMentions: return .literal("Mentions")
-        case .dockShowAllMentions: return .literal("Show All Mentions")
-        case .dockAccountLocked: return .literal("Locked")
-        case .dockAccountUnreadable: return .literal("Can't be read right now")
-        case .dockSubmenuAnnouncement: return .literal("menu")
-        case .dockDimmedAnnouncement: return .literal("dimmed")
         case .detailsSheetLabel: return .literal("Conversation Details")
         case .a11yDetailsTabs: return .literal("Details Sections")
         case .detailsSpaceSheetLabel: return .literal("Space Details")
@@ -4301,7 +4068,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .detailsReportConversation: return .literal("Report conversation…")
         case .detailsLeave: return .literal("Leave conversation")
         case .detailsForget: return .literal("Forget conversation…")
-        case .detailsRemoveFromList: return .literal("Remove from list…")
         case .detailsMembersRow: return .literal("Members")
         case .detailsBrowseConversations: return .literal("Browse conversations")
         case .detailsInvitePeople: return .literal("Invite people…")
@@ -4326,9 +4092,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .detailsWronglyListedOne: return .literal("One of their devices has keys that don't check out, so it can't read what you send. Signing in again on it fixes it.")
         case .detailsVerified: return .literal("Verified")
         case .detailsSharedConversations: return .literal("Shared conversations")
-        case .detailsServerAdministration: return .literal("Server administration")
         case .detailsMessage: return .literal("Message")
-        case .detailsViewProfile: return .literal("View profile")
         case .detailsCall: return .literal("Call")
         case .detailsMoreActions: return .literal("More")
         case .detailsOnline: return .literal("Active")
@@ -4378,7 +4142,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .departureEraseHelp: return .literal("People who join conversations later won't see what you sent.")
         case .departureDeactivateButton: return .literal("Deactivate")
         case .departureCancel: return .literal("Cancel")
-        case .departureOK: return .literal("OK")
         case .departureCancelRequest: return .literal("Cancel Request")
         case .departureSigningOut: return .literal("Signing out of all devices…")
         case .departureDeactivating: return .literal("Deactivating…")
@@ -4397,7 +4160,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .guestUpgradeCreateNew: return .literal("Create New Account…")
         case .guestUpgradeContinuityFailed: return .literal("Your account was created, but this Mac couldn't keep its session. Sign in again to keep using it.")
         case .guestUpgradeFailed: return .literal("Fabric couldn't create your account.")
-        case .guestUpgradeCreating: return .literal("Creating your account…")
         case .contactRemoveButton: return .literal("Remove")
         case .contactRemoveFailed: return .literal("Fabric couldn't remove this address.")
         case .identityServerTitle: return .literal("Identity server")
@@ -4419,7 +4181,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .identityTermsAgree: return .literal("Agree")
         case .identityServerTermsMissing: return .literal("Your identity server has terms you haven't accepted. Until you do, it can't find people or let people find you.")
         case .identityServerAcceptTerms: return .literal("Accept Terms…")
-        case .detailsInvitedByEmail: return .literal("Invited by email")
         case .detailsPendingInvitation: return .literal("Invitation pending")
         case .detailsRevokingInvitation: return .literal("Cancelling…")
         case .newRoomEmailInviteesUnavailable: return .literal("Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them.")
@@ -4472,7 +4233,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .settingsLogExportExplanation: return .literal("Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not contain message text, names, keys or tokens.")
         case .settingsMediaCacheUnreadable: return .literal("Fabric couldn't read the media cache's size.")
         case .settingsClearMediaCache: return .literal("Clear Media Cache…")
-        case .settingsMediaCacheNotCleared: return .literal("Fabric couldn't delete some downloaded media. It will try again the next time it opens.")
         case .setupSignInTitle: return .literal("Sign in to Matrix")
         case .setupServerBody: return .literal("Use your Matrix ID, or the address of your server.")
         case .setupServerPlaceholder: return .literal("@you:example.org or example.org")
@@ -4625,9 +4385,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .activityCancel: return .literal("Cancel")
         case .activitySave: return .literal("Save Changes")
         case .activitySaveFailed: return .literal("Fabric couldn't save these choices to your account.")
-        case .activityTryAgain: return .literal("Try Again")
         case .composerAddPoll: return .literal("Poll")
-        case .pollEditorTitle: return .literal("Poll")
         case .pollEditorCancel: return .literal("Cancel Poll")
         case .pollEditorOptions: return .literal("Poll Options")
         case .pollEditorDisclosed: return .literal("Disclosed")
@@ -4637,31 +4395,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .pollEditorQuestionPlaceholder: return .literal("Ask a question")
         case .pollNotStarted: return .literal("Fabric couldn't save your poll to send. Try again.")
         case .timelineEndPollHelp: return .literal("Ends the poll for everyone, after you confirm.")
-        case .packCardTitle: return .literal("Stickers and Emoji")
-        case .packCardEmpty: return .literal("No packs yet")
-        case .packCardUnencrypted: return .literal("Pack images aren't encrypted, so your server can see them.")
-        case .packCardNew: return .literal("New Pack")
-        case .packCardDelete: return .literal("Delete Pack")
-        case .packCardEdit: return .literal("Edit…")
-        case .packDeleteDetail: return .literal("People can no longer use its emoji and stickers here.")
-        case .packDeleteConfirm: return .literal("Delete")
-        case .packEditorEditTitle: return .literal("Edit Pack")
-        case .packEditorNewTitle: return .literal("New Pack")
-        case .packEditorName: return .literal("Name")
-        case .packEditorChoosePhoto: return .literal("Choose Photo…")
-        case .packEditorRemovePhoto: return .literal("Remove")
-        case .packEditorUseAs: return .literal("Use as:")
-        case .packEditorEmoji: return .literal("Emoji")
-        case .packEditorStickers: return .literal("Stickers")
-        case .packEditorImageColumn: return .literal("Image")
-        case .packEditorShortcodeColumn: return .literal("Shortcode")
-        case .packEditorDescriptionColumn: return .literal("Description")
-        case .packEditorAddImages: return .literal("Add Images")
-        case .packEditorRemoveImage: return .literal("Remove Image")
-        case .packEditorSave: return .literal("Save Changes")
-        case .packEditorSaving: return .literal("Saving…")
-        case .packEditorFailed: return .literal("The pack couldn't be saved. Your changes are still here.")
-        case .packEditorNotAllowed: return .literal("You can no longer change packs in this conversation.")
         case .timelineUnreadableSenderMismatch: return .literal("Sender could not be confirmed")
         case .timelineUndecryptableSenderMismatch: return .literal("The device that encrypted this message does not match its claimed sender.")
         case .timelineUnreadableSenderIdentityChanged: return .literal("Verified identity changed")
@@ -4888,7 +4621,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .shortcutApplySuggestion: return .literal("Apply Selected Search Filter")
         case .shortcutOpenSuggestedConversation: return .literal("Open Suggested Conversation")
         case .shortcutOpenSuggestedProfile: return .literal("Open Suggested Profile")
-        case .shortcutOpenSuggestedMessage: return .literal("Open Suggested Message")
         case .shortcutOpenSuggestedAddress: return .literal("Open Suggested Address")
         case .shortcutOpenSuggestedLink: return .literal("Open Suggested Matrix Link")
         case .shortcutMessageSuggestedPerson: return .literal("Message Suggested Person")
@@ -5065,13 +4797,11 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .activityInboxRenameView: return .literal("Rename This View")
         case .activityInboxRemoveView: return .literal("Delete This View")
         case .activityInboxInvalidViewName: return .literal("Choose a unique name between 1 and 60 characters.")
-        case .activityInboxCancel: return .literal("Cancel")
         case .activityInboxMarkRead: return .literal("Mark as Read")
         case .activityInboxMarkUnread: return .literal("Mark as Unread")
         case .activityInboxRestore: return .literal("Restore")
         case .activityInboxClear: return .literal("Clear")
         case .activityInboxOpenHome: return .literal("Open in Home")
-        case .activityInboxBack: return .literal("Back to Activity")
         case .activityInboxSources: return .literal("What to show in Activity")
         case .activityInboxSourcesHint: return .literal("Activity includes mentions, followed threads and reactions. These choices don’t change desktop alerts.")
         case .activityInboxIncludeDirect: return .literal("Direct and group messages")
@@ -5303,7 +5033,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case inCallLabel
     case a11yPictureNotLoaded
     case mediaViewerLabel
-    case mediaViewerSenderAndTime
     case mediaViewerTimeAndFile
     case mediaViewerTimePlaceAndFile
     case mediaViewerPosition
@@ -5313,7 +5042,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case unreadsGroupCount
     case emptyPaneUnreadMany
     case messagePillName
-    case mentionsContext
     case sidebarRemoveFromListQuestion
     case jumpToDateFinding
     case jumpToDateNothingOnOrAfter
@@ -5376,7 +5104,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case headerMemberCount
     case headerStartVoiceCall
     case headerMemberCountWithRequests
-    case toolbarSearchInConversation
     case accountMenuGuestSubtitle
     case menuGoToPinned
     case menuVerifyPerson
@@ -5397,7 +5124,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case composerMentionOwnName
     case composerNewLineHint
     case composerSendHint
-    case composerSendTooltip
     case composerDropTitle
     case composerReplyingTo
     case composerReplyingInThread
@@ -5621,8 +5347,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case a11yMentionCountAtLeast
     case a11yUnreadCount
     case toolbarSearchPlaceholderUser
-    case searchScopedPlaceholder
-    case searchScopedLabel
     case searchResultsTitle
     case searchResultsPreviousTitle
     case searchScopeIn
@@ -5631,7 +5355,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case searchShowAll
     case searchMembersMany
     case searchSpaceConversations
-    case searchInvitationFrom
     case searchThreadIn
     case searchDirectMessageWith
     case searchPageKindCount
@@ -5648,10 +5371,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageCoverageWaiting
     case searchPageCoverageNeverReadable
     case searchPageCoverageIndexing
-    case searchPageCoverageServerSearching
-    case searchPageCoverageServerFailed
     case searchPageCoverageOffline
-    case searchPageCoverageUnsupported
     case searchPageRankedLine
     case searchPageSharedBy
     case searchPageSharedByToday
@@ -5670,15 +5390,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageRepliesMany
     case searchPageLastReply
     case searchPageMoreFiles
-    case searchServerFootnote
-    case searchServerUnsupported
     case searchResultCountMany
-    case searchPhotoFrom
     case searchOpenAddress
     case searchMessagePerson
     case searchFieldCompletion
     case searchForQuery
-    case searchInConversation
     case searchInThisChannel
     case searchInThisConversation
     case searchFilterFromPerson
@@ -5687,12 +5403,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case searchNoConversationNamed
     case searchUnreadableDate
     case searchSeveralPeople
-    case searchPreviewInConversation
-    case searchPreviewDirectWith
-    case searchRoomNamed
-    case searchTopicChanged
     case designNewMessagesCount
-    case designVerificationRequestLabel
     case designToastForwarded
     case designLockedSentence
     case designLockedReason
@@ -5700,7 +5411,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case detailsCreatedByValue
     case detailsRoomID
     case detailsMemberMore
-    case detailsInvitedMember
     case detailsVerifyPerson
     case detailsIdentityChanged
     case detailsWronglyListedMany
@@ -5808,14 +5518,8 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case a11yPollWinner
     case a11yPollAnswerResult
     case packCardImageCount
-    case packDeleteQuestion
-    case packEditorInvalidShortcode
-    case packEditorDuplicateShortcode
-    case packEditorSmallImage
-    case packEditorImageLabel
     case a11yAuthenticityUnverifiedIdentity
     case shortcutsRestoreMessage
-    case shortcutsDefault
     case shortcutsCustomizedDefault
     case shortcutsClashMessage
     case roomListSpaceNotLoaded
@@ -6222,12 +5926,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", image viewer"),
             ])
-        case .mediaViewerSenderAndTime:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" · "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-            ])
         case .mediaViewerTimeAndFile:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -6281,12 +5979,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .literal("Message in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .mentionsContext:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" · "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .sidebarRemoveFromListQuestion:
             return L10nTemplate(segments: [
@@ -6661,11 +6353,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" asked to join"),
             ])
-        case .toolbarSearchInConversation:
-            return L10nTemplate(segments: [
-                .literal("Search in "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
         case .accountMenuGuestSubtitle:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -6774,11 +6461,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" to send"),
-            ])
-        case .composerSendTooltip:
-            return L10nTemplate(segments: [
-                .literal("Send · "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .composerDropTitle:
             return L10nTemplate(segments: [
@@ -8043,16 +7725,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal("Search "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
-        case .searchScopedPlaceholder:
-            return L10nTemplate(segments: [
-                .literal("Search in "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .searchScopedLabel:
-            return L10nTemplate(segments: [
-                .literal("in "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
         case .searchResultsTitle:
             return L10nTemplate(segments: [
                 .literal("Results for: "),
@@ -8093,11 +7765,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal("Space · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" conversations"),
-            ])
-        case .searchInvitationFrom:
-            return L10nTemplate(segments: [
-                .literal("Invitation from "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchThreadIn:
             return L10nTemplate(segments: [
@@ -8190,32 +7857,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" of messages are searchable so far."),
             ])
-        case .searchPageCoverageServerSearching:
-            return L10nTemplate(segments: [
-                .literal("Searching older messages on "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("…"),
-            ])
-        case .searchPageCoverageServerFailed:
-            return L10nTemplate(segments: [
-                .literal("Couldn't search older messages on "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("."),
-            ])
         case .searchPageCoverageOffline:
             return L10nTemplate(segments: [
                 .literal("Older messages on "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" will be searched when you're back online."),
-            ])
-        case .searchPageCoverageUnsupported:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" doesn't search older messages, so messages before "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" in "),
-                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
-                .literal(" weren't searched."),
             ])
         case .searchPageRankedLine:
             return L10nTemplate(segments: [
@@ -8324,25 +7970,10 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" more"),
             ])
-        case .searchServerFootnote:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" searches the history of unencrypted conversations."),
-            ])
-        case .searchServerUnsupported:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" doesn't search older messages."),
-            ])
         case .searchResultCountMany:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" results"),
-            ])
-        case .searchPhotoFrom:
-            return L10nTemplate(segments: [
-                .literal("Photo from "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchOpenAddress:
             return L10nTemplate(segments: [
@@ -8362,11 +7993,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
         case .searchForQuery:
             return L10nTemplate(segments: [
                 .literal("Show results for: "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .searchInConversation:
-            return L10nTemplate(segments: [
-                .literal("Search in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchInThisChannel:
@@ -8413,39 +8039,10 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” could be several people"),
             ])
-        case .searchPreviewInConversation:
-            return L10nTemplate(segments: [
-                .literal("in "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .searchPreviewDirectWith:
-            return L10nTemplate(segments: [
-                .literal("Direct message with "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .searchRoomNamed:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" named the conversation “"),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal("”"),
-            ])
-        case .searchTopicChanged:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" changed the topic to “"),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal("”"),
-            ])
         case .designNewMessagesCount:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" New Messages"),
-            ])
-        case .designVerificationRequestLabel:
-            return L10nTemplate(segments: [
-                .literal("Verification request · "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .designToastForwarded:
             return L10nTemplate(segments: [
@@ -8489,11 +8086,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .literal("More actions for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .detailsInvitedMember:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(", invited"),
             ])
         case .detailsVerifyPerson:
             return L10nTemplate(segments: [
@@ -9112,32 +8704,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" images"),
             ])
-        case .packDeleteQuestion:
-            return L10nTemplate(segments: [
-                .literal("Delete the pack \""),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("\"?"),
-            ])
-        case .packEditorInvalidShortcode:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(": Use 1 to 100 letters, digits, - or _."),
-            ])
-        case .packEditorDuplicateShortcode:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(": Already used in this pack."),
-            ])
-        case .packEditorSmallImage:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(": Small images may look blurry."),
-            ])
-        case .packEditorImageLabel:
-            return L10nTemplate(segments: [
-                .literal("Image "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
         case .a11yAuthenticityUnverifiedIdentity:
             return L10nTemplate(segments: [
                 .literal("You haven't verified "),
@@ -9148,11 +8714,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" customized commands will return to their defaults."),
-            ])
-        case .shortcutsDefault:
-            return L10nTemplate(segments: [
-                .literal("Default: "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .shortcutsCustomizedDefault:
             return L10nTemplate(segments: [
@@ -10269,11 +9830,6 @@ extension L10n {
         resolver.render(key: L10nFormat.mediaViewerLabel, arguments: [.plain(name)])
     }
 
-    /// The media viewer's second header line: who sent the picture and when, as the message row shows them.
-    package static func mediaViewerSenderAndTime(sender: UserText, time: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.mediaViewerSenderAndTime, arguments: [.user(sender), .plain(time)])
-    }
-
     /// The media viewer's second header line under the sender's name, as Slack's: when the file was sent, then its name.
     package static func mediaViewerTimeAndFile(time: String, file: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.mediaViewerTimeAndFile, arguments: [.plain(time), .plain(file)])
@@ -10317,11 +9873,6 @@ extension L10n {
     /// The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name.
     package static func messagePillName(conversation: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.messagePillName, arguments: [.user(conversation)])
-    }
-
-    /// A Mentions row's context line: the conversation's name and the message's time.
-    package static func mentionsContext(room: String, time: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.mentionsContext, arguments: [.plain(room), .plain(time)])
     }
 
     /// The question before removing a conversation the user was removed or banned from from the list, where the server has already forgotten it.
@@ -10634,11 +10185,6 @@ extension L10n {
         resolver.render(key: L10nFormat.headerMemberCountWithRequests, arguments: [.integer(count), .integer(asked)])
     }
 
-    /// Placeholder of the toolbar's search field while Find in Conversation scopes it to the shown conversation.
-    package static func toolbarSearchInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.toolbarSearchInConversation, arguments: [.user(conversation)])
-    }
-
     /// The account menu's subtitle of a guest account: its user ID, then the word Guest.
     package static func accountMenuGuestSubtitle(user: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.accountMenuGuestSubtitle, arguments: [.plain(user)])
@@ -10737,11 +10283,6 @@ extension L10n {
     /// The hint under the composer while Return breaks the line; the argument is the key that sends.
     package static func composerSendHint(key: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.composerSendHint, arguments: [.plain(key)])
-    }
-
-    /// Tooltip of the composer's Send button; the argument is the key that sends.
-    package static func composerSendTooltip(key: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.composerSendTooltip, arguments: [.plain(key)])
     }
 
     /// The drop highlight over a conversation while files are dragged over it; the argument is the conversation as its message box names it, "#design-review" or "Ava Chen".
@@ -11861,16 +11402,6 @@ extension L10n {
         resolver.render(key: L10nFormat.toolbarSearchPlaceholderUser, arguments: [.plain(user)])
     }
 
-    /// Placeholder of the toolbar's search field while the search is scoped to one conversation (Find in Conversation).
-    package static func searchScopedPlaceholder(conversation: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchScopedPlaceholder, arguments: [.user(conversation)])
-    }
-
-    /// Label at the trailing side of the search field while it holds text and the search is scoped to one conversation.
-    package static func searchScopedLabel(conversation: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchScopedLabel, arguments: [.user(conversation)])
-    }
-
     /// Title of the search results card, as Slack's: the words in regular, the query after them in Bold.
     package static func searchResultsTitle(query: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.searchResultsTitle, arguments: [.user(query)])
@@ -11909,11 +11440,6 @@ extension L10n {
     /// Second line of a space result: the number of conversations it lists.
     package static func searchSpaceConversations(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.searchSpaceConversations, arguments: [.integer(count)])
-    }
-
-    /// Second line of an invitation result.
-    package static func searchInvitationFrom(inviter: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchInvitationFrom, arguments: [.user(inviter)])
     }
 
     /// Context line of a message result posted in a thread.
@@ -11996,24 +11522,9 @@ extension L10n {
         resolver.render(key: L10nFormat.searchPageCoverageIndexing, arguments: [.plain(share)])
     }
 
-    /// Coverage note while the server is searched for older unencrypted messages.
-    package static func searchPageCoverageServerSearching(server: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchPageCoverageServerSearching, arguments: [.plain(server)])
-    }
-
-    /// Coverage note when the server search failed.
-    package static func searchPageCoverageServerFailed(server: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchPageCoverageServerFailed, arguments: [.plain(server)])
-    }
-
     /// Coverage note while offline with unencrypted history missing.
     package static func searchPageCoverageOffline(server: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.searchPageCoverageOffline, arguments: [.plain(server)])
-    }
-
-    /// Coverage note when the server does not search ("example.org", "March 2024", "2 conversations").
-    package static func searchPageCoverageUnsupported(server: String, date: String, conversations: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchPageCoverageUnsupported, arguments: [.plain(server), .plain(date), .plain(conversations)])
     }
 
     /// One quiet line at the end of the results when a word matched so many messages that only the newest ones were ranked ("200,000").
@@ -12106,24 +11617,9 @@ extension L10n {
         resolver.render(key: L10nFormat.searchPageMoreFiles, arguments: [.integer(count)])
     }
 
-    /// Footnote under the server search row.
-    package static func searchServerFootnote(server: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchServerFootnote, arguments: [.plain(server)])
-    }
-
-    /// Footnote when the server answered that it does not search.
-    package static func searchServerUnsupported(server: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchServerUnsupported, arguments: [.plain(server)])
-    }
-
     /// VoiceOver announcement of the number of results.
     package static func searchResultCountMany(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.searchResultCountMany, arguments: [.integer(count)])
-    }
-
-    /// VoiceOver label of a Recent Photos thumbnail in the search suggestions.
-    package static func searchPhotoFrom(sender: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchPhotoFrom, arguments: [.user(sender)])
     }
 
     /// Suggestion that opens a room by its address.
@@ -12144,11 +11640,6 @@ extension L10n {
     /// Query row of the search suggestions; the query follows in bold.
     package static func searchForQuery(query: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.searchForQuery, arguments: [.user(query)])
-    }
-
-    /// Row of the search suggestions that runs the query in the open conversation.
-    package static func searchInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchInConversation, arguments: [.user(conversation)])
     }
 
     /// Row of the search suggestions that runs the query in the open room; the query follows in bold.
@@ -12191,34 +11682,9 @@ extension L10n {
         resolver.render(key: L10nFormat.searchSeveralPeople, arguments: [.user(name)])
     }
 
-    /// Context beside a message's sender on a card of the search suggestions: the conversation it is in.
-    package static func searchPreviewInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchPreviewInConversation, arguments: [.user(conversation)])
-    }
-
-    /// Context beside a message's sender on a card of the search suggestions: a direct conversation with this person.
-    package static func searchPreviewDirectWith(person: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchPreviewDirectWith, arguments: [.user(person)])
-    }
-
-    /// Body of a search result that is a conversation's name change.
-    package static func searchRoomNamed(sender: UserText, name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchRoomNamed, arguments: [.user(sender), .user(name)])
-    }
-
-    /// Body of a search result that is a conversation's topic change.
-    package static func searchTopicChanged(sender: UserText, topic: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchTopicChanged, arguments: [.user(sender), .user(topic)])
-    }
-
     /// The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages").
     package static func designNewMessagesCount(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.designNewMessagesCount, arguments: [.integer(count)])
-    }
-
-    /// The label line of a verification request's local notice band, with the request's time; never "Only visible to you", since the other person sent it (DESIGN.md 3.14.7, C47).
-    package static func designVerificationRequestLabel(time: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.designVerificationRequestLabel, arguments: [.plain(time)])
     }
 
     /// The toast after Forward… to another conversation, naming the destination (DESIGN.md C70).
@@ -12254,11 +11720,6 @@ extension L10n {
     /// Accessibility label of a member row's ⋯ button, which opens the member menu.
     package static func detailsMemberMore(name: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.detailsMemberMore, arguments: [.user(name)])
-    }
-
-    /// VoiceOver reading of an invited member's row.
-    package static func detailsInvitedMember(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.detailsInvitedMember, arguments: [.user(name)])
     }
 
     /// The Person kind's action that verifies the person.
@@ -12796,31 +12257,6 @@ extension L10n {
         resolver.render(key: L10nFormat.packCardImageCount, arguments: [.integer(count)])
     }
 
-    /// The question before a pack is deleted.
-    package static func packDeleteQuestion(pack: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.packDeleteQuestion, arguments: [.plain(pack)])
-    }
-
-    /// Help under the pack editor's table for a shortcode that breaks the grammar.
-    package static func packEditorInvalidShortcode(shortcode: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.packEditorInvalidShortcode, arguments: [.plain(shortcode)])
-    }
-
-    /// Help under the pack editor's table for a shortcode used twice.
-    package static func packEditorDuplicateShortcode(shortcode: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.packEditorDuplicateShortcode, arguments: [.plain(shortcode)])
-    }
-
-    /// Help under the pack editor's table for an image smaller than its use wants.
-    package static func packEditorSmallImage(shortcode: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.packEditorSmallImage, arguments: [.plain(shortcode)])
-    }
-
-    /// VoiceOver label of an image in the pack editor's table, by its shortcode.
-    package static func packEditorImageLabel(shortcode: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.packEditorImageLabel, arguments: [.plain(shortcode)])
-    }
-
     /// Shield for a cross-signed device whose owner this account has not verified.
     package static func a11yAuthenticityUnverifiedIdentity(name: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.a11yAuthenticityUnverifiedIdentity, arguments: [.user(name)])
@@ -12829,11 +12265,6 @@ extension L10n {
     /// Keyboard shortcut settings and help.
     package static func shortcutsRestoreMessage(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.shortcutsRestoreMessage, arguments: [.integer(count)])
-    }
-
-    /// Keyboard shortcut settings and help.
-    package static func shortcutsDefault(keys: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.shortcutsDefault, arguments: [.plain(keys)])
     }
 
     /// Keyboard shortcut settings. A reassigned or cleared key with its original value.

@@ -116,8 +116,6 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     let spinner = SearchArcSpinner()
     /// The coverage note's shield.
     let noteGlyph = DecorativeImageView()
-    /// The coverage note's spinner while the server is searched.
-    let noteSpinner = SearchArcSpinner()
     /// The note beneath the filters when an older result matched by name.
     package let olderMentionNote = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard))
     /// The coverage note.
@@ -208,7 +206,6 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     private func updateSpinnerMotion() {
         let turns = displayOptions.options.motion == .standard
         spinner.animates = turns && !spinner.isHidden
-        noteSpinner.animates = turns && !noteSpinner.isHidden
     }
 
     /// Releases the display observation with the page.
@@ -274,7 +271,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         rankedLine.textColor = FabricColor.color(.metaText)
         for view in [
             rankedLine, titleLabel, categoryPicker, divider, clearFilters, sortPrefix, sortButton, spinner, countLine,
-            olderMentionNote, noteGlyph, noteSpinner, note, correction, correctionAction, emptyTitle, emptyHint, emptyButton,
+            olderMentionNote, noteGlyph, note, correction, correctionAction, emptyTitle, emptyHint, emptyButton,
             emptyGlyph, candidates,
         ] as [NSView] {
             document.addSubview(view)
@@ -620,8 +617,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         case .warning: .exclamationmarkTriangle
         }
         noteGlyph.image = FabricSymbol.image(SymbolUse(glyph, 13))
-        noteGlyph.isHidden = !shows || sentences.contains(where: \.spinner)
-        noteSpinner.isHidden = !shows || !sentences.contains(where: \.spinner)
+        noteGlyph.isHidden = !shows
         guard shows else {
             return
         }
@@ -2042,8 +2038,7 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         page.countLine.frame = CGRect(x: countX - pad, y: y + 1, width: max(left + inset + lineWidth - countX + pad, 0), height: 17)
         y += SearchPageMetrics.countLine
         if !page.note.isHidden {
-            let glyph: NSView = page.noteGlyph.isHidden ? page.noteSpinner : page.noteGlyph
-            glyph.frame = CGRect(x: left + inset, y: y + 2, width: 13, height: 14)
+            page.noteGlyph.frame = CGRect(x: left + inset, y: y + 2, width: 13, height: 14)
             let noteWidth = lineWidth - 19
             let height = min(page.note.height(forWidth: noteWidth), 3 * 16)
             page.note.frame = CGRect(x: left + inset + 19, y: y + 1, width: noteWidth, height: max(height, 16))
@@ -2053,7 +2048,7 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         // stand at the right beside the words they lead, as the filters do (V3N-7: the shield stood 1,200 pt from its
         // sentence).
         if mirrorsFilters {
-            for view in [page.olderMentionNote, page.sortPrefix, page.sortButton, page.spinner, page.countLine, page.noteGlyph, page.noteSpinner, page.note]
+            for view in [page.olderMentionNote, page.sortPrefix, page.sortButton, page.spinner, page.countLine, page.noteGlyph, page.note]
             where !view.isHidden {
                 view.frame.origin.x = lineStart + lineEnd - view.frame.maxX
             }

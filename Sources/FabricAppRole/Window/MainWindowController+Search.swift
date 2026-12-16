@@ -26,8 +26,6 @@ package final class WindowSearch {
     }
     /// Where the results card sits in the split view.
     package let presenter: SearchCardPresenter
-    /// What the search surfaces read beyond the hits.
-    package let describer: StoreSearchDescriber
     /// Searches `text` everywhere and opens the results card.
     private let open: (String) -> Void
     /// What the content area showed when the results opened, which Escape shows again.
@@ -50,10 +48,9 @@ package final class WindowSearch {
 
     /// Search over an account's results page and window presentation.
     init(
-        presenter: SearchCardPresenter, describer: StoreSearchDescriber, census: ResourceCensus, open: @escaping (String) -> Void
+        presenter: SearchCardPresenter, census: ResourceCensus, open: @escaping (String) -> Void
     ) {
         self.presenter = presenter
-        self.describer = describer
         indexChanges = ModelTasks(census: census)
         self.open = open
     }
@@ -148,17 +145,15 @@ extension MainWindowController {
         let surface = session.surface
         let locale = parts.locale
         let census = ResourceCensus(activity: parts.time.activity)
-        let own = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
-        let describer = StoreSearchDescriber(
-            readers: surface.readers, own: own, directory: surface.searches.directory,
-            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), locale: locale
+        let directory = StoreSearchPanelDirectory(
+            readers: surface.readers, user: surface.account.userId, directory: surface.searches.directory, locale: locale
         ) { title in
             RoomListText.title(title, locale: locale)
         }
         let key = surface.key
         let page = makeSearchResultsPage(for: session, source: seamResultsSource(of: session))
         let presenter = SearchCardPresenter(split: split, results: page, options: parts.displayOptions)
-        let search = WindowSearch(presenter: presenter, describer: describer, census: surface.feed.census) { [weak self] text in
+        let search = WindowSearch(presenter: presenter, census: surface.feed.census) { [weak self] text in
             self?.searchField.show(text: text)
             self?.openSearch(text)
         }
@@ -260,7 +255,7 @@ extension MainWindowController {
         field.onOpenProfile = { [weak self] user in
             self?.showProfile(user, of: key, click: nil)
         }
-        field.driver.feeds = panelFeeds(of: session, describer: describer)
+        field.driver.feeds = panelFeeds(of: session, directory: directory)
         field.people = peopleLookup(of: session, census: census)
         nameSearchField(for: session)
     }
@@ -281,18 +276,18 @@ extension MainWindowController {
     }
 
     /// The active account supplies the directory, history and clock for the suggestions panel.
-    private func panelFeeds(of session: AccountSession, describer: StoreSearchDescriber) -> SearchPanelFeeds {
+    private func panelFeeds(of session: AccountSession, directory: StoreSearchPanelDirectory) -> SearchPanelFeeds {
         let surface = session.surface
         let key = surface.key
         var feeds = SearchPanelFeeds()
-        feeds.directory = StoreSearchPanelDirectory(describer: describer, directory: surface.searches.directory)
+        feeds.directory = directory
         feeds.recents = recentSearches(of: key)
         let echo = parts.echoClock
         let resolver = surface.searches.valueResolver
         feeds.resolveConversation = { value in
             let kind: ConversationValue = value.hasPrefix("#") ? .alias(value) : .name(value)
             guard case .conversations(let matches) = await resolver.resolve(conversation: kind), matches.count == 1 else { return nil }
-            return await describer.conversations(of: matches.map(\.roomID)).first
+            return await directory.conversations(of: matches.map(\.roomID)).first
         }
         feeds.abilities = {
             await surface.messageSearch.abilities(.account, visible: .everything)

@@ -209,10 +209,6 @@ struct SearchPageViewTests {
         var publicFacts = SearchCoverageFacts()
         publicFacts.publicStillReading = true
         let publicReading = say(publicFacts)
-        let searching = say(SearchCoverageFacts(server: .searching(server: "example.org")))
-        let failed = say(SearchCoverageFacts(server: .failed(server: "example.org")))
-        let offline = say(SearchCoverageFacts(server: .offline(server: "example.org")))
-        let unsupported = say(SearchCoverageFacts(server: .unsupported(server: "example.org", before: march, conversations: 2)))
 
         #expect(complete.isEmpty)
         #expect(downloading.map(\.text) == ["Searched back to March 2024 in 3 conversations while older messages download."])
@@ -224,12 +220,6 @@ struct SearchPageViewTests {
         #expect(never.map(\.link) == [nil])
         #expect(indexing.map(\.text) == ["Still preparing search: 62% of messages are searchable so far."])
         #expect(publicReading.map(\.text) == ["Public conversations you haven't joined are still being read, so some of their messages may be missing."])
-        #expect(searching.map(\.text) == ["Searching older messages on example.org…"])
-        #expect(searching.map(\.spinner) == [true])
-        #expect(failed.map(\.text) == ["Couldn't search older messages on example.org."])
-        #expect(failed.map(\.link) == [.tryAgain])
-        #expect(offline.map(\.text) == ["Older messages on example.org will be searched when you're back online."])
-        #expect(unsupported.map(\.text) == ["example.org doesn't search older messages, so messages before March 2024 in 2 conversations weren't searched."])
     }
 
     /// Search carries the account's outage even after hiding the sidebar, while coverage stays truthful to the query.
@@ -238,7 +228,7 @@ struct SearchPageViewTests {
         let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         let english = Locale(identifier: "en_US")
         let connection = SearchAccountConnection(server: "example.org", summary: "Can't reach example.org · Fabric will keep trying")
-        let preparing = SearchCoverageFacts(indexingPercent: 99, server: .searching(server: "example.org"))
+        let preparing = SearchCoverageFacts(indexingPercent: 99)
 
         let complete = SearchPageWords.coverage(.complete, now: now, calendar: calendar, locale: english, connection: connection).map(Self.plain)
         let offline = SearchPageWords.coverage(preparing, now: now, calendar: calendar, locale: english, connection: connection).map(Self.plain)
@@ -248,8 +238,8 @@ struct SearchPageViewTests {
         #expect(offline.map(\.text) == [
             "Older messages on example.org will be searched when you're back online.", "Still preparing search: 99% of messages are searchable so far.",
         ])
-        #expect(offline.allSatisfy { !$0.spinner && $0.link == nil })
-        #expect(online.last?.spinner == true)
+        #expect(offline.allSatisfy { $0.link == nil })
+        #expect(online == Array(offline.dropFirst()))
     }
 
     /// Mistake: Show Conversations doing nothing (the owner's report 12 of 2026-11-22), a list without the reason or
@@ -324,8 +314,7 @@ struct SearchPageViewTests {
         let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         let march = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 12)))
         let facts = SearchCoverageFacts(
-            downloading: SearchShortHistory(oldest: march, conversations: 3), waitingForKeys: SearchUnreadMessages(messages: 1, conversations: 1),
-            server: .failed(server: "example.org"))
+            downloading: SearchShortHistory(oldest: march, conversations: 3), waitingForKeys: SearchUnreadMessages(messages: 1, conversations: 1))
 
         let sentences = SearchPageWords.coverage(facts, now: now, calendar: calendar, locale: Locale(identifier: "en_US"))
             .map { Self.plain($0) }
@@ -333,9 +322,8 @@ struct SearchPageViewTests {
         #expect(sentences.map(\.text) == [
             "Searched back to March 2024 in 3 conversations while older messages download.",
             "1 message in 1 conversation can't be read yet, so they weren't searched.",
-            "Couldn't search older messages on example.org.",
         ])
-        #expect(sentences.map(\.link) == [.showConversations, nil, .tryAgain])
+        #expect(sentences.map(\.link) == [.showConversations, nil])
     }
 
     /// Mistake: a count line that says a number while counting, drops the bound's "+", or ignores the locale's
@@ -825,7 +813,7 @@ struct SearchPageViewTests {
 
     /// `sentence` with its words plain.
     static func plain(_ sentence: SearchCoverageSentence) -> SearchCoverageSentence {
-        SearchCoverageSentence(text: plain(sentence.text), link: sentence.link, spinner: sentence.spinner)
+        SearchCoverageSentence(text: plain(sentence.text), link: sentence.link)
     }
 
     /// UTC.

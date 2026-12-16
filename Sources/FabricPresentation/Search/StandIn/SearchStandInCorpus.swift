@@ -107,7 +107,7 @@ nonisolated package struct SearchStandInCorpus: Sendable {
         let replies = message.replies.map { SearchReplies(count: $0.count, last: $0.last, repliers: $0.repliers.map(sender(of:))) }
         return SearchMessageResult(
             record: record, score: match.score, matches: match.spans, senderName: sender(of: message.sender).name, context: context, edited: message.edited,
-            files: message.files, replies: replies, found: message.found,
+            files: message.files, replies: replies,
             standing: MessageHitStanding(conversation: place?.left == true ? .left : .joined, event: .held), senderPhoto: sender(of: message.sender).photo)
     }
 }
@@ -227,8 +227,6 @@ nonisolated package struct SearchStandInMessage: Sendable, Hashable {
     package let reacted: Bool
     /// Whether it was edited.
     package let edited: Bool
-    /// Where it was found.
-    package let found: SearchFoundWhere
     /// Whether its conversation is a direct one.
     package let direct: Bool
 
@@ -236,7 +234,7 @@ nonisolated package struct SearchStandInMessage: Sendable, Hashable {
     package init(
         event: EventId, room: RoomId, sender: UserId, sent: Date, text: String, thread: ThreadSelection = .main, files: [SearchAttachment] = [],
         replies: SearchStandInReplies? = nil, mentions: [UserId] = [], pinned: Bool = false, reacted: Bool = false, edited: Bool = false,
-        found: SearchFoundWhere = .thisMac, direct: Bool = false
+        direct: Bool = false
     ) {
         self.event = event
         self.room = room
@@ -250,7 +248,6 @@ nonisolated package struct SearchStandInMessage: Sendable, Hashable {
         self.pinned = pinned
         self.reacted = reacted
         self.edited = edited
-        self.found = found
         self.direct = direct
     }
 

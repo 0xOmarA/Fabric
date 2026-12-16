@@ -105,7 +105,7 @@ struct SearchRepository {
         else {
             return nil
         }
-        return SearchHit(event: event, room: room, key: document.key, text: UserText(text), kind: .message, emphasis: .queryTerms)
+        return SearchHit(event: event, room: room, key: document.key, text: UserText(text))
     }
 
     /// The coverage of every room in scope; a room the index never touched has the untouched coverage. Each carries

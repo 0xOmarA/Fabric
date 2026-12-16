@@ -16,15 +16,12 @@ struct SearchPanelPhotoTests {
     /// Alice.
     static let alice = try! UserId("@alice:example.org")
 
-    /// Search suggestions: a person, a message's sender and a person offered after `from:`. Fails if any of
+    /// Search suggestions: a person and a person offered after `from:`. Fails if any of
     /// them draws the default avatar alone.
     @Test func thePanelsPeopleAndSendersShowTheirPhotos() throws {
         let uri = try MxcUri(Self.photo)
         let person = SearchPerson(user: Self.alice, name: "Alice", photo: uri)
-        let preview = SearchMessagePreview(
-            event: try EventId("$m:example.org"), room: try RoomId("!r:example.org"), sender: SearchSender(user: Self.alice, name: "Alice", photo: uri),
-            context: .room(name: "design", mark: .publicRoom), time: "9:00", body: "budget", marks: ["budget"])
-        let rows: [SearchPanelRow] = [.person(person, query: "al"), .message(preview), .value(.from, .person(person))]
+        let rows: [SearchPanelRow] = [.person(person, query: "al"), .value(.from, .person(person))]
         var asked: [[MxcUri]] = []
 
         for row in rows {
@@ -34,6 +31,6 @@ struct SearchPanelPhotoTests {
             withExtendedLifetime(view) {}
         }
 
-        #expect(asked == [[uri], [uri], [uri]])
+        #expect(asked == [[uri], [uri]])
     }
 }

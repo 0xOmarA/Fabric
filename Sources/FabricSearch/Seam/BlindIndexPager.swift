@@ -65,13 +65,8 @@ struct BlindIndexPager: MessageSearchPaging {
 
     /// A hit of today's engine: what its index knows, no sender, thread or kinds.
     static func hit(_ hit: SearchHit) -> MessagePageHit {
-        let marks: MessageHitMarks =
-            switch hit.emphasis {
-            case .queryTerms: .queryTerms
-            case .serverHighlights(let words): .serverHighlights(words)
-            }
         return MessagePageHit(
-            event: hit.event, room: hit.room, sender: nil, threadRoot: nil, kinds: [], text: hit.text, key: hit.key, score: nil, marks: marks,
+            event: hit.event, room: hit.room, sender: nil, threadRoot: nil, kinds: [], text: hit.text, key: hit.key, score: nil, marks: .queryTerms,
             standing: .current)
     }
 

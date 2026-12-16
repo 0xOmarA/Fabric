@@ -96,21 +96,15 @@ nonisolated package enum SearchPageWords {
         _ facts: SearchCoverageFacts, now: Date, calendar: Calendar, locale: Locale, connection: SearchAccountConnection? = nil
     ) -> [SearchCoverageSentence] {
         var sentences: [SearchCoverageSentence] = []
-        var server = facts.server
         if let connection {
-            let canUseOfflineCoverage: Bool = switch server {
-            case .searching, .failed, .offline: true
-            case .notNeeded: facts.downloading != nil || facts.indexingPercent != nil || facts.incomplete.contains { conversation in
+            let canUseOfflineCoverage = facts.downloading != nil || facts.indexingPercent != nil || facts.incomplete.contains { conversation in
                 switch conversation.limit {
                 case .searchedBack, .notDownloaded: true
                 case .waitingForKeys: false
                 }
             }
-            case .unsupported: false
-            }
             if canUseOfflineCoverage {
                 sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageOffline(server: connection.server), link: nil, warns: true))
-                server = .notNeeded
             } else {
                 sentences.append(SearchCoverageSentence(text: connection.summary, link: nil, warns: true))
             }
@@ -137,18 +131,6 @@ nonisolated package enum SearchPageWords {
         if let percent = facts.indexingPercent {
             let share = (Double(percent) / 100).formatted(.percent.precision(.fractionLength(0)).locale(locale))
             sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageIndexing(share: share), link: nil))
-        }
-        switch server {
-        case .notNeeded: break
-        case .searching(let server): sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageServerSearching(server: server), link: nil, spinner: true))
-        case .failed(let server):
-            sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageServerFailed(server: server), link: .tryAgain, warns: true))
-        case .offline(let server): sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageOffline(server: server), link: nil, warns: true))
-        case .unsupported(let server, let before, let count):
-            sentences.append(
-                SearchCoverageSentence(
-                    text: L10n.searchPageCoverageUnsupported(
-                        server: server, date: coverageDate(before, now: now, calendar: calendar, locale: locale), conversations: conversations(count, locale: locale)), link: nil))
         }
         return sentences
     }
@@ -243,17 +225,14 @@ nonisolated package struct SearchCoverageSentence: Sendable, Hashable {
     package let text: String
     /// The link after it.
     package let link: SearchCoverageLink?
-    /// Whether the arc spinner leads the note in place of the shield.
-    package let spinner: Bool
     /// Whether the sentence says something is out of reach or failed, so the note leads with the warning sign, never the
     /// shield and check, which reads as safe or done (N28L-4).
     package let warns: Bool
 
     /// A sentence of these parts.
-    package init(text: String, link: SearchCoverageLink?, spinner: Bool = false, warns: Bool = false) {
+    package init(text: String, link: SearchCoverageLink?, warns: Bool = false) {
         self.text = text
         self.link = link
-        self.spinner = spinner
         self.warns = warns
     }
 }
@@ -275,7 +254,7 @@ nonisolated package enum SearchCoverageGlyph: Sendable, Hashable {
 nonisolated package enum SearchCoverageLink: Sendable, Hashable {
     /// "Show Conversations": the popover of every incomplete conversation (C4).
     case showConversations
-    /// "Try Again": the server search once more.
+    /// Retry a failed search.
     case tryAgain
 
     /// Its words.

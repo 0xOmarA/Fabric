@@ -7,7 +7,7 @@ import Testing
 /// Renders the parts within the existing suggestion surface.
 @MainActor
 struct SearchSuggestionPartsGalleryTests {
-    /// Covers resting and selected chips, disclosure, notices, a recent search, a message preview and key hints.
+    /// Covers resting and selected chips, disclosure, notices, a recent search and key hints.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func suggestionsInTheirSurface(appearance: ComponentGalleryAppearance) throws {
         let font = NSFont.systemFont(ofSize: 13)
@@ -31,26 +31,16 @@ struct SearchSuggestionPartsGalleryTests {
             title: "Can't read the date “2026-99-99”", image: NSImage(systemSymbolName: "exclamationmark.circle", accessibilityDescription: nil),
             font: font, palette: palette)
         let recent = SearchSuggestionRow(
-            message: false, portrait: NSView(), removeImage: NSImage(systemSymbolName: "xmark", accessibilityDescription: nil),
-            removeTitle: "Remove recent search", titleFont: font, subtitleFont: font, timeFont: font, bodyFont: font, palette: palette)
+            portrait: NSView(), removeImage: NSImage(systemSymbolName: "xmark", accessibilityDescription: nil),
+            removeTitle: "Remove recent search", titleFont: font, subtitleFont: font, palette: palette)
         recent.show(
-            title: NSAttributedString(string: "in:design colour", attributes: [.font: font]), subtitle: "", timestamp: "", excerpt: NSAttributedString(),
+            title: NSAttributedString(string: "in:design colour", attributes: [.font: font]), subtitle: "",
             symbol: NSImage(systemSymbolName: "clock", accessibilityDescription: nil), tiled: false, showsPortrait: false,
             inlineSubtitle: false, removable: true, accessibilityKind: "Recent search", accessibilityTitle: "in:design colour")
         recent.selected = true
-        let picture = PersonPictureView(size: .avatar(SearchSuggestionRow.messagePortraitSide))
-        picture.show(.generated(try UserId("@ari:example.org")))
-        let message = SearchSuggestionRow(
-            message: true, portrait: picture, removeImage: nil, removeTitle: "", titleFont: font,
-            subtitleFont: font, timeFont: font, bodyFont: font, palette: palette)
-        message.show(
-            title: NSAttributedString(string: "Ari", attributes: [.font: font]), subtitle: "#design", timestamp: "09:41",
-            excerpt: NSAttributedString(string: "The two colours are ready to review.", attributes: [.font: font]),
-            symbol: nil, tiled: false, showsPortrait: true, inlineSubtitle: false, removable: false,
-            accessibilityKind: "Message", accessibilityTitle: "Ari in design at 09:41")
         let document = NSView()
         let width: CGFloat = 560
-        let parts: [NSView] = [message, recent, heading, chips, notice]
+        let parts: [NSView] = [recent, heading, chips, notice]
         var y: CGFloat = 4
         for part in parts {
             part.frame = CGRect(x: 0, y: y, width: width, height: part.frame.height)

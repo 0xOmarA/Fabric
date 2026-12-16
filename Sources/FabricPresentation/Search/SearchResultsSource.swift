@@ -291,8 +291,6 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     package let files: [SearchAttachment]
     /// Its thread's replies, for a root with replies.
     package let replies: SearchReplies?
-    /// Where it was found.
-    package let found: SearchFoundWhere
     /// What the account's store said of it: a left conversation's hit stays findable and says so; an evicted event's
     /// card is drawn from the record alone.
     package let standing: MessageHitStanding
@@ -306,7 +304,7 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     /// A message hit of these parts.
     package init(
         record: SearchPageRecord, score: Double, matches: [SearchMatchSpan], senderName: String, context: SearchCardContext, edited: Bool = false,
-        files: [SearchAttachment] = [], replies: SearchReplies? = nil, found: SearchFoundWhere = .thisMac, standing: MessageHitStanding = .current,
+        files: [SearchAttachment] = [], replies: SearchReplies? = nil, standing: MessageHitStanding = .current,
         authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text, senderPhoto: MxcUri? = nil
     ) {
         self.record = record
@@ -317,7 +315,6 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
         self.edited = edited
         self.files = files
         self.replies = replies
-        self.found = found
         self.standing = standing
         self.authenticity = authenticity
         self.bodyStyle = bodyStyle
@@ -328,14 +325,6 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     package var sender: SearchSender {
         SearchSender(user: record.sender, name: senderName, photo: senderPhoto)
     }
-}
-
-/// Where a result was found (SEARCH-08).
-nonisolated package enum SearchFoundWhere: Sendable, Hashable {
-    /// On this Mac, or both on this Mac and on the server.
-    case thisMac
-    /// Only the server found it: the "On Server" chip.
-    case serverOnly
 }
 
 /// A file of a message, drawn under its text.

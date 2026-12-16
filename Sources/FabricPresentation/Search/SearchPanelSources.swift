@@ -1,5 +1,4 @@
 package import FabricCore
-package import FabricSearch
 import Foundation
 internal import Synchronization
 
@@ -47,39 +46,6 @@ nonisolated package enum SearchNameOrder {
         }
         let words = folded.split { !$0.isLetter && !$0.isNumber }
         return words.dropFirst().contains { $0.hasPrefix(typed) } ? 1 : 2
-    }
-}
-
-/// The directories as the store answers them today: conversations through the search describer, people through the
-/// people directory; neither knows addresses yet, so `in:` writes the quoted name.
-nonisolated package struct StoreSearchPanelDirectory: SearchPanelDirectory {
-    /// The conversations' facts.
-    private let describer: any SearchPanelDescribing
-    /// The people directory.
-    private let directory: DirectorySearch
-    /// The most people asked for.
-    package static let peopleAsked = 24
-
-    /// A directory over `describer` and `directory`.
-    package init(describer: any SearchPanelDescribing, directory: DirectorySearch) {
-        self.describer = describer
-        self.directory = directory
-    }
-
-    /// The joined and invited conversations matching `text`.
-    package func conversations(matching text: String) async -> [SearchPanelConversation] {
-        await describer.conversations(matching: text).filter { $0.membership != .other }.map { SearchPanelConversation($0, alias: nil) }
-    }
-
-    /// The people matching `text`, by their first display name.
-    package func people(matching text: String) async -> [SearchPerson] {
-        let found = (try? await directory.people(matching: UserText(text), limit: Self.peopleAsked)) ?? []
-        return found.map { SearchPerson(user: $0.user, name: $0.displayNames.first?.revealForDisplay() ?? $0.user.rawValue) }
-    }
-
-    /// The conversations of `rooms`.
-    package func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
-        await describer.conversations(of: rooms)
     }
 }
 

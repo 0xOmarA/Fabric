@@ -20,8 +20,6 @@ package struct SearchSuggestionPalette {
     package let selectedInk: NSColor
     /// The key hints' words.
     package let hint: NSColor
-    /// Matched words in a message's line.
-    package let match: NSColor
     /// A section heading.
     package let heading: NSColor
     /// A key hint's keycap.
@@ -34,14 +32,13 @@ package struct SearchSuggestionPalette {
     /// Supplies the host theme's search roles.
     package init(
         body: NSColor, name: NSColor, meta: NSColor, link: NSColor, edge: NSColor, tile: NSColor, selection: NSColor, selectedInk: NSColor,
-        hint: NSColor? = nil, match: NSColor? = nil, heading: NSColor? = nil, keycap: NSColor? = nil, soft: NSColor? = nil, keycapEdge: NSColor? = nil
+        hint: NSColor? = nil, heading: NSColor? = nil, keycap: NSColor? = nil, soft: NSColor? = nil, keycapEdge: NSColor? = nil
     ) {
         self.keycap = keycap ?? tile
         self.soft = soft ?? selection
         self.keycapEdge = keycapEdge
         self.heading = heading ?? meta
         self.hint = hint ?? meta
-        self.match = match ?? body
         self.body = body
         self.name = name
         self.meta = meta

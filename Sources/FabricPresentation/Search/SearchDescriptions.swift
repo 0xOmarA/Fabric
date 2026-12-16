@@ -1,5 +1,5 @@
 package import FabricCore
-package import FabricSearch
+internal import FabricSearch
 
 /// The mark a conversation draws (C64's tile, the context line's symbol): by the join rule, never by encryption.
 nonisolated package enum SearchRoomMark: Sendable, Hashable {
@@ -124,18 +124,5 @@ nonisolated package struct SearchSender: Sendable, Hashable {
         self.user = user
         self.name = name
         self.photo = photo
-    }
-}
-
-nonisolated extension SearchMessagePreview {
-    /// The words `hit` marks for `query`: the server's highlights when the server listed them, else the query's terms
-    /// as typed, a phrase in its quotes, which the marking parses as the search did (`SearchMarks`).
-    package static func marks(of hit: SearchHit, query: String) -> [String] {
-        switch hit.emphasis {
-        case .queryTerms:
-            return SearchMarks.marks(of: query)
-        case .serverHighlights(let words):
-            return words.map { $0.revealForDisplay() }
-        }
     }
 }

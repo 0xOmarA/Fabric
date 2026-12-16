@@ -13,8 +13,6 @@ nonisolated package struct SearchCoverageFacts: Sendable, Hashable {
     package var neverReadable: SearchUnreadMessages?
     /// The share of messages searchable while the index is being prepared, 0 to 99.
     package var indexingPercent: Int?
-    /// The server search of unencrypted history.
-    package var server: SearchServerCoverage
     /// Every incomplete conversation of the scope, complete (C4).
     package var incomplete: [SearchIncompleteConversation]
     /// The public conversations not joined were still being read when the page was answered (OWNER-5).
@@ -26,13 +24,12 @@ nonisolated package struct SearchCoverageFacts: Sendable, Hashable {
     /// Facts of these parts.
     package init(
         downloading: SearchShortHistory? = nil, waitingForKeys: SearchUnreadMessages? = nil, neverReadable: SearchUnreadMessages? = nil,
-        indexingPercent: Int? = nil, server: SearchServerCoverage = .notNeeded, incomplete: [SearchIncompleteConversation] = []
+        indexingPercent: Int? = nil, incomplete: [SearchIncompleteConversation] = []
     ) {
         self.downloading = downloading
         self.waitingForKeys = waitingForKeys
         self.neverReadable = neverReadable
         self.indexingPercent = indexingPercent
-        self.server = server
         self.incomplete = incomplete
     }
 }
@@ -63,20 +60,6 @@ nonisolated package struct SearchUnreadMessages: Sendable, Hashable {
         self.messages = messages
         self.conversations = conversations
     }
-}
-
-/// The server search of unencrypted history (C2, O3), named by the account's server.
-nonisolated package enum SearchServerCoverage: Sendable, Hashable {
-    /// Nothing in scope needs it, or it finished.
-    case notNeeded
-    /// Running now.
-    case searching(server: String)
-    /// Failed; Try Again asks once more.
-    case failed(server: String)
-    /// Offline with unencrypted gaps.
-    case offline(server: String)
-    /// The server does not search: messages before `before` in `conversations` conversations were not searched.
-    case unsupported(server: String, before: Date, conversations: Int)
 }
 
 /// An incomplete conversation and its limit (C4).

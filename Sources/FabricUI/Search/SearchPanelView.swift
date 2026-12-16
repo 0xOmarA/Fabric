@@ -371,7 +371,7 @@ private enum SearchSuggestionStyle {
             link: FabricColor.color(.link), edge: FabricColor.color(.searchCardEdge), tile: FabricColor.color(forFilters ? .rowHover : .tileFill),
             selection: FabricColor.color(forFilters ? .filterChipChosen : .searchSuggestionSelected),
             selectedInk: FabricColor.color(forFilters ? .filterChipChosenText : .prefsNavSelectedText),
-            hint: FabricColor.color(.searchQuietText), match: FabricColor.color(.searchMatchText), heading: FabricColor.color(.searchSecondaryText),
+            hint: FabricColor.color(.searchQuietText), heading: FabricColor.color(.searchSecondaryText),
             keycap: FabricColor.color(.searchCardFill), soft: FabricColor.color(.searchCardFill), keycapEdge: FabricColor.color(.searchCardEdge))
     }
 
@@ -443,12 +443,8 @@ package final class SearchPanelRowView: SearchSuggestionRow {
     private var image: NSImage?
     /// The title with match ranges applied.
     private var text = SearchSuggestionStyle.empty
-    /// The message preview with match ranges applied.
-    private var bodyText = SearchSuggestionStyle.empty
     /// The context, filter clause or person address.
     private var subtitle = ""
-    /// The preview's displayed timestamp.
-    private var timestamp = ""
     /// Whether the leading glyph is on a tile.
     private var tiled = false
     /// Whether the leading part is the supplied portrait.
@@ -465,13 +461,11 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         self.label = label
         self.displayQuery = displayQuery
         self.queryConversation = queryConversation
-        let isMessage = if case .message = row { true } else { false }
-        let portrait = AvatarView(side: isMessage ? SearchSuggestionRow.messagePortraitSide : SearchSuggestionRow.leadingSide, surface: .card)
+        let portrait = AvatarView(side: SearchSuggestionRow.leadingSide, surface: .card)
         avatar = portrait
         super.init(
-            message: isMessage, portrait: portrait, removeImage: FabricSymbol.image(SymbolUse(.xmark, 12)), removeTitle: L10n.searchRemoveRecentSearch(),
+            portrait: portrait, removeImage: FabricSymbol.image(SymbolUse(.xmark, 12)), removeTitle: L10n.searchRemoveRecentSearch(),
             titleFont: FabricFont.SearchPopover.title, subtitleFont: FabricFont.SearchPopover.subtitle,
-            timeFont: FabricFont.SearchPopover.time, bodyFont: FabricFont.SearchPopover.body,
             keycap: EnterKeycapView(
                 title: L10n.composerSuggestionKeycap(), font: FabricFont.font(size: EnterKeycapView.standardSize, weight: .regular, design: .standard)),
             palette: SearchSuggestionStyle.palette)
@@ -479,7 +473,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
     }
 
     /// What keeps a row's view while the text changes: the conversation, the person, the message, the recent search; the
-    /// search-for row is one row whatever the text. A message keeps its own key, so a view's height never changes kind.
+    /// search-for row is one row whatever the text.
     package enum Key: Hashable {
         /// "Search for …", whatever the text.
         case query
@@ -493,8 +487,6 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         case conversation(RoomId)
         /// A person.
         case person(UserId)
-        /// A message.
-        case message(EventId)
         /// Any other row, by itself.
         case other(SearchPanelRow)
     }
@@ -508,7 +500,6 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         case .recentConversation(let conversation): .recentConversation(conversation.room)
         case .conversation(let conversation, _): .conversation(conversation.room)
         case .person(let person, _): .person(person.user)
-        case .message(let preview): .message(preview.event)
         case .address, .filter, .modifier, .value: .other(row)
         }
     }
@@ -553,9 +544,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         conversationGlyph = nil
         image = nil
         text = SearchSuggestionStyle.empty
-        bodyText = SearchSuggestionStyle.empty
         subtitle = ""
-        timestamp = ""
         configure(label: label)
         let inlineSubtitle: Bool
         switch row {
@@ -563,7 +552,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         default: inlineSubtitle = false
         }
         show(
-            title: text, subtitle: subtitle, timestamp: timestamp, excerpt: bodyText, symbol: image, tiled: tiled,
+            title: text, subtitle: subtitle, symbol: image, tiled: tiled,
             showsPortrait: showsAvatar, inlineSubtitle: inlineSubtitle, removable: isRecentSearch,
             accessibilityKind: SearchPanelWords.kind(of: row),
             accessibilityTitle: SearchPanelWords.spoken(row, label: label, displayQuery: displayQuery))
@@ -643,16 +632,6 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             avatar.show(person: person.user, photo: person.photo, from: avatars)
             text = SearchMarking.marked(person.name, marks: [query], rule: .name, attributes: [.font: regular], bold: semibold, fills: false)
             subtitle = person.user.rawValue
-        case .message(let preview):
-            showsAvatar = true
-            if let user = preview.sender.user {
-                avatar.show(person: user, photo: preview.sender.photo, from: avatars)
-            }
-            text = SearchSuggestionStyle.text(preview.sender.name, font: FabricFont.SearchPopover.sender)
-            subtitle = SearchPanelWords.context(preview.context)
-            timestamp = preview.time
-            let font = FabricFont.SearchPopover.body
-            bodyText = SearchMarking.marked(Self.line(of: preview.body, marks: preview.marks), marks: preview.marks, attributes: [.font: font], bold: font)
         case .modifier(let modifier):
             image = FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: modifier), 13))
             text = plain(SearchPanelWords.meaning(of: modifier))
@@ -714,22 +693,6 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         }
         return shown
     }
-
-    /// The body's one line, starting near the first match when it would fall far into the line (3.6.8.2 row 6).
-    static func line(of body: String, marks: [String]) -> String {
-        let flat = body.replacingOccurrences(of: "\n", with: " ")
-        let query = marks.joined(separator: " ")
-        guard let first = SearchSuggestionRules.matchedRanges(in: flat, query: query).first else {
-            return flat
-        }
-        let offset = flat.distance(from: flat.startIndex, to: first.lowerBound)
-        guard offset > 40 else {
-            return flat
-        }
-        let start = flat.index(first.lowerBound, offsetBy: -12, limitedBy: flat.startIndex) ?? flat.startIndex
-        return "…" + flat[start...]
-    }
-
 }
 
 /// The words of the new panel.
@@ -799,7 +762,6 @@ package enum SearchPanelWords {
         case .filters, .filterList: L10n.searchFiltersHeader()
         case .conversations: L10n.searchConversationsHeader()
         case .people: L10n.searchPeopleHeader()
-        case .messages: L10n.searchMessagesHeader()
         }
     }
 
@@ -868,15 +830,6 @@ package enum SearchPanelWords {
         }
     }
 
-    /// A message preview's context: "in #design-review", "Thread in #design-review", "Direct message".
-    static func context(_ context: SearchCardContext) -> String {
-        switch context {
-        case .room(let name, let mark): L10n.searchPreviewInConversation(conversation: UserText(SearchWords.conversationName(name, mark: mark)))
-        case .thread: SearchWords.context(context)
-        case .direct(let person): L10n.searchPreviewDirectWith(person: UserText(person))
-        }
-    }
-
     /// The kind VoiceOver reads after a row's words.
     package static func kind(of row: SearchPanelRow) -> String {
         switch row {
@@ -886,7 +839,6 @@ package enum SearchPanelWords {
         case .query, .queryIn: L10n.searchKindSearch()
         case .filter, .modifier, .value: L10n.searchKindFilter()
         case .person: L10n.searchKindPerson()
-        case .message: L10n.searchKindMessage()
         }
     }
 
@@ -909,7 +861,6 @@ package enum SearchPanelWords {
         case .filter(.inConversation(let conversation)):
             L10n.searchFilterInConversation(conversation: UserText(SearchWords.conversationName(conversation.conversation)))
         case .person(let person, _): "\(person.name), \(person.user.rawValue)"
-        case .message(let preview): [preview.sender.name, context(preview.context), preview.time, preview.body].joined(separator: ", ")
         case .modifier(let modifier): "\(meaning(of: modifier)), \(modifier.syntax)"
         case .value(_, let offer): label(offer)
         }

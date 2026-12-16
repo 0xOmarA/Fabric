@@ -56,7 +56,6 @@ package final class SearchPageCardView: SearchResultCardView {
         let dateLabel = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
         dateLabel.textColor = FabricColor.color(.metaText)
         dateLabel.alignment = .right
-        let serverChip = searchResultBadge()
         leftChip = searchResultBadge()
         leftChip.alignment = .center
         let fold = SearchPageLink(style: .quiet)
@@ -70,7 +69,7 @@ package final class SearchPageCardView: SearchResultCardView {
             labelPadding: SearchPageMetrics.labelPadding, actionsInset: card.actionsInset)
         let parts = SearchResultCardView.Parts(
             plate: searchResultPlate(onDraw: { SuiteRows.noteDraw("search-result-card") }), glyph: glyph, context: context,
-            badges: [serverChip, leftChip], date: dateLabel, pills: searchResultPills(), fold: fold, makeActions: Self.makeActions)
+            badges: [leftChip], date: dateLabel, pills: searchResultPills(), fold: fold, makeActions: Self.makeActions)
         super.init(metrics: metrics, parts: parts)
         let left = switch result.standing.conversation {
         case .joined: ""
@@ -80,7 +79,7 @@ package final class SearchPageCardView: SearchResultCardView {
         showContext(
             lead: SearchWords.contextLead(result.context), glyph: SearchWords.contextGlyph(result.context).map { $0.image(side: card.glyph) },
             text: SearchWords.contextShown(result.context),
-            badges: [result.found == .serverOnly ? L10n.searchOnServerChip() : "", left])
+            badges: [left])
         showDate(date, help: fullDate)
         showPills(Self.pills(replies: result.replies?.count ?? 0, reactions: []))
         nameLine = { [weak self] in self?.senderLine }
@@ -198,9 +197,6 @@ package final class SearchPageCardView: SearchResultCardView {
             if let thread = result.replies {
                 parts.append(SearchPageWords.replies(thread.count))
             }
-        }
-        if result.found == .serverOnly {
-            parts.append(L10n.searchOnServerSpoken())
         }
         switch result.standing.conversation {
         case .joined: break

@@ -22,8 +22,6 @@ nonisolated package enum SearchPanelMetrics {
     package static let controlGap: CGFloat = 4
     /// The height of a text row.
     package static let rowHeight: CGFloat = 40
-    /// The height of a message preview and its surrounding space.
-    package static let messageRowHeight: CGFloat = 52
     /// The height of a section heading and the space under it.
     package static let headerHeight: CGFloat = 36
     /// The height of the quick filters and their vertical padding.

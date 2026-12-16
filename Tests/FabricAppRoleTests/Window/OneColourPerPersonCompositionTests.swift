@@ -128,10 +128,10 @@ struct OneColourPerPersonCompositionTests {
         }
         await open.waitUntilOwned()
         await open.scene.settle { open.window.search != nil && open.session.list.displayed.count >= 4 }
-        let describer = try #require(open.window.search?.describer)
+        let directory = try #require(open.window.searchField.driver.feeds.directory)
         let rooms = [open.rooms[0], open.rooms[1], open.rooms[3]]
 
-        let found = await describer.conversations(of: rooms)
+        let found = await directory.conversations(of: rooms)
         let marks = rooms.map { room in found.first { $0.room == room }?.mark }
         let faces = rooms.map { room in open.session.list.displayed.first { $0.id == room }?.face }
         await open.close()
@@ -177,7 +177,7 @@ struct OneColourPerPersonCompositionTests {
         let header = try await open.session.surface.readers.read { snapshot throws(StoreFailure) in
             try ConversationMenuReads.memberProfile(of: AppScene.alice, in: room, in: snapshot).avatar
         }.value
-        let search = await open.window.search?.describer.conversations(of: [room]).first?.photo
+        let search = await open.window.searchField.driver.feeds.directory?.conversations(of: [room]).first?.photo
         let resultsPage = try await SearchPageWindowTests.pagePicture(of: try EventId("$alice-said:fabric.test"), saying: "see you", in: room, open: open)
         await open.close()
 

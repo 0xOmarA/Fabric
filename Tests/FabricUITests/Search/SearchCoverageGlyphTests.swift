@@ -20,12 +20,10 @@ struct SearchCoverageGlyphTests {
 
         let outOfReach = glyph(SearchCoverageFacts(), connection: unreachable)
         let outOfReachWhilePreparing = glyph(SearchCoverageFacts(indexingPercent: 40), connection: unreachable)
-        let failedServer = glyph(SearchCoverageFacts(server: .failed(server: "localhost")))
-        let offline = glyph(SearchCoverageFacts(server: .offline(server: "localhost")))
         let preparing = glyph(SearchCoverageFacts(indexingPercent: 62))
         let failedFilter = glyph(SearchCoverageFacts(indexingPercent: 62), failedFilter: true)
 
-        #expect([outOfReach, outOfReachWhilePreparing, failedServer, offline] == [.warning, .warning, .warning, .warning])
+        #expect([outOfReach, outOfReachWhilePreparing] == [.warning, .warning])
         #expect(preparing == .shield)
         #expect(failedFilter == .warning)
     }

@@ -78,7 +78,7 @@ nonisolated package struct SearchTextReading: Sendable, Equatable {
     package static let empty = SearchTextReading(
         text: "", caret: 0, place: .nothing, terms: [], lastTermRange: nil, hasConversationFilter: false, unreadableDateRanges: [])
 
-    /// The letters, digits and marks of the plain terms: a field of one or two of them shows no filter or message rows
+    /// The letters, digits and marks of the plain terms: a field of one or two of them shows no filter rows
     /// (M17, the owner's "sometimes it would match if a letter is there").
     package var termCharacters: Int {
         terms.reduce(0) { $0 + $1.filter { $0.isLetter || $0.isNumber }.count }
@@ -140,40 +140,6 @@ nonisolated package struct SearchOpenConversation: Sendable, Hashable {
     /// Its clause: `in:#design-review:example.org`.
     package var clause: String {
         SearchModifier.in.syntax + conversation.written
-    }
-}
-
-/// A message the panel previews (S3 row 6): its sender, where it is, its time, its body's line and the words marked.
-nonisolated package struct SearchMessagePreview: Sendable, Hashable {
-    /// The event.
-    package let event: EventId
-    /// Its room.
-    package let room: RoomId
-    /// The sender.
-    package let sender: SearchSender
-    /// Where it is.
-    package let context: SearchCardContext
-    /// Its time, in `RelativeTimeStyle.listTime`.
-    package let time: String
-    /// The body's text.
-    package let body: String
-    /// The words marked.
-    package let marks: [String]
-    /// The timeline it is in.
-    package let thread: ThreadSelection
-
-    /// A preview of these facts.
-    package init(
-        event: EventId, room: RoomId, sender: SearchSender, context: SearchCardContext, time: String, body: String, marks: [String], thread: ThreadSelection = .main
-    ) {
-        self.event = event
-        self.room = room
-        self.sender = sender
-        self.context = context
-        self.time = time
-        self.body = body
-        self.marks = marks
-        self.thread = thread
     }
 }
 
@@ -373,8 +339,6 @@ nonisolated package enum SearchPanelRow: Sendable, Hashable {
     case conversation(SearchConversation, query: String)
     /// A matching person.
     case person(SearchPerson, query: String)
-    /// A message.
-    case message(SearchMessagePreview)
     /// A modifier: offered while its name is begun (S6), or listed by More.
     case modifier(SearchModifier)
     /// A modifier's value.
@@ -393,8 +357,6 @@ nonisolated package enum SearchPanelHeader: Sendable, Hashable {
     case conversations
     /// "People".
     case people
-    /// "Messages".
-    case messages
     /// "Filters" over the whole list of modifiers (More).
     case filterList
 }
@@ -503,8 +465,6 @@ nonisolated package enum SearchPanelAction: Sendable, Hashable {
     case write(SearchFieldEdit)
     /// The field shows `text` and the search runs.
     case run(String)
-    /// The results open for `text` with this message chosen beside them (3.6.8.5).
-    case openMessage(String, SearchMessagePreview)
     /// The conversation opens.
     case openConversation(RoomId)
     /// The address opens.
@@ -703,7 +663,6 @@ nonisolated package enum SearchPanelRules {
         case .query: return .run(reading.trimmed)
         case .queryIn(let query, let open): return .run(open.clause + " " + query)
         case .person(let person, _): return .openProfile(person.user)
-        case .message(let preview): return .openMessage(reading.trimmed, preview)
         case .filter(let offer):
             let range = reading.lastTermRange ?? (utf16Count(reading.text)..<utf16Count(reading.text))
             return .write(replacing(range, in: reading.text, with: offer.clause, spaced: true))
@@ -739,7 +698,7 @@ nonisolated package enum SearchPanelRules {
     package static func completes(_ row: SearchPanelRow) -> Bool {
         switch row {
         case .modifier, .value, .filter: true
-        case .recentSearch, .recentConversation, .address, .query, .queryIn, .conversation, .person, .message: false
+        case .recentSearch, .recentConversation, .address, .query, .queryIn, .conversation, .person: false
         }
     }
 

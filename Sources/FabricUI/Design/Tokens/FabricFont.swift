@@ -100,14 +100,10 @@ nonisolated package enum FabricFont {
         static let title = FabricFont.font(size: 15, weight: .regular, design: .standard)
         /// The title of a person or an emphasized query.
         static let highlight = FabricFont.font(size: 15, weight: .black, design: .standard)
-        /// The message sender's title.
-        static let sender = FabricFont.font(size: 13, weight: .regular, design: .standard)
         /// The result context and filter syntax.
         static let subtitle = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        /// The message preview's timestamp and the keyboard hint label.
+        /// The keyboard hint label.
         static let time = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        /// The message excerpt.
-        static let body = FabricFont.font(size: 15, weight: .regular, design: .standard)
         /// The section label and its action.
         static let header = FabricFont.font(size: 13, weight: .regular, design: .standard)
         /// The quick-filter label.

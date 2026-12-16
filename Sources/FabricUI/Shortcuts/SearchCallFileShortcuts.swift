@@ -353,7 +353,6 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("search.applySuggestion", title: .shortcutApplySuggestion, keys: [], scope: .search, menu: .find), .applySuggestion),
         (ShortcutCommand("search.openSuggestedConversation", title: .shortcutOpenSuggestedConversation, keys: [], scope: .search, menu: .find), .openSuggestedConversation),
         (ShortcutCommand("search.openSuggestedProfile", title: .shortcutOpenSuggestedProfile, keys: [], scope: .search, menu: .find), .openSuggestedProfile),
-        (ShortcutCommand("search.openSuggestedMessage", title: .shortcutOpenSuggestedMessage, keys: [], scope: .search, menu: .find), .openSuggestedMessage),
         (ShortcutCommand("search.openSuggestedAddress", title: .shortcutOpenSuggestedAddress, keys: [], scope: .search, menu: .find), .openSuggestedAddress),
         (ShortcutCommand("search.openSuggestedLink", title: .shortcutOpenSuggestedLink, keys: [], scope: .search, menu: .find), .openSuggestedLink),
         (ShortcutCommand("search.messageSuggestedPerson", title: .shortcutMessageSuggestedPerson, keys: [], scope: .search, menu: .find), .messageSuggestedPerson),

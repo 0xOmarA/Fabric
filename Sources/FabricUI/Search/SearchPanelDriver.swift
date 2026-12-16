@@ -493,7 +493,6 @@ package final class SearchPanelDriver {
         case (.applySuggestion, .write): return action
         case (.openSuggestedConversation, .openConversation): return action
         case (.openSuggestedProfile, .openProfile): return action
-        case (.openSuggestedMessage, .openMessage): return action
         case (.openSuggestedAddress, .openAddress): return action
         case (.openSuggestedLink, .openLink): return action
         case (.messageSuggestedPerson, .message): return action
@@ -767,8 +766,6 @@ package final class SearchPanelDriver {
         case .showFilterList:
             showsShortcutFilters = true
             show(selection: .row(0))
-        case .openMessage:
-            break
         case .run(let text):
             if let date = feeds.read(text, caret: 0).unreadableDateRanges.first {
                 write(SearchFieldEdit(text: text, caret: date.upperBound))
@@ -1067,8 +1064,6 @@ nonisolated enum SearchFieldShortcut: Equatable {
     case openSuggestedConversation
     /// Open Suggested Profile in the search field.
     case openSuggestedProfile
-    /// Open Suggested Message in the search field.
-    case openSuggestedMessage
     /// Open Suggested Address in the search field.
     case openSuggestedAddress
     /// Open Suggested Matrix Link in the search field.

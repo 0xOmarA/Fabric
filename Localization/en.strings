@@ -680,29 +680,11 @@
 /* The title of a call window whose room has no name. */
 "callWindowTitle" = "Call";
 
-/* The status while local media and the offer are prepared. */
-"callStatusPreparing" = "Calling…";
-
 /* The status of an outgoing call that has not been answered. */
 "callStatusCalling" = "Calling…";
 
-/* The status of an incoming call that has not been answered. */
-"callStatusIncoming" = "Incoming call";
-
-/* The status while the answer is prepared. */
-"callStatusAnswering" = "Connecting…";
-
 /* The status while the connection is being established. */
 "callStatusConnecting" = "Connecting…";
-
-/* The status of a call with media flowing. */
-"callStatusConnected" = "Connected";
-
-/* The status of a connected call with noticeable loss. */
-"callStatusDegraded" = "Connected, poor connection";
-
-/* The status of a connected call that barely carries media. */
-"callStatusPoor" = "Connected, media is barely flowing";
 
 /* The status while the call restarts its connection. */
 "callStatusReconnecting" = "Reconnecting…";
@@ -1078,10 +1060,6 @@
 /* The media viewer's VoiceOver name: the shown file's name, then what the group is. */
 /* @args name:text */
 "mediaViewerLabel" = "%1$@, image viewer";
-
-/* The media viewer's second header line: who sent the picture and when, as the message row shows them. */
-/* @args sender:user, time:text */
-"mediaViewerSenderAndTime" = "%1$@ · %2$@";
 /* The media viewer's second header line under the sender's name, as Slack's: when the file was sent, then its name. */
 /* @args time:text, file:text */
 "mediaViewerTimeAndFile" = "%1$@ – %2$@";
@@ -1220,12 +1198,6 @@
 /* File menu item that starts a new direct message. */
 "menuNewMessage" = "New Message";
 
-/* File menu item that creates a room. */
-"menuNewRoom" = "New Room";
-
-/* File menu item that asks for a room to join. */
-"menuJoinRoom" = "Join Room…";
-
 /* File menu item that closes the front window. */
 "menuCloseWindow" = "Close Window";
 
@@ -1259,9 +1231,6 @@
 /* Edit menu submenu of the find commands. */
 "menuFind" = "Find";
 
-/* Find submenu item that searches the open room. */
-"menuFindInRoom" = "Find in Room…";
-
 /* Find submenu item that goes to the next match. */
 "menuFindNext" = "Find Next";
 
@@ -1270,9 +1239,6 @@
 
 /* Find submenu item that searches for the selected text. */
 "menuUseSelectionForFind" = "Use Selection for Find";
-
-/* Edit menu item that searches every room. */
-"menuSearchAllRooms" = "Search All Rooms…";
 
 /* Edit menu submenu of the spelling commands. */
 "menuSpellingAndGrammar" = "Spelling and Grammar";
@@ -1337,9 +1303,6 @@
 /* Format menu item that strikes the selection through. */
 "menuStrikethrough" = "Strikethrough";
 
-/* Format menu item that makes the selection a link. */
-"menuLink" = "Link…";
-
 /* Format menu item that makes the selection inline code. */
 "menuInlineCode" = "Inline Code";
 
@@ -1358,12 +1321,6 @@
 /* Title of the View menu. */
 "menuView" = "View";
 
-/* View menu item that shows or hides the room list. */
-"menuToggleSidebar" = "Toggle Sidebar";
-
-/* View menu item that shows or hides the inspector. */
-"menuToggleInspector" = "Toggle Inspector";
-
 /* View menu item that shows the room's threads. */
 "menuThreads" = "Threads";
 
@@ -1379,23 +1336,11 @@
 /* View menu item that resets the text size. */
 "menuActualSize" = "Actual Size";
 
-/* Title of the Go menu. */
-"menuGo" = "Go";
-
-/* Go menu item that opens the quick switcher. */
-"menuQuickSwitcher" = "Quick Switcher";
-
 /* Go menu item that goes back to the previous room. */
 "menuBack" = "Back";
 
 /* Go menu item that goes forward again. */
 "menuForward" = "Forward";
-
-/* Go menu item that opens the room above in the list. */
-"menuPreviousRoom" = "Previous Room";
-
-/* Go menu item that opens the room below in the list. */
-"menuNextRoom" = "Next Room";
 
 /* Go menu item that opens the previous room with unread messages. */
 "menuPreviousUnread" = "Previous Unread";
@@ -1409,23 +1354,14 @@
 /* Go menu item that scrolls to the first unread message. */
 "menuJumpToFirstUnread" = "Jump to First Unread";
 
-/* Title of the Room menu. */
-"menuRoom" = "Room";
-
 /* Room menu item that replies to the selected message. */
 "menuReply" = "Reply";
 
 /* Room menu item that replies to the selected message in a thread. */
 "menuReplyInThread" = "Reply in Thread";
 
-/* Room menu item that reacts to the selected message. */
-"menuReact" = "React";
-
 /* Room menu item that marks the room as read. */
 "menuMarkAsRead" = "Mark as Read";
-
-/* Room menu item that shows the room's details. */
-"menuRoomInfo" = "Room Info";
 
 /* Room menu item that starts a voice call. */
 "menuStartVoiceCall" = "Start Voice Call";
@@ -1447,9 +1383,6 @@
 
 /* Window menu item that brings every Fabric window to the front. */
 "menuBringAllToFront" = "Bring All to Front";
-
-/* Window menu item that shows Fabric's main window. */
-"menuMainWindow" = "Main Window";
 
 /* Window menu item that shows the call window. */
 "menuCallWindow" = "Call Window";
@@ -1538,9 +1471,6 @@
 /* The Open Link sheet's line when the text is not a link Fabric opens; Open stays unavailable. */
 "openLinkUnreadable" = "This isn't a link to a message, a conversation or a person.";
 
-/* File menu item that prints the shown conversation. */
-"menuPrint" = "Print…";
-
 /* Edit menu item that deletes the selection. */
 "menuDelete" = "Delete";
 
@@ -1577,9 +1507,6 @@
 /* View menu item for the DMs rail tab. */
 "menuPeopleFilter" = "DMs";
 
-/* The Mentions view's header in the list pane (DESIGN.md 3.5.6). */
-"mentionsHeader" = "Mentions";
-
 /* The Unreads view's heading: every conversation's unread messages, in Slack's words. */
 "unreadsHeader" = "All unreads";
 
@@ -1607,9 +1534,6 @@
 
 /* The caret that opens a collapsed conversation's group in the Unreads view. */
 "unreadsExpand" = "Expand";
-
-/* View menu item that shows every conversation's unread messages. */
-"menuAllUnreads" = "All Unreads";
 /* The empty conversation pane while one conversation has unread messages and none is open: the way to them, opening nothing by itself (A61). */
 "emptyPaneUnreadOne" = "One conversation has unread messages.";
 /* The empty conversation pane while several conversations have unread messages and none is open (A61). */
@@ -1618,32 +1542,11 @@
 /* The empty conversation pane's button that shows every unread message, grouped by conversation, without opening one (A61). */
 "emptyPaneViewUnreads" = "View unread messages";
 
-/* The Mentions view's empty state title (DESIGN.md 3.5.6). */
-"mentionsEmptyTitle" = "No Mentions";
-
-/* The Mentions view's empty state line (DESIGN.md 3.5.6). */
-"mentionsEmptyLine" = "Messages that mention you appear here.";
-
-/* The Mentions view while its first read of the mentions on this Mac has not answered. */
-"mentionsLoading" = "Loading mentions…";
-
-/* VoiceOver's name for the Mentions view's list. */
-"mentionsListLabel" = "Mentions";
-
 /* The Mentions list's end line while the server may hold older mentions it has not listed yet (DESIGN.md 3.5.6). */
 "mentionsOlderNotLoaded" = "Older mentions on the server aren't loaded yet.";
 
 /* The Mentions list's end line while a page of older mentions loads from the server (DESIGN.md 3.5.6). */
 "mentionsOlderLoading" = "Loading older mentions…";
-
-/* The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6). */
-"mentionsOlderNone" = "No older mentions.";
-
-/* Inline notice when the Mentions list cannot read older or current mentions stored on this Mac. */
-"mentionsLocalReadFailed" = "Mentions couldn't be read on this Mac.";
-
-/* The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6). */
-"mentionsOlderEncryptedUnread" = "Older encrypted messages are checked for mentions once this Mac can read them.";
 
 /* The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6). */
 "mentionsOlderFailed" = "Older mentions couldn't be loaded from the server.";
@@ -1655,14 +1558,8 @@
 /* @args conversation:user */
 "messagePillName" = "Message in %1$@";
 
-/* A Mentions row's context line: the conversation's name and the message's time. */
-/* @args room:text, time:text */
-"mentionsContext" = "%1$@ · %2$@";
-
 /* View menu item that shows the list of mentions. */
 "menuMentionsFilter" = "Mentions";
-/* View menu item that shows each message's time in the transcript. */
-"menuShowTimes" = "Show Times";
 
 /* View menu item that shows people joining and leaving in the transcript. */
 "menuShowJoinsAndLeaves" = "Show Joins and Leaves";
@@ -2559,9 +2456,6 @@
 /* The button that upgrades the conversation. */
 "roomUpgradeConfirm" = "Upgrade";
 
-/* Line in place of the message box in a conversation another member replaced with a new one. */
-"standingReplacedLine" = "This conversation was replaced by a new one. The conversation continues there.";
-
 /* Button beside that line that opens the new conversation, which the user is already in; it sends nothing. */
 "standingGoToNewRoom" = "Go to New Room";
 
@@ -2622,20 +2516,8 @@
 /* Help menu item that shows how to contact the server's support. */
 "menuContactServerSupport" = "Contact Server Support…";
 
-/* Accessibility label of the toolbar's call menu, and its Video Call item. */
-"toolbarVideoCall" = "Video Call";
-
 /* The toolbar Call menu's Voice Call item. */
 "toolbarVoiceCall" = "Voice Call";
-
-/* Title and accessibility label of the toolbar's call item while it joins a call in the shown conversation. */
-"toolbarJoin" = "Join";
-
-/* Accessibility hint of the toolbar's Join item while the call rings for the user. */
-"toolbarJoinAnswersHint" = "Answers the call";
-
-/* Accessibility hint of the toolbar's Join item while the call is under way. */
-"toolbarJoinShowsCallHint" = "Shows the call window";
 
 /* Accessibility label and tooltip of the toolbar's Back button. */
 "toolbarBack" = "Back";
@@ -2648,9 +2530,6 @@
 
 /* Heading of the History card's list of recently viewed conversations. */
 "historyCardRecent" = "Recent";
-
-/* Title of the toolbar's in-call item while a call runs; it brings the call window forward. */
-"toolbarInCall" = "In Call";
 
 /* Accessibility label of the toolbar's search field. */
 "toolbarSearch" = "Search";
@@ -2691,9 +2570,6 @@
 
 /* The conversation header's Files tab. */
 "headerTabFiles" = "Files & links";
-
-/* VoiceOver name of the Files tab's switch between Photos & Videos and Documents. */
-"filesTabKinds" = "File Types";
 
 /* The Files tab's segment of photos and videos. */
 "filesTabPhotosAndVideos" = "Photos & Videos";
@@ -2882,9 +2758,6 @@
 /* @args count:int */
 "draftsPageSelected" = "Selected (%1$d)";
 
-/* The Drafts & sent page's line when its drafts or sent messages cannot be read. */
-"draftsPageReadFailed" = "Fabric couldn’t read your drafts and sent messages.";
-
 /* The title of the Directories page the Home list's Directories link opens: the people and the public rooms of the person's server; as Slack's Directories view's header. */
 "directoriesPageTitle" = "Directories";
 
@@ -3038,9 +2911,6 @@
 /* Accessibility label of the tab group that holds the conversation header's Messages, Threads, Pins and Files tabs (DESIGN.md 3.32.2). */
 "a11yHeaderTabs" = "Conversation Views";
 
-/* Title of the right card while it shows a conversation's threads (DESIGN.md 3.3.3, the card's header slot). */
-"sideCardThreads" = "Threads";
-
 /* Title of the right card while it shows a conversation's members. */
 "sideCardMembers" = "Members";
 
@@ -3074,9 +2944,6 @@
 /* Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu. */
 "headerAlerts" = "Notifications";
 
-/* Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation. */
-"headerFind" = "Find in Conversation";
-
 /* Tooltip and accessibility label of the header's ellipsis, which opens the conversation's menu. */
 "headerMore" = "More";
 
@@ -3092,12 +2959,6 @@
 
 /* The header menu's first item, which opens the conversation's details (View > Show Details). */
 "headerConversationDetails" = "Conversation Details…";
-
-/* Tooltip of the conversation header's star while the conversation is not a favourite. */
-"headerAddToFavourites" = "Add to Favourites";
-
-/* Tooltip of the conversation header's star while the conversation is a favourite. */
-"headerRemoveFromFavourites" = "Remove from Favourites";
 
 /* Tooltip and accessibility label of the header's call segment, which starts a voice call with the person. */
 /* @args person:user */
@@ -3122,10 +2983,6 @@
 /* @args count:int, asked:int */
 "headerMemberCountWithRequests" = "%1$d members, %2$d asked to join";
 
-/* Placeholder of the toolbar's search field while Find in Conversation scopes it to the shown conversation. */
-/* @args conversation:user */
-"toolbarSearchInConversation" = "Search in %1$@";
-
 /* The profile menu's Status item, which opens Settings > Accounts with the status field focused. */
 "profileMenuStatus" = "Status…";
 
@@ -3137,12 +2994,6 @@
 
 /* The profile menu's Sign Out item, which starts signing the account out of this Mac. */
 "profileMenuSignOut" = "Sign Out…";
-
-/* The profile menu's item for a guest account, which starts removing the guest account from this Mac. */
-"profileMenuRemoveGuest" = "Remove Guest Account…";
-
-/* The profile menu's presence line while the user shows as online. */
-"profileMenuOnline" = "Online";
 
 /* The profile menu's presence line while the user does not show as online. */
 "profileMenuOffline" = "Offline";
@@ -3157,9 +3008,6 @@
 /* The account menu's Add Account item, which opens Settings > Accounts' add flow. */
 "accountMenuAddAccount" = "Add Account…";
 
-/* The Cancel button of the sheet a room link with action=join shows. */
-"joinLinkCancel" = "Cancel";
-
 /* The default button of the Join sheet. */
 "joinLinkJoin" = "Join";
 
@@ -3169,26 +3017,11 @@
 /* Placeholder of the Ask to join sheet's message field. */
 "joinLinkMessagePlaceholder" = "Add a message (optional)";
 
-/* Title of the Join sheet for a room with no name or address. */
-"joinLinkTitleUnnamed" = "Join this conversation?";
-
-/* Title of the Ask to join sheet for a room with no name or address. */
-"knockLinkTitleUnnamed" = "Ask to join this conversation?";
-
 /* The Ask to join sheet's last line. */
 "knockLinkManagers" = "The people who manage it decide whether to let you in.";
 
 /* The sentence of the explanation sheet a guest account gets for Hide Alerts. */
 "guestAlertsExplanation" = "Guest accounts can't change alerts.";
-
-/* The sentence of the explanation sheet a guest account gets for a link to a room that asks to join. */
-"guestKnockExplanation" = "Guest accounts can't ask to join conversations.";
-
-/* The button that closes a guest's explanation sheet. */
-"guestNotNow" = "Not Now";
-
-/* The button of a guest's explanation sheet that starts creating a full account. */
-"guestCreateAccount" = "Create Account…";
 
 /* Conversation menu item that opens one of the first nine pinned conversations; the argument is its place. */
 /* @args number:int */
@@ -3318,9 +3151,6 @@
 
 /* The link prompt's line when the address can't be used as a link. */
 "composerLinkInvalid" = "Enter a web or email address, such as https://example.org.";
-
-/* Placeholder of the quick switcher's search field. */
-"quickSwitcherPlaceholder" = "Go to room";
 
 /* Go menu item that opens one of the first nine spaces; the argument is its position. */
 /* @args number:int */
@@ -3504,10 +3334,6 @@
 
 /* Accessibility label of the composer's Send button. */
 "composerSend" = "Send";
-
-/* Tooltip of the composer's Send button; the argument is the key that sends. */
-/* @args key:text */
-"composerSendTooltip" = "Send · %1$@";
 
 /* The add menu's item that attaches photos and videos. */
 "composerAddPhotos" = "Photos…";
@@ -3782,9 +3608,6 @@
 
 /* The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages. */
 "bannerRecoveryNotSetUp" = "Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.";
-
-/* The sidebar alternative to the full-width recovery reminder. Keep the consequence complete in two lines where possible. */
-"bannerRecoverySidebar" = "No recovery key. Losing devices risks losing encrypted messages.";
 
 /* The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it. */
 "bannerRecoveryKeyNotSaved" = "You haven't confirmed you saved your recovery key, so you could lose your encrypted messages if you lose your devices.";
@@ -4778,9 +4601,6 @@
 /* Accessibility label of the timeline table. */
 "timelineLabel" = "Messages";
 
-/* Button shown when new messages arrived below the part of the timeline the user reads. */
-"timelineNewMessages" = "New messages";
-
 /* Timeline row of a voice call started by the sender. */
 /* @args sender:user */
 "timelineCallStarted" = "%1$@ started a call";
@@ -5264,9 +5084,6 @@
 /* The tip of the Add Reaction pill after a message's reactions, in Slack's dark hover card (DESIGN.md C49). */
 "actionsAddReactionTip" = "Add reaction…";
 
-/* The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51). */
-"actionsForward" = "Forward";
-
 /* The hover bar's More button, which opens the message menu (DESIGN.md C51). */
 "actionsMoreActions" = "More Actions";
 
@@ -5578,9 +5395,6 @@
 /* Grey suffix after the name of a conversation the user asked to join, and its preview line, until the request is answered. */
 "listRowRequestSent" = "Request sent";
 
-/* Tooltip and label of the list header's Filter button while no filter is on. */
-"listFilter" = "Filter";
-
 /* Tooltip and label of the list header's Filter button while a filter is on, naming it ("Filter: Unread"). */
 /* @args filter:text */
 "listFilterOn" = "Filter: %1$@";
@@ -5674,9 +5488,6 @@
 /* VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows. */
 "a11yUnreadMessagesAbove" = "Unread messages above";
 
-/* List status line while Fabric catches up with what happened while it was away. */
-"listCatchingUp" = "Updating…";
-
 /* Room preview of a latest message that is an attachment without text. */
 "roomPreviewAttachment" = "Attachment";
 
@@ -5753,41 +5564,12 @@
 /* Tooltip and accessibility label of the close circle of the conversation shown beside the search results. */
 "searchCloseConversation" = "Close Conversation";
 
-/* Line above the search results while a search runs. */
-"searchSearching" = "Searching…";
-
 /* Line shown when a search found nothing. */
 "searchNoResults" = "No results";
-
-/* Line shown when a search failed. */
-"searchFailed" = "Search failed";
-
-/* Coverage label of a result whose room's older history is not stored here. */
-"searchPartialHistory" = "Older messages not searched";
-
-/* Coverage label of a result whose room still has messages waiting for keys or indexing. */
-"searchStillIndexing" = "Some messages not searchable yet";
-
-/* Button under the search results that asks the server for older messages of rooms whose history is not all stored here. */
-"searchOnServer" = "Search Older Messages on the Server";
-
-/* Source label of a search result that only the server returned. */
-"searchFromServer" = "From the server";
-
-/* Line shown when a page of the server search failed; the button under the results tries again. */
-"searchServerFailed" = "Server search failed";
 
 /* Placeholder of the toolbar's search field when two signed-in accounts share the window's server: the full user ID. */
 /* @args user:text */
 "toolbarSearchPlaceholderUser" = "Search %1$@";
-
-/* Placeholder of the toolbar's search field while the search is scoped to one conversation (Find in Conversation). */
-/* @args conversation:user */
-"searchScopedPlaceholder" = "Search in %1$@";
-
-/* Label at the trailing side of the search field while it holds text and the search is scoped to one conversation. */
-/* @args conversation:user */
-"searchScopedLabel" = "in %1$@";
 
 /* Title of the search results card, as Slack's: the words in regular, the query after them in Bold. */
 /* @args query:user */
@@ -5804,9 +5586,6 @@
 /* @args conversation:user */
 "searchScopeIn" = "In %1$@";
 
-/* Tab of the results card listing every kind of result. */
-"searchTabAll" = "All";
-
 /* Tab of the results card listing messages. */
 "searchTabMessages" = "Messages";
 
@@ -5816,25 +5595,13 @@
 /* Tab of the results card listing photos, videos and files. */
 "searchTabFiles" = "Files";
 
-/* Coverage note of the search results: encrypted conversations are searched locally. */
-"searchCoverageEncrypted" = "Encrypted conversations are searched on this Mac.";
-
-/* Coverage note, after the encrypted sentence: one conversation is still being indexed. */
-"searchCoverageIndexingOne" = "1 is still being indexed.";
-
 /* Coverage note, after the encrypted sentence: several conversations are still being indexed. */
 /* @args count:int */
 "searchCoverageIndexingMany" = "%1$d are still being indexed.";
 
-/* Coverage note without the encrypted sentence: one conversation is still being indexed. */
-"searchCoverageConversationIndexingOne" = "1 conversation is still being indexed.";
-
 /* Coverage note without the encrypted sentence: several conversations are still being indexed. */
 /* @args count:int */
 "searchCoverageConversationsIndexingMany" = "%1$d conversations are still being indexed.";
-
-/* Coverage note while offline. */
-"searchCoverageOffline" = "Server results appear when you're back online.";
 
 /* Link after a cut group of the All tab, choosing that group's tab. */
 /* @args count:int */
@@ -5847,16 +5614,9 @@
 /* @args count:int */
 "searchMembersMany" = "%1$d members";
 
-/* Second line of an unencrypted conversation result, before the member count. */
-"searchNotEncrypted" = "Not encrypted";
-
 /* Second line of a space result: the number of conversations it lists. */
 /* @args count:int */
 "searchSpaceConversations" = "Space · %1$d conversations";
-
-/* Second line of an invitation result. */
-/* @args inviter:user */
-"searchInvitationFrom" = "Invitation from %1$@";
 
 /* Context line of a message result posted in a thread. */
 /* @args conversation:user */
@@ -5877,18 +5637,6 @@
 
 /* Tooltip and VoiceOver name of the action over a hovered search result that opens its menu. */
 "searchResultMoreActions" = "More actions";
-
-/* Chip of a message result only the server found. */
-"searchOnServerChip" = "On Server";
-
-/* VoiceOver suffix of a message result only the server found. */
-"searchOnServerSpoken" = "on server";
-
-/* The server search row while a page is on its way. */
-"searchSearchingServer" = "Searching the Server…";
-
-/* The server search row when the last page failed. */
-"searchServerFailedRow" = "Couldn't search the server.";
 
 /* Button that tries a failed search again. */
 "searchTryAgain" = "Try Again";
@@ -6132,21 +5880,9 @@
 /* Coverage note while the public conversations of the account's server that it has not joined are still being read, so this answer may miss some of their messages. */
 "searchPageCoveragePublicReading" = "Public conversations you haven't joined are still being read, so some of their messages may be missing.";
 
-/* Coverage note while the server is searched for older unencrypted messages. */
-/* @args server:text */
-"searchPageCoverageServerSearching" = "Searching older messages on %1$@…";
-
-/* Coverage note when the server search failed. */
-/* @args server:text */
-"searchPageCoverageServerFailed" = "Couldn't search older messages on %1$@.";
-
 /* Coverage note while offline with unencrypted history missing. */
 /* @args server:text */
 "searchPageCoverageOffline" = "Older messages on %1$@ will be searched when you're back online.";
-
-/* Coverage note when the server does not search ("example.org", "March 2024", "2 conversations"). */
-/* @args server:text, date:text, conversations:text */
-"searchPageCoverageUnsupported" = "%1$@ doesn't search older messages, so messages before %2$@ in %3$@ weren't searched.";
 
 /* One quiet line at the end of the results when a word matched so many messages that only the newest ones were ranked ("200,000"). */
 /* @args count:text */
@@ -6315,38 +6051,12 @@
 /* @args when:text */
 "searchPageLastReply" = "Last reply %1$@";
 
-/* Marker after an edited message on a result card. */
-"searchPageEdited" = "(edited)";
-
 /* Quiet mark after the last word of a message edited in place, in the conversation and its thread. */
 "timelineEdited" = "(edited)";
 
 /* Link after the two file cards of a result card when it has more files. */
 /* @args count:int */
 "searchPageMoreFiles" = "+%1$d more";
-
-/* In place of the server search row when the server found nothing more. */
-"searchNoOlderMessages" = "No older messages found on the server.";
-
-/* Footnote under the server search row. */
-/* @args server:text */
-"searchServerFootnote" = "%1$@ searches the history of unencrypted conversations.";
-
-/* Footnote when the server answered that it does not search. */
-/* @args server:text */
-"searchServerUnsupported" = "%1$@ doesn't search older messages.";
-
-/* Title of the empty results state of every tab, as Slack's. */
-"searchNoResultsTitle" = "Nothing turned up";
-
-/* Sentence under every empty results state, as Slack's. */
-"searchNoResultsHint" = "You may want to try using different keywords, checking for typos, or adjusting filters.";
-
-/* Shown in place of the results when the local index cannot answer. */
-"searchUnavailable" = "Search isn't available right now.";
-
-/* VoiceOver announcement of the number of results, one result. */
-"searchResultCountOne" = "1 result";
 
 /* VoiceOver announcement of the number of results. */
 /* @args count:int */
@@ -6355,21 +6065,8 @@
 /* Section header of the search suggestions: recently opened conversations. */
 "searchRecentConversations" = "Recent Conversations";
 
-/* Section header of the search suggestions: recent photos. */
-"searchRecentPhotos" = "Recent Photos";
-
-/* Link of the Recent Photos section that grows it. */
-"searchShowMore" = "Show More";
-
-/* VoiceOver label of a Recent Photos thumbnail in the search suggestions. */
-/* @args sender:user */
-"searchPhotoFrom" = "Photo from %1$@";
-
 /* Section header of the search suggestions: matching conversations. */
 "searchConversationsHeader" = "Conversations";
-
-/* Second part of the suggestions' query row. */
-"searchQueryRowHint" = "Search messages, conversations and files";
 
 /* Suggestion that opens a room by its address. */
 /* @args address:text */
@@ -6437,16 +6134,9 @@
 /* Section header of the search suggestions: matching people. */
 "searchPeopleHeader" = "People";
 
-/* Section header of the search suggestions: matching messages. */
-"searchMessagesHeader" = "Messages";
-
 /* Query row of the search suggestions; the query follows in bold. */
 /* @args query:user */
 "searchForQuery" = "Show results for: %1$@";
-
-/* Row of the search suggestions that runs the query in the open conversation. */
-/* @args conversation:user */
-"searchInConversation" = "Search in %1$@";
 
 /* Row of the search suggestions that runs the query in the open room; the query follows in bold. */
 /* @args query:user */
@@ -6606,12 +6296,6 @@
 /* Key hint of the search suggestions' footer after the up and down arrow keycaps. */
 "searchHintSelect" = "Select";
 
-/* Key hint of the search suggestions' footer after the Return keycap. */
-"searchHintOpen" = "Open";
-
-/* Key hint of the search suggestions' footer after the Tab keycap. */
-"searchHintComplete" = "Complete";
-
 /* Accessibility kind of a search suggestion row: a recent search. */
 "searchKindRecentSearch" = "recent search";
 
@@ -6620,9 +6304,6 @@
 
 /* Accessibility kind of a search suggestion row: a person. */
 "searchKindPerson" = "person";
-
-/* Accessibility kind of a search suggestion row: a message. */
-"searchKindMessage" = "message";
 
 /* Accessibility kind of a search suggestion row: a filter or a filter's value. */
 "searchKindFilter" = "filter";
@@ -6633,28 +6314,6 @@
 /* Accessibility kind of a search suggestion row: a room address or user ID typed in full. */
 "searchKindAddress" = "address";
 
-/* Context beside a message's sender on a card of the search suggestions: the conversation it is in. */
-/* @args conversation:user */
-"searchPreviewInConversation" = "in %1$@";
-
-/* Context beside a message's sender on a card of the search suggestions: a direct conversation with this person. */
-/* @args person:user */
-"searchPreviewDirectWith" = "Direct message with %1$@";
-
-/* Accessibility label of the results card's scope control. */
-"searchScopeLabel" = "Search scope";
-
-/* Accessibility label of the tab group that holds the search results' All, Messages, Conversations and Files tabs. */
-"a11ySearchTabs" = "Result Types";
-
-/* Body of a search result that is a conversation's name change. */
-/* @args sender:user, name:user */
-"searchRoomNamed" = "%1$@ named the conversation “%2$@”";
-
-/* Body of a search result that is a conversation's topic change. */
-/* @args sender:user, topic:user */
-"searchTopicChanged" = "%1$@ changed the topic to “%2$@”";
-
 /* Label and tooltip of the transcript's floating glass button that scrolls up to the first unread message. */
 "designGoUp" = "Go Up";
 
@@ -6664,22 +6323,12 @@
 /* The transcript's glass capsule above the composer when one new message is below the visible part. */
 "designNewMessageOne" = "1 New Message";
 
-/* Title of the sidebar's empty state when a search finds nothing, as Messages shows it. */
-"designSearchNoResultsTitle" = "No Results";
-
 /* Text under the title of the sidebar's empty state when a search finds nothing, as Messages shows it. */
 "designSearchNoResultsBody" = "Check the spelling or try a new search.";
 
 /* The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages"). */
 /* @args count:int */
 "designNewMessagesCount" = "%1$d New Messages";
-
-/* The label of a local notice band in the transcript (DESIGN.md C47), after the eye symbol: the notice is on this Mac only. */
-"designOnlyVisibleToYou" = "Only visible to you";
-
-/* The label line of a verification request's local notice band, with the request's time; never "Only visible to you", since the other person sent it (DESIGN.md 3.14.7, C47). */
-/* @args time:text */
-"designVerificationRequestLabel" = "Verification request · %1$@";
 
 /* The accessibility label of a skeleton while its content loads (DESIGN.md C38). */
 "designLoading" = "Loading";
@@ -6722,24 +6371,6 @@
 
 /* Header of the Dock menu's section of conversations holding a message that was not delivered (DESIGN.md 3.28.2). */
 "dockNotDelivered" = "Not Delivered";
-
-/* Header of the Dock menu's section of conversations with recent mentions (DESIGN.md 3.28.2). */
-"dockMentions" = "Mentions";
-
-/* Dock menu item that opens the Mentions view; with several accounts it is a submenu of the accounts (DESIGN.md 3.28.2). */
-"dockShowAllMentions" = "Show All Mentions";
-
-/* The second line of a locked account in the Dock's Show All Mentions submenu, under its user ID (DESIGN.md 3.28.2). */
-"dockAccountLocked" = "Locked";
-
-/* The second line of an account whose store can't be read now, in the Dock's Show All Mentions submenu (DESIGN.md 3.28.2). */
-"dockAccountUnreadable" = "Can't be read right now";
-
-/* What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3). */
-"dockSubmenuAnnouncement" = "menu";
-
-/* What VoiceOver adds after a Dock menu item that cannot be chosen now (DESIGN.md 3.28.3). */
-"dockDimmedAnnouncement" = "dimmed";
 
 /* VoiceOver name of the details sheet of a room or group (DESIGN.md 3.13.2). */
 "detailsSheetLabel" = "Conversation Details";
@@ -6897,9 +6528,6 @@
 /* The destructive action that forgets a conversation the user is no longer in. */
 "detailsForget" = "Forget conversation…";
 
-/* The destructive action that removes a conversation the user is no longer in from the list. */
-"detailsRemoveFromList" = "Remove from list…";
-
 /* The Space kind's static row with the space's joined member count. */
 "detailsMembersRow" = "Members";
 
@@ -6958,10 +6586,6 @@
 /* @args name:user */
 "detailsMemberMore" = "More actions for %1$@";
 
-/* VoiceOver reading of an invited member's row. */
-/* @args name:user */
-"detailsInvitedMember" = "%1$@, invited";
-
 /* The title of the profile panel. */
 "detailsProfile" = "Profile";
 
@@ -6996,14 +6620,8 @@
 /* The disclosure row that lists the conversations the user shares with the person. */
 "detailsSharedConversations" = "Shared conversations";
 
-/* The disclosure row that opens Server Administration for the person. */
-"detailsServerAdministration" = "Server administration";
-
 /* The person page's first button, which opens the one-to-one conversation. */
 "detailsMessage" = "Message";
-
-/* The profile card's second button, which opens the person's profile in the profile panel. */
-"detailsViewProfile" = "View profile";
 
 /* VoiceOver's name for the profile card a click on a person opens. */
 /* @args name:user */
@@ -7228,9 +6846,6 @@
 /* The cancel button of the departure consents, the default button. */
 "departureCancel" = "Cancel";
 
-/* The button that closes a departure consent's outcome. */
-"departureOK" = "OK";
-
 /* The button that removes a departure request still waiting on this Mac. */
 "departureCancelRequest" = "Cancel Request";
 
@@ -7344,9 +6959,6 @@
 
 /* The line when creating the account failed. */
 "guestUpgradeFailed" = "Fabric couldn't create your account.";
-
-/* The progress line while the account is being created. */
-"guestUpgradeCreating" = "Creating your account…";
 
 /* The question before removing an email address or phone number from the account (Settings > Account Information). */
 /* @args address:text */
@@ -7473,9 +7085,6 @@
 
 /* Settings > Accounts > Server Settings: the button that shows the identity server's terms. */
 "identityServerAcceptTerms" = "Accept Terms…";
-
-/* Members tab: the line under a pending invitation by email in the Invited group. */
-"detailsInvitedByEmail" = "Invited by email";
 
 /* The pending status when a third-party invitation has no readable inviter name. */
 "detailsPendingInvitation" = "Invitation pending";
@@ -7662,9 +7271,6 @@
 
 /* Settings › Messages & Media: the button that clears downloaded media, after asking. */
 "settingsClearMediaCache" = "Clear Media Cache…";
-
-/* Settings › Messages & Media: said after Clear Media Cache… when some cached files could not be deleted (the launch sweep deletes them). */
-"settingsMediaCacheNotCleared" = "Fabric couldn't delete some downloaded media. It will try again the next time it opens.";
 
 /* The setup window's first sign-in page: its title. */
 "setupSignInTitle" = "Sign in to Matrix";
@@ -8267,14 +7873,8 @@
 
 /* The activity sheet's line when the server did not take the conversation's choices: the sheet stays open with them. */
 "activitySaveFailed" = "Fabric couldn't save these choices to your account.";
-
-/* The activity sheet's button that saves the choices again after the server did not take them. */
-"activityTryAgain" = "Try Again";
 /* The composer's Add menu item that turns the message box into the poll editor. */
 "composerAddPoll" = "Poll";
-
-/* The title at the top of the poll editor in the message box. */
-"pollEditorTitle" = "Poll";
 
 /* The poll editor's heading while two or more choices have been entered. */
 /* @args count:int */
@@ -8319,104 +7919,9 @@
 /* Tooltip and VoiceOver help of the End Poll… button in a poll. */
 "timelineEndPollHelp" = "Ends the poll for everyone, after you confirm.";
 
-/* Title of Room Settings' card listing the conversation's image packs. */
-"packCardTitle" = "Stickers and Emoji";
-
 /* A pack's row in Room Settings: how many images it holds. */
 /* @args count:int */
 "packCardImageCount" = "%1$d images";
-
-/* Shown in Room Settings' pack card when the conversation defines no pack. */
-"packCardEmpty" = "No packs yet";
-
-/* The pack card's line in an encrypted conversation. */
-"packCardUnencrypted" = "Pack images aren't encrypted, so your server can see them.";
-
-/* VoiceOver label of the pack card's + button. */
-"packCardNew" = "New Pack";
-
-/* VoiceOver label of the pack card's − button. */
-"packCardDelete" = "Delete Pack";
-
-/* The pack card's button that opens the selected pack in the editor. */
-"packCardEdit" = "Edit…";
-
-/* The question before a pack is deleted. */
-/* @args pack:text */
-"packDeleteQuestion" = "Delete the pack \"%1$@\"?";
-
-/* Under the question before a pack is deleted. */
-"packDeleteDetail" = "People can no longer use its emoji and stickers here.";
-
-/* The button that deletes a pack. */
-"packDeleteConfirm" = "Delete";
-
-/* Title of the pack editor for an existing pack. */
-"packEditorEditTitle" = "Edit Pack";
-
-/* Title of the pack editor for a new pack. */
-"packEditorNewTitle" = "New Pack";
-
-/* The pack editor's name field label. */
-"packEditorName" = "Name";
-
-/* The pack editor's button that chooses the pack's photo. */
-"packEditorChoosePhoto" = "Choose Photo…";
-
-/* The pack editor's button that removes the pack's photo. */
-"packEditorRemovePhoto" = "Remove";
-
-/* Before the pack editor's usage checkboxes. */
-"packEditorUseAs" = "Use as:";
-
-/* The pack editor's usage checkbox for emoji. */
-"packEditorEmoji" = "Emoji";
-
-/* The pack editor's usage checkbox for stickers. */
-"packEditorStickers" = "Stickers";
-
-/* The pack editor table's image column. */
-"packEditorImageColumn" = "Image";
-
-/* The pack editor table's shortcode column. */
-"packEditorShortcodeColumn" = "Shortcode";
-
-/* The pack editor table's description column. */
-"packEditorDescriptionColumn" = "Description";
-
-/* VoiceOver label of the pack editor's button that adds images. */
-"packEditorAddImages" = "Add Images";
-
-/* VoiceOver label of the pack editor's button that removes the selected image. */
-"packEditorRemoveImage" = "Remove Image";
-
-/* Help under the pack editor's table for a shortcode that breaks the grammar. */
-/* @args shortcode:text */
-"packEditorInvalidShortcode" = "%1$@: Use 1 to 100 letters, digits, - or _.";
-
-/* Help under the pack editor's table for a shortcode used twice. */
-/* @args shortcode:text */
-"packEditorDuplicateShortcode" = "%1$@: Already used in this pack.";
-
-/* Help under the pack editor's table for an image smaller than its use wants. */
-/* @args shortcode:text */
-"packEditorSmallImage" = "%1$@: Small images may look blurry.";
-
-/* The pack editor's save button. */
-"packEditorSave" = "Save Changes";
-
-/* The pack editor's line while it saves. */
-"packEditorSaving" = "Saving…";
-
-/* The pack editor's line when a save could not finish. */
-"packEditorFailed" = "The pack couldn't be saved. Your changes are still here.";
-
-/* The pack editor's line when the room's rules no longer let the person change packs. */
-"packEditorNotAllowed" = "You can no longer change packs in this conversation.";
-
-/* VoiceOver label of an image in the pack editor's table, by its shortcode. */
-/* @args shortcode:text */
-"packEditorImageLabel" = "Image %1$@";
 /* Shield for a cross-signed device whose owner this account has not verified. */
 /* @args name:user */
 "a11yAuthenticityUnverifiedIdentity" = "You haven't verified %1$@'s identity.";
@@ -8607,10 +8112,6 @@
 
 /* Keyboard shortcut settings and help. */
 "shortcutsUnbound" = "Unassigned";
-
-/* Keyboard shortcut settings and help. */
-/* @args keys:text */
-"shortcutsDefault" = "Default: %1$@";
 
 /* Keyboard shortcut settings. A reassigned or cleared key with its original value. */
 /* @args keys:text */
@@ -9100,9 +8601,6 @@
 
 /* Configurable search command for open suggested profile. */
 "shortcutOpenSuggestedProfile" = "Open Suggested Profile";
-
-/* Configurable search command for open suggested message. */
-"shortcutOpenSuggestedMessage" = "Open Suggested Message";
 
 /* Configurable search command for open suggested address. */
 "shortcutOpenSuggestedAddress" = "Open Suggested Address";
@@ -9662,9 +9160,6 @@
 /* Inline validation below the name of a custom Activity view. */
 "activityInboxInvalidViewName" = "Choose a unique name between 1 and 60 characters.";
 
-/* Activity inbox Cancel. */
-"activityInboxCancel" = "Cancel";
-
 /* Activity inbox MarkRead. */
 "activityInboxMarkRead" = "Mark as Read";
 
@@ -9679,9 +9174,6 @@
 
 /* Activity inbox OpenHome. */
 "activityInboxOpenHome" = "Open in Home";
-
-/* Activity inbox Back. */
-"activityInboxBack" = "Back to Activity";
 
 /* Activity inbox Count. */
 /* @args count:int */
