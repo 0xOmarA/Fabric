@@ -83,8 +83,8 @@ class Guard(unittest.TestCase):
         self.script = self.base / "runner.py"
         self.script.write_text(RUNNER)
         self.addCleanup(shutil.rmtree, self.base, True)
-        self.addCleanup(lambda: subprocess.run(["/bin/launchctl", "bootout", f"{kit.domain()}/{self.label}"],
-                                               capture_output=True))
+        self.addCleanup(subprocess.run, ["/bin/launchctl", "bootout", f"{kit.domain()}/{self.label}"],
+                        capture_output=True)
 
     def runner(self) -> tuple:
         """A child runner with its job loaded, and its guard's pid; the guard marks its looks in `self.looks`."""
@@ -92,8 +92,10 @@ class Guard(unittest.TestCase):
         process = subprocess.Popen(["/usr/bin/python3", "-I", "-B", str(self.script), str(HERE), str(self.root),
                                     str(self.number)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                    env=dict(os.environ, **{kit.GUARD_LOOKS_VARIABLE: str(self.looks)}))
-        self.addCleanup(lambda: (process.poll() is None and process.kill(), process.wait(10)))
         assert process.stdout is not None
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.wait, 10)
+        self.addCleanup(process.kill)
         readable, _, _ = select.select([process.stdout], [], [], 60)
         line = process.stdout.readline().decode() if readable else ""
         self.assertTrue(line.startswith("ready "), f"the runner did not get ready: {line!r}")

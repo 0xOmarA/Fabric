@@ -44,28 +44,29 @@ class DriverPress(unittest.TestCase):
         target = self.folder / "press_target"
         subprocess.run(["/usr/bin/xcrun", "swiftc", "-swift-version", "5", "-o", str(target), str(HERE / "press_target.swift")],
                        check=True, capture_output=True, timeout=300)
-        self.target = subprocess.Popen([str(target), "60"], stdout=subprocess.PIPE, text=True)
-        self.addCleanup(self.end_target)
+        process = subprocess.Popen([str(target), "60"], stdout=subprocess.PIPE, text=True)
+        output = process.stdout
+        assert output is not None
         self.lines: List[str] = []
         ready = threading.Event()
 
         def read() -> None:
-            for line in self.target.stdout:  # type: ignore[union-attr]
+            for line in output:
                 self.lines.append(line.strip())
                 if line.startswith("ready"):
                     ready.set()
-        threading.Thread(target=read, daemon=True).start()
+        reader = threading.Thread(target=read, daemon=True)
+        self.addCleanup(output.close)
+        self.addCleanup(reader.join, 10)
+        self.addCleanup(process.wait, 10)
+        self.addCleanup(process.kill)
+        reader.start()
         self.assertTrue(ready.wait(30), "the press target never said it was ready")
-        self.pid = str(self.target.pid)
+        self.pid = str(process.pid)
         deadline = time.monotonic() + 30
         while self.drive("find", "role=AXButton;exact=Enabled target").returncode != 0:
             self.assertLess(time.monotonic(), deadline, "the press target's window never reached the driver")
             time.sleep(0.2)
-
-    def end_target(self) -> None:
-        if self.target.poll() is None:
-            self.target.kill()
-        self.target.wait(10)
 
     def drive(self, command: str, query: str) -> subprocess.CompletedProcess:
         return subprocess.run([str(kit.AXDRIVE), command, self.pid, query], capture_output=True, text=True, timeout=60)
