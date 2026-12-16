@@ -5,6 +5,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import FabricWork
 import Synchronization
@@ -126,7 +127,7 @@ struct UndatedKeyAnswersTests {
 
 /// A homeserver that answers `/keys/query` with no device for anyone and no `Date` header, and refuses the rest; its
 /// answers are received at `time`'s now.
-struct UndatedKeysServer: RequestSender {
+struct UndatedKeysServer: SingleAttemptRequestSender {
     /// The clocks that stamp the receipts.
     let time: TimeSource
 
@@ -143,10 +144,5 @@ struct UndatedKeysServer: RequestSender {
             throw .protocolViolation(error)
         }
         return Received(value: value, receivedAt: time.continuousNow, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
-    }
-
-    /// As `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

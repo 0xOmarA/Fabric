@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import protocol FabricTestServer.SingleAttemptRequestSender
 import FabricTestTime
 import FabricWork
 import Synchronization
@@ -212,7 +213,7 @@ private enum RootRowProbe: StoreQuery, SyncStatement {
 }
 
 /// A homeserver that answers every `/threads` request with one scripted page and refuses everything else.
-private final class ThreadListServer: RequestSender {
+private final class ThreadListServer: SingleAttemptRequestSender {
     /// The page.
     private let page: JSONValue
     /// The `/threads` requests answered.
@@ -240,10 +241,5 @@ private final class ThreadListServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

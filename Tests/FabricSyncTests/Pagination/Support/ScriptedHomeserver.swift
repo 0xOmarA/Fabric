@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricSync
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -16,7 +17,7 @@ import Synchronization
 /// counts it as idle, and `awaitHeld(_:count:)` returns once that many requests of an endpoint have been held, so a
 /// test acts on a held request with no polling. The weaker oracle of a scripted server is labelled by the tests
 /// that use it; the integration suite checks the same behaviour against tuwunel.
-actor ScriptedHomeserver: RequestSender {
+actor ScriptedHomeserver: SingleAttemptRequestSender {
     /// The room's history.
     private(set) var server: ServerRoom
     /// The state `/state` returns.
@@ -144,11 +145,6 @@ actor ScriptedHomeserver: RequestSender {
         case .failure(let failure):
             throw failure
         }
-    }
-
-    /// The same as `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// The room's answer to `endpoint`.

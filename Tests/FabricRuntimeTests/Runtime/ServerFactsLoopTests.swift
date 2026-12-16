@@ -6,6 +6,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -292,7 +293,7 @@ private final class TaskBox: Sendable {
 /// A homeserver that answers `/versions` from a script (the first list once, then the second for every later request,
 /// after failing the first `fail(first:)` requests with a 503) and does not serve anything else (`M_UNRECOGNIZED`), so
 /// the other facts are confirmed absent and settled.
-private final class VersionsHomeserver: RequestSender {
+private final class VersionsHomeserver: SingleAttemptRequestSender {
     /// The script and the count.
     private let state = Mutex(VersionsScript())
     /// The clocks its answers are stamped on.
@@ -353,11 +354,6 @@ private final class VersionsHomeserver: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// The same as `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

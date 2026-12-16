@@ -17,7 +17,7 @@ import FabricJSON
 /// let sender = server.sender(time: client.timeSource)
 /// let versions = try await sender.send(GetVersions(), scope: scope, options: options)
 /// ```
-package struct MemoryHomeserverSender: RequestSender {
+package struct MemoryHomeserverSender: SingleAttemptRequestSender {
     /// The server the requests go to.
     package let server: MemoryHomeserver
     /// The caller's clocks: they stamp `Received.receivedAt`.
@@ -55,13 +55,6 @@ package struct MemoryHomeserverSender: RequestSender {
         return Received(
             value: value, receivedAt: time.continuousNow, serverDate: delivered.serverDate,
             trace: RequestTrace(id: options.trace, attempt: 1))
-    }
-
-    /// The same path as `send`: the server has no single flight, negative cache or retry of its own.
-    package func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions)
-        async throws(NetworkFailure) -> Received<E.Response>
-    {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

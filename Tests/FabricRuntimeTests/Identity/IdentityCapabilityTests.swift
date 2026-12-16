@@ -6,6 +6,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import FabricWork
 import Testing
@@ -149,7 +150,7 @@ struct IdentityCapabilityTests {
 
 /// The capability tests' wire: the OpenID token, invitations, the bind and every identity-server request go to the
 /// identity double; everything else (sync, account data, keys) to the gated homeserver.
-struct IdentityRouting: RequestSender {
+struct IdentityRouting: SingleAttemptRequestSender {
     /// The account's homeserver.
     let homeserver: GatedHomeserver
     /// The identity servers, and the homeserver's identity-facing endpoints.
@@ -161,11 +162,6 @@ struct IdentityRouting: RequestSender {
             return try await identity.send(endpoint, scope: scope, options: options)
         }
         return try await homeserver.send(endpoint, scope: scope, options: options)
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// Whether the identity double answers `operation` in `scope`.

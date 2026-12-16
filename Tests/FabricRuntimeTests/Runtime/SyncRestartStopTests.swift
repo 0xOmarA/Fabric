@@ -4,6 +4,7 @@ import FabricCore
 import FabricRuntime
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import Synchronization
 import Testing
@@ -171,7 +172,7 @@ enum SignedOutRigMisuse: Error {
 /// A silent homeserver whose every `/sync` fails at once as a request with no credentials to attach
 /// (`NetworkFailure.authentication(.notSignedIn)`), as the request coordinator answers for a retired or soft-logged-out
 /// account (EI 1.10); every other request waits on the silent server.
-final class SignedOutSync: RequestSender {
+final class SignedOutSync: SingleAttemptRequestSender {
     /// Where every other request waits.
     private let server: SilentHomeserver
     /// The `/sync` requests refused so far.
@@ -194,11 +195,6 @@ final class SignedOutSync: RequestSender {
             throw .authentication(.notSignedIn)
         }
         return try await server.send(endpoint, scope: scope, options: options)
-    }
-
-    /// The same as `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

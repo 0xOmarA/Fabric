@@ -4,6 +4,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Testing
@@ -464,7 +465,7 @@ private struct DateLanding: Sendable, Equatable {
 
 /// The scripted server with every `/context` request held at a gate until the test opens it; the gate's wait is a
 /// tracked wait, so a request held there is a parked task to the test's activity.
-private struct HeldContexts: RequestSender {
+private struct HeldContexts: SingleAttemptRequestSender {
     /// The server that answers.
     let server: ScriptedHomeserver
     /// Where context requests wait.
@@ -476,10 +477,5 @@ private struct HeldContexts: RequestSender {
             await gate.pass()
         }
         return try await server.send(endpoint, scope: scope, options: options)
-    }
-
-    /// The same as `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

@@ -8,6 +8,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import Synchronization
 import Testing
@@ -210,7 +211,7 @@ private struct LoaderUnit {
 
 /// A homeserver that answers `/notifications` with scripted pages in turn, and 404 `M_UNRECOGNIZED` to everything else
 /// and once the pages run out.
-private final class NotificationsServer: RequestSender {
+private final class NotificationsServer: SingleAttemptRequestSender {
     /// The pages still to answer.
     private let pages: Mutex<[JSONValue]>
     /// Each answered request's query items, sorted, as `name=value`.
@@ -238,10 +239,5 @@ private final class NotificationsServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

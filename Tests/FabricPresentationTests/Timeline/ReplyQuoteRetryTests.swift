@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -99,7 +100,7 @@ struct ReplyQuoteRetryTests {
 
 /// A homeserver that fails the first `failures` fetches by ID with a 503, then answers them from a script (404 for an
 /// ID it does not hold), and refuses everything else; it stamps each fetch with the manual clock's reading.
-final class FailingEventServer: RequestSender {
+final class FailingEventServer: SingleAttemptRequestSender {
     /// The events it holds, by ID.
     private let events: [EventId: String]
     /// The clock fetches are stamped on.
@@ -145,11 +146,6 @@ final class FailingEventServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

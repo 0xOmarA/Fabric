@@ -4,6 +4,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import Synchronization
 import Testing
@@ -53,7 +54,7 @@ struct SyncEngineYieldTests {
 /// A `/sync` server whose first response has its head in (the byte source says so) and holds its body until
 /// `release()`; it publishes no body count, as when a yield outruns the rate-limited publication. Later requests wait
 /// until cancelled. It records whether the engine asked about the head or cancelled the request first.
-private final class HeadFirstServer: RequestSender, ResponseByteSource {
+private final class HeadFirstServer: SingleAttemptRequestSender, ResponseByteSource {
     /// The first response's body.
     private let body: [UInt8]
     /// The instant the response is received at, on the test's manual clock.
@@ -104,11 +105,6 @@ private final class HeadFirstServer: RequestSender, ResponseByteSource {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// No body count is ever published: waits, as a tracked wait, until the request's task cancels it.

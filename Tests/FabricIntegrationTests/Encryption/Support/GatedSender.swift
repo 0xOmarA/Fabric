@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -7,7 +8,7 @@ import Synchronization
 /// A request sender in front of the real coordinator that records every request and can stop the next request
 /// of one operation before it is forwarded: the caller never gets an answer and the server never sees it, as
 /// when the process is killed after the request bytes were committed but before they went out.
-final class GatedSender: RequestSender {
+final class GatedSender: SingleAttemptRequestSender {
     /// The real sender.
     private let upstream: any RequestSender
     /// The recordings and the armed stop.
@@ -75,11 +76,6 @@ final class GatedSender: RequestSender {
             release.finish()
         }
         throw .cancelled
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// The bytes of a JSON body.

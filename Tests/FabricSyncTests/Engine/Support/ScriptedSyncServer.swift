@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricSync
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -28,7 +29,7 @@ import Synchronization
 /// await server.parked(since: "s1")      // s1 applied, the request from s1 waits
 /// server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2")))   // resumes it
 /// ```
-final class ScriptedSyncServer: RequestSender {
+final class ScriptedSyncServer: SingleAttemptRequestSender {
     /// The `/sync` script, its requests, its parked requests and the tests waiting for a park.
     private let script = Mutex(SyncScript())
     /// Bootstrap chunk rooms (`"<room id>": {...}` members of `rooms.join`) by room.
@@ -302,11 +303,6 @@ final class ScriptedSyncServer: RequestSender {
     /// The decoded request path of `endpoint`.
     private static func decodedPath<E: Endpoint>(_ endpoint: E) -> String {
         endpoint.target.removingPercentEncoding ?? endpoint.target
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// Records `request` and returns the script's answer to it, parking until the test answers its `since` when the

@@ -2,11 +2,12 @@ import FabricAPI
 import FabricCore
 import FabricE2EE
 import FabricJSON
+import FabricTestServer
 import Foundation
 import Synchronization
 
 /// A homeserver that accepts every `PUT /sendToDevice`, records its target and body, and refuses everything else.
-final class RecordingToDeviceServer: RequestSender {
+final class RecordingToDeviceServer: SingleAttemptRequestSender {
     /// The recorded requests.
     private let recorded = Mutex<[RecordedPut]>([])
 
@@ -31,11 +32,6 @@ final class RecordingToDeviceServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

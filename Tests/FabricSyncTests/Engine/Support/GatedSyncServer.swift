@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricSync
+import FabricTestServer
 import Foundation
 import Synchronization
 
@@ -13,7 +14,7 @@ import Synchronization
 /// server.release(body, receivedAt: instant)   // answers request 1
 /// await server.requests(atLeast: 2)           // the engine applied response 1 and asked again
 /// ```
-final class GatedSyncServer: RequestSender {
+final class GatedSyncServer: SingleAttemptRequestSender {
     /// The waiting request, the queued answers and the count.
     private let state = Mutex(GatedSyncState())
 
@@ -97,11 +98,6 @@ final class GatedSyncServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

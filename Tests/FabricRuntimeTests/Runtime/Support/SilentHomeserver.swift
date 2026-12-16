@@ -4,6 +4,7 @@ import FabricJSON
 import FabricNet
 import FabricRuntime
 import FabricSync
+import FabricTestServer
 import Foundation
 import Synchronization
 
@@ -26,7 +27,7 @@ import Synchronization
 /// role the server was made for; another process sends through `ProcessSender`, which names its own role. A request
 /// ends when it leaves the wait, inside the critical section that takes it out, so no other request can start between
 /// the end and its record.
-final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource, NetworkControl {
+final class SilentHomeserver: SingleAttemptRequestSender, TransferSender, ResponseByteSource, NetworkControl {
     /// The waiting requests and the record.
     private let state = Mutex(SilentState())
     /// Woken when a request starts waiting.
@@ -197,11 +198,6 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// The same as `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// The answer of a `.refusing` server to the upgrade's requests, or nil for any other request.

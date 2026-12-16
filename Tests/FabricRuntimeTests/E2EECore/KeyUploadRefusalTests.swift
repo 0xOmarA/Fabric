@@ -4,6 +4,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -222,7 +223,7 @@ struct UploadBody {
 
 /// A homeserver that refuses the first `refusals` key uploads with 400 `M_INVALID_PARAM` and stores the rest, answering
 /// that it holds 50 one-time keys; it records every upload body and refuses everything else.
-final class RefusingKeyServer: RequestSender {
+final class RefusingKeyServer: SingleAttemptRequestSender {
     /// The clocks that stamp the answers.
     private let time: TimeSource
     /// Refusals left and the bodies received.
@@ -270,10 +271,5 @@ final class RefusingKeyServer: RequestSender {
         return Received(
             value: value, receivedAt: time.continuousNow, serverDate: .known(ServerInstant(milliseconds: 1_000)),
             trace: RequestTrace(id: options.trace, attempt: 1))
-    }
-
-    /// As `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

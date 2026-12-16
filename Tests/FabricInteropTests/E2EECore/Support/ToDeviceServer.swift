@@ -1,13 +1,14 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricTestServer
 import Foundation
 import Synchronization
 
 /// A homeserver for the to-device outbox: it accepts every `PUT /sendToDevice` and records its target and
 /// body, can keep the caller waiting after it recorded one (the server stored the message, the process died
 /// before the answer was recorded), and refuses every other request.
-final class ToDeviceServer: RequestSender {
+final class ToDeviceServer: SingleAttemptRequestSender {
     /// The recordings and the armed hold.
     private let state = Mutex(ToDeviceServerState())
     /// Fires once when the held request was recorded.
@@ -56,11 +57,6 @@ final class ToDeviceServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

@@ -4,6 +4,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 @testable import FabricRuntime
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -169,7 +170,7 @@ private enum LimitAnswer: Sendable {
 }
 
 /// A coordinator answering requests from a script, in the order they arrive; an unscripted request is a local fault.
-private final class LimitCoordinator: RequestSender, Sendable {
+private final class LimitCoordinator: SingleAttemptRequestSender, Sendable {
     /// The answers not yet given.
     private let answers = Mutex<[LimitAnswer]>([])
     /// The rig's clocks, which stamp each answer's arrival.
@@ -201,10 +202,5 @@ private final class LimitCoordinator: RequestSender, Sendable {
                 throw .protocolViolation(error)
             }
         }
-    }
-
-    /// The same script.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

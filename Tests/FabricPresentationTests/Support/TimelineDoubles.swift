@@ -4,6 +4,7 @@ import FabricJSON
 import FabricPresentation
 import FabricStore
 import FabricSync
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -166,7 +167,7 @@ struct FetchRequest: Sendable, Equatable {
 
 /// A homeserver that answers `GET /rooms/{room}/event/{id}` from a script (an event's JSON text by ID, 404 for every
 /// other ID) and refuses every other request, counting the fetches of each ID.
-final class ScriptedEventServer: RequestSender {
+final class ScriptedEventServer: SingleAttemptRequestSender {
     /// The events it holds, by ID.
     private let events: [EventId: String]
     /// The fetches answered, by ID.
@@ -197,11 +198,6 @@ final class ScriptedEventServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

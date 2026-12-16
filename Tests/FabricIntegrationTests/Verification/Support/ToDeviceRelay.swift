@@ -23,7 +23,7 @@ import Synchronization
 /// try await device.sync()                       // the request arrives in the to-device section
 /// let ready = relay.outbox(type: "m.key.verification.ready")
 /// ```
-final class ToDeviceRelay: RequestSender {
+final class ToDeviceRelay: SingleAttemptRequestSender {
     /// The client API's path prefix.
     static let client = "/_matrix/client/v3/"
 
@@ -176,11 +176,6 @@ final class ToDeviceRelay: RequestSender {
             throw .protocolViolation(error)
         }
         return Received(value: value, receivedAt: time.timeSource.continuousNow, serverDate: .known(date), trace: RequestTrace(id: options.trace, attempt: 1))
-    }
-
-    /// The same path as `send`: the relay has no single flight, negative cache or retry of its own.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

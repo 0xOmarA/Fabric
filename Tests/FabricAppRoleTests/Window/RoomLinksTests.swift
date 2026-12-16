@@ -8,6 +8,7 @@ import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import FabricWork
 import Synchronization
@@ -141,7 +142,7 @@ private struct LinksRig {
 
 /// A homeserver answering `GET /directory/room/{alias}` from a script, `M_NOT_FOUND` for an alias it does not hold, and
 /// recording each alias asked; any other request fails as a local fault.
-private final class DirectoryServer: RequestSender {
+private final class DirectoryServer: SingleAttemptRequestSender {
     /// The answers by alias, as JSON text.
     private let answers: [RoomAlias: String]
     /// The aliases asked, in order.
@@ -176,11 +177,6 @@ private final class DirectoryServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

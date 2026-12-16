@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricJSON
 @testable import FabricRuntime
 import FabricStore
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -205,7 +206,7 @@ private enum ScriptedAnswer: Sendable {
 }
 
 /// A coordinator answering requests from a script, in the order they arrive.
-private final class ScriptedCoordinator: RequestSender, Sendable {
+private final class ScriptedCoordinator: SingleAttemptRequestSender, Sendable {
     /// The answers not yet given, the held request and whether one arrived.
     private let state = Mutex(ScriptState())
     /// Advanced when a request is held.
@@ -253,11 +254,6 @@ private final class ScriptedCoordinator: RequestSender, Sendable {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// The same script.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricNet
+import FabricTestServer
 import Foundation
 import Testing
 
@@ -227,7 +228,7 @@ extension ServerFactValues {
 }
 
 /// A server whose `/versions` read fails with one failure and that does not serve the other facts (`M_UNRECOGNIZED`).
-private struct FailingVersions: RequestSender {
+private struct FailingVersions: SingleAttemptRequestSender {
     /// The failure of every `/versions` read.
     let failure: NetworkFailure
 
@@ -237,10 +238,5 @@ private struct FailingVersions: RequestSender {
             throw .rejected(.unrecognized, status: 404)
         }
         throw failure
-    }
-
-    /// The same as `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

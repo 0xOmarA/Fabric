@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricWork
 import Foundation
 import Testing
@@ -82,7 +83,7 @@ struct RefusedRestore {
 }
 
 /// A server whose room fetch fails with `failure`; anything else is not found.
-struct RefusingRoomFetch: RequestSender {
+struct RefusingRoomFetch: SingleAttemptRequestSender {
     /// The failure.
     let failure: NetworkFailure
 
@@ -92,10 +93,5 @@ struct RefusingRoomFetch: RequestSender {
             throw .rejected(.notFound, status: 404)
         }
         throw failure
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

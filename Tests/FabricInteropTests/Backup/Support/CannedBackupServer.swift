@@ -1,13 +1,14 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricTestServer
 import Foundation
 import Synchronization
 
 /// A homeserver whose backup holds one room's sessions exactly as given: every `GET /room_keys/keys/{roomId}`
 /// answers them, byte for byte, so crafted `session_data` reaches Fabric's restore unchanged; every other
 /// request is answered `M_NOT_FOUND`.
-final class CannedBackupServer: RequestSender {
+final class CannedBackupServer: SingleAttemptRequestSender {
     /// The `{"sessions": ...}` body of the room.
     private let body: [UInt8]
     /// The room fetches answered.
@@ -33,10 +34,5 @@ final class CannedBackupServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

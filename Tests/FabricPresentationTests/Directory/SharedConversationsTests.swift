@@ -7,6 +7,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import Observation
 import Synchronization
@@ -221,7 +222,7 @@ struct RecordedVersions: SupportedVersionsReading {
 
 /// A homeserver answering `GET /mutual_rooms` from pages by `from` (an unscripted one answers `M_UNRECOGNIZED` 404) and
 /// recording each request's target; any other request fails as a local fault.
-final class MutualRoomsServer: RequestSender {
+final class MutualRoomsServer: SingleAttemptRequestSender {
     /// The pages by `from`, `nil` for the first.
     private let pages: [String?: String]
     /// The targets received.
@@ -254,10 +255,5 @@ final class MutualRoomsServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

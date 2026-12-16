@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricTestServer
 import Foundation
 import Synchronization
 
@@ -14,7 +15,7 @@ import Synchronization
 /// it (`loseResponses(ofPutsAt:count:)`), and another device's whole-value write that lands right after a `PUT` was
 /// stored and before it is answered (`overwriteAfterNextPut(at:with:)`), which is the window between a write and its
 /// read-back.
-final class MemoryDocumentServer: RequestSender {
+final class MemoryDocumentServer: SingleAttemptRequestSender {
     /// The documents and the log.
     private let state = Mutex(DocumentServerState())
 
@@ -104,11 +105,6 @@ final class MemoryDocumentServer: RequestSender {
             throw .protocolViolation(error)
         }
         return Received(value: value, receivedAt: .now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

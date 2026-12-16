@@ -1,12 +1,13 @@
 import FabricAPI
 import FabricCore
+import FabricTestServer
 import Foundation
 import Synchronization
 
 /// A request sender in front of the real coordinator that records the bodies of every request and can hold the
 /// `n`-th request of one operation after the server answered it: the caller never sees the answer, as when the
 /// process is killed between a backup chunk's `PUT` and its recording transaction.
-final class ChunkHoldingSender: RequestSender {
+final class ChunkHoldingSender: SingleAttemptRequestSender {
     /// The real sender.
     private let upstream: any RequestSender
     /// The recordings and the armed hold.
@@ -70,11 +71,6 @@ final class ChunkHoldingSender: RequestSender {
             release.finish()
         }
         throw .cancelled
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

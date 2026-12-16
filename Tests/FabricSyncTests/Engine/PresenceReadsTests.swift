@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -99,7 +100,7 @@ struct PresenceReadsTests {
 }
 
 /// A homeserver that holds each presence read until the test answers it, recording the paths.
-final class HeldPresenceServer: RequestSender {
+final class HeldPresenceServer: SingleAttemptRequestSender {
     /// The held request, the paths and the arrival waiters.
     private let state = Mutex(HeldPresenceState())
 
@@ -159,11 +160,6 @@ final class HeldPresenceServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

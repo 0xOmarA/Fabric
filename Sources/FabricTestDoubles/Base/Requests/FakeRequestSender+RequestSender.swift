@@ -10,7 +10,7 @@ import Foundation
 /// that takes a `RequestSender` runs against a script. Scripted HTTP errors are classified as `MemoryHomeserver`
 /// classifies them (`ServerAnswerClassification`, ES 1.3.4 in the cases the unit tests of other packages need); the
 /// real rules and their tests are FabricNet's `FailureClassifier`.
-extension FakeRequestSender: RequestSender {
+extension FakeRequestSender: SingleAttemptRequestSender {
     /// Records the request the endpoint renders and answers it from the script; a held request waits for the test's
     /// answer, and its cancellation is `NetworkFailure.cancelled`.
     package func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions)
@@ -39,13 +39,6 @@ extension FakeRequestSender: RequestSender {
         return Received(
             value: value, receivedAt: time.continuousNow, serverDate: response.serverDate,
             trace: RequestTrace(id: options.trace, attempt: 1))
-    }
-
-    /// The same answer path; the script has no single flight, negative cache or retry of its own.
-    package func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions)
-        async throws(NetworkFailure) -> Received<E.Response>
-    {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// The fake's method of an HTTP method.

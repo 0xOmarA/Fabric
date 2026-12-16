@@ -4,6 +4,7 @@ import FabricE2EE
 import FabricJSON
 import FabricPresentation
 import FabricSync
+import FabricTestServer
 import FabricTestTime
 import Synchronization
 import Testing
@@ -128,7 +129,7 @@ enum BridgedAnswer: Sendable {
 }
 
 /// A homeserver answering by request path (without the query) and recording each request as `METHOD target [body]`.
-final class BridgedNetworkServer: RequestSender {
+final class BridgedNetworkServer: SingleAttemptRequestSender {
     /// The answers by path.
     private let answers: [String: BridgedAnswer]
     /// The requests so far.
@@ -171,10 +172,5 @@ final class BridgedNetworkServer: RequestSender {
         case nil:
             throw .localFault(.unclassifiedTransportOutcome)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

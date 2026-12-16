@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -13,7 +14,7 @@ import Synchronization
 /// request until a token's user accepted every policy with `POST /terms`. Answers are encoded JSON decoded by each
 /// endpoint's own decoder, so the session sees what a coordinator would hand it. Weaker oracle: an in-process stand-in
 /// written from the specification; no identity server runs in the harness.
-final class IdentityServerDouble: RequestSender {
+final class IdentityServerDouble: SingleAttemptRequestSender {
     /// The servers' state and the log.
     private let state = Mutex(IdentityServerState())
     /// The clock answers are stamped with.
@@ -130,11 +131,6 @@ final class IdentityServerDouble: RequestSender {
                 throw .protocolViolation(error)
             }
         }
-    }
-
-    /// The same as `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// The text of a JSON body.

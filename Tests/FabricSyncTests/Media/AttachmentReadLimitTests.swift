@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricProtocol
 import FabricSync
+import FabricTestServer
 import Synchronization
 import Testing
 
@@ -35,7 +36,7 @@ struct AttachmentReadLimitTests {
 }
 
 /// A sender whose every answer the request layer cut at `cut` bytes, recording the limit each read asked for.
-private final class CuttingSender: RequestSender {
+private final class CuttingSender: SingleAttemptRequestSender {
     /// Where the answers were cut.
     let cut: Int
     /// The limits asked for.
@@ -55,10 +56,5 @@ private final class CuttingSender: RequestSender {
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         asked.withLock { $0.append(options.answerLimit) }
         throw .protocolViolation(.tooLarge(limit: cut))
-    }
-
-    /// The same as `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

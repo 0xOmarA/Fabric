@@ -3,6 +3,7 @@ import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricPresentation
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -114,7 +115,7 @@ struct ComposedRegistration {
 /// A transport answering a registration whose only flow is `m.login.terms`: every name is free, a `/register`
 /// without an `m.login.terms` answer gets the 401 challenge with the given terms parameters, and one with it
 /// registers `@ada:example.org`. It records each `/register` body.
-final class RecordingRegistrationServer: RequestSender {
+final class RecordingRegistrationServer: SingleAttemptRequestSender {
     /// The `m.login.terms` parameters of the challenge, as JSON text.
     private let termsParams: String
     /// The `/register` bodies so far.
@@ -147,11 +148,6 @@ final class RecordingRegistrationServer: RequestSender {
         default:
             throw .localFault(.unclassifiedTransportOutcome)
         }
-    }
-
-    /// The same as `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// The 401 challenge: flow `[m.login.terms]` in session `terms-session` with the terms parameters.

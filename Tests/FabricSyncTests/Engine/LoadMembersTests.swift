@@ -4,6 +4,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -290,7 +291,7 @@ enum SyncedRoomError: Error {
 
 /// A server answering `GET /rooms/{roomId}/members` with one join event per user, recording each request's `at`; any
 /// other request fails as a local fault.
-final class MembersServer: RequestSender {
+final class MembersServer: SingleAttemptRequestSender {
     /// The `/members` body.
     private let body: [UInt8]
     /// The `at` of each request received, `""` for none.
@@ -324,11 +325,6 @@ final class MembersServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

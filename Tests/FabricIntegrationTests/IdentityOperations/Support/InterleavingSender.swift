@@ -1,4 +1,5 @@
 import FabricAPI
+import FabricTestServer
 import Foundation
 import Synchronization
 
@@ -9,7 +10,7 @@ import Synchronization
 ///
 /// Each hook fires once, for the first request that matches it; the request the hook belongs to waits for the
 /// action to finish, so "the other device resets between steps 7 and 9" is an ordering, never a sleep.
-final class InterleavingSender: RequestSender {
+final class InterleavingSender: SingleAttemptRequestSender {
     /// The real sender.
     private let upstream: any RequestSender
     /// The armed hooks and the recorded requests.
@@ -142,11 +143,6 @@ final class InterleavingSender: RequestSender {
             await run(hook)
             throw .outcomeUnknown(.connectionLostAfterSend)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// The server answered with a definitive rejection (a 404 for a document nobody wrote yet is an answer too): an

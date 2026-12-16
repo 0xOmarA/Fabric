@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricTestServer
 import Foundation
 import Synchronization
 
@@ -9,7 +10,7 @@ import Synchronization
 /// each answer before the next request is answered, and nothing depends on timing. A waiting request is an external
 /// wait (`gatedHomeserver.request`), as a request on the wire is, so a manual clock's `advance` and `settle` return while
 /// it waits; the answer counts the requesting task busy before it resumes.
-final class GatedHomeserver: RequestSender {
+final class GatedHomeserver: SingleAttemptRequestSender {
     /// The waiting requests, the queued answers and the counts.
     private let state = Mutex(GatedHomeserverState())
     /// Stamps each answer's arrival.
@@ -95,11 +96,6 @@ final class GatedHomeserver: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// Answers the oldest waiting request of `kind` with `body`, or queues it for the next one.

@@ -5,6 +5,7 @@ import FabricCrypto
 import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricWork
 import Foundation
 import Synchronization
@@ -128,7 +129,7 @@ struct ThreeSessions {
 }
 
 /// A homeserver that accepts every key upload and counts them; anything else is refused.
-final class RecordingBackupServer: RequestSender {
+final class RecordingBackupServer: SingleAttemptRequestSender {
     /// The uploads answered.
     private let count = Mutex(0)
 
@@ -147,11 +148,6 @@ final class RecordingBackupServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

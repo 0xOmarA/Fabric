@@ -5,6 +5,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -311,7 +312,7 @@ extension RefreshRoomStateKind {
 
 /// A server answering `GET /rooms/{roomId}/state` with the events it was last given; any other request fails as a local
 /// fault.
-final class StateServer: RequestSender {
+final class StateServer: SingleAttemptRequestSender {
     /// The answer's body.
     private let body = Mutex<[UInt8]>(Array("[]".utf8))
     /// The instant answers carry.
@@ -336,10 +337,5 @@ final class StateServer: RequestSender {
         } catch {
             throw .protocolViolation(error)
         }
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }

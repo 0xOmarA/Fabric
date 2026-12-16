@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricTestServer
 import FabricTestTime
 import FabricVoIP
 import Synchronization
@@ -223,7 +224,7 @@ import Testing
 
 /// A homeserver whose `/voip/turnServer` answers wait until the test releases them, then answer from a script; each wait
 /// is a tracked one, so the clock's activity rests while the answer is held.
-final class HeldTurnServer: RequestSender {
+final class HeldTurnServer: SingleAttemptRequestSender {
     /// The answers once released.
     private let script: ScriptedTurnServer
     /// The requests waiting, and whether the answers were released.
@@ -265,11 +266,6 @@ final class HeldTurnServer: RequestSender {
             }
         }
         return try await script.send(endpoint, scope: scope, options: options)
-    }
-
-    /// The same answer path.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 
@@ -335,7 +331,7 @@ enum TurnFixture {
 }
 
 /// A homeserver that answers `/voip/turnServer` from a script, one answer per request.
-final class ScriptedTurnServer: RequestSender {
+final class ScriptedTurnServer: SingleAttemptRequestSender {
     /// One scripted answer.
     enum Answer: Sendable {
         /// A 200 with these URIs and this `ttl` in seconds.
@@ -385,11 +381,6 @@ final class ScriptedTurnServer: RequestSender {
         case .none:
             throw .localFault(.unclassifiedTransportOutcome)
         }
-    }
-
-    /// The same answer path.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

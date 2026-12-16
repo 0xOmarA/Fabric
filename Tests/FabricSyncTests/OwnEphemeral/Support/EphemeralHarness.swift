@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestServer
 import FabricTestStore
 import FabricTestTime
 import FabricWork
@@ -126,7 +127,7 @@ struct EphemeralHarness {
 /// A homeserver that records every typing and presence request, answers 200 unless told to refuse, and can hold the
 /// first typing request until released. The held request waits at a tracked wait (`TrackedContinuation`), so an engine
 /// whose only work is that request is quiescent while it is held.
-final class ScriptedEphemeralServer: RequestSender {
+final class ScriptedEphemeralServer: SingleAttemptRequestSender {
     /// The log, the script and the held request.
     private let state = Mutex(EphemeralServerState())
 
@@ -222,11 +223,6 @@ final class ScriptedEphemeralServer: RequestSender {
             throw .protocolViolation(error)
         }
         return Received(value: value, receivedAt: .now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
-    }
-
-    /// Reads are not part of these kinds.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

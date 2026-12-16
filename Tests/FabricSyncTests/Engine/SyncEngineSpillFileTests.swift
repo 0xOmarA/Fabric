@@ -4,6 +4,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -115,7 +116,7 @@ private struct BackoffObserver: SyncObserver {
 /// A `/sync` server that answers each scripted `since` with its body spilled, as the coordinator leaves a body above
 /// the threshold: the bytes written to `staging/spill/sync.json` and the response read from that file. Any other
 /// request fails as a local fault, which makes the engine back off.
-private final class SpillingSyncServer: RequestSender {
+private final class SpillingSyncServer: SingleAttemptRequestSender {
     /// The account's paths, for the spill file.
     private let paths: AccountPaths
     /// The clock the receipts are read from.
@@ -158,11 +159,6 @@ private final class SpillingSyncServer: RequestSender {
         return Received(
             value: response, receivedAt: time.continuousNow, serverDate: .unknown(.notReportedByServer),
             trace: RequestTrace(id: options.trace, attempt: 1))
-    }
-
-    /// Reads go through `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

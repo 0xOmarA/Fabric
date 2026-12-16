@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestServer
 import FabricTestStore
 import FabricTestTime
 import FabricWork
@@ -112,7 +113,7 @@ struct MarkerHarness {
 }
 
 /// A homeserver that answers marker requests from a script and records every request it received.
-final class ScriptedMarkerServer: RequestSender {
+final class ScriptedMarkerServer: SingleAttemptRequestSender {
     /// The script and the log.
     private let state = Mutex(ServerState())
 
@@ -168,11 +169,6 @@ final class ScriptedMarkerServer: RequestSender {
             }
             return Received(value: value, receivedAt: .now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
         }
-    }
-
-    /// Reads are not part of publishing markers.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 }
 

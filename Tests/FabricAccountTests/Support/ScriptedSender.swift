@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricTestServer
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -10,7 +11,7 @@ import Synchronization
 ///
 /// Answers are typed values or classified failures, exactly what the coordinator returns; an answer can be
 /// held until the test releases it, so a test can line up concurrent callers behind one request.
-final class ScriptedSender: RequestSender {
+final class ScriptedSender: SingleAttemptRequestSender {
     /// The scripts and the log.
     private let state = Mutex(SenderScript())
 
@@ -52,13 +53,6 @@ final class ScriptedSender: RequestSender {
             throw .localFault(.unclassifiedTransportOutcome)
         }
         return try await Self.resolve(answer, as: E.Response.self, trace: options.trace)
-    }
-
-    /// The same as `send`.
-    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure)
-        -> Received<E.Response>
-    {
-        try await send(endpoint, scope: scope, options: options.base)
     }
 
     /// The value or failure an answer stands for, after its gate opened.
