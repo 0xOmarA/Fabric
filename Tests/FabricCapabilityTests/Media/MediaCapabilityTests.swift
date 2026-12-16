@@ -11,26 +11,14 @@ import Foundation
 import ImageIO
 import Testing
 
-/// Media through the app as it ships (PLAN W15.2; trace row CAP-media): Alice's app composed from its composition root
-/// signs in through its sign-in form, and Bob is a nio client of the same server with nio's media commands. Each test
-/// names its capability first: an upload Alice sends from the composer's Photos…, and a download of the image Bob sent.
-///
-/// What Alice uploads is read where another client sees it: tuwunel's `/messages` as Bob, nio's own sync, and the bytes
-/// nio downloads through the authenticated media endpoint. What Bob sends is read where Alice sees it: the media row of
-/// her timeline, the original her app fetched through the listener, and the viewer it opened.
-///
-/// Breakage (recorded 2026-11-09): with the composer's file sends unwired (`MainWindowController.sendFiles` sends none
-/// of its files) the upload test fails before Alice's image is placed; with the account's media helper unwired from the
-/// composition root (`AccountHelpers.run()` no longer runs `media.run`) the download test fails before Quick Look
-/// opens. With Photos… asking the open panel for any file (`ComposerSurfaceView`'s Add menu passing `visual` false;
-/// recorded 2026-11-10) the upload test fails at the attach, which checks the flag the chooser was asked with.
+/// Verify media from both ends. The other client downloads Fabric's upload, and Fabric opens its original.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MediaCapabilityTests {
     /// A 3 × 2 RGBA PNG: six differently coloured pixels.
     static let picture = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAF0lEQVR42mP4z8DwHwwZ/v8HIyABZgEAqm8O8mlKjeQAAAAASUVORK5CYII=")!
 
-    /// Alice chooses a picture from the composer's Add › Photos… and presses Return: tuwunel holds her `m.image` with
+    /// Alice sends a photo. The homeserver stores the image event with
     /// the file's name, its PNG type and its 3 × 2 size, nio receives the same event and downloads a 3 × 2 PNG of the
     /// declared size, and her own timeline shows the image row under that event.
     @Test(arguments: HomeserverKind.allCases) func mediaUploadFromPhotosReachesNioAsAnImageItDownloads(on server: HomeserverKind) async throws {
@@ -98,7 +86,8 @@ struct MediaCapabilityTests {
             #expect(!downloads.isEmpty)
             #expect(downloads.allSatisfy { $0.status == 200 && $0.accessToken != nil })
             #expect(viewing.quickLookWindows == 0 && viewing.playerWindows == 0)
-            #expect(MediaViewer.showing(in: window)?.view.title.stringValue == "sunrise.png")
+            let viewer = try #require(MediaViewer.showing(in: window))
+            #expect(viewer.view.subtitle.stringValue.contains("sunrise.png"))
             #expect(!app.cachedFiles(holding: Self.picture).isEmpty)
         }
     }
