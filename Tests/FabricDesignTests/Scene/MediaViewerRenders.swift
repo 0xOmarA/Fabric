@@ -18,7 +18,7 @@ import Testing
 @testable import FabricUI
 
 /// The media viewer (DESIGN.md C71) inside the production main window over the design corpus: Ben's image in Design
-/// Review opened from its row, fitted once its original arrives and zoomed to actual size; then, over a source the render
+/// Review opened from its row, fitted once its original arrives and zoomed in one step; then, over a source the render
 /// scripts, loading (the row's picture with the bar), failed (the reason and Try Again) and a video; each in light and
 /// dark, each sidecar reading the viewer's header, its glass regions and, in the failure, its words.
 @MainActor
@@ -52,7 +52,13 @@ struct MediaViewerRenders {
             try await scene.settle("the original shown") { MediaViewer.showing(in: nsWindow)?.view.showsOriginal == true }
             outputs += try await Self.render("fitted", in: scene, into: folder)
 
-            await scene.operate("scene.actualSize") { MediaViewer.showing(in: nsWindow)?.perform(.zoomIn) }
+            let picture = try #require(MediaViewer.showing(in: nsWindow)?.view.picture)
+            let fitted = picture.magnification
+            // This still needs the final scale. AppKit animations run outside the scene's manual clock.
+            picture.zoomDuration = 0
+            await scene.operate("scene.zoomIn") { MediaViewer.showing(in: nsWindow)?.perform(.zoomIn) }
+            #expect(picture.magnification > fitted)
+            #expect(picture.magnification == picture.zoom?.scale)
             outputs += try await Self.render("zoomed", in: scene, into: folder)
             await scene.operate("scene.closeViewer") { MediaViewer.showing(in: nsWindow)?.close() }
 
