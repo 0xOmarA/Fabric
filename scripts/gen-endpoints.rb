@@ -1063,19 +1063,18 @@ class SwiftEmitter
   def model_encoder(props)
     out = ['    /// Encodes the modelled members in specification order, then the extensions.']
     out << '    package func jsonValue() -> JSONValue {'
-    out << '        JSONObject.assembled('
-    out << '            ['
-    props.each do |prop|
-      key = swift_string(prop.json_key)
-      name = esc(prop.name)
-      out <<
-        if prop.required
-          "                JSONObject.Member(key: #{key}, value: #{name}.jsonValue()),"
-        else
-          "                #{name}.map { JSONObject.Member(key: #{key}, value: $0.jsonValue()) },"
-        end
+    fields = props.map do |prop|
+      value = "#{esc(prop.name)}#{prop.required ? '' : '?'}.jsonValue()"
+      "#{swift_string(prop.json_key)}: #{value}"
     end
-    out << '            ], extensions: extensions)'
+    case fields.length
+    when 0 then out << '        .object(extensions)'
+    when 1 then out << "        .object([#{fields.first}], extensions: extensions)"
+    else
+      out << '        .object(['
+      fields.each { |field| out << "            #{field}," }
+      out << '        ], extensions: extensions)'
+    end
     out << '    }'
     out.join("\n")
   end

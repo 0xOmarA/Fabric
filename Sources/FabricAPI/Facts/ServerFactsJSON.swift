@@ -23,14 +23,13 @@ extension ServerFacts: JSONCodable {
 
     /// Encodes the persisted document.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "versions", value: KnowledgeJSON.encode(versions)),
-                JSONObject.Member(key: "capabilities", value: KnowledgeJSON.encode(capabilities)),
-                JSONObject.Member(key: "media_config", value: KnowledgeJSON.encode(mediaConfig)),
-                JSONObject.Member(key: "auth_metadata", value: KnowledgeJSON.encode(authMetadata)),
-                JSONObject.Member(key: "refreshed_at", value: refreshedAt.value.jsonValue()),
-            ], extensions: JSONObject())
+        .object([
+            "versions": KnowledgeJSON.encode(versions),
+            "capabilities": KnowledgeJSON.encode(capabilities),
+            "media_config": KnowledgeJSON.encode(mediaConfig),
+            "auth_metadata": KnowledgeJSON.encode(authMetadata),
+            "refreshed_at": refreshedAt.value.jsonValue(),
+        ], extensions: JSONObject())
     }
 }
 

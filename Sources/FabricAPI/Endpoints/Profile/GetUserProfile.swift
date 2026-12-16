@@ -77,12 +77,11 @@ package struct GetUserProfileResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                avatarUrl.map { JSONObject.Member(key: "avatar_url", value: $0.jsonValue()) },
-                displayname.map { JSONObject.Member(key: "displayname", value: $0.jsonValue()) },
-                mTz.map { JSONObject.Member(key: "m.tz", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "avatar_url": avatarUrl?.jsonValue(),
+            "displayname": displayname?.jsonValue(),
+            "m.tz": mTz?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

@@ -48,13 +48,12 @@ package struct PublicRoomsResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "chunk", value: chunk.jsonValue()),
-                nextBatch.map { JSONObject.Member(key: "next_batch", value: $0.jsonValue()) },
-                prevBatch.map { JSONObject.Member(key: "prev_batch", value: $0.jsonValue()) },
-                totalRoomCountEstimate.map { JSONObject.Member(key: "total_room_count_estimate", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "chunk": chunk.jsonValue(),
+            "next_batch": nextBatch?.jsonValue(),
+            "prev_batch": prevBatch?.jsonValue(),
+            "total_room_count_estimate": totalRoomCountEstimate?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

@@ -80,11 +80,10 @@ package struct PostPusherRequestData: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                url.map { JSONObject.Member(key: "url", value: $0.jsonValue()) },
-                format.map { JSONObject.Member(key: "format", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "url": url?.jsonValue(),
+            "format": format?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -174,18 +173,17 @@ package struct PostPusherRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "pushkey", value: pushkey.jsonValue()),
-                JSONObject.Member(key: "kind", value: kind.jsonValue()),
-                JSONObject.Member(key: "app_id", value: appId.jsonValue()),
-                appDisplayName.map { JSONObject.Member(key: "app_display_name", value: $0.jsonValue()) },
-                deviceDisplayName.map { JSONObject.Member(key: "device_display_name", value: $0.jsonValue()) },
-                profileTag.map { JSONObject.Member(key: "profile_tag", value: $0.jsonValue()) },
-                lang.map { JSONObject.Member(key: "lang", value: $0.jsonValue()) },
-                data.map { JSONObject.Member(key: "data", value: $0.jsonValue()) },
-                append.map { JSONObject.Member(key: "append", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "pushkey": pushkey.jsonValue(),
+            "kind": kind.jsonValue(),
+            "app_id": appId.jsonValue(),
+            "app_display_name": appDisplayName?.jsonValue(),
+            "device_display_name": deviceDisplayName?.jsonValue(),
+            "profile_tag": profileTag?.jsonValue(),
+            "lang": lang?.jsonValue(),
+            "data": data?.jsonValue(),
+            "append": append?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

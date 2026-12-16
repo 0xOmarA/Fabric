@@ -75,11 +75,10 @@ package struct DeleteDevicesRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "devices", value: devices.jsonValue()),
-                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "devices": devices.jsonValue(),
+            "auth": auth?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

@@ -110,11 +110,10 @@ package struct GetThreadRootsResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "chunk", value: chunk.jsonValue()),
-                nextBatch.map { JSONObject.Member(key: "next_batch", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "chunk": chunk.jsonValue(),
+            "next_batch": nextBatch?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

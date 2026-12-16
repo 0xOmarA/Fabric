@@ -57,14 +57,13 @@ package struct ThirdPartyProtocol: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "user_fields", value: userFields.jsonValue()),
-                JSONObject.Member(key: "location_fields", value: locationFields.jsonValue()),
-                icon.map { JSONObject.Member(key: "icon", value: $0.jsonValue()) },
-                JSONObject.Member(key: "field_types", value: fieldTypes.jsonValue()),
-                JSONObject.Member(key: "instances", value: instances.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "user_fields": userFields.jsonValue(),
+            "location_fields": locationFields.jsonValue(),
+            "icon": icon?.jsonValue(),
+            "field_types": fieldTypes.jsonValue(),
+            "instances": instances.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

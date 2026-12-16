@@ -77,11 +77,7 @@ package struct MatrixErrorBody: Sendable, Equatable {
 
     /// The body as received: `errcode`, `error`, then the other members.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "errcode", value: errcode.jsonValue()),
-                message.map { JSONObject.Member(key: "error", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["errcode": errcode.jsonValue(), "error": message?.jsonValue()], extensions: extensions)
     }
 }
 

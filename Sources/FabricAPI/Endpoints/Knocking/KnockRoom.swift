@@ -89,10 +89,7 @@ package struct KnockRoomRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                reason.map { JSONObject.Member(key: "reason", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["reason": reason?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -124,10 +121,7 @@ package struct KnockRoomResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "room_id", value: roomId.jsonValue()),
-            ], extensions: extensions)
+        .object(["room_id": roomId.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

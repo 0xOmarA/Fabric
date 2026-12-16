@@ -34,27 +34,21 @@ package enum UserIdentifier: JSONCodable, Sendable, Hashable {
     package func jsonValue() -> JSONValue {
         switch self {
         case .user(let user):
-            JSONObject.assembled(
-                [
-                    JSONObject.Member(key: "type", value: "m.id.user"),
-                    JSONObject.Member(key: "user", value: .string(user)),
-                ], extensions: JSONObject())
+            .object(["type": "m.id.user", "user": .string(user)], extensions: JSONObject())
         case .thirdParty(let medium, let address, let extensions):
-            JSONObject.assembled(
-                [
-                    JSONObject.Member(key: "type", value: "m.id.thirdparty"),
-                    JSONObject.Member(key: "medium", value: .string(medium)),
-                    JSONObject.Member(key: "address", value: .string(address)),
-                ], extensions: extensions)
+            .object([
+                "type": "m.id.thirdparty",
+                "medium": .string(medium),
+                "address": .string(address),
+            ], extensions: extensions)
         case .phone(let country, let phone, let extensions):
-            JSONObject.assembled(
-                [
-                    JSONObject.Member(key: "type", value: "m.id.phone"),
-                    JSONObject.Member(key: "country", value: .string(country)),
-                    JSONObject.Member(key: "phone", value: .string(phone)),
-                ], extensions: extensions)
+            .object([
+                "type": "m.id.phone",
+                "country": .string(country),
+                "phone": .string(phone),
+            ], extensions: extensions)
         case .unknown(let type, let members):
-            JSONObject.assembled([JSONObject.Member(key: "type", value: .string(type))], extensions: members)
+            .object(["type": .string(type)], extensions: members)
         }
     }
 }

@@ -84,10 +84,7 @@ package struct PingAppserviceRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                transactionId.map { JSONObject.Member(key: "transaction_id", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["transaction_id": transactionId?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -120,10 +117,7 @@ package struct PingAppserviceResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "duration_ms", value: durationMs.jsonValue()),
-            ], extensions: extensions)
+        .object(["duration_ms": durationMs.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

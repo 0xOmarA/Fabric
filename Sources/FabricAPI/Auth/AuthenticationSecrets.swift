@@ -162,9 +162,8 @@ package struct UIAAuthData: JSONCodable, Sendable, Equatable {
 
     /// Encodes the object: `type`, `session`, the stage's members, then the extensions.
     package func jsonValue() -> JSONValue {
-        let sessionMember = session.map { JSONObject.Member(key: "session", value: $0.jsonValue()) }
-        let typeMember = stage.typeText.map { JSONObject.Member(key: "type", value: .string($0)) }
-        return JSONObject.assembled([typeMember, sessionMember] + stage.members, extensions: extensions)
+        let remaining = JSONObject(members: stage.members + extensions.members)
+        return .object(["type": stage.typeText?.jsonValue(), "session": session?.jsonValue()], extensions: remaining)
     }
 }
 
@@ -211,7 +210,7 @@ package enum UIAStageSubmission: Sendable, Equatable {
     }
 
     /// The members the stage adds to the object.
-    var members: [JSONObject.Member?] {
+    var members: [JSONObject.Member] {
         switch self {
         case .password(let identifier, let password):
             [
@@ -259,13 +258,12 @@ package struct ThreePidCredentials: JSONCodable, Sendable, Hashable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "sid", value: .string(sid)),
-                JSONObject.Member(key: "client_secret", value: .string(clientSecret)),
-                idServer.map { JSONObject.Member(key: "id_server", value: .string($0)) },
-                idAccessToken.map { JSONObject.Member(key: "id_access_token", value: .string($0)) },
-            ], extensions: JSONObject())
+        .object([
+            "sid": .string(sid),
+            "client_secret": .string(clientSecret),
+            "id_server": idServer?.jsonValue(),
+            "id_access_token": idAccessToken?.jsonValue(),
+        ], extensions: JSONObject())
     }
 }
 

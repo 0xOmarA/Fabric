@@ -77,11 +77,10 @@ package struct ClaimKeysRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                timeout.map { JSONObject.Member(key: "timeout", value: $0.jsonValue()) },
-                JSONObject.Member(key: "one_time_keys", value: oneTimeKeys.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "timeout": timeout?.jsonValue(),
+            "one_time_keys": oneTimeKeys.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -121,11 +120,10 @@ package struct ClaimKeysResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                failures.map { JSONObject.Member(key: "failures", value: $0.jsonValue()) },
-                JSONObject.Member(key: "one_time_keys", value: oneTimeKeys.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "failures": failures?.jsonValue(),
+            "one_time_keys": oneTimeKeys.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

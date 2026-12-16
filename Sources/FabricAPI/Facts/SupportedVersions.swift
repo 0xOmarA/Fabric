@@ -74,11 +74,10 @@ package struct SupportedVersions: JSONCodable, Sendable, Hashable {
 
     /// Encodes the body as `GET /versions` sends it.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "versions", value: versions.jsonValue()),
-                unstableFeatures.map { JSONObject.Member(key: "unstable_features", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "versions": versions.jsonValue(),
+            "unstable_features": unstableFeatures?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The advertised versions of the `v<major>.<minor>` spelling, in server order.

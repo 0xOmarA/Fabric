@@ -106,14 +106,13 @@ package struct SyncFilterPresence: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                limit.map { JSONObject.Member(key: "limit", value: $0.jsonValue()) },
-                notSenders.map { JSONObject.Member(key: "not_senders", value: $0.jsonValue()) },
-                notTypes.map { JSONObject.Member(key: "not_types", value: $0.jsonValue()) },
-                senders.map { JSONObject.Member(key: "senders", value: $0.jsonValue()) },
-                types.map { JSONObject.Member(key: "types", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "limit": limit?.jsonValue(),
+            "not_senders": notSenders?.jsonValue(),
+            "not_types": notTypes?.jsonValue(),
+            "senders": senders?.jsonValue(),
+            "types": types?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -173,14 +172,13 @@ package struct SyncFilterAccountData: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                limit.map { JSONObject.Member(key: "limit", value: $0.jsonValue()) },
-                notSenders.map { JSONObject.Member(key: "not_senders", value: $0.jsonValue()) },
-                notTypes.map { JSONObject.Member(key: "not_types", value: $0.jsonValue()) },
-                senders.map { JSONObject.Member(key: "senders", value: $0.jsonValue()) },
-                types.map { JSONObject.Member(key: "types", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "limit": limit?.jsonValue(),
+            "not_senders": notSenders?.jsonValue(),
+            "not_types": notTypes?.jsonValue(),
+            "senders": senders?.jsonValue(),
+            "types": types?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -283,20 +281,19 @@ package struct SyncFilterRoomEphemeral: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                limit.map { JSONObject.Member(key: "limit", value: $0.jsonValue()) },
-                notSenders.map { JSONObject.Member(key: "not_senders", value: $0.jsonValue()) },
-                notTypes.map { JSONObject.Member(key: "not_types", value: $0.jsonValue()) },
-                senders.map { JSONObject.Member(key: "senders", value: $0.jsonValue()) },
-                types.map { JSONObject.Member(key: "types", value: $0.jsonValue()) },
-                unreadThreadNotifications.map { JSONObject.Member(key: "unread_thread_notifications", value: $0.jsonValue()) },
-                lazyLoadMembers.map { JSONObject.Member(key: "lazy_load_members", value: $0.jsonValue()) },
-                includeRedundantMembers.map { JSONObject.Member(key: "include_redundant_members", value: $0.jsonValue()) },
-                notRooms.map { JSONObject.Member(key: "not_rooms", value: $0.jsonValue()) },
-                rooms.map { JSONObject.Member(key: "rooms", value: $0.jsonValue()) },
-                containsUrl.map { JSONObject.Member(key: "contains_url", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "limit": limit?.jsonValue(),
+            "not_senders": notSenders?.jsonValue(),
+            "not_types": notTypes?.jsonValue(),
+            "senders": senders?.jsonValue(),
+            "types": types?.jsonValue(),
+            "unread_thread_notifications": unreadThreadNotifications?.jsonValue(),
+            "lazy_load_members": lazyLoadMembers?.jsonValue(),
+            "include_redundant_members": includeRedundantMembers?.jsonValue(),
+            "not_rooms": notRooms?.jsonValue(),
+            "rooms": rooms?.jsonValue(),
+            "contains_url": containsUrl?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -398,20 +395,19 @@ package struct SyncFilterRoomState: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                limit.map { JSONObject.Member(key: "limit", value: $0.jsonValue()) },
-                notSenders.map { JSONObject.Member(key: "not_senders", value: $0.jsonValue()) },
-                notTypes.map { JSONObject.Member(key: "not_types", value: $0.jsonValue()) },
-                senders.map { JSONObject.Member(key: "senders", value: $0.jsonValue()) },
-                types.map { JSONObject.Member(key: "types", value: $0.jsonValue()) },
-                unreadThreadNotifications.map { JSONObject.Member(key: "unread_thread_notifications", value: $0.jsonValue()) },
-                lazyLoadMembers.map { JSONObject.Member(key: "lazy_load_members", value: $0.jsonValue()) },
-                includeRedundantMembers.map { JSONObject.Member(key: "include_redundant_members", value: $0.jsonValue()) },
-                notRooms.map { JSONObject.Member(key: "not_rooms", value: $0.jsonValue()) },
-                rooms.map { JSONObject.Member(key: "rooms", value: $0.jsonValue()) },
-                containsUrl.map { JSONObject.Member(key: "contains_url", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "limit": limit?.jsonValue(),
+            "not_senders": notSenders?.jsonValue(),
+            "not_types": notTypes?.jsonValue(),
+            "senders": senders?.jsonValue(),
+            "types": types?.jsonValue(),
+            "unread_thread_notifications": unreadThreadNotifications?.jsonValue(),
+            "lazy_load_members": lazyLoadMembers?.jsonValue(),
+            "include_redundant_members": includeRedundantMembers?.jsonValue(),
+            "not_rooms": notRooms?.jsonValue(),
+            "rooms": rooms?.jsonValue(),
+            "contains_url": containsUrl?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -513,20 +509,19 @@ package struct SyncFilterRoomTimeline: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                limit.map { JSONObject.Member(key: "limit", value: $0.jsonValue()) },
-                notSenders.map { JSONObject.Member(key: "not_senders", value: $0.jsonValue()) },
-                notTypes.map { JSONObject.Member(key: "not_types", value: $0.jsonValue()) },
-                senders.map { JSONObject.Member(key: "senders", value: $0.jsonValue()) },
-                types.map { JSONObject.Member(key: "types", value: $0.jsonValue()) },
-                unreadThreadNotifications.map { JSONObject.Member(key: "unread_thread_notifications", value: $0.jsonValue()) },
-                lazyLoadMembers.map { JSONObject.Member(key: "lazy_load_members", value: $0.jsonValue()) },
-                includeRedundantMembers.map { JSONObject.Member(key: "include_redundant_members", value: $0.jsonValue()) },
-                notRooms.map { JSONObject.Member(key: "not_rooms", value: $0.jsonValue()) },
-                rooms.map { JSONObject.Member(key: "rooms", value: $0.jsonValue()) },
-                containsUrl.map { JSONObject.Member(key: "contains_url", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "limit": limit?.jsonValue(),
+            "not_senders": notSenders?.jsonValue(),
+            "not_types": notTypes?.jsonValue(),
+            "senders": senders?.jsonValue(),
+            "types": types?.jsonValue(),
+            "unread_thread_notifications": unreadThreadNotifications?.jsonValue(),
+            "lazy_load_members": lazyLoadMembers?.jsonValue(),
+            "include_redundant_members": includeRedundantMembers?.jsonValue(),
+            "not_rooms": notRooms?.jsonValue(),
+            "rooms": rooms?.jsonValue(),
+            "contains_url": containsUrl?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -628,20 +623,19 @@ package struct SyncFilterRoomAccountData: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                limit.map { JSONObject.Member(key: "limit", value: $0.jsonValue()) },
-                notSenders.map { JSONObject.Member(key: "not_senders", value: $0.jsonValue()) },
-                notTypes.map { JSONObject.Member(key: "not_types", value: $0.jsonValue()) },
-                senders.map { JSONObject.Member(key: "senders", value: $0.jsonValue()) },
-                types.map { JSONObject.Member(key: "types", value: $0.jsonValue()) },
-                unreadThreadNotifications.map { JSONObject.Member(key: "unread_thread_notifications", value: $0.jsonValue()) },
-                lazyLoadMembers.map { JSONObject.Member(key: "lazy_load_members", value: $0.jsonValue()) },
-                includeRedundantMembers.map { JSONObject.Member(key: "include_redundant_members", value: $0.jsonValue()) },
-                notRooms.map { JSONObject.Member(key: "not_rooms", value: $0.jsonValue()) },
-                rooms.map { JSONObject.Member(key: "rooms", value: $0.jsonValue()) },
-                containsUrl.map { JSONObject.Member(key: "contains_url", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "limit": limit?.jsonValue(),
+            "not_senders": notSenders?.jsonValue(),
+            "not_types": notTypes?.jsonValue(),
+            "senders": senders?.jsonValue(),
+            "types": types?.jsonValue(),
+            "unread_thread_notifications": unreadThreadNotifications?.jsonValue(),
+            "lazy_load_members": lazyLoadMembers?.jsonValue(),
+            "include_redundant_members": includeRedundantMembers?.jsonValue(),
+            "not_rooms": notRooms?.jsonValue(),
+            "rooms": rooms?.jsonValue(),
+            "contains_url": containsUrl?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -713,16 +707,15 @@ package struct SyncFilterRoom: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                notRooms.map { JSONObject.Member(key: "not_rooms", value: $0.jsonValue()) },
-                rooms.map { JSONObject.Member(key: "rooms", value: $0.jsonValue()) },
-                ephemeral.map { JSONObject.Member(key: "ephemeral", value: $0.jsonValue()) },
-                includeLeave.map { JSONObject.Member(key: "include_leave", value: $0.jsonValue()) },
-                state.map { JSONObject.Member(key: "state", value: $0.jsonValue()) },
-                timeline.map { JSONObject.Member(key: "timeline", value: $0.jsonValue()) },
-                accountData.map { JSONObject.Member(key: "account_data", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "not_rooms": notRooms?.jsonValue(),
+            "rooms": rooms?.jsonValue(),
+            "ephemeral": ephemeral?.jsonValue(),
+            "include_leave": includeLeave?.jsonValue(),
+            "state": state?.jsonValue(),
+            "timeline": timeline?.jsonValue(),
+            "account_data": accountData?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

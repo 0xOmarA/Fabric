@@ -34,11 +34,10 @@ package struct KeyBackupRoomKeysUpdateResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "etag", value: etag.jsonValue()),
-                JSONObject.Member(key: "count", value: count.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "etag": etag.jsonValue(),
+            "count": count.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

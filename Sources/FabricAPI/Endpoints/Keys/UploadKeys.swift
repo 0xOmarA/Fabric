@@ -85,12 +85,11 @@ package struct UploadKeysRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                deviceKeys.map { JSONObject.Member(key: "device_keys", value: $0.jsonValue()) },
-                oneTimeKeys.map { JSONObject.Member(key: "one_time_keys", value: $0.jsonValue()) },
-                fallbackKeys.map { JSONObject.Member(key: "fallback_keys", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "device_keys": deviceKeys?.jsonValue(),
+            "one_time_keys": oneTimeKeys?.jsonValue(),
+            "fallback_keys": fallbackKeys?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -124,10 +123,7 @@ package struct UploadKeysResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "one_time_key_counts", value: oneTimeKeyCounts.jsonValue()),
-            ], extensions: extensions)
+        .object(["one_time_key_counts": oneTimeKeyCounts.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

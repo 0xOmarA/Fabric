@@ -83,12 +83,11 @@ package struct GetWhoIsResponseDevicesValueSessionsConnections: JSONCodable, Equ
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                ip.map { JSONObject.Member(key: "ip", value: $0.jsonValue()) },
-                lastSeen.map { JSONObject.Member(key: "last_seen", value: $0.jsonValue()) },
-                userAgent.map { JSONObject.Member(key: "user_agent", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "ip": ip?.jsonValue(),
+            "last_seen": lastSeen?.jsonValue(),
+            "user_agent": userAgent?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -120,10 +119,7 @@ package struct GetWhoIsResponseDevicesValueSessions: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                connections.map { JSONObject.Member(key: "connections", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["connections": connections?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -155,10 +151,7 @@ package struct GetWhoIsResponseDevicesValue: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                sessions.map { JSONObject.Member(key: "sessions", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["sessions": sessions?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -196,11 +189,10 @@ package struct GetWhoIsResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                userId.map { JSONObject.Member(key: "user_id", value: $0.jsonValue()) },
-                devices.map { JSONObject.Member(key: "devices", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "user_id": userId?.jsonValue(),
+            "devices": devices?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

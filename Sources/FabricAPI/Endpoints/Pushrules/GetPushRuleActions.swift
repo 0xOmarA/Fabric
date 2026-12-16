@@ -78,10 +78,7 @@ package struct GetPushRuleActionsResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "actions", value: actions.jsonValue()),
-            ], extensions: extensions)
+        .object(["actions": actions.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

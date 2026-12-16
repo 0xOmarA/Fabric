@@ -99,12 +99,11 @@ package struct PutRoomKeysVersionRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "algorithm", value: algorithm.jsonValue()),
-                JSONObject.Member(key: "auth_data", value: authData.jsonValue()),
-                version.map { JSONObject.Member(key: "version", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "algorithm": algorithm.jsonValue(),
+            "auth_data": authData.jsonValue(),
+            "version": version?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

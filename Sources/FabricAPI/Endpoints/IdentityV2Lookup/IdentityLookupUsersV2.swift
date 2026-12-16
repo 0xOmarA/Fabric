@@ -83,12 +83,11 @@ package struct IdentityLookupUsersV2Request: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "algorithm", value: algorithm.jsonValue()),
-                JSONObject.Member(key: "pepper", value: pepper.jsonValue()),
-                JSONObject.Member(key: "addresses", value: addresses.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "algorithm": algorithm.jsonValue(),
+            "pepper": pepper.jsonValue(),
+            "addresses": addresses.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -121,10 +120,7 @@ package struct IdentityLookupUsersV2Response: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "mappings", value: mappings.jsonValue()),
-            ], extensions: extensions)
+        .object(["mappings": mappings.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

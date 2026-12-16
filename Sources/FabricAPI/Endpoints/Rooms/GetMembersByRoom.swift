@@ -100,10 +100,7 @@ package struct GetMembersByRoomResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                chunk.map { JSONObject.Member(key: "chunk", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["chunk": chunk?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

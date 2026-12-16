@@ -48,13 +48,12 @@ package struct ClientDevice: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "device_id", value: deviceId.jsonValue()),
-                displayName.map { JSONObject.Member(key: "display_name", value: $0.jsonValue()) },
-                lastSeenIp.map { JSONObject.Member(key: "last_seen_ip", value: $0.jsonValue()) },
-                lastSeenTs.map { JSONObject.Member(key: "last_seen_ts", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "device_id": deviceId.jsonValue(),
+            "display_name": displayName?.jsonValue(),
+            "last_seen_ip": lastSeenIp?.jsonValue(),
+            "last_seen_ts": lastSeenTs?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

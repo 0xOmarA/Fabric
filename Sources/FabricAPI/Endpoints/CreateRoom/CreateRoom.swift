@@ -83,12 +83,11 @@ package struct CreateRoomRequestInitialState: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "type", value: type.jsonValue()),
-                stateKey.map { JSONObject.Member(key: "state_key", value: $0.jsonValue()) },
-                JSONObject.Member(key: "content", value: content.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "type": type.jsonValue(),
+            "state_key": stateKey?.jsonValue(),
+            "content": content.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -199,21 +198,20 @@ package struct CreateRoomRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                visibility.map { JSONObject.Member(key: "visibility", value: $0.jsonValue()) },
-                roomAliasName.map { JSONObject.Member(key: "room_alias_name", value: $0.jsonValue()) },
-                name.map { JSONObject.Member(key: "name", value: $0.jsonValue()) },
-                topic.map { JSONObject.Member(key: "topic", value: $0.jsonValue()) },
-                invite.map { JSONObject.Member(key: "invite", value: $0.jsonValue()) },
-                invite3pid.map { JSONObject.Member(key: "invite_3pid", value: $0.jsonValue()) },
-                roomVersion.map { JSONObject.Member(key: "room_version", value: $0.jsonValue()) },
-                creationContent.map { JSONObject.Member(key: "creation_content", value: $0.jsonValue()) },
-                initialState.map { JSONObject.Member(key: "initial_state", value: $0.jsonValue()) },
-                preset.map { JSONObject.Member(key: "preset", value: $0.jsonValue()) },
-                isDirect.map { JSONObject.Member(key: "is_direct", value: $0.jsonValue()) },
-                powerLevelContentOverride.map { JSONObject.Member(key: "power_level_content_override", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "visibility": visibility?.jsonValue(),
+            "room_alias_name": roomAliasName?.jsonValue(),
+            "name": name?.jsonValue(),
+            "topic": topic?.jsonValue(),
+            "invite": invite?.jsonValue(),
+            "invite_3pid": invite3pid?.jsonValue(),
+            "room_version": roomVersion?.jsonValue(),
+            "creation_content": creationContent?.jsonValue(),
+            "initial_state": initialState?.jsonValue(),
+            "preset": preset?.jsonValue(),
+            "is_direct": isDirect?.jsonValue(),
+            "power_level_content_override": powerLevelContentOverride?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -245,10 +243,7 @@ package struct CreateRoomResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "room_id", value: roomId.jsonValue()),
-            ], extensions: extensions)
+        .object(["room_id": roomId.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

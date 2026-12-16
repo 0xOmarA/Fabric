@@ -37,11 +37,10 @@ package struct RequestTokenResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "sid", value: sid.jsonValue()),
-                submitUrl.map { JSONObject.Member(key: "submit_url", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "sid": sid.jsonValue(),
+            "submit_url": submitUrl?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

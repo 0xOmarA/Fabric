@@ -84,10 +84,7 @@ package struct PutRoomKeysRequestRoomsValue: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "sessions", value: sessions.jsonValue()),
-            ], extensions: extensions)
+        .object(["sessions": sessions.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -119,10 +116,7 @@ package struct PutRoomKeysRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "rooms", value: rooms.jsonValue()),
-            ], extensions: extensions)
+        .object(["rooms": rooms.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

@@ -85,10 +85,7 @@ package struct UploadContentResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "content_uri", value: contentUri.jsonValue()),
-            ], extensions: extensions)
+        .object(["content_uri": contentUri.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

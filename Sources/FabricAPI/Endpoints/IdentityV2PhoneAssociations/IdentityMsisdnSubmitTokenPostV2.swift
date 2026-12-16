@@ -87,12 +87,11 @@ package struct IdentityMsisdnSubmitTokenPostV2Request: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "sid", value: sid.jsonValue()),
-                JSONObject.Member(key: "client_secret", value: clientSecret.jsonValue()),
-                JSONObject.Member(key: "token", value: token.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "sid": sid.jsonValue(),
+            "client_secret": clientSecret.jsonValue(),
+            "token": token.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -124,10 +123,7 @@ package struct IdentityMsisdnSubmitTokenPostV2Response: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "success", value: success.jsonValue()),
-            ], extensions: extensions)
+        .object(["success": success.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

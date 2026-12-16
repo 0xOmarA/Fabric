@@ -129,15 +129,14 @@ package struct GetEventContextResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                start.map { JSONObject.Member(key: "start", value: $0.jsonValue()) },
-                end.map { JSONObject.Member(key: "end", value: $0.jsonValue()) },
-                eventsBefore.map { JSONObject.Member(key: "events_before", value: $0.jsonValue()) },
-                event.map { JSONObject.Member(key: "event", value: $0.jsonValue()) },
-                eventsAfter.map { JSONObject.Member(key: "events_after", value: $0.jsonValue()) },
-                state.map { JSONObject.Member(key: "state", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "start": start?.jsonValue(),
+            "end": end?.jsonValue(),
+            "events_before": eventsBefore?.jsonValue(),
+            "event": event?.jsonValue(),
+            "events_after": eventsAfter?.jsonValue(),
+            "state": state?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

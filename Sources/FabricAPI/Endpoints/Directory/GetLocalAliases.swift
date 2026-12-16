@@ -71,10 +71,7 @@ package struct GetLocalAliasesResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "aliases", value: aliases.jsonValue()),
-            ], extensions: extensions)
+        .object(["aliases": aliases.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

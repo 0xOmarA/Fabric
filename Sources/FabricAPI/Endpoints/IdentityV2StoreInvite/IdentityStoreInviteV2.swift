@@ -135,20 +135,19 @@ package struct IdentityStoreInviteV2Request: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "medium", value: medium.jsonValue()),
-                JSONObject.Member(key: "address", value: address.jsonValue()),
-                JSONObject.Member(key: "room_id", value: roomId.jsonValue()),
-                JSONObject.Member(key: "sender", value: sender.jsonValue()),
-                roomAlias.map { JSONObject.Member(key: "room_alias", value: $0.jsonValue()) },
-                roomAvatarUrl.map { JSONObject.Member(key: "room_avatar_url", value: $0.jsonValue()) },
-                roomJoinRules.map { JSONObject.Member(key: "room_join_rules", value: $0.jsonValue()) },
-                roomName.map { JSONObject.Member(key: "room_name", value: $0.jsonValue()) },
-                senderDisplayName.map { JSONObject.Member(key: "sender_display_name", value: $0.jsonValue()) },
-                senderAvatarUrl.map { JSONObject.Member(key: "sender_avatar_url", value: $0.jsonValue()) },
-                roomType.map { JSONObject.Member(key: "room_type", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "medium": medium.jsonValue(),
+            "address": address.jsonValue(),
+            "room_id": roomId.jsonValue(),
+            "sender": sender.jsonValue(),
+            "room_alias": roomAlias?.jsonValue(),
+            "room_avatar_url": roomAvatarUrl?.jsonValue(),
+            "room_join_rules": roomJoinRules?.jsonValue(),
+            "room_name": roomName?.jsonValue(),
+            "sender_display_name": senderDisplayName?.jsonValue(),
+            "sender_avatar_url": senderAvatarUrl?.jsonValue(),
+            "room_type": roomType?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -187,11 +186,10 @@ package struct IdentityStoreInviteV2ResponsePublicKeys: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "public_key", value: publicKey.jsonValue()),
-                JSONObject.Member(key: "key_validity_url", value: keyValidityUrl.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "public_key": publicKey.jsonValue(),
+            "key_validity_url": keyValidityUrl.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -236,12 +234,11 @@ package struct IdentityStoreInviteV2Response: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "token", value: token.jsonValue()),
-                JSONObject.Member(key: "public_keys", value: publicKeys.jsonValue()),
-                JSONObject.Member(key: "display_name", value: displayName.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "token": token.jsonValue(),
+            "public_keys": publicKeys.jsonValue(),
+            "display_name": displayName.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

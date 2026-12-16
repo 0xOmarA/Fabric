@@ -77,11 +77,10 @@ package struct GetJoinedMembersByRoomResponseJoinedValue: JSONCodable, Equatable
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                displayName.map { JSONObject.Member(key: "display_name", value: $0.jsonValue()) },
-                avatarUrl.map { JSONObject.Member(key: "avatar_url", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "display_name": displayName?.jsonValue(),
+            "avatar_url": avatarUrl?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -113,10 +112,7 @@ package struct GetJoinedMembersByRoomResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                joined.map { JSONObject.Member(key: "joined", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["joined": joined?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

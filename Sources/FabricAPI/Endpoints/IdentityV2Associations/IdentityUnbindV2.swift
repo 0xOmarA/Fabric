@@ -76,11 +76,10 @@ package struct IdentityUnbindV2RequestThreepid: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "medium", value: medium.jsonValue()),
-                JSONObject.Member(key: "address", value: address.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "medium": medium.jsonValue(),
+            "address": address.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -131,13 +130,12 @@ package struct IdentityUnbindV2Request: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                sid.map { JSONObject.Member(key: "sid", value: $0.jsonValue()) },
-                clientSecret.map { JSONObject.Member(key: "client_secret", value: $0.jsonValue()) },
-                JSONObject.Member(key: "mxid", value: mxid.jsonValue()),
-                JSONObject.Member(key: "threepid", value: threepid.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "sid": sid?.jsonValue(),
+            "client_secret": clientSecret?.jsonValue(),
+            "mxid": mxid.jsonValue(),
+            "threepid": threepid.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

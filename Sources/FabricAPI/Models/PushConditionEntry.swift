@@ -56,14 +56,13 @@ package struct PushConditionEntry: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "kind", value: kind.jsonValue()),
-                key.map { JSONObject.Member(key: "key", value: $0.jsonValue()) },
-                pattern.map { JSONObject.Member(key: "pattern", value: $0.jsonValue()) },
-                `is`.map { JSONObject.Member(key: "is", value: $0.jsonValue()) },
-                value.map { JSONObject.Member(key: "value", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "kind": kind.jsonValue(),
+            "key": key?.jsonValue(),
+            "pattern": pattern?.jsonValue(),
+            "is": `is`?.jsonValue(),
+            "value": value?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

@@ -78,12 +78,11 @@ package struct ValidationTokenRequest: JSONCodable, Sendable, Hashable {
 
     /// Encodes the object in the spec's member order.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "sid", value: .string(sid)),
-                JSONObject.Member(key: "client_secret", value: .string(clientSecret)),
-                JSONObject.Member(key: "token", value: .string(token)),
-            ], extensions: JSONObject())
+        .object([
+            "sid": .string(sid),
+            "client_secret": .string(clientSecret),
+            "token": .string(token),
+        ], extensions: JSONObject())
     }
 }
 

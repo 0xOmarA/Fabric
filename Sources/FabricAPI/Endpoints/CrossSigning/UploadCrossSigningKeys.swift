@@ -100,13 +100,12 @@ package struct UploadCrossSigningKeysRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                masterKey.map { JSONObject.Member(key: "master_key", value: $0.jsonValue()) },
-                selfSigningKey.map { JSONObject.Member(key: "self_signing_key", value: $0.jsonValue()) },
-                userSigningKey.map { JSONObject.Member(key: "user_signing_key", value: $0.jsonValue()) },
-                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "master_key": masterKey?.jsonValue(),
+            "self_signing_key": selfSigningKey?.jsonValue(),
+            "user_signing_key": userSigningKey?.jsonValue(),
+            "auth": auth?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

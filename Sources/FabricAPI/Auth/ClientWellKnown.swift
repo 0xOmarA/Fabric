@@ -47,13 +47,11 @@ package struct ClientWellKnown: JSONCodable, Sendable, Hashable {
 
     /// Encodes the document.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "m.homeserver", value: BaseURLObject(baseURL: homeserverBaseURL).jsonValue()),
-                identityServerBaseURL.map {
-                    JSONObject.Member(key: "m.identity_server", value: BaseURLObject(baseURL: $0).jsonValue())
-                } ?? (identityServerLacksBaseURL ? JSONObject.Member(key: "m.identity_server", value: .object(JSONObject())) : nil),
-            ], extensions: extensions)
+        let identity = identityServerBaseURL.map { BaseURLObject(baseURL: $0).jsonValue() }
+        return .object([
+            "m.homeserver": BaseURLObject(baseURL: homeserverBaseURL).jsonValue(),
+            "m.identity_server": identity ?? (identityServerLacksBaseURL ? .object(JSONObject()) : nil),
+        ], extensions: extensions)
     }
 }
 

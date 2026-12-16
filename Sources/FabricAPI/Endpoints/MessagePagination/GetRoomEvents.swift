@@ -139,13 +139,12 @@ package struct GetRoomEventsResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "start", value: start.jsonValue()),
-                end.map { JSONObject.Member(key: "end", value: $0.jsonValue()) },
-                JSONObject.Member(key: "chunk", value: chunk.jsonValue()),
-                state.map { JSONObject.Member(key: "state", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "start": start.jsonValue(),
+            "end": end?.jsonValue(),
+            "chunk": chunk.jsonValue(),
+            "state": state?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

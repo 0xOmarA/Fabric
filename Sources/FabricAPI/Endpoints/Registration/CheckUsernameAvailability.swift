@@ -72,10 +72,7 @@ package struct CheckUsernameAvailabilityResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                available.map { JSONObject.Member(key: "available", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["available": available?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

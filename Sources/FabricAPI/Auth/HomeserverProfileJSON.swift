@@ -33,17 +33,17 @@ extension HomeserverProfile: JSONCodable {
 
     /// Encodes the persisted form.
     package func jsonValue() -> JSONValue {
-        let identity: JSONObject.Member? =
+        let identity: JSONValue? =
             switch identityServer {
             case .none: nil
-            case .declared(let url): JSONObject.Member(key: "identity_server", value: url.jsonValue())
+            case .declared(let url): url.jsonValue()
             }
-        return JSONObject.assembled(
-            [
-                JSONObject.Member(key: "base_url", value: baseURL.jsonValue()), identity,
-                JSONObject.Member(key: "versions", value: versions.jsonValue()),
-                JSONObject.Member(key: "auth", value: auth.jsonValue()),
-            ], extensions: JSONObject())
+        return .object([
+            "base_url": baseURL.jsonValue(),
+            "identity_server": identity,
+            "versions": versions.jsonValue(),
+            "auth": auth.jsonValue(),
+        ], extensions: JSONObject())
     }
 }
 
@@ -69,20 +69,18 @@ extension AuthenticationOptions: JSONCodable {
     package func jsonValue() -> JSONValue {
         switch self {
         case .oauth(let metadata, let legacy):
-            let flows: JSONObject.Member? =
+            let flows: JSONValue? =
                 switch legacy {
                 case .none: nil
-                case .flows(let flows): JSONObject.Member(key: "legacy", value: flows.jsonValue())
+                case .flows(let flows): flows.jsonValue()
                 }
-            return JSONObject.assembled(
-                [
-                    JSONObject.Member(key: "kind", value: "oauth"), JSONObject.Member(key: "metadata", value: metadata.jsonValue()),
-                    flows,
-                ], extensions: JSONObject())
+            return .object([
+                "kind": "oauth",
+                "metadata": metadata.jsonValue(),
+                "legacy": flows,
+            ], extensions: JSONObject())
         case .legacy(let flows):
-            return JSONObject.assembled(
-                [JSONObject.Member(key: "kind", value: "legacy"), JSONObject.Member(key: "flows", value: flows.jsonValue())],
-                extensions: JSONObject())
+            return .object(["kind": "legacy", "flows": flows.jsonValue()], extensions: JSONObject())
         }
     }
 }

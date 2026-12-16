@@ -93,12 +93,11 @@ package struct GetEventsResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                start.map { JSONObject.Member(key: "start", value: $0.jsonValue()) },
-                end.map { JSONObject.Member(key: "end", value: $0.jsonValue()) },
-                chunk.map { JSONObject.Member(key: "chunk", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "start": start?.jsonValue(),
+            "end": end?.jsonValue(),
+            "chunk": chunk?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

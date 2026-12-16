@@ -90,13 +90,12 @@ package struct GetPresenceResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "presence", value: presence.jsonValue()),
-                lastActiveAgo.map { JSONObject.Member(key: "last_active_ago", value: $0.jsonValue()) },
-                statusMsg.map { JSONObject.Member(key: "status_msg", value: $0.jsonValue()) },
-                currentlyActive.map { JSONObject.Member(key: "currently_active", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "presence": presence.jsonValue(),
+            "last_active_ago": lastActiveAgo?.jsonValue(),
+            "status_msg": statusMsg?.jsonValue(),
+            "currently_active": currentlyActive?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

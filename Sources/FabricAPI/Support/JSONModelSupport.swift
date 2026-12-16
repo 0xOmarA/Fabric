@@ -30,11 +30,18 @@ extension JSONView {
     }
 }
 
-/// Encoding helpers of the generated models.
-extension JSONObject {
-    /// An object of `known` members followed by `extensions`, with `nil` members left out.
-    package static func assembled(_ known: [JSONObject.Member?], extensions: JSONObject) -> JSONValue {
-        .object(JSONObject(members: known.compactMap(\.self) + extensions.members))
+/// Encoding shared by generated and handwritten Matrix models.
+extension JSONValue {
+    /// Keep wire order, including duplicate keys. Omit absent fields but preserve explicit JSON nulls.
+    /// Extensions follow the known fields verbatim, even when a key occurs in both.
+    package static func object(_ fields: KeyValuePairs<JSONKey, JSONValue?>, extensions: JSONObject) -> JSONValue {
+        var members: [JSONObject.Member] = []
+        members.reserveCapacity(fields.count + extensions.members.count)
+        for (key, value) in fields {
+            if let value { members.append(JSONObject.Member(key: key, value: value)) }
+        }
+        members.append(contentsOf: extensions.members)
+        return .object(JSONObject(members: members))
     }
 }
 

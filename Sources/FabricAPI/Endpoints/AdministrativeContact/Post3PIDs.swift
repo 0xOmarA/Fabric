@@ -91,13 +91,12 @@ package struct Post3PIDsRequestThreePidCreds: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "client_secret", value: clientSecret.jsonValue()),
-                JSONObject.Member(key: "id_server", value: idServer.jsonValue()),
-                JSONObject.Member(key: "id_access_token", value: idAccessToken.jsonValue()),
-                JSONObject.Member(key: "sid", value: sid.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "client_secret": clientSecret.jsonValue(),
+            "id_server": idServer.jsonValue(),
+            "id_access_token": idAccessToken.jsonValue(),
+            "sid": sid.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -129,10 +128,7 @@ package struct Post3PIDsRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "three_pid_creds", value: threePidCreds.jsonValue()),
-            ], extensions: extensions)
+        .object(["three_pid_creds": threePidCreds.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -167,10 +163,7 @@ package struct Post3PIDsResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                submitUrl.map { JSONObject.Member(key: "submit_url", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["submit_url": submitUrl?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

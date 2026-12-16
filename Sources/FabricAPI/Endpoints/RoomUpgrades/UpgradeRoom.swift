@@ -88,11 +88,10 @@ package struct UpgradeRoomRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "new_version", value: newVersion.jsonValue()),
-                additionalCreators.map { JSONObject.Member(key: "additional_creators", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "new_version": newVersion.jsonValue(),
+            "additional_creators": additionalCreators?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -124,10 +123,7 @@ package struct UpgradeRoomResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "replacement_room", value: replacementRoom.jsonValue()),
-            ], extensions: extensions)
+        .object(["replacement_room": replacementRoom.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

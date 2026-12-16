@@ -84,12 +84,11 @@ package struct DeactivateAccountRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
-                idServer.map { JSONObject.Member(key: "id_server", value: $0.jsonValue()) },
-                erase.map { JSONObject.Member(key: "erase", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "auth": auth?.jsonValue(),
+            "id_server": idServer?.jsonValue(),
+            "erase": erase?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -124,10 +123,7 @@ package struct DeactivateAccountResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "id_server_unbind_result", value: idServerUnbindResult.jsonValue()),
-            ], extensions: extensions)
+        .object(["id_server_unbind_result": idServerUnbindResult.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

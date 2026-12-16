@@ -89,11 +89,10 @@ package struct OAuthErrorBody: JSONCodable, Sendable, Equatable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "error", value: error.jsonValue()),
-                description.map { JSONObject.Member(key: "error_description", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "error": error.jsonValue(),
+            "error_description": description?.jsonValue(),
+        ], extensions: extensions)
     }
 }
 
@@ -158,16 +157,15 @@ package struct OAuthClientMetadata: JSONCodable, Sendable, Equatable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "application_type", value: .string(applicationType)),
-                JSONObject.Member(key: "client_name", value: .string(clientName)),
-                JSONObject.Member(key: "client_uri", value: .string(clientURI)),
-                JSONObject.Member(key: "redirect_uris", value: redirectURIs.jsonValue()),
-                JSONObject.Member(key: "response_types", value: responseTypes.jsonValue()),
-                JSONObject.Member(key: "grant_types", value: grantTypes.jsonValue()),
-                JSONObject.Member(key: "token_endpoint_auth_method", value: .string(tokenEndpointAuthMethod)),
-            ], extensions: extensions)
+        .object([
+            "application_type": .string(applicationType),
+            "client_name": .string(clientName),
+            "client_uri": .string(clientURI),
+            "redirect_uris": redirectURIs.jsonValue(),
+            "response_types": responseTypes.jsonValue(),
+            "grant_types": grantTypes.jsonValue(),
+            "token_endpoint_auth_method": .string(tokenEndpointAuthMethod),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads.
@@ -233,11 +231,10 @@ package struct OAuthClientRegistration: JSONCodable, Sendable, Equatable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "client_id", value: .string(clientId)),
-                clientSecret.map { JSONObject.Member(key: "client_secret", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "client_id": .string(clientId),
+            "client_secret": clientSecret?.jsonValue(),
+        ], extensions: extensions)
     }
 }
 
@@ -281,13 +278,12 @@ package struct OAuthTokenResponse: JSONCodable, Sendable, Equatable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "access_token", value: accessToken.jsonValue()),
-                JSONObject.Member(key: "token_type", value: .string(tokenType)),
-                expiresIn.map { JSONObject.Member(key: "expires_in", value: $0.jsonValue()) },
-                refreshToken.map { JSONObject.Member(key: "refresh_token", value: $0.jsonValue()) },
-                scope.map { JSONObject.Member(key: "scope", value: .string($0)) },
-            ], extensions: extensions)
+        .object([
+            "access_token": accessToken.jsonValue(),
+            "token_type": .string(tokenType),
+            "expires_in": expiresIn?.jsonValue(),
+            "refresh_token": refreshToken?.jsonValue(),
+            "scope": scope?.jsonValue(),
+        ], extensions: extensions)
     }
 }

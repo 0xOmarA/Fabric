@@ -90,12 +90,11 @@ package struct IdentityGetValidated3pidV2Response: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "medium", value: medium.jsonValue()),
-                JSONObject.Member(key: "address", value: address.jsonValue()),
-                JSONObject.Member(key: "validated_at", value: validatedAt.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "medium": medium.jsonValue(),
+            "address": address.jsonValue(),
+            "validated_at": validatedAt.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

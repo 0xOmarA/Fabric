@@ -99,11 +99,10 @@ package struct GetEventByTimestampResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "event_id", value: eventId.jsonValue()),
-                JSONObject.Member(key: "origin_server_ts", value: originServerTs.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "event_id": eventId.jsonValue(),
+            "origin_server_ts": originServerTs.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

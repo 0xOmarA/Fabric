@@ -83,12 +83,11 @@ package struct ChangePasswordRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "new_password", value: newPassword.jsonValue()),
-                logoutDevices.map { JSONObject.Member(key: "logout_devices", value: $0.jsonValue()) },
-                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "new_password": newPassword.jsonValue(),
+            "logout_devices": logoutDevices?.jsonValue(),
+            "auth": auth?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

@@ -58,10 +58,7 @@ package struct IdentityGetAccountResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "user_id", value: userId.jsonValue()),
-            ], extensions: extensions)
+        .object(["user_id": userId.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

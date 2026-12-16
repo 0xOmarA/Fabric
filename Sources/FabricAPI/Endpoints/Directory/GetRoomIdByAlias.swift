@@ -77,11 +77,10 @@ package struct GetRoomIdByAliasResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                roomId.map { JSONObject.Member(key: "room_id", value: $0.jsonValue()) },
-                servers.map { JSONObject.Member(key: "servers", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "room_id": roomId?.jsonValue(),
+            "servers": servers?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

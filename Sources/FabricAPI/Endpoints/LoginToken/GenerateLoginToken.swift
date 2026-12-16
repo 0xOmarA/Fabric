@@ -72,10 +72,7 @@ package struct GenerateLoginTokenRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["auth": auth?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -114,11 +111,10 @@ package struct GenerateLoginTokenResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "login_token", value: loginToken.jsonValue()),
-                JSONObject.Member(key: "expires_in_ms", value: expiresInMs.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "login_token": loginToken.jsonValue(),
+            "expires_in_ms": expiresInMs.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

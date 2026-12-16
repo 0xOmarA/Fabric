@@ -125,16 +125,15 @@ package struct RegisterRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
-                username.map { JSONObject.Member(key: "username", value: $0.jsonValue()) },
-                password.map { JSONObject.Member(key: "password", value: $0.jsonValue()) },
-                deviceId.map { JSONObject.Member(key: "device_id", value: $0.jsonValue()) },
-                initialDeviceDisplayName.map { JSONObject.Member(key: "initial_device_display_name", value: $0.jsonValue()) },
-                inhibitLogin.map { JSONObject.Member(key: "inhibit_login", value: $0.jsonValue()) },
-                refreshToken.map { JSONObject.Member(key: "refresh_token", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "auth": auth?.jsonValue(),
+            "username": username?.jsonValue(),
+            "password": password?.jsonValue(),
+            "device_id": deviceId?.jsonValue(),
+            "initial_device_display_name": initialDeviceDisplayName?.jsonValue(),
+            "inhibit_login": inhibitLogin?.jsonValue(),
+            "refresh_token": refreshToken?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -202,15 +201,14 @@ package struct RegisterResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "user_id", value: userId.jsonValue()),
-                accessToken.map { JSONObject.Member(key: "access_token", value: $0.jsonValue()) },
-                refreshToken.map { JSONObject.Member(key: "refresh_token", value: $0.jsonValue()) },
-                expiresInMs.map { JSONObject.Member(key: "expires_in_ms", value: $0.jsonValue()) },
-                homeServer.map { JSONObject.Member(key: "home_server", value: $0.jsonValue()) },
-                deviceId.map { JSONObject.Member(key: "device_id", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "user_id": userId.jsonValue(),
+            "access_token": accessToken?.jsonValue(),
+            "refresh_token": refreshToken?.jsonValue(),
+            "expires_in_ms": expiresInMs?.jsonValue(),
+            "home_server": homeServer?.jsonValue(),
+            "device_id": deviceId?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

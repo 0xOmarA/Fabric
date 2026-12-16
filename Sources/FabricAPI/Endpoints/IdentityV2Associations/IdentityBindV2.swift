@@ -82,12 +82,11 @@ package struct IdentityBindV2Request: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "sid", value: sid.jsonValue()),
-                JSONObject.Member(key: "client_secret", value: clientSecret.jsonValue()),
-                JSONObject.Member(key: "mxid", value: mxid.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "sid": sid.jsonValue(),
+            "client_secret": clientSecret.jsonValue(),
+            "mxid": mxid.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -156,16 +155,15 @@ package struct IdentityBindV2Response: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "address", value: address.jsonValue()),
-                JSONObject.Member(key: "medium", value: medium.jsonValue()),
-                JSONObject.Member(key: "mxid", value: mxid.jsonValue()),
-                JSONObject.Member(key: "not_before", value: notBefore.jsonValue()),
-                JSONObject.Member(key: "not_after", value: notAfter.jsonValue()),
-                JSONObject.Member(key: "ts", value: ts.jsonValue()),
-                JSONObject.Member(key: "signatures", value: signatures.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "address": address.jsonValue(),
+            "medium": medium.jsonValue(),
+            "mxid": mxid.jsonValue(),
+            "not_before": notBefore.jsonValue(),
+            "not_after": notAfter.jsonValue(),
+            "ts": ts.jsonValue(),
+            "signatures": signatures.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

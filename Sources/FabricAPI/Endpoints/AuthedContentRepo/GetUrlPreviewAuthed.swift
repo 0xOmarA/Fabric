@@ -87,11 +87,10 @@ package struct GetUrlPreviewAuthedResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                matrixImageSize.map { JSONObject.Member(key: "matrix:image:size", value: $0.jsonValue()) },
-                ogImage.map { JSONObject.Member(key: "og:image", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "matrix:image:size": matrixImageSize?.jsonValue(),
+            "og:image": ogImage?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

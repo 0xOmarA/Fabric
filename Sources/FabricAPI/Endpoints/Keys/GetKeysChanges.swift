@@ -89,11 +89,10 @@ package struct GetKeysChangesResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                changed.map { JSONObject.Member(key: "changed", value: $0.jsonValue()) },
-                left.map { JSONObject.Member(key: "left", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "changed": changed?.jsonValue(),
+            "left": left?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

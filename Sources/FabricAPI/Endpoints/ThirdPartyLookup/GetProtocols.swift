@@ -64,11 +64,10 @@ package struct ThirdPartyProtocolFieldTypesValue: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "regexp", value: regexp.jsonValue()),
-                JSONObject.Member(key: "placeholder", value: placeholder.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "regexp": regexp.jsonValue(),
+            "placeholder": placeholder.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -126,14 +125,13 @@ package struct ThirdPartyProtocolInstances: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "desc", value: desc.jsonValue()),
-                icon.map { JSONObject.Member(key: "icon", value: $0.jsonValue()) },
-                JSONObject.Member(key: "fields", value: fields.jsonValue()),
-                JSONObject.Member(key: "network_id", value: networkId.jsonValue()),
-                instanceId.map { JSONObject.Member(key: "instance_id", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "desc": desc.jsonValue(),
+            "icon": icon?.jsonValue(),
+            "fields": fields.jsonValue(),
+            "network_id": networkId.jsonValue(),
+            "instance_id": instanceId?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

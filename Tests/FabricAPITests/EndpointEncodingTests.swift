@@ -107,6 +107,17 @@ struct EndpointEncodingTests {
         #expect(String(decoding: encoded.bytes, as: UTF8.self) == "{\"msgtype\":\"m.text\",\"body\":\"hello\"}")
     }
 
+    /// Re-parsing the object would hide dropped nulls or duplicate fields in the bytes sent to the server.
+    @Test func modelFieldsKeepExplicitNullsAndPrecedeVerbatimExtensions() {
+        let condition = PushConditionEntry(
+            kind: "event_property_is", key: "content.reason", value: .null,
+            extensions: ["x": .bool(true), "kind": .string("extra")])
+
+        let bytes = condition.jsonValue().encoded()
+
+        #expect(String(decoding: bytes, as: UTF8.self) == #"{"kind":"event_property_is","key":"content.reason","value":null,"x":true,"kind":"extra"}"#)
+    }
+
     /// A map keyed by data (user IDs, device IDs) encodes its keys sorted by their bytes, so two maps with
     /// the same entries produce the same request whatever order they were built in.
     @Test func keyedMapsEncodeSortedByKey() throws {

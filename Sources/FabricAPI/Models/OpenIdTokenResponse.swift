@@ -47,13 +47,12 @@ package struct OpenIdTokenResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "access_token", value: accessToken.jsonValue()),
-                JSONObject.Member(key: "token_type", value: tokenType.jsonValue()),
-                JSONObject.Member(key: "matrix_server_name", value: matrixServerName.jsonValue()),
-                JSONObject.Member(key: "expires_in", value: expiresIn.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "access_token": accessToken.jsonValue(),
+            "token_type": tokenType.jsonValue(),
+            "matrix_server_name": matrixServerName.jsonValue(),
+            "expires_in": expiresIn.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

@@ -75,10 +75,7 @@ package struct UpdateDeviceRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                displayName.map { JSONObject.Member(key: "display_name", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["display_name": displayName?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

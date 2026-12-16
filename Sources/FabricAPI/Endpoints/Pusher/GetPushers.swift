@@ -63,11 +63,10 @@ package struct GetPushersResponsePushersData: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                url.map { JSONObject.Member(key: "url", value: $0.jsonValue()) },
-                format.map { JSONObject.Member(key: "format", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "url": url?.jsonValue(),
+            "format": format?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -141,17 +140,16 @@ package struct GetPushersResponsePushers: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "pushkey", value: pushkey.jsonValue()),
-                JSONObject.Member(key: "kind", value: kind.jsonValue()),
-                JSONObject.Member(key: "app_id", value: appId.jsonValue()),
-                JSONObject.Member(key: "app_display_name", value: appDisplayName.jsonValue()),
-                JSONObject.Member(key: "device_display_name", value: deviceDisplayName.jsonValue()),
-                profileTag.map { JSONObject.Member(key: "profile_tag", value: $0.jsonValue()) },
-                JSONObject.Member(key: "lang", value: lang.jsonValue()),
-                JSONObject.Member(key: "data", value: data.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "pushkey": pushkey.jsonValue(),
+            "kind": kind.jsonValue(),
+            "app_id": appId.jsonValue(),
+            "app_display_name": appDisplayName.jsonValue(),
+            "device_display_name": deviceDisplayName.jsonValue(),
+            "profile_tag": profileTag?.jsonValue(),
+            "lang": lang.jsonValue(),
+            "data": data.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -183,10 +181,7 @@ package struct GetPushersResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                pushers.map { JSONObject.Member(key: "pushers", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["pushers": pushers?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

@@ -73,12 +73,11 @@ package struct GetWellknownSupportResponseContacts: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                matrixId.map { JSONObject.Member(key: "matrix_id", value: $0.jsonValue()) },
-                emailAddress.map { JSONObject.Member(key: "email_address", value: $0.jsonValue()) },
-                JSONObject.Member(key: "role", value: role.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "matrix_id": matrixId?.jsonValue(),
+            "email_address": emailAddress?.jsonValue(),
+            "role": role.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -116,11 +115,10 @@ package struct GetWellknownSupportResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                contacts.map { JSONObject.Member(key: "contacts", value: $0.jsonValue()) },
-                supportPage.map { JSONObject.Member(key: "support_page", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "contacts": contacts?.jsonValue(),
+            "support_page": supportPage?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

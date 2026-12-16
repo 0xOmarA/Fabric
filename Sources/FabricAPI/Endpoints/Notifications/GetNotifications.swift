@@ -117,15 +117,14 @@ package struct GetNotificationsResponseNotifications: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "actions", value: actions.jsonValue()),
-                JSONObject.Member(key: "event", value: event.jsonValue()),
-                profileTag.map { JSONObject.Member(key: "profile_tag", value: $0.jsonValue()) },
-                JSONObject.Member(key: "read", value: read.jsonValue()),
-                JSONObject.Member(key: "room_id", value: roomId.jsonValue()),
-                JSONObject.Member(key: "ts", value: ts.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "actions": actions.jsonValue(),
+            "event": event.jsonValue(),
+            "profile_tag": profileTag?.jsonValue(),
+            "read": read.jsonValue(),
+            "room_id": roomId.jsonValue(),
+            "ts": ts.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -164,11 +163,10 @@ package struct GetNotificationsResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                nextToken.map { JSONObject.Member(key: "next_token", value: $0.jsonValue()) },
-                JSONObject.Member(key: "notifications", value: notifications.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "next_token": nextToken?.jsonValue(),
+            "notifications": notifications.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

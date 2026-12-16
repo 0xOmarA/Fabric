@@ -89,11 +89,10 @@ package struct QueryPublicRoomsRequestFilter: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                genericSearchTerm.map { JSONObject.Member(key: "generic_search_term", value: $0.jsonValue()) },
-                roomTypes.map { JSONObject.Member(key: "room_types", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "generic_search_term": genericSearchTerm?.jsonValue(),
+            "room_types": roomTypes?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -153,14 +152,13 @@ package struct QueryPublicRoomsRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                limit.map { JSONObject.Member(key: "limit", value: $0.jsonValue()) },
-                since.map { JSONObject.Member(key: "since", value: $0.jsonValue()) },
-                filter.map { JSONObject.Member(key: "filter", value: $0.jsonValue()) },
-                includeAllNetworks.map { JSONObject.Member(key: "include_all_networks", value: $0.jsonValue()) },
-                thirdPartyInstanceId.map { JSONObject.Member(key: "third_party_instance_id", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "limit": limit?.jsonValue(),
+            "since": since?.jsonValue(),
+            "filter": filter?.jsonValue(),
+            "include_all_networks": includeAllNetworks?.jsonValue(),
+            "third_party_instance_id": thirdPartyInstanceId?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

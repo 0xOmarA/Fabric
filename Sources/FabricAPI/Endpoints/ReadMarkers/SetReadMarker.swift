@@ -95,12 +95,11 @@ package struct SetReadMarkerRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                mFullyRead.map { JSONObject.Member(key: "m.fully_read", value: $0.jsonValue()) },
-                mRead.map { JSONObject.Member(key: "m.read", value: $0.jsonValue()) },
-                mReadPrivate.map { JSONObject.Member(key: "m.read.private", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "m.fully_read": mFullyRead?.jsonValue(),
+            "m.read": mRead?.jsonValue(),
+            "m.read.private": mReadPrivate?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

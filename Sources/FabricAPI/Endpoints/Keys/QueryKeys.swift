@@ -79,11 +79,10 @@ package struct QueryKeysRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                timeout.map { JSONObject.Member(key: "timeout", value: $0.jsonValue()) },
-                JSONObject.Member(key: "device_keys", value: deviceKeys.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "timeout": timeout?.jsonValue(),
+            "device_keys": deviceKeys.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -149,14 +148,13 @@ package struct QueryKeysResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                failures.map { JSONObject.Member(key: "failures", value: $0.jsonValue()) },
-                deviceKeys.map { JSONObject.Member(key: "device_keys", value: $0.jsonValue()) },
-                masterKeys.map { JSONObject.Member(key: "master_keys", value: $0.jsonValue()) },
-                selfSigningKeys.map { JSONObject.Member(key: "self_signing_keys", value: $0.jsonValue()) },
-                userSigningKeys.map { JSONObject.Member(key: "user_signing_keys", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "failures": failures?.jsonValue(),
+            "device_keys": deviceKeys?.jsonValue(),
+            "master_keys": masterKeys?.jsonValue(),
+            "self_signing_keys": selfSigningKeys?.jsonValue(),
+            "user_signing_keys": userSigningKeys?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

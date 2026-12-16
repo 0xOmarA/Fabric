@@ -81,12 +81,11 @@ package struct Add3PIDRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
-                JSONObject.Member(key: "client_secret", value: clientSecret.jsonValue()),
-                JSONObject.Member(key: "sid", value: sid.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "auth": auth?.jsonValue(),
+            "client_secret": clientSecret.jsonValue(),
+            "sid": sid.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

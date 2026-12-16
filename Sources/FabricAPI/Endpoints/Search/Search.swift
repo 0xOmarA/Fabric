@@ -154,20 +154,19 @@ package struct SearchRequestSearchCategoriesRoomEventsFilter: JSONCodable, Equat
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                limit.map { JSONObject.Member(key: "limit", value: $0.jsonValue()) },
-                notSenders.map { JSONObject.Member(key: "not_senders", value: $0.jsonValue()) },
-                notTypes.map { JSONObject.Member(key: "not_types", value: $0.jsonValue()) },
-                senders.map { JSONObject.Member(key: "senders", value: $0.jsonValue()) },
-                types.map { JSONObject.Member(key: "types", value: $0.jsonValue()) },
-                unreadThreadNotifications.map { JSONObject.Member(key: "unread_thread_notifications", value: $0.jsonValue()) },
-                lazyLoadMembers.map { JSONObject.Member(key: "lazy_load_members", value: $0.jsonValue()) },
-                includeRedundantMembers.map { JSONObject.Member(key: "include_redundant_members", value: $0.jsonValue()) },
-                notRooms.map { JSONObject.Member(key: "not_rooms", value: $0.jsonValue()) },
-                rooms.map { JSONObject.Member(key: "rooms", value: $0.jsonValue()) },
-                containsUrl.map { JSONObject.Member(key: "contains_url", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "limit": limit?.jsonValue(),
+            "not_senders": notSenders?.jsonValue(),
+            "not_types": notTypes?.jsonValue(),
+            "senders": senders?.jsonValue(),
+            "types": types?.jsonValue(),
+            "unread_thread_notifications": unreadThreadNotifications?.jsonValue(),
+            "lazy_load_members": lazyLoadMembers?.jsonValue(),
+            "include_redundant_members": includeRedundantMembers?.jsonValue(),
+            "not_rooms": notRooms?.jsonValue(),
+            "rooms": rooms?.jsonValue(),
+            "contains_url": containsUrl?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -212,12 +211,11 @@ package struct SearchRequestSearchCategoriesRoomEventsEventContext: JSONCodable,
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                beforeLimit.map { JSONObject.Member(key: "before_limit", value: $0.jsonValue()) },
-                afterLimit.map { JSONObject.Member(key: "after_limit", value: $0.jsonValue()) },
-                includeProfile.map { JSONObject.Member(key: "include_profile", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "before_limit": beforeLimit?.jsonValue(),
+            "after_limit": afterLimit?.jsonValue(),
+            "include_profile": includeProfile?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -249,10 +247,7 @@ package struct SearchRequestSearchCategoriesRoomEventsGroupingsGroupBy: JSONCoda
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                key.map { JSONObject.Member(key: "key", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["key": key?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -284,10 +279,7 @@ package struct SearchRequestSearchCategoriesRoomEventsGroupings: JSONCodable, Eq
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                groupBy.map { JSONObject.Member(key: "group_by", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["group_by": groupBy?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -355,16 +347,15 @@ package struct SearchRequestSearchCategoriesRoomEvents: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "search_term", value: searchTerm.jsonValue()),
-                keys.map { JSONObject.Member(key: "keys", value: $0.jsonValue()) },
-                filter.map { JSONObject.Member(key: "filter", value: $0.jsonValue()) },
-                orderBy.map { JSONObject.Member(key: "order_by", value: $0.jsonValue()) },
-                eventContext.map { JSONObject.Member(key: "event_context", value: $0.jsonValue()) },
-                includeState.map { JSONObject.Member(key: "include_state", value: $0.jsonValue()) },
-                groupings.map { JSONObject.Member(key: "groupings", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "search_term": searchTerm.jsonValue(),
+            "keys": keys?.jsonValue(),
+            "filter": filter?.jsonValue(),
+            "order_by": orderBy?.jsonValue(),
+            "event_context": eventContext?.jsonValue(),
+            "include_state": includeState?.jsonValue(),
+            "groupings": groupings?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -396,10 +387,7 @@ package struct SearchRequestSearchCategories: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                roomEvents.map { JSONObject.Member(key: "room_events", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["room_events": roomEvents?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -431,10 +419,7 @@ package struct SearchRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "search_categories", value: searchCategories.jsonValue()),
-            ], extensions: extensions)
+        .object(["search_categories": searchCategories.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -473,11 +458,10 @@ package struct SearchResponseSearchCategoriesRoomEventsResultsContextProfileInfo
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                displayname.map { JSONObject.Member(key: "displayname", value: $0.jsonValue()) },
-                avatarUrl.map { JSONObject.Member(key: "avatar_url", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "displayname": displayname?.jsonValue(),
+            "avatar_url": avatarUrl?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -533,14 +517,13 @@ package struct SearchResponseSearchCategoriesRoomEventsResultsContext: JSONCodab
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                start.map { JSONObject.Member(key: "start", value: $0.jsonValue()) },
-                end.map { JSONObject.Member(key: "end", value: $0.jsonValue()) },
-                profileInfo.map { JSONObject.Member(key: "profile_info", value: $0.jsonValue()) },
-                eventsBefore.map { JSONObject.Member(key: "events_before", value: $0.jsonValue()) },
-                eventsAfter.map { JSONObject.Member(key: "events_after", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "start": start?.jsonValue(),
+            "end": end?.jsonValue(),
+            "profile_info": profileInfo?.jsonValue(),
+            "events_before": eventsBefore?.jsonValue(),
+            "events_after": eventsAfter?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -584,12 +567,11 @@ package struct SearchResponseSearchCategoriesRoomEventsResults: JSONCodable, Equ
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                rank.map { JSONObject.Member(key: "rank", value: $0.jsonValue()) },
-                result.map { JSONObject.Member(key: "result", value: $0.jsonValue()) },
-                context.map { JSONObject.Member(key: "context", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "rank": rank?.jsonValue(),
+            "result": result?.jsonValue(),
+            "context": context?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -634,12 +616,11 @@ package struct SearchResponseSearchCategoriesRoomEventsGroupsValueValue: JSONCod
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                nextBatch.map { JSONObject.Member(key: "next_batch", value: $0.jsonValue()) },
-                order.map { JSONObject.Member(key: "order", value: $0.jsonValue()) },
-                results.map { JSONObject.Member(key: "results", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "next_batch": nextBatch?.jsonValue(),
+            "order": order?.jsonValue(),
+            "results": results?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -703,15 +684,14 @@ package struct SearchResponseSearchCategoriesRoomEvents: JSONCodable, Equatable 
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                count.map { JSONObject.Member(key: "count", value: $0.jsonValue()) },
-                highlights.map { JSONObject.Member(key: "highlights", value: $0.jsonValue()) },
-                results.map { JSONObject.Member(key: "results", value: $0.jsonValue()) },
-                state.map { JSONObject.Member(key: "state", value: $0.jsonValue()) },
-                groups.map { JSONObject.Member(key: "groups", value: $0.jsonValue()) },
-                nextBatch.map { JSONObject.Member(key: "next_batch", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "count": count?.jsonValue(),
+            "highlights": highlights?.jsonValue(),
+            "results": results?.jsonValue(),
+            "state": state?.jsonValue(),
+            "groups": groups?.jsonValue(),
+            "next_batch": nextBatch?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -743,10 +723,7 @@ package struct SearchResponseSearchCategories: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                roomEvents.map { JSONObject.Member(key: "room_events", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["room_events": roomEvents?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -778,10 +755,7 @@ package struct SearchResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "search_categories", value: searchCategories.jsonValue()),
-            ], extensions: extensions)
+        .object(["search_categories": searchCategories.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

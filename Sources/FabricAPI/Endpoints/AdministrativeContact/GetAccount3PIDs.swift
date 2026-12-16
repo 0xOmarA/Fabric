@@ -78,13 +78,12 @@ package struct GetAccount3PIDsResponseThreepids: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "medium", value: medium.jsonValue()),
-                JSONObject.Member(key: "address", value: address.jsonValue()),
-                JSONObject.Member(key: "validated_at", value: validatedAt.jsonValue()),
-                JSONObject.Member(key: "added_at", value: addedAt.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "medium": medium.jsonValue(),
+            "address": address.jsonValue(),
+            "validated_at": validatedAt.jsonValue(),
+            "added_at": addedAt.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -116,10 +115,7 @@ package struct GetAccount3PIDsResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                threepids.map { JSONObject.Member(key: "threepids", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["threepids": threepids?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

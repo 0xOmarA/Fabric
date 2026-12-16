@@ -155,13 +155,12 @@ package struct GetRelatingEventsWithRelTypeAndEventTypeResponse: JSONCodable, Eq
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                nextBatch.map { JSONObject.Member(key: "next_batch", value: $0.jsonValue()) },
-                prevBatch.map { JSONObject.Member(key: "prev_batch", value: $0.jsonValue()) },
-                recursionDepth.map { JSONObject.Member(key: "recursion_depth", value: $0.jsonValue()) },
-                JSONObject.Member(key: "chunk", value: chunk.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "next_batch": nextBatch?.jsonValue(),
+            "prev_batch": prevBatch?.jsonValue(),
+            "recursion_depth": recursionDepth?.jsonValue(),
+            "chunk": chunk.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

@@ -93,11 +93,10 @@ package struct SetTypingRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "typing", value: typing.jsonValue()),
-                timeout.map { JSONObject.Member(key: "timeout", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "typing": typing.jsonValue(),
+            "timeout": timeout?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

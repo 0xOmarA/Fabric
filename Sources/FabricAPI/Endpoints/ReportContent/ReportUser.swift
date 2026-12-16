@@ -83,10 +83,7 @@ package struct ReportUserRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "reason", value: reason.jsonValue()),
-            ], extensions: extensions)
+        .object(["reason": reason.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

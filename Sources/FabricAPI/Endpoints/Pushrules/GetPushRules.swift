@@ -81,14 +81,13 @@ package struct GetPushRulesResponseGlobal: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                content.map { JSONObject.Member(key: "content", value: $0.jsonValue()) },
-                override.map { JSONObject.Member(key: "override", value: $0.jsonValue()) },
-                room.map { JSONObject.Member(key: "room", value: $0.jsonValue()) },
-                sender.map { JSONObject.Member(key: "sender", value: $0.jsonValue()) },
-                underride.map { JSONObject.Member(key: "underride", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "content": content?.jsonValue(),
+            "override": override?.jsonValue(),
+            "room": room?.jsonValue(),
+            "sender": sender?.jsonValue(),
+            "underride": underride?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -120,10 +119,7 @@ package struct GetPushRulesResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "global", value: global.jsonValue()),
-            ], extensions: extensions)
+        .object(["global": global.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

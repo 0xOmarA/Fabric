@@ -48,13 +48,12 @@ package struct OAuthSession: Sendable, Equatable, JSONCodable {
 
     /// Encodes the persisted object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "issuer", value: .string(issuer)),
-                JSONObject.Member(key: "client_id", value: .string(clientId)),
-                JSONObject.Member(key: "token_endpoint", value: tokenEndpoint.jsonValue()),
-                revocationEndpoint.map { JSONObject.Member(key: "revocation_endpoint", value: $0.jsonValue()) },
-            ], extensions: JSONObject())
+        .object([
+            "issuer": .string(issuer),
+            "client_id": .string(clientId),
+            "token_endpoint": tokenEndpoint.jsonValue(),
+            "revocation_endpoint": revocationEndpoint?.jsonValue(),
+        ], extensions: JSONObject())
     }
 
     /// The bytes sealed into `credentials.oauth_session`.

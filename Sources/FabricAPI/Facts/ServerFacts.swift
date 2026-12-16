@@ -92,8 +92,6 @@ package struct MediaConfig: JSONCodable, Sendable, Hashable {
 
     /// Encodes the body.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [uploadSize.map { JSONObject.Member(key: "m.upload.size", value: .number(JSONNumber($0))) }],
-            extensions: extensions)
+        .object(["m.upload.size": uploadSize?.jsonValue()], extensions: extensions)
     }
 }

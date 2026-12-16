@@ -84,12 +84,11 @@ package struct Delete3pidFromAccountRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                idServer.map { JSONObject.Member(key: "id_server", value: $0.jsonValue()) },
-                JSONObject.Member(key: "medium", value: medium.jsonValue()),
-                JSONObject.Member(key: "address", value: address.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "id_server": idServer?.jsonValue(),
+            "medium": medium.jsonValue(),
+            "address": address.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -124,10 +123,7 @@ package struct Delete3pidFromAccountResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "id_server_unbind_result", value: idServerUnbindResult.jsonValue()),
-            ], extensions: extensions)
+        .object(["id_server_unbind_result": idServerUnbindResult.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

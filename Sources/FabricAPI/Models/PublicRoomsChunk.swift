@@ -83,19 +83,18 @@ package struct PublicRoomsChunk: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                canonicalAlias.map { JSONObject.Member(key: "canonical_alias", value: $0.jsonValue()) },
-                name.map { JSONObject.Member(key: "name", value: $0.jsonValue()) },
-                JSONObject.Member(key: "num_joined_members", value: numJoinedMembers.jsonValue()),
-                JSONObject.Member(key: "room_id", value: roomId.jsonValue()),
-                topic.map { JSONObject.Member(key: "topic", value: $0.jsonValue()) },
-                JSONObject.Member(key: "world_readable", value: worldReadable.jsonValue()),
-                JSONObject.Member(key: "guest_can_join", value: guestCanJoin.jsonValue()),
-                avatarUrl.map { JSONObject.Member(key: "avatar_url", value: $0.jsonValue()) },
-                joinRule.map { JSONObject.Member(key: "join_rule", value: $0.jsonValue()) },
-                roomType.map { JSONObject.Member(key: "room_type", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "canonical_alias": canonicalAlias?.jsonValue(),
+            "name": name?.jsonValue(),
+            "num_joined_members": numJoinedMembers.jsonValue(),
+            "room_id": roomId.jsonValue(),
+            "topic": topic?.jsonValue(),
+            "world_readable": worldReadable.jsonValue(),
+            "guest_can_join": guestCanJoin.jsonValue(),
+            "avatar_url": avatarUrl?.jsonValue(),
+            "join_rule": joinRule?.jsonValue(),
+            "room_type": roomType?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

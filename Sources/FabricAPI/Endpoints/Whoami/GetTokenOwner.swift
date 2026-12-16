@@ -72,12 +72,11 @@ package struct GetTokenOwnerResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "user_id", value: userId.jsonValue()),
-                deviceId.map { JSONObject.Member(key: "device_id", value: $0.jsonValue()) },
-                isGuest.map { JSONObject.Member(key: "is_guest", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "user_id": userId.jsonValue(),
+            "device_id": deviceId?.jsonValue(),
+            "is_guest": isGuest?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

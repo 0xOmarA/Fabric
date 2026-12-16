@@ -76,13 +76,12 @@ package struct GetTurnServerResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "username", value: username.jsonValue()),
-                JSONObject.Member(key: "password", value: password.jsonValue()),
-                JSONObject.Member(key: "uris", value: uris.jsonValue()),
-                JSONObject.Member(key: "ttl", value: ttl.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "username": username.jsonValue(),
+            "password": password.jsonValue(),
+            "uris": uris.jsonValue(),
+            "ttl": ttl.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

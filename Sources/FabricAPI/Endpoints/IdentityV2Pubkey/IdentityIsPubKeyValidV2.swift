@@ -71,10 +71,7 @@ package struct IdentityIsPubKeyValidV2Response: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "valid", value: valid.jsonValue()),
-            ], extensions: extensions)
+        .object(["valid": valid.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

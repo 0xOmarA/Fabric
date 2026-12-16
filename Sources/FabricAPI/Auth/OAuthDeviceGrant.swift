@@ -64,15 +64,14 @@ package struct DeviceAuthorizationResponse: JSONCodable, Sendable, Equatable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "device_code", value: deviceCode.jsonValue()),
-                JSONObject.Member(key: "user_code", value: .string(userCode)),
-                JSONObject.Member(key: "verification_uri", value: .string(verificationURI)),
-                verificationURIComplete.map { JSONObject.Member(key: "verification_uri_complete", value: .string($0)) },
-                JSONObject.Member(key: "expires_in", value: expiresIn.jsonValue()),
-                interval.map { JSONObject.Member(key: "interval", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "device_code": deviceCode.jsonValue(),
+            "user_code": .string(userCode),
+            "verification_uri": .string(verificationURI),
+            "verification_uri_complete": verificationURIComplete?.jsonValue(),
+            "expires_in": expiresIn.jsonValue(),
+            "interval": interval?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads.

@@ -69,10 +69,7 @@ package struct IdentityAgreeToTermsRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "user_accepts", value: userAccepts.jsonValue()),
-            ], extensions: extensions)
+        .object(["user_accepts": userAccepts.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

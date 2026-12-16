@@ -55,14 +55,13 @@ package struct SyncFilter: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                eventFields.map { JSONObject.Member(key: "event_fields", value: $0.jsonValue()) },
-                eventFormat.map { JSONObject.Member(key: "event_format", value: $0.jsonValue()) },
-                presence.map { JSONObject.Member(key: "presence", value: $0.jsonValue()) },
-                accountData.map { JSONObject.Member(key: "account_data", value: $0.jsonValue()) },
-                room.map { JSONObject.Member(key: "room", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "event_fields": eventFields?.jsonValue(),
+            "event_format": eventFormat?.jsonValue(),
+            "presence": presence?.jsonValue(),
+            "account_data": accountData?.jsonValue(),
+            "room": room?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

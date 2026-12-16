@@ -88,12 +88,11 @@ package struct RoomInitialSyncResponseMessages: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                start.map { JSONObject.Member(key: "start", value: $0.jsonValue()) },
-                JSONObject.Member(key: "end", value: end.jsonValue()),
-                JSONObject.Member(key: "chunk", value: chunk.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "start": start?.jsonValue(),
+            "end": end.jsonValue(),
+            "chunk": chunk.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -156,15 +155,14 @@ package struct RoomInitialSyncResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "room_id", value: roomId.jsonValue()),
-                membership.map { JSONObject.Member(key: "membership", value: $0.jsonValue()) },
-                messages.map { JSONObject.Member(key: "messages", value: $0.jsonValue()) },
-                state.map { JSONObject.Member(key: "state", value: $0.jsonValue()) },
-                visibility.map { JSONObject.Member(key: "visibility", value: $0.jsonValue()) },
-                accountData.map { JSONObject.Member(key: "account_data", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "room_id": roomId.jsonValue(),
+            "membership": membership?.jsonValue(),
+            "messages": messages?.jsonValue(),
+            "state": state?.jsonValue(),
+            "visibility": visibility?.jsonValue(),
+            "account_data": accountData?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

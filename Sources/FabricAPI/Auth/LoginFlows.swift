@@ -23,7 +23,7 @@ package struct LoginFlows: JSONCodable, Sendable, Hashable {
 
     /// Encodes the body.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled([JSONObject.Member(key: "flows", value: flows.jsonValue())], extensions: extensions)
+        .object(["flows": flows.jsonValue()], extensions: extensions)
     }
 
     /// The first flow of `type`, if the server offers it.
@@ -64,12 +64,11 @@ package struct LoginFlow: JSONCodable, Sendable, Hashable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "type", value: type.jsonValue()),
-                getLoginToken.map { JSONObject.Member(key: "get_login_token", value: .bool($0)) },
-                identityProviders.map { JSONObject.Member(key: "identity_providers", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "type": type.jsonValue(),
+            "get_login_token": getLoginToken?.jsonValue(),
+            "identity_providers": identityProviders?.jsonValue(),
+        ], extensions: extensions)
     }
 }
 
@@ -134,12 +133,11 @@ package struct IdentityProvider: JSONCodable, Sendable, Hashable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "id", value: .string(id)),
-                JSONObject.Member(key: "name", value: name.jsonValue()),
-                icon.map { JSONObject.Member(key: "icon", value: $0.jsonValue()) },
-                brand.map { JSONObject.Member(key: "brand", value: .string($0)) },
-            ], extensions: extensions)
+        .object([
+            "id": .string(id),
+            "name": name.jsonValue(),
+            "icon": icon?.jsonValue(),
+            "brand": brand?.jsonValue(),
+        ], extensions: extensions)
     }
 }

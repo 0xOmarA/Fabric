@@ -76,11 +76,10 @@ package struct SearchUserDirectoryRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "search_term", value: searchTerm.jsonValue()),
-                limit.map { JSONObject.Member(key: "limit", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "search_term": searchTerm.jsonValue(),
+            "limit": limit?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -124,12 +123,11 @@ package struct SearchUserDirectoryResponseResults: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "user_id", value: userId.jsonValue()),
-                displayName.map { JSONObject.Member(key: "display_name", value: $0.jsonValue()) },
-                avatarUrl.map { JSONObject.Member(key: "avatar_url", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "user_id": userId.jsonValue(),
+            "display_name": displayName?.jsonValue(),
+            "avatar_url": avatarUrl?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -167,11 +165,10 @@ package struct SearchUserDirectoryResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "results", value: results.jsonValue()),
-                JSONObject.Member(key: "limited", value: limited.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "results": results.jsonValue(),
+            "limited": limited.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

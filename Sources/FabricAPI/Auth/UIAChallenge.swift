@@ -96,7 +96,7 @@ package struct UIAFlow: JSONCodable, Sendable, Hashable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled([JSONObject.Member(key: "stages", value: stages.jsonValue())], extensions: extensions)
+        .object(["stages": stages.jsonValue()], extensions: extensions)
     }
 }
 
@@ -392,13 +392,12 @@ package struct UIAChallenge: JSONCodable, Sendable, Hashable {
     /// Encodes the body; `completed` and `params` are written only when they carry something, as servers
     /// omit them in a first challenge.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "flows", value: flows.jsonValue()),
-                params.raw.members.isEmpty ? nil : JSONObject.Member(key: "params", value: params.jsonValue()),
-                session.map { JSONObject.Member(key: "session", value: $0.jsonValue()) },
-                completed.isEmpty ? nil : JSONObject.Member(key: "completed", value: completed.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "flows": flows.jsonValue(),
+            "params": params.raw.members.isEmpty ? nil : params.jsonValue(),
+            "session": session?.jsonValue(),
+            "completed": completed.isEmpty ? nil : completed.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; the error members stay in `extensions`.

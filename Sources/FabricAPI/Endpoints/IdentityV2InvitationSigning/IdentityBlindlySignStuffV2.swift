@@ -81,12 +81,11 @@ package struct IdentityBlindlySignStuffV2Request: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "mxid", value: mxid.jsonValue()),
-                JSONObject.Member(key: "token", value: token.jsonValue()),
-                JSONObject.Member(key: "private_key", value: privateKey.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "mxid": mxid.jsonValue(),
+            "token": token.jsonValue(),
+            "private_key": privateKey.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -136,13 +135,12 @@ package struct IdentityBlindlySignStuffV2Response: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "mxid", value: mxid.jsonValue()),
-                JSONObject.Member(key: "sender", value: sender.jsonValue()),
-                JSONObject.Member(key: "signatures", value: signatures.jsonValue()),
-                JSONObject.Member(key: "token", value: token.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "mxid": mxid.jsonValue(),
+            "sender": sender.jsonValue(),
+            "signatures": signatures.jsonValue(),
+            "token": token.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

@@ -65,15 +65,14 @@ package struct RequestEmailValidation: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "client_secret", value: clientSecret.jsonValue()),
-                JSONObject.Member(key: "email", value: email.jsonValue()),
-                JSONObject.Member(key: "send_attempt", value: sendAttempt.jsonValue()),
-                nextLink.map { JSONObject.Member(key: "next_link", value: $0.jsonValue()) },
-                idServer.map { JSONObject.Member(key: "id_server", value: $0.jsonValue()) },
-                idAccessToken.map { JSONObject.Member(key: "id_access_token", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "client_secret": clientSecret.jsonValue(),
+            "email": email.jsonValue(),
+            "send_attempt": sendAttempt.jsonValue(),
+            "next_link": nextLink?.jsonValue(),
+            "id_server": idServer?.jsonValue(),
+            "id_access_token": idAccessToken?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

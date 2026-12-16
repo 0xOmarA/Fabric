@@ -87,26 +87,21 @@ package struct AuthServerMetadata: JSONCodable, Sendable, Hashable {
 
     /// Encodes the metadata in the order of the specification's example.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "issuer", value: .string(issuer)),
-                JSONObject.Member(key: "authorization_endpoint", value: authorizationEndpoint.jsonValue()),
-                JSONObject.Member(key: "token_endpoint", value: tokenEndpoint.jsonValue()),
-                registrationEndpoint.map { JSONObject.Member(key: "registration_endpoint", value: $0.jsonValue()) },
-                deviceAuthorizationEndpoint.map {
-                    JSONObject.Member(key: "device_authorization_endpoint", value: $0.jsonValue())
-                },
-                revocationEndpoint.map { JSONObject.Member(key: "revocation_endpoint", value: $0.jsonValue()) },
-                JSONObject.Member(key: "response_types_supported", value: responseTypesSupported.jsonValue()),
-                JSONObject.Member(key: "grant_types_supported", value: grantTypesSupported.jsonValue()),
-                JSONObject.Member(key: "response_modes_supported", value: responseModesSupported.jsonValue()),
-                JSONObject.Member(key: "code_challenge_methods_supported", value: codeChallengeMethodsSupported.jsonValue()),
-                promptValuesSupported.map { JSONObject.Member(key: "prompt_values_supported", value: $0.jsonValue()) },
-                accountManagementURI.map { JSONObject.Member(key: "account_management_uri", value: .string($0)) },
-                accountManagementActionsSupported.map {
-                    JSONObject.Member(key: "account_management_actions_supported", value: $0.jsonValue())
-                },
-            ], extensions: extensions)
+        .object([
+            "issuer": .string(issuer),
+            "authorization_endpoint": authorizationEndpoint.jsonValue(),
+            "token_endpoint": tokenEndpoint.jsonValue(),
+            "registration_endpoint": registrationEndpoint?.jsonValue(),
+            "device_authorization_endpoint": deviceAuthorizationEndpoint?.jsonValue(),
+            "revocation_endpoint": revocationEndpoint?.jsonValue(),
+            "response_types_supported": responseTypesSupported.jsonValue(),
+            "grant_types_supported": grantTypesSupported.jsonValue(),
+            "response_modes_supported": responseModesSupported.jsonValue(),
+            "code_challenge_methods_supported": codeChallengeMethodsSupported.jsonValue(),
+            "prompt_values_supported": promptValuesSupported?.jsonValue(),
+            "account_management_uri": accountManagementURI?.jsonValue(),
+            "account_management_actions_supported": accountManagementActionsSupported?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// Whether the token endpoint accepts the device authorisation grant, which needs the device endpoint

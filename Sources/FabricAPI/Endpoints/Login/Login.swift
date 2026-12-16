@@ -130,19 +130,18 @@ package struct LoginRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "type", value: type.jsonValue()),
-                identifier.map { JSONObject.Member(key: "identifier", value: $0.jsonValue()) },
-                user.map { JSONObject.Member(key: "user", value: $0.jsonValue()) },
-                medium.map { JSONObject.Member(key: "medium", value: $0.jsonValue()) },
-                address.map { JSONObject.Member(key: "address", value: $0.jsonValue()) },
-                password.map { JSONObject.Member(key: "password", value: $0.jsonValue()) },
-                token.map { JSONObject.Member(key: "token", value: $0.jsonValue()) },
-                deviceId.map { JSONObject.Member(key: "device_id", value: $0.jsonValue()) },
-                initialDeviceDisplayName.map { JSONObject.Member(key: "initial_device_display_name", value: $0.jsonValue()) },
-                refreshToken.map { JSONObject.Member(key: "refresh_token", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "type": type.jsonValue(),
+            "identifier": identifier?.jsonValue(),
+            "user": user?.jsonValue(),
+            "medium": medium?.jsonValue(),
+            "address": address?.jsonValue(),
+            "password": password?.jsonValue(),
+            "token": token?.jsonValue(),
+            "device_id": deviceId?.jsonValue(),
+            "initial_device_display_name": initialDeviceDisplayName?.jsonValue(),
+            "refresh_token": refreshToken?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -182,11 +181,10 @@ package struct LoginResponseWellKnown: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "m.homeserver", value: mHomeserver.jsonValue()),
-                mIdentityServer.map { JSONObject.Member(key: "m.identity_server", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "m.homeserver": mHomeserver.jsonValue(),
+            "m.identity_server": mIdentityServer?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -261,16 +259,15 @@ package struct LoginResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "user_id", value: userId.jsonValue()),
-                JSONObject.Member(key: "access_token", value: accessToken.jsonValue()),
-                refreshToken.map { JSONObject.Member(key: "refresh_token", value: $0.jsonValue()) },
-                expiresInMs.map { JSONObject.Member(key: "expires_in_ms", value: $0.jsonValue()) },
-                homeServer.map { JSONObject.Member(key: "home_server", value: $0.jsonValue()) },
-                JSONObject.Member(key: "device_id", value: deviceId.jsonValue()),
-                wellKnown.map { JSONObject.Member(key: "well_known", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "user_id": userId.jsonValue(),
+            "access_token": accessToken.jsonValue(),
+            "refresh_token": refreshToken?.jsonValue(),
+            "expires_in_ms": expiresInMs?.jsonValue(),
+            "home_server": homeServer?.jsonValue(),
+            "device_id": deviceId.jsonValue(),
+            "well_known": wellKnown?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

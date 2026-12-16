@@ -122,12 +122,11 @@ package struct SetPushRuleRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "actions", value: actions.jsonValue()),
-                conditions.map { JSONObject.Member(key: "conditions", value: $0.jsonValue()) },
-                pattern.map { JSONObject.Member(key: "pattern", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "actions": actions.jsonValue(),
+            "conditions": conditions?.jsonValue(),
+            "pattern": pattern?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

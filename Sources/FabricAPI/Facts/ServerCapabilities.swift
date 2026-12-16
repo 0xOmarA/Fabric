@@ -72,19 +72,18 @@ package struct ServerCapabilities: JSONCodable, Sendable, Equatable {
 
     /// Encodes the body as `GET /capabilities` sends it.
     package func jsonValue() -> JSONValue {
-        let known: [JSONObject.Member?] = [
-            changePassword.map { JSONObject.Member(key: "m.change_password", value: $0.jsonValue()) },
-            forgetForcedUponLeave.map { JSONObject.Member(key: "m.forget_forced_upon_leave", value: $0.jsonValue()) },
-            roomVersions.map { JSONObject.Member(key: "m.room_versions", value: $0.jsonValue()) },
-            setDisplayName.map { JSONObject.Member(key: "m.set_displayname", value: $0.jsonValue()) },
-            setAvatarUrl.map { JSONObject.Member(key: "m.set_avatar_url", value: $0.jsonValue()) },
-            threePidChanges.map { JSONObject.Member(key: "m.3pid_changes", value: $0.jsonValue()) },
-            getLoginToken.map { JSONObject.Member(key: "m.get_login_token", value: $0.jsonValue()) },
-            profileFields.map { JSONObject.Member(key: "m.profile_fields", value: $0.jsonValue()) },
-            accountModeration.map { JSONObject.Member(key: "m.account_moderation", value: $0.jsonValue()) },
-        ]
-        let capabilities = JSONObject.assembled(known, extensions: custom)
-        return JSONObject.assembled([JSONObject.Member(key: "capabilities", value: capabilities)], extensions: extensions)
+        let capabilities = JSONValue.object([
+            "m.change_password": changePassword?.jsonValue(),
+            "m.forget_forced_upon_leave": forgetForcedUponLeave?.jsonValue(),
+            "m.room_versions": roomVersions?.jsonValue(),
+            "m.set_displayname": setDisplayName?.jsonValue(),
+            "m.set_avatar_url": setAvatarUrl?.jsonValue(),
+            "m.3pid_changes": threePidChanges?.jsonValue(),
+            "m.get_login_token": getLoginToken?.jsonValue(),
+            "m.profile_fields": profileFields?.jsonValue(),
+            "m.account_moderation": accountModeration?.jsonValue(),
+        ], extensions: custom)
+        return .object(["capabilities": capabilities], extensions: extensions)
     }
 
     /// The capability keys this model reads.
@@ -115,7 +114,7 @@ package struct BooleanCapability: JSONCodable, Sendable, Equatable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled([JSONObject.Member(key: "enabled", value: .bool(enabled))], extensions: extensions)
+        .object(["enabled": .bool(enabled)], extensions: extensions)
     }
 }
 
@@ -144,11 +143,10 @@ package struct RoomVersionsCapability: JSONCodable, Sendable, Equatable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "default", value: defaultVersion.jsonValue()),
-                JSONObject.Member(key: "available", value: available.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "default": defaultVersion.jsonValue(),
+            "available": available.jsonValue(),
+        ], extensions: extensions)
     }
 }
 
@@ -228,12 +226,11 @@ package struct ProfileFieldsCapability: JSONCodable, Sendable, Equatable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "enabled", value: .bool(enabled)),
-                allowed.map { JSONObject.Member(key: "allowed", value: $0.jsonValue()) },
-                disallowed.map { JSONObject.Member(key: "disallowed", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "enabled": .bool(enabled),
+            "allowed": allowed?.jsonValue(),
+            "disallowed": disallowed?.jsonValue(),
+        ], extensions: extensions)
     }
 }
 
@@ -262,10 +259,6 @@ package struct AccountModerationCapability: JSONCodable, Sendable, Equatable {
 
     /// Encodes the object.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                suspend.map { JSONObject.Member(key: "suspend", value: .bool($0)) },
-                lock.map { JSONObject.Member(key: "lock", value: .bool($0)) },
-            ], extensions: extensions)
+        .object(["suspend": suspend?.jsonValue(), "lock": lock?.jsonValue()], extensions: extensions)
     }
 }

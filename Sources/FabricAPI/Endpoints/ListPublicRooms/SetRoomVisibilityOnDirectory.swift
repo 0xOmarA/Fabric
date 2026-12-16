@@ -83,10 +83,7 @@ package struct SetRoomVisibilityOnDirectoryRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                visibility.map { JSONObject.Member(key: "visibility", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object(["visibility": visibility?.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

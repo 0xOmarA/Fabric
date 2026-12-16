@@ -47,13 +47,12 @@ package struct KeyBackupData: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "first_message_index", value: firstMessageIndex.jsonValue()),
-                JSONObject.Member(key: "forwarded_count", value: forwardedCount.jsonValue()),
-                JSONObject.Member(key: "is_verified", value: isVerified.jsonValue()),
-                JSONObject.Member(key: "session_data", value: sessionData.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "first_message_index": firstMessageIndex.jsonValue(),
+            "forwarded_count": forwardedCount.jsonValue(),
+            "is_verified": isVerified.jsonValue(),
+            "session_data": sessionData.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

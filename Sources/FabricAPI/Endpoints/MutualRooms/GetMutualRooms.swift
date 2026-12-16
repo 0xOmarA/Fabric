@@ -94,12 +94,11 @@ package struct GetMutualRoomsResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "joined", value: joined.jsonValue()),
-                JSONObject.Member(key: "count", value: count.jsonValue()),
-                nextBatch.map { JSONObject.Member(key: "next_batch", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "joined": joined.jsonValue(),
+            "count": count.jsonValue(),
+            "next_batch": nextBatch?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

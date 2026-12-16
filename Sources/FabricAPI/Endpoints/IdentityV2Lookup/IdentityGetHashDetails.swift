@@ -64,11 +64,10 @@ package struct IdentityGetHashDetailsResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "lookup_pepper", value: lookupPepper.jsonValue()),
-                JSONObject.Member(key: "algorithms", value: algorithms.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "lookup_pepper": lookupPepper.jsonValue(),
+            "algorithms": algorithms.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

@@ -75,10 +75,7 @@ package struct RefreshRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "refresh_token", value: refreshToken.jsonValue()),
-            ], extensions: extensions)
+        .object(["refresh_token": refreshToken.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -124,12 +121,11 @@ package struct RefreshResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "access_token", value: accessToken.jsonValue()),
-                refreshToken.map { JSONObject.Member(key: "refresh_token", value: $0.jsonValue()) },
-                expiresInMs.map { JSONObject.Member(key: "expires_in_ms", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "access_token": accessToken.jsonValue(),
+            "refresh_token": refreshToken?.jsonValue(),
+            "expires_in_ms": expiresInMs?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

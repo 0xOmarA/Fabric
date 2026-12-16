@@ -72,11 +72,10 @@ package struct CreateContentResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "content_uri", value: contentUri.jsonValue()),
-                unusedExpiresAt.map { JSONObject.Member(key: "unused_expires_at", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "content_uri": contentUri.jsonValue(),
+            "unused_expires_at": unusedExpiresAt?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.

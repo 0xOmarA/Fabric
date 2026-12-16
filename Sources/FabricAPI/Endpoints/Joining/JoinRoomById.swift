@@ -100,13 +100,12 @@ package struct JoinRoomByIdRequestThirdPartySigned: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "sender", value: sender.jsonValue()),
-                JSONObject.Member(key: "mxid", value: mxid.jsonValue()),
-                JSONObject.Member(key: "token", value: token.jsonValue()),
-                JSONObject.Member(key: "signatures", value: signatures.jsonValue()),
-            ], extensions: extensions)
+        .object([
+            "sender": sender.jsonValue(),
+            "mxid": mxid.jsonValue(),
+            "token": token.jsonValue(),
+            "signatures": signatures.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -145,11 +144,10 @@ package struct JoinRoomByIdRequest: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                thirdPartySigned.map { JSONObject.Member(key: "third_party_signed", value: $0.jsonValue()) },
-                reason.map { JSONObject.Member(key: "reason", value: $0.jsonValue()) },
-            ], extensions: extensions)
+        .object([
+            "third_party_signed": thirdPartySigned?.jsonValue(),
+            "reason": reason?.jsonValue(),
+        ], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
@@ -181,10 +179,7 @@ package struct JoinRoomByIdResponse: JSONCodable, Equatable {
 
     /// Encodes the modelled members in specification order, then the extensions.
     package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "room_id", value: roomId.jsonValue()),
-            ], extensions: extensions)
+        .object(["room_id": roomId.jsonValue()], extensions: extensions)
     }
 
     /// The keys this model reads; every other member lands in `extensions`.
